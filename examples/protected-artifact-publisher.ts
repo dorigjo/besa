@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync,
-  openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { constants, closeSync, existsSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync,
+  openSync, readSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -13,6 +13,20 @@ import {
 
 function digest(content: string | Buffer): string {
   return createHash("sha256").update(content).digest("hex");
+}
+
+function readExistingArtifact(descriptor: number): Buffer {
+  const stat = fstatSync(descriptor);
+  if (!stat.isFile() || stat.size > 65_536) throw new Error("ARTIFACT_CONFLICT");
+  const bytes = Buffer.alloc(stat.size + 1);
+  let offset = 0;
+  while (offset < bytes.length) {
+    const count = readSync(descriptor, bytes, offset, bytes.length - offset, null);
+    if (count === 0) break;
+    offset += count;
+  }
+  if (offset !== stat.size) throw new Error("ARTIFACT_CONFLICT");
+  return bytes.subarray(0, offset);
 }
 
 export function createArtifactPublisher(directory: string, config: BesaExecutorConfig):
@@ -28,32 +42,53 @@ export function createArtifactPublisher(directory: string, config: BesaExecutorC
       throw new Error("ARTIFACT_CONTRACT_MISMATCH");
     }
     mkdirSync(root, { recursive: true, mode: 0o700 });
-    const directoryStat = lstatSync(root);
-    if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) throw new Error("unsafe artifact root");
     const artifactHash = digest(content);
     const destination = join(root, `${artifactHash}.artifact`);
     const temporary = join(root, `.publish-${randomUUID()}.tmp`);
-    const descriptor = openSync(temporary, "wx", 0o600);
+    let rootDescriptor: number | undefined;
     try {
-      try {
-        writeFileSync(descriptor, content, "utf8");
-        fsyncSync(descriptor);
-      } finally { closeSync(descriptor); }
-      let created = true;
-      // A hard link atomically exposes complete bytes and never replaces a target.
-      try { linkSync(temporary, destination); } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-        const stat = lstatSync(destination);
-        if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 65_536 ||
-            digest(readFileSync(destination)) !== artifactHash) throw new Error("ARTIFACT_CONFLICT");
-        created = false;
-      }
+      // This pathname-based example requires an executor-private directory;
+      // Windows deployments must enforce an equivalent restrictive ACL.
       if (process.platform !== "win32") {
-        const parent = openSync(root, "r");
-        try { fsyncSync(parent); } finally { closeSync(parent); }
+        const flags = constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0);
+        rootDescriptor = openSync(root, flags);
+        const directoryStat = fstatSync(rootDescriptor);
+        if (!directoryStat.isDirectory() ||
+            (typeof process.getuid === "function" && directoryStat.uid !== process.getuid()) ||
+            (directoryStat.mode & 0o077) !== 0) {
+          throw new Error("unsafe artifact root; it must be owned by this user and private");
+        }
+      } else {
+        const directoryStat = lstatSync(root);
+        if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) throw new Error("unsafe artifact root");
       }
-      return { artifactHash, created };
-    } finally { unlinkSync(temporary); }
+      const descriptor = openSync(temporary, "wx", 0o600);
+      try {
+        try {
+          writeFileSync(descriptor, content, "utf8");
+          fsyncSync(descriptor);
+        } finally { closeSync(descriptor); }
+        let created = true;
+        // A hard link atomically exposes complete bytes and never replaces a target.
+        try { linkSync(temporary, destination); } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+          const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
+          const existingDescriptor = openSync(destination, flags);
+          try {
+            if (digest(readExistingArtifact(existingDescriptor)) !== artifactHash) {
+              throw new Error("ARTIFACT_CONFLICT");
+            }
+          } finally { closeSync(existingDescriptor); }
+          created = false;
+        }
+        if (rootDescriptor !== undefined) fsyncSync(rootDescriptor);
+        return { artifactHash, created };
+      } finally {
+        unlinkSync(temporary);
+      }
+    } finally {
+      if (rootDescriptor !== undefined) closeSync(rootDescriptor);
+    }
   });
 }
 

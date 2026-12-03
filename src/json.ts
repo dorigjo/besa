@@ -27,7 +27,11 @@ function decimalMeaning(token: string): string {
   const fraction = parts[3] ?? "";
   const digits = `${parts[2]}${fraction}`.replace(/^0+/, "");
   if (!digits) return "0";
-  const coefficient = digits.replace(/0+$/, "");
+  let coefficientEnd = digits.length;
+  while (coefficientEnd > 0 && digits.charCodeAt(coefficientEnd - 1) === 48) {
+    coefficientEnd--;
+  }
+  const coefficient = digits.slice(0, coefficientEnd);
   const exponent = Number(parts[4] ?? 0) - fraction.length + digits.length - coefficient.length;
   return `${parts[1]}${coefficient}e${exponent}`;
 }

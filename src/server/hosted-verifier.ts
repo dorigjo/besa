@@ -1,5 +1,5 @@
 import http from "node:http";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -177,9 +177,9 @@ function isValidServiceId(value: unknown): value is string {
 function bearerTokenMatches(header: string | undefined, expected: string): boolean {
   const match = /^Bearer ([^\s]+)$/i.exec(header ?? "");
   if (!match) return false;
-  const actualDigest = createHash("sha256").update(match[1]!, "utf8").digest();
-  const expectedDigest = createHash("sha256").update(expected, "utf8").digest();
-  return timingSafeEqual(actualDigest, expectedDigest);
+  const actual = Buffer.from(match[1]!, "utf8");
+  const configured = Buffer.from(expected, "utf8");
+  return actual.length === configured.length && timingSafeEqual(actual, configured);
 }
 
 function requestPath(url: string): { path: string; hasQuery: boolean } | undefined {
