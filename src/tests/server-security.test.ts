@@ -183,6 +183,20 @@ test("action admission requires a bearer token and issues verifiable decisions",
       "wrong-token-wrong-token-wrong-token",
     );
     assert.equal(wrong.response.status, 401);
+    const sameLengthWrong = await postJson(
+      baseUrl,
+      "/v1/actions/admit",
+      { action: action() },
+      `${API_TOKEN.slice(0, -1)}x`,
+    );
+    assert.equal(sameLengthWrong.response.status, 401);
+    const shorterWrong = await postJson(
+      baseUrl,
+      "/v1/actions/admit",
+      { action: action() },
+      "short-token",
+    );
+    assert.equal(shorterWrong.response.status, 401);
 
     const allowed = await postJson(
       baseUrl,

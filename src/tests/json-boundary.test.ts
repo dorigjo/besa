@@ -79,6 +79,12 @@ test("JSON boundary deterministic fuzz retains canonical JSON and rejects escape
   }
 });
 
+test("JSON boundary handles long decimal zero runs without changing numeric meaning", () => {
+  const zeroRun = "0".repeat(500_000);
+  assert.equal(canonicalize(parseArtifactJson(`1${zeroRun}e-500000`)), "1");
+  assert.equal(canonicalize(parseArtifactJson(`1200${zeroRun}e-500000`)), "1200");
+});
+
 test("JSON boundary does not confuse root types or visually similar schema keys", () => {
   for (const source of ["null", "[]", '"action"', "1", "true"]) {
     assert.equal(validateActionEnvelope(parseArtifactJson(source)).ok, false);
