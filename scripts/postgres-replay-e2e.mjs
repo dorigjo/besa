@@ -9,7 +9,7 @@ import { Pool } from "pg";
 import {
   addTrustAnchor, admitPreExecution, createExternalAuthority, emptyTrustStore,
   generateKeyPair, hashActionPolicy, hashRequest, POSTGRES_REPLAY_SCHEMA_SQL,
-  PostgresReplayStore, withBesaExecutor,
+  PostgresReplayStore, replayKey, withBesaExecutor,
 } from "../dist/sdk.js";
 
 const POSTGRES_IMAGE = "postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73";
@@ -129,9 +129,10 @@ try {
     async connect() {
       const client = await pool.connect();
       return {
-        query(sql, values) {
+        async query(sql, values) {
+          const result = await client.query(sql, values);
           if (sql === "COMMIT") throw new Error("synthetic lost COMMIT response");
-          return client.query(sql, values);
+          return result;
         },
         release(error) { client.release(error); },
       };
@@ -149,6 +150,13 @@ try {
   }, () => { commitFailureHandlerCalls++; return {}; });
   await assert.rejects(commitFailureExecutor(bundle.input, bundle.receipt, bundle.caller));
   assert.equal(commitFailureHandlerCalls, 0);
+  const committedDespiteLostResponse = new PostgresReplayStore(pool,
+    { namespace: `${namespace}-commit-failure` });
+  await committedDespiteLostResponse.initialize();
+  assert.equal((await committedDespiteLostResponse.consume(
+    replayKey(bundle.receipt.actionHash, bundle.input.request.action.nonce),
+    bundle.input.request.action.expiresAt,
+  )).status, "replay");
 
   const contention = await Promise.all(Array.from({ length: 16 }, () => runWorker(bundlePath, namespace)));
   assert.equal(contention.filter((item) => item.executed).length, 1);
@@ -197,6 +205,7 @@ try {
     restartReplayRejected: true, claimSurvivesProcessExit: true, namespaceIsolation: true,
     unavailableStoreFailsClosed: unavailableHandlerCalls === 0,
     commitFailureFailsClosed: commitFailureHandlerCalls === 0,
+    committedDespiteLostResponseRejectedOnRetry: true,
     commitFailureHandlerCalls })}\n`);
 } finally {
   if (pool) await pool.end().catch(() => undefined);
