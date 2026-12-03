@@ -18,6 +18,10 @@ function credentialsThatMustNotBeCalled() {
 	};
 }
 
+function assertSecretAbsent(serialized, secret) {
+	assert.equal(serialized.includes(secret), false);
+}
+
 async function run(parameters, extraCtx = {}) {
 	const node = new Besa();
 	const ctx = createMockExecuteFunctions({ parameters, ...extraCtx });
@@ -130,7 +134,11 @@ test('createReceipt output never contains the passphrase, ciphertext, or private
 	const serialized = JSON.stringify(receipt);
 	assert.doesNotMatch(serialized, /super-secret-passphrase-value-99/);
 	assert.doesNotMatch(serialized, /privateKeyDer/);
-	assert.doesNotMatch(serialized, new RegExp(storedKeyPair.protection.ciphertext));
+	assertSecretAbsent(serialized, storedKeyPair.protection.ciphertext);
+});
+
+test('ciphertext leak assertion treats regex metacharacters literally', () => {
+	assertSecretAbsent('{"unrelated":"abbbc"}', 'ab+c');
 });
 
 test('credential test function never echoes the passphrase back, on success or failure', async () => {

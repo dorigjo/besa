@@ -1,0 +1,54 @@
+name: n8n integration CI
+
+on:
+  push:
+    paths:
+      - "n8n-nodes-besa/**"
+      - ".github/workflows/n8n-ci.yml"
+  pull_request:
+    paths:
+      - "n8n-nodes-besa/**"
+      - ".github/workflows/n8n-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: n8n-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  n8n:
+    name: n8n package validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: n8n-nodes-besa
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: n8n-nodes-besa/package-lock.json
+
+      - name: Install dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+
+      - name: Audit production dependency surface
+        run: npm audit --omit=dev
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build and test
+        run: npm test
+
+      - name: Inspect package contents
+        run: npm run pack:check
