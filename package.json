@@ -16,7 +16,7 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node dist/tests/run.js",
+    "test": "npm run build && node dist/tests/run.js && node --test scripts/bounded-process.test.mjs",
     "conformance": "npm run build && node --test dist/tests/golden.test.js dist/tests/conformance-v11.test.js dist/tests/conformance-v12.test.js dist/tests/json-boundary.test.js",
     "demo": "npm run build && node dist/demo.js",
     "benchmark": "npm run build && node dist/benchmark.js",

@@ -6,10 +6,14 @@ export interface ReplaySqlResult {
   rows?: readonly unknown[];
 }
 
-export type ReplaySqlQuery = (
-  statement: string,
-  values?: readonly unknown[],
-) => Promise<ReplaySqlResult>;
+export interface ReplaySqlClient {
+  query(statement: string, values?: unknown[]): Promise<ReplaySqlResult>;
+  release(error?: Error | boolean): void;
+}
+
+export interface ReplaySqlPool {
+  connect(): Promise<ReplaySqlClient>;
+}
 
 export interface PostgresReplayStoreOptions {
   namespace: string;
@@ -40,30 +44,42 @@ function unavailable(detail: string, reasonCode: string = REPLAY_REASON.UNAVAILA
 }
 
 /**
- * Shared-PostgreSQL atomic replay claims. Every executor must use the same
- * database primary and namespace. The SQL driver is injected to keep it out of
- * the BESA runtime dependency graph.
+ * Shared-PostgreSQL atomic replay claims. Each claim owns a checked-out client
+ * and explicit transaction; success is returned only after COMMIT resolves.
+ * Every executor must use the same database primary and namespace. The pool is
+ * structurally typed to keep PostgreSQL drivers out of the BESA runtime graph.
  */
 export class PostgresReplayStore implements ReplayStore {
   readonly mode = "enforced" as const;
   readonly namespace: string;
-  readonly #query: ReplaySqlQuery;
+  readonly #pool: ReplaySqlPool;
   #initialized = false;
 
-  constructor(query: ReplaySqlQuery, options: PostgresReplayStoreOptions) {
-    if (typeof query !== "function") throw new TypeError("replay SQL query function required");
+  constructor(pool: ReplaySqlPool, options: PostgresReplayStoreOptions) {
+    if (!pool || typeof pool.connect !== "function") {
+      throw new TypeError("replay SQL pool with connect() required");
+    }
     if (typeof options?.namespace !== "string" ||
         !/^[A-Za-z0-9._:-]{1,128}$/.test(options.namespace)) {
       throw new TypeError("namespace must be a fixed 1-128 character identifier");
     }
-    this.#query = query;
+    this.#pool = pool;
     this.namespace = options.namespace;
   }
 
   async initialize(): Promise<void> {
     this.#initialized = false;
-    await this.#query("SELECT key_digest FROM public.besa_replay_claims LIMIT 0");
-    this.#initialized = true;
+    const client = await this.#pool.connect();
+    let releaseError: Error | undefined;
+    try {
+      await client.query("SELECT key_digest FROM public.besa_replay_claims LIMIT 0");
+      this.#initialized = true;
+    } catch (error) {
+      releaseError = error instanceof Error ? error : new Error("database replay initialization failed");
+      throw error;
+    } finally {
+      client.release(releaseError);
+    }
   }
 
   async consume(key: string, expiresAt: string, now = new Date()): Promise<ReplayConsumeResult> {
@@ -79,13 +95,38 @@ export class PostgresReplayStore implements ReplayStore {
       .update("besa:postgres-replay-key:v1\0", "utf8")
       .update(key, "utf8")
       .digest("hex");
+    let client: ReplaySqlClient | undefined;
+    let transactionOpen = false;
+    let releaseError: Error | undefined;
+    let result: ReplaySqlResult;
     try {
-      const result = await this.#query(INSERT_CLAIM, [
+      client = await this.#pool.connect();
+      await client.query("BEGIN");
+      transactionOpen = true;
+      result = await client.query(INSERT_CLAIM, [
         this.namespace,
         keyDigest,
         expiresAt,
         now.toISOString(),
       ]);
+      await client.query("COMMIT");
+      transactionOpen = false;
+    } catch (error) {
+      releaseError = error instanceof Error ? error : new Error("database replay transaction failed");
+      if (client && transactionOpen) {
+        try {
+          await client.query("ROLLBACK");
+          transactionOpen = false;
+        } catch {
+          releaseError = new Error("database replay transaction could not be rolled back");
+        }
+      }
+      return unavailable("database replay claim could not be committed");
+    } finally {
+      client?.release(releaseError);
+    }
+
+    try {
       const inserted = result.rows
         ? result.rows.length === 1
         : result.rowCount === 1;
@@ -110,7 +151,7 @@ export class PostgresReplayStore implements ReplayStore {
       }
       return unavailable("database returned an ambiguous replay claim result");
     } catch {
-      return unavailable("database replay claim could not be committed");
+      return unavailable("database returned an invalid replay claim result");
     }
   }
 }
