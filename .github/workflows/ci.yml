@@ -36,7 +36,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Audit production dependency surface
         run: npm audit --omit=dev
@@ -92,9 +92,6 @@ jobs:
         run: |
           npm run --silent sbom > "$RUNNER_TEMP/besa-sbom.cdx.json"
           node -e "const fs=require('node:fs'); const sbom=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/besa-sbom.cdx.json','utf8')); if(sbom.bomFormat !== 'CycloneDX') process.exit(1)"
-
-      - name: Verify install needs no lifecycle scripts (supply-chain check)
-        run: npm ci --ignore-scripts
 
   container:
     name: Container smoke test
