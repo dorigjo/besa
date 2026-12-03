@@ -17,6 +17,7 @@ npm run test:examples
 npm run test:docs
 npm run smoke
 npm run smoke:server
+npm run test:replay:postgres
 ```
 
 - [ ] Node 20, 22, and 24 CI jobs pass.
@@ -25,6 +26,9 @@ npm run smoke:server
 - [ ] Frozen v1.0, v1.1 and pre-execution v1 positive/negative vectors pass.
 - [ ] Executor adversarial tests include identity/executor substitution, storage
       failure, late revocation, restart replay and separate-process concurrency.
+- [ ] The digest-pinned PostgreSQL integration test verifies a single atomic
+      winner across independent processes, restart persistence and fail-closed
+      backend unavailability; it does not claim exactly-once side effects.
 - [ ] The demo denies the mismatched production action without calling its
       executor, then signs and verifies the allowed path and evidence.
 - [ ] Benchmark output records environment, method, median, p95, and p99.

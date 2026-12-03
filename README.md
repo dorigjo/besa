@@ -133,7 +133,9 @@ consumption. DENY produces decision evidence without invoking the tool.
 `withBesaExecutor` independently verifies a supplied receipt at the executor.
 It binds the authenticated caller and target executor before any protected side
 effect. `FileReplayStore` persists atomic replay claims across processes on one
-trusted local filesystem; deployment-specific distributed stores remain injectable.
+trusted local filesystem. Optional `PostgresReplayStore` supports a shared
+PostgreSQL primary; its driver, durability and failover configuration remain
+operator-owned. See [Runtime Admission](docs/RUNTIME_ADMISSION.md).
 
 The real reference integration publishes a content-addressed CI artifact without
 overwriting existing content. No receipt means no write. Persisted replay rejects
@@ -252,9 +254,11 @@ For a pinned Agentgateway v1.7.0 container test, see the
 [Agentgateway E2E guide](docs/AGENTGATEWAY_V1_7_E2E.md).
 
 `InMemoryReplayStore` enforces one-time use only inside one process.
-`FileReplayStore` provides local persisted atomic claims; use a
-customer-owned transactional `ReplayStore` for distributed replay
-protection. Besa fails closed when `replayRequirement: "enforce"` cannot be met.
+`FileReplayStore` provides local persisted atomic claims; `PostgresReplayStore`
+provides shared-primary atomic claims for distributed executors when configured
+with durable storage and failover. Both are at-most-once admission, not
+exactly-once external effects. Besa fails closed when
+`replayRequirement: "enforce"` cannot be met.
 
 Copy-paste reference boundaries:
 
@@ -379,7 +383,7 @@ to observe it.
 No independent third-party security audit has been completed. Local encrypted
 keys are not an HSM. The JSONL evidence sink is not an immutable ledger. There
 is no external trusted timestamp authority, central revocation distribution,
-hosted retention, public cloud service, or global replay database.
+hosted retention, public cloud service, or BESA-operated global replay database.
 
 Besa does not guarantee regulatory compliance. Its artifacts may be useful
 technical evidence in customer-controlled security, governance, or audit

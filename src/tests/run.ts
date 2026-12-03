@@ -30,6 +30,7 @@ import "./delegation.test.js";
 import "./action-capability.test.js";
 import "./action-evidence.test.js";
 import "./replay.test.js";
+import "./postgres-replay-store.test.js";
 import "./runtime.test.js";
 import "./mcp.test.js";
 import "./pre-execution.test.js";

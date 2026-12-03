@@ -136,6 +136,8 @@ try {
         "typeof b.withBesaMcp !== 'function' || " +
         "typeof b.withPreExecutionAdmission !== 'function' || " +
         "typeof b.withBesaExecutor !== 'function' || " +
+        "typeof b.PostgresReplayStore !== 'function' || " +
+        "typeof b.POSTGRES_REPLAY_SCHEMA_SQL !== 'string' || " +
         "typeof b.FileReplayStore !== 'function' || " +
         "typeof b.admitPreExecution !== 'function' || " +
         "typeof b.verifyPreExecutionAdmission !== 'function' || " +

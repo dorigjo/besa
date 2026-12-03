@@ -53,8 +53,12 @@ and verified without trusting gateway logs.
   must derive identity from a verified JWT, mTLS/workload identity, or another
   authenticated and integrity-protected source; arbitrary request headers are
   not trusted identity.
-- Replay in this harness is in-memory and process-local. Multi-process or
-  multi-host deployment requires an atomic shared replay store.
+- Replay in this Agentgateway harness is in-memory and process-local. A
+  separate database-backed test is available with
+  `npm run test:replay:postgres`; it runs 16 independent local executor
+  processes against one digest-pinned PostgreSQL primary. Production
+  multi-host replay still depends on the operator's shared-store durability,
+  failover, clock, access-control and network configuration.
 - A direct network path to an unwrapped backend remains a deployment bypass.
   Restrict backend reachability and route every consequential implementation
   through the wrapper.
