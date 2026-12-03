@@ -119,11 +119,36 @@ try {
   await pool.query(POSTGRES_REPLAY_SCHEMA_SQL);
 
   const namespace = `integration-${randomBytes(5).toString("hex")}`;
-  const store = new PostgresReplayStore((sql, values) => pool.query(sql, values), { namespace });
+  const store = new PostgresReplayStore(pool, { namespace });
   await store.initialize();
   const bundle = createBundle();
   const bundlePath = join(root, "bundle.json");
   await writeFile(bundlePath, JSON.stringify(bundle), { flag: "wx", mode: 0o600 });
+
+  const commitFailurePool = {
+    async connect() {
+      const client = await pool.connect();
+      return {
+        query(sql, values) {
+          if (sql === "COMMIT") throw new Error("synthetic lost COMMIT response");
+          return client.query(sql, values);
+        },
+        release(error) { client.release(error); },
+      };
+    },
+  };
+  const commitFailureStore = new PostgresReplayStore(commitFailurePool,
+    { namespace: `${namespace}-commit-failure` });
+  await commitFailureStore.initialize();
+  let commitFailureHandlerCalls = 0;
+  const commitFailureExecutor = withBesaExecutor({ ...bundle.executor,
+    replayStore: commitFailureStore,
+    clock: () => new Date(bundle.now),
+    admissionSink: { async append() {} },
+    evidenceSink: { async append() {} },
+  }, () => { commitFailureHandlerCalls++; return {}; });
+  await assert.rejects(commitFailureExecutor(bundle.input, bundle.receipt, bundle.caller));
+  assert.equal(commitFailureHandlerCalls, 0);
 
   const contention = await Promise.all(Array.from({ length: 16 }, () => runWorker(bundlePath, namespace)));
   assert.equal(contention.filter((item) => item.executed).length, 1);
@@ -140,10 +165,8 @@ try {
   const crashRestart = await runWorker(bundlePath, namespace, "claim-only");
   assert.equal(crashRestart.status, "replay");
 
-  const namespaceA = new PostgresReplayStore((sql, values) => pool.query(sql, values),
-    { namespace: `${namespace}-a` });
-  const namespaceB = new PostgresReplayStore((sql, values) => pool.query(sql, values),
-    { namespace: `${namespace}-b` });
+  const namespaceA = new PostgresReplayStore(pool, { namespace: `${namespace}-a` });
+  const namespaceB = new PostgresReplayStore(pool, { namespace: `${namespace}-b` });
   await namespaceA.initialize();
   await namespaceB.initialize();
   const expiresAt = bundle.input.request.action.expiresAt;
@@ -158,7 +181,7 @@ try {
   docker(["stop", containerId]);
   const failedPool = new Pool({ connectionString: process.env.BESA_POSTGRES_URL, max: 1,
     connectionTimeoutMillis: 500, idleTimeoutMillis: 100 });
-  const unavailableStore = new PostgresReplayStore((sql, values) => failedPool.query(sql, values), { namespace });
+  const unavailableStore = new PostgresReplayStore(failedPool, { namespace });
   await assert.rejects(unavailableStore.initialize());
   assert.equal((await unavailableStore.consume("key", expiresAt)).status, "unavailable");
   let unavailableHandlerCalls = 0;
@@ -172,7 +195,9 @@ try {
   process.stdout.write(`${JSON.stringify({ postgresImage: POSTGRES_IMAGE,
     concurrentExecutors: contention.length, successfulClaims: 1, protectedHandlerCalls: 1,
     restartReplayRejected: true, claimSurvivesProcessExit: true, namespaceIsolation: true,
-    unavailableStoreFailsClosed: unavailableHandlerCalls === 0 })}\n`);
+    unavailableStoreFailsClosed: unavailableHandlerCalls === 0,
+    commitFailureFailsClosed: commitFailureHandlerCalls === 0,
+    commitFailureHandlerCalls })}\n`);
 } finally {
   if (pool) await pool.end().catch(() => undefined);
   if (containerId) spawnSync("docker", ["rm", "--force", containerId], { stdio: "ignore", timeout: 30_000 });

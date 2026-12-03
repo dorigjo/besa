@@ -349,16 +349,24 @@ the action blindly.
 `PostgresReplayStore` is an optional shared-store adapter for deployments
 whose executors use one PostgreSQL primary. It is exported by the SDK but does
 not add a PostgreSQL driver to BESA's runtime dependencies; inject a trusted
-query function (for example, `Pool.query` from `pg`) and call
-`await store.initialize()` before admitting traffic. Provision the fixed table
+pool implementing `connect()` (for example, `Pool` from `pg`) and call
+`await store.initialize()` before admitting traffic. For each claim, BESA
+checks out one client, starts a transaction, performs the unique insert, and
+returns `consumed` only after that transaction's `COMMIT` resolves. Do not pass
+a transaction-scoped client or a query proxy that does not provide an isolated
+connection. Provision the fixed table
 once using `POSTGRES_REPLAY_SCHEMA_SQL` with a migration principal; runtime
 initialization only checks that the table is present and does not issue DDL.
+The earlier callback constructor existed only in the unpublished 1.4.0 source
+candidate; the published 1.3.0 SDK does not include this adapter. Upgrade
+candidate callers by passing the application pool directly, as shown below.
 All executors must target
 the same authoritative primary and use the same stable namespace for a given
 security domain. Its primary key and one `INSERT ... ON CONFLICT DO NOTHING`
-statement provide the atomic winner; the claim is committed before the
-protected callback can run. Connection errors and ambiguous database results
-fail closed. The integration test uses separate Node processes and a pinned
+statement provide the atomic winner. Connection errors, failed/ambiguous
+`COMMIT`, and ambiguous database results fail closed; an ambiguous commit may
+leave the nonce spent even though the executor does not run. The integration
+test uses separate Node processes and a pinned
 local PostgreSQL container: `npm run test:replay:postgres`.
 
 Provision the schema once using a migration principal (the SQL is static and
@@ -381,10 +389,7 @@ const pool = new Pool({
   connectionString: process.env.BESA_REPLAY_DATABASE_URL,
   ssl: { ca: readFileSync(process.env.BESA_REPLAY_CA_FILE!), rejectUnauthorized: true },
 });
-const replayStore = new PostgresReplayStore(
-  (sql, values) => pool.query(sql, values),
-  { namespace: "payments-prod" },
-);
+const replayStore = new PostgresReplayStore(pool, { namespace: "payments-prod" });
 await replayStore.initialize();
 // Pass replayStore into withBesaExecutor; close the pool during shutdown.
 ```

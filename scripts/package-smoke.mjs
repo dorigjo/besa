@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -12,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { runBoundedProcess } from "./bounded-process.mjs";
 
 process.env.BESA_KEY_PASSPHRASE ??= randomBytes(32).toString("base64url");
 
@@ -22,6 +22,11 @@ if (registryVersion && registryVersion !== expectedVersion) {
   throw new Error("registry smoke version must match the release source");
 }
 const UPGRADE_BASE_COMMIT = "082157830006d8497bf2ba5c162e8503772b4a9b";
+const DEFAULT_COMMAND_TIMEOUT_MS = 120_000;
+const commandTimeoutMs = Number(process.env.BESA_PACKAGE_SMOKE_TIMEOUT_MS ?? DEFAULT_COMMAND_TIMEOUT_MS);
+if (!Number.isSafeInteger(commandTimeoutMs) || commandTimeoutMs < 1_000 || commandTimeoutMs > 600_000) {
+  throw new Error("BESA_PACKAGE_SMOKE_TIMEOUT_MS must be between 1000 and 600000 milliseconds");
+}
 const workspace = mkdtempSync(join(tmpdir(), "besa-package-smoke-"));
 const installRoot = join(workspace, "consumer");
 const executionRoot = join(installRoot, "run");
@@ -32,25 +37,8 @@ if (!npmCli) {
 }
 
 function run(label, command, args, cwd, expectedCode = 0) {
-  const result = spawnSync(command, args, {
-    cwd,
-    encoding: "utf8",
-    env: process.env,
-  });
-  const code = result.status ?? 1;
-
-  if (code !== expectedCode) {
-    throw new Error(
-      [
-        `${label} exited ${code}, expected ${expectedCode}`,
-        result.error?.message,
-        result.stdout,
-        result.stderr,
-      ]
-        .filter(Boolean)
-        .join("\n"),
-    );
-  }
+  runBoundedProcess(label, command, args, cwd,
+    { expectedCode, timeoutMs: commandTimeoutMs, env: process.env });
 }
 
 function runNpm(label, args, cwd) {

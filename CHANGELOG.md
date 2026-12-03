@@ -18,7 +18,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   atomic replay claims across processes sharing one PostgreSQL primary. The SQL
   driver remains application-supplied; a digest-pinned local integration test
   covers concurrent claims, restart persistence, namespace separation and
-  fail-closed database outage behavior. This is not exactly-once execution.
+  fail-closed database outage behavior. Each claim now commits its explicit
+  transaction before reporting success; ambiguous commit failures block the
+  executor. This is not exactly-once execution.
+* The installed-package smoke runner bounds subprocess execution and reports
+  timeout failures instead of waiting indefinitely on dependency installation.
+
+### Changed
+
+* `PostgresReplayStore` now accepts a pool with `connect()` and owns the
+  claim transaction. This replaces the callback form present only on the
+  unpublished 1.4.0 development branch; published 1.3.0 has no PostgreSQL
+  replay adapter. Pass the application `pg.Pool` directly.
 
 ### Security
 
