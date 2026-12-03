@@ -118,3 +118,40 @@ jobs:
             sleep 1
           done
           curl --fail --silent --show-error http://127.0.0.1:18787/ready
+
+  n8n-community-node:
+    name: n8n community node / Node ${{ matrix.node-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [20, 22, 24]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: n8n-nodes-besa/package-lock.json
+
+      - name: Install dependencies without lifecycle scripts
+        working-directory: n8n-nodes-besa
+        run: npm ci --ignore-scripts
+
+      - name: Audit production dependency surface
+        working-directory: n8n-nodes-besa
+        run: npm audit --omit=dev
+
+      - name: Build, test, lint, and inspect package
+        working-directory: n8n-nodes-besa
+        run: |
+          npm run build
+          npm test
+          npm run lint
+          npm run pack:check
