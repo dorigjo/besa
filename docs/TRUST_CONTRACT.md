@@ -118,9 +118,11 @@ no vendor certification is implied.
 Use parseArtifactJson at every untrusted JSON boundary before object verification.
 The decoder vectors and SPEC define exact Unicode and decimal semantics; input
 that another parser already collapsed cannot be retroactively made unambiguous.
-No new cryptography, database, telemetry, dashboard or hosted dependency is added.
-Offline receipt verification remains stateless; one-use execution still needs
-deployment-owned atomic state behind ReplayStore.
+No new cryptography, telemetry, dashboard or hosted dependency is added. An
+optional PostgreSQL ReplayStore adapter is available for operators who already
+run a shared database; the driver remains application-supplied. Offline receipt
+verification remains stateless; one-use execution needs deployment-owned
+atomic state behind ReplayStore.
 
 The first external proof target is filesystem-mcp: protect parent mkdir plus a
 single accepted write, exposing no alternate mutation routes. A local prototype,

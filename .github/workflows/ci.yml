@@ -65,6 +65,12 @@ jobs:
           docker pull cr.agentgateway.dev/agentgateway@sha256:60216aafb03d37f94e952ff3d51d2f630a65b10ecaebdc0a864882f92610c45b
           npm run test:e2e:agentgateway
 
+      - name: Verify atomic PostgreSQL replay enforcement
+        if: matrix.node-version == 24
+        run: |
+          docker pull postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+          npm run test:replay:postgres
+
       - name: Smoke test CLI
         run: npm run smoke
 

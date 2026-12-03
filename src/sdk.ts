@@ -50,4 +50,5 @@ export * from "./authority-adapters.js";
 export * from "./pre-execution.js";
 export * from "./pre-execution-runtime.js";
 export * from "./file-replay-store.js";
+export * from "./postgres-replay-store.js";
 export * from "./executor.js";

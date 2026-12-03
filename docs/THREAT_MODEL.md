@@ -42,9 +42,9 @@ stores and sinks are trusted components; isolate them from the agent.
 | Parameter substitution after ALLOW | Request digest covers actual parameters/context; action request/context hashes and constraint values must agree. Wrappers detach and deeply freeze data before awaits. Executors consume that same snapshot. |
 | TOCTOU in admission checks | Authority/policy are reverified after resolver, receipt sink and replay awaits, with a synchronous final check immediately before executor invocation. Expiry, revocation or changed policy blocks the tool. |
 | TOCTOU in external resource state | Not solved by a receipt. Executor must enforce version/ETag/precondition or transactional checks atomically with the side effect. Mutable remote objects and delayed work inside the executor are outside wrapper control. |
-| Replay | New runtime requires enforced atomic action-hash-plus-nonce consumption. Pure admission/audit do not consume state. FileReplayStore coordinates processes/restarts on one trusted local filesystem; distributed deployments require a shared transactional provider. |
+| Replay | New runtime requires enforced atomic action-hash-plus-nonce consumption. Pure admission/audit do not consume state. FileReplayStore coordinates processes/restarts on one trusted local filesystem. Optional PostgresReplayStore uses a unique key and atomic insert on a shared primary; durability across failover requires synchronous replication and operator configuration. |
 | Caller or executor substitution | withBesaExecutor compares host-authenticated agent/principal with the action and requires the configured executor ID in signed hashed context. Caller claims copied from a body/receipt are not authentication. |
-| Replay-state crash or replacement | FileReplayStore exclusively creates and fsyncs a claim; strict mode also syncs directories. Partial claims stay spent. Symlink ancestry and unsupported sync fail closed. Privileged directory replacement, rollback, deletion, NFS semantics and ephemeral storage are outside its boundary. |
+| Replay-state crash or replacement | FileReplayStore exclusively creates and fsyncs a claim; strict mode also syncs directories. Partial claims stay spent. Symlink ancestry and unsupported sync fail closed. PostgresReplayStore depends on durable commit and authoritative-primary semantics. Privileged directory/database rollback, deletion, asynchronous failover, NFS semantics and ephemeral storage are outside its boundary. |
 | Lost side-effect acknowledgement | Consumed claims are not refunded after handler/response failure. The publisher example uses atomic no-replace content addressing for newly admitted retries; other executors require their own transactional/idempotency contract. |
 | Duplicate execution | One replay-store winner attempts execution for a given action/nonce. A consumed nonce is not refunded on failure. Exactly-once business effects require executor-side idempotency or a transaction; a fresh nonce can authorize another attempt. |
 | Forged agent/principal | A pinned normalizer signs identities from externally verified claims. Policy separately grants those identities. Possession of a generic identity or valid access token is not arbitrary action admission. |
@@ -123,7 +123,7 @@ the meaningful authorization boundary.
 | Condition | What Besa can show | What it cannot stop |
 |---|---|---|
 | Executor lies about a result | A trusted recorder signed the supplied result hash and links. | An untrusted recorder fabricating an external effect. |
-| Capability replay in another process or host | The nonce/action binding is visible in artifacts. | Reuse unless an external shared replay store atomically consumes it. |
+| Capability replay in another process or host | The nonce/action binding is visible in artifacts. A configured FileReplayStore on one trusted local filesystem or PostgresReplayStore on one shared primary atomically consumes the claim. | Reuse if executors use isolated stores, inconsistent namespaces, rollback-prone storage, or unsafe asynchronous failover. |
 | Post-write log manipulation | A deleted/altered record can be detected only if another copy, export, or external retention control exists. | An operator with filesystem authority deleting the sole local log. |
 | Clock manipulation | Signed timestamps and local verification time are inspectable. | A compromised clock without an external trusted timestamp source. |
 | Policy/key compromise | A resulting signed decision identifies its issuer. | A trusted compromised signer issuing malicious capabilities. |
@@ -191,9 +191,10 @@ escape-equivalent keys, invalid UTF-8/surrogates and number tokens that lose
 decimal meaning. Raw limits bound work before native grammar parsing. HTTP,
 CLI, file-loader, offline-verification and deterministic fuzz tests exercise
 this boundary; published decoder vectors support independent implementations.
-There is no new outbound request, database or parser fallback. Object-based
-historical verification and frozen signature bytes remain unchanged; it is the
-custom transport integrator's responsibility not to erase ambiguity first.
+This JSON-parsing boundary adds no outbound request or parser fallback.
+Object-based historical verification and frozen signature bytes remain
+unchanged; it is the custom transport integrator's responsibility not to erase
+ambiguity first. An optional PostgreSQL replay adapter is documented separately.
 
 ## Security reporting
 

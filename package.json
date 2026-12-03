@@ -26,6 +26,7 @@
     "smoke": "node scripts/smoke.mjs",
     "smoke:server": "node scripts/server-smoke.mjs",
     "test:e2e:agentgateway": "npm run build && node scripts/agentgateway-e2e.mjs",
+    "test:replay:postgres": "npm run build && node scripts/postgres-replay-e2e.mjs",
     "test:package": "node scripts/package-smoke.mjs",
     "sbom": "npm sbom --sbom-format=cyclonedx",
     "verify:package-surface": "node scripts/verify-package-surface.mjs",
@@ -56,6 +57,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "pg": "^8.16.3",
     "typescript": "^5.6.2"
   },
   "engines": {

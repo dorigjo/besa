@@ -14,6 +14,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 * A three-process local proof that transfers a signed admission artifact to a
   protected executor and verifies linked result evidence in a separate process;
   parameter substitution and replay are rejected without extra handler calls.
+* Optional `PostgresReplayStore` and an exported static schema migration for
+  atomic replay claims across processes sharing one PostgreSQL primary. The SQL
+  driver remains application-supplied; a digest-pinned local integration test
+  covers concurrent claims, restart persistence, namespace separation and
+  fail-closed database outage behavior. This is not exactly-once execution.
 
 ### Security
 

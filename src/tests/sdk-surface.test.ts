@@ -25,6 +25,8 @@ const FROZEN_SDK_SURFACE = [
   "FileReplayStore",
   "GRANT_REASON",
   "InMemoryReplayStore",
+  "POSTGRES_REPLAY_SCHEMA_SQL",
+  "PostgresReplayStore",
   "REASON",
   "REPLAY_REASON",
   "VerificationOnlyReplayStore",

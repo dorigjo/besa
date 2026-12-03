@@ -346,6 +346,68 @@ the action blindly.
 
 ## Replay model
 
+`PostgresReplayStore` is an optional shared-store adapter for deployments
+whose executors use one PostgreSQL primary. It is exported by the SDK but does
+not add a PostgreSQL driver to BESA's runtime dependencies; inject a trusted
+query function (for example, `Pool.query` from `pg`) and call
+`await store.initialize()` before admitting traffic. Provision the fixed table
+once using `POSTGRES_REPLAY_SCHEMA_SQL` with a migration principal; runtime
+initialization only checks that the table is present and does not issue DDL.
+All executors must target
+the same authoritative primary and use the same stable namespace for a given
+security domain. Its primary key and one `INSERT ... ON CONFLICT DO NOTHING`
+statement provide the atomic winner; the claim is committed before the
+protected callback can run. Connection errors and ambiguous database results
+fail closed. The integration test uses separate Node processes and a pinned
+local PostgreSQL container: `npm run test:replay:postgres`.
+
+Provision the schema once using a migration principal (the SQL is static and
+contains no caller input):
+
+```ts
+import { POSTGRES_REPLAY_SCHEMA_SQL } from "@dorigjo/besa";
+
+await migrationPool.query(POSTGRES_REPLAY_SCHEMA_SQL);
+```
+
+Minimal runtime wiring (install `pg` in the application, not in BESA):
+
+```ts
+import { readFileSync } from "node:fs";
+import { Pool } from "pg";
+import { PostgresReplayStore } from "@dorigjo/besa";
+
+const pool = new Pool({
+  connectionString: process.env.BESA_REPLAY_DATABASE_URL,
+  ssl: { ca: readFileSync(process.env.BESA_REPLAY_CA_FILE!), rejectUnauthorized: true },
+});
+const replayStore = new PostgresReplayStore(
+  (sql, values) => pool.query(sql, values),
+  { namespace: "payments-prod" },
+);
+await replayStore.initialize();
+// Pass replayStore into withBesaExecutor; close the pool during shutdown.
+```
+
+Give the runtime role only the insert permission and the narrow column reads
+needed by the unique conflict target and returned digest; keep migration/DDL
+rights separate. The role should have no unrelated database privileges.
+
+This guarantee depends on the operator's database configuration: use durable
+storage with `fsync=on`, `synchronous_commit=on`, authenticated TLS connections
+with certificate verification, restricted table privileges, and synchronous
+replication/failover if claims must survive primary loss. Asynchronous replica
+promotion can lose an acknowledged claim and permit replay. Do not use a
+read-replica, eventually consistent proxy, or per-process database. Namespace
+separation is operator-configured and does not replace tenant authorization.
+Rows are deliberately not deleted by the adapter; an operator-managed retention
+process must not remove claims before the corresponding admission can no longer
+be presented. A crash after claim commit but before/during the external action
+spends the nonce without proving completion. This is at-most-once admission,
+not exactly-once side effects; use destination idempotency/transactions where
+needed. The local FileReplayStore remains appropriate for one trusted local
+filesystem, while in-memory storage is limited to one process lifetime.
+
 The nonce is cryptographically bound to the action but that alone is not
 global replay prevention.
 
@@ -354,7 +416,8 @@ global replay prevention.
 | `VerificationOnlyReplayStore` | `detect-only` | Reports that one-time use is not enforced. Useful only when external controls own replay handling. |
 | `InMemoryReplayStore` | `enforce` | Atomic one-time consumption within one process until expiry. It is bounded and fails closed at capacity. It does not survive restart or coordinate hosts. |
 | `FileReplayStore` | `enforce` | Exclusive persisted claim across processes sharing one trusted local directory; survives process restart. Strict default requires file and directory fsync support. Not distributed or an execution-result cache. |
-| Customer-provided `ReplayStore` | `enforce` | Required for durable or distributed one-time-use semantics. Its atomicity, availability, durability, and access control are customer responsibilities. |
+| `PostgresReplayStore` | `enforce` | Atomic single-winner claim across processes using the same PostgreSQL primary and namespace. HA durability depends on synchronous replication and storage configuration. Not exactly-once execution. |
+| Other customer-provided `ReplayStore` | `enforce` | May implement alternative durable or distributed semantics. Its atomicity, availability, durability, and access control are customer responsibilities. |
 
 When `replayRequirement` is `enforce`, any store that cannot atomically consume
 the key fails closed before the handler executes. Do not represent a
