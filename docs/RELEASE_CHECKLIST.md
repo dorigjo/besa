@@ -103,6 +103,9 @@ git diff --cached --name-only
 - [ ] No independent security audit or public Besa-operated verifier is implied.
 - [ ] No `.besa/`, key, token, generated artifact, or unrelated local directory
       is staged.
+- [ ] GitHub Pages uses the Actions publishing source. The repository's
+      `Publish GitHub Pages` workflow runs only by manual dispatch on `main`,
+      and its deploy job requires the explicit `YES` confirmation input.
 - [ ] Four review passes are complete: protocol/crypto, runtime/MCP/replay,
       Hosted Verifier/deployment, and backward compatibility/release surface.
 - [ ] Lint and Docker results are reported only if actually executed; this
