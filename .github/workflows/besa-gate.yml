@@ -9,6 +9,7 @@ on:
       - 'scripts/**'
       - 'tests/**'
       - 'examples/**'
+      - 'CHANGELOG.md'
       - 'package.json'
       - 'package-lock.json'
       - 'tsconfig.json'
