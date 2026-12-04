@@ -11,6 +11,7 @@ on:
       - 'examples/**'
       - 'CHANGELOG.md'
       - '.github/dependabot.yml'
+      - '.github/workflows/pages-manual-deploy.yml'
       - 'package.json'
       - 'package-lock.json'
       - 'tsconfig.json'
