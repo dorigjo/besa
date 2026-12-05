@@ -321,22 +321,10 @@ jobs:
             echo 'OIDC dry run succeeded; no package was published.'
             exit 0
           fi
-          echo 'npm publish succeeded; checking immutable registry metadata and provenance.'
-          for attempt in 1 2 3; do
-            metadata=$(npm view "@dorigjo/besa@$VERSION" version dist.integrity dist.attestations --json --registry=https://registry.npmjs.org) || metadata=''
-            if jq -e --arg v "$VERSION" --arg i "$INTEGRITY" \
-                '.version == $v and ."dist.integrity" == $i and (."dist.attestations".url | type == "string")' \
-                <<< "$metadata" >/dev/null && \
-                test "$(npm view @dorigjo/besa dist-tags.latest --registry=https://registry.npmjs.org)" = "$VERSION"; then
-              exit 0
-            fi
-            sleep 5
-          done
-          echo 'Publish returned success; registry verification failed. Check npm before any retry.' >&2
-          exit 1
+          echo 'npm publish succeeded; public registry verification runs as a separate read-only job.'
 
   verify-public-install:
-    if: inputs.verify_registry || (inputs.publish && !inputs.probe_oidc && needs.publish.result == 'success')
+    if: ${{ always() && needs.qualify.result == 'success' && (inputs.verify_registry || (inputs.publish && !inputs.probe_oidc && needs.publish.result == 'success')) }}
     needs: [qualify, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -365,27 +353,40 @@ jobs:
           let last = "no response";
           for (let attempt = 1; attempt <= 8; attempt++) {
             try {
-              const response = await fetch(`https://registry.npmjs.org/@dorigjo%2fbesa/${version}`, {
-                headers: { accept: "application/json" },
-                redirect: "error",
-                signal: AbortSignal.timeout(10000),
-              });
-              if (!response.ok) {
-                last = `HTTP ${response.status}`;
+              const [versionResponse, packageResponse] = await Promise.all([
+                fetch(`https://registry.npmjs.org/@dorigjo%2fbesa/${version}`, {
+                  headers: { accept: "application/json" },
+                  redirect: "error",
+                  signal: AbortSignal.timeout(10000),
+                }),
+                fetch("https://registry.npmjs.org/@dorigjo%2fbesa", {
+                  headers: { accept: "application/json" },
+                  redirect: "error",
+                  signal: AbortSignal.timeout(10000),
+                }),
+              ]);
+              if (!versionResponse.ok || !packageResponse.ok) {
+                last = `version HTTP ${versionResponse.status}; package HTTP ${packageResponse.status}`;
               } else {
-                const metadata = await response.json();
+                const [metadata, packageMetadata] = await Promise.all([
+                  versionResponse.json(), packageResponse.json(),
+                ]);
                 const integrity = metadata?.dist?.integrity;
                 const provenance = metadata?.dist?.attestations?.url;
+                const provenanceUrl = typeof provenance === "string" ? new URL(provenance) : null;
                 if (metadata?.name === "@dorigjo/besa" && metadata?.version === version &&
-                    integrity === expected && typeof provenance === "string" && provenance.startsWith("https://")) {
-                  console.log(`Registry version ${version}, SHA-512 integrity and provenance reference verified.`);
-                  console.log(`Provenance reference host: ${new URL(provenance).host}`);
+                    integrity === expected && provenanceUrl?.protocol === "https:" &&
+                    provenanceUrl.host === "registry.npmjs.org" &&
+                    packageMetadata?.name === "@dorigjo/besa" &&
+                    packageMetadata?.["dist-tags"]?.latest === version) {
+                  console.log(`Registry version ${version}, latest tag, SHA-512 integrity and provenance reference verified.`);
+                  console.log(`Provenance reference host: ${provenanceUrl.host}`);
                   console.log(`Registry verification attempts: ${attempt}`);
                   await import("node:fs/promises").then(fs => fs.appendFile(process.env.GITHUB_OUTPUT,
                     `version=${version}\nintegrity=${integrity}\n`));
                   process.exit(0);
                 }
-                last = "metadata mismatch or provenance reference unavailable";
+                last = "metadata, latest tag, integrity, or provenance reference mismatch";
               }
             } catch (error) {
               last = error?.name === "TimeoutError" ? "request timeout" : "registry request failed";
@@ -406,3 +407,15 @@ jobs:
       - run: npm run test:package
         env:
           BESA_REGISTRY_VERSION: ${{ needs.qualify.outputs.version }}
+      - name: Verify npm package signature and provenance
+        env:
+          VERSION: ${{ needs.qualify.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          consumer=$(mktemp -d "$RUNNER_TEMP/besa-signature-check.XXXXXX")
+          trap 'rm -rf -- "$consumer"' EXIT
+          printf '{"private":true,"version":"1.0.0"}\n' > "$consumer/package.json"
+          npm install --prefix "$consumer" --ignore-scripts --no-audit --no-fund \
+            --registry=https://registry.npmjs.org "@dorigjo/besa@$VERSION"
+          (cd "$consumer" && npm audit signatures --registry=https://registry.npmjs.org)
