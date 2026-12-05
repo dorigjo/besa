@@ -60,7 +60,8 @@ test('onboarding: shipped demo and example manifest complete the real CLI/node c
 	await copyFile(manifestUrl, join(directory, 'examples', 'manifest.yaml'));
 	const sdkUrl = import.meta.resolve('@dorigjo/besa');
 	const packageJson = JSON.parse(await readFile(new URL('../package.json', sdkUrl), 'utf8'));
-	assert.equal(packageJson.version, '1.3.0');
+	const integrationPackage = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
+	assert.equal(packageJson.version, integrationPackage.devDependencies['@dorigjo/besa']);
 	const publicManifest = await readFile(new URL('../examples/manifest.yaml', sdkUrl), 'utf8');
 	const repositoryManifest = await readFile(manifestUrl, 'utf8');
 	assert.equal(publicManifest.replace(/\r\n/g, '\n'), repositoryManifest.replace(/\r\n/g, '\n'));
