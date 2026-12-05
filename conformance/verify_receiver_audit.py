@@ -65,6 +65,7 @@ def signed(openssl, value, domain, name, store, issued, verification_time):
     anchors = [item for item in store["keys"] if item.get("publicKeyId") == key_id]
     require(len(anchors) == 1, "UNTRUSTED_SIGNER")
     anchor = anchors[0]
+    fields(anchor, "publicKey publicKeyId addedAt status")
     matches(anchor, {"publicKey": value[name], "status": "active"}, "UNTRUSTED_SIGNER")
     require(utc(anchor["addedAt"]) <= utc(value[issued]) <= verification_time, "SIGNER_TIME_INVALID")
     signature = key_bytes(value["signature"])
