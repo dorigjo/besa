@@ -26,22 +26,37 @@ imports. The 1.4.0 tarball is a local candidate until its release is approved.
 The command starts three separate local Node processes and exchanges bounded
 JSON artifacts through a fresh temporary directory:
 
-1. Operator A creates a signed external-authority assertion and exact-action
-   ALLOW admission receipt.
-2. Operator B verifies the receipt at the protected executor, writes one file
-   inside that temporary directory, and signs evidence for the supplied result.
-   It then rejects a changed parameter and a replay; the handler call count
-   remains one.
-3. Operator C runs the BESA verifiers in a separate process using only public
-   trust material, then emits a machine-readable verification report.
+1. Operator A signs a principal-to-agent delegation limited to publishing a
+   staging artifact, normalizes that delegated authority, and issues an ALLOW
+   receipt for the exact operation, resource, and content.
+2. Operator B uses locally configured trust anchors, policy, audience, and
+   executor identity. A receipt from an untrusted key (even with the same issuer
+   label), missing authority, changed content, a wrong audience or executor,
+   an expired receipt, and a replay cause zero protected handler invocations.
+   The permitted action writes one temporary file and produces signed
+   execution evidence.
+3. Operator C verifies the admission and delegation, pins the expected
+   executor and recorder, verifies the linked execution evidence, and emits
+   JSON. The verifier does not read the file written by the executor.
 
 The package smoke test runs this example from a fresh installed-package
 directory so package exports and example imports are exercised together.
 
-Pass `--keep` to retain the proof bundle path printed by the command. The bundle
-contains public trust data and signed artifacts only; it contains no private
-keys. Do not treat the included demonstration trust configuration as an
-independent endorsement of its test keys.
+Pass `--keep` to retain both paths printed by the command (`proofBundle` and
+`verifierTrust`). Verify just those two local files from a separate process:
+
+```sh
+node examples/cross-operator-proof.mjs verify /path/to/proof-bundle.json /path/to/verifier-trust.json
+```
+
+In an installed package, use the same path under
+`node_modules/@dorigjo/besa/`. Exits 0 only for a verified ALLOW plus linked
+execution evidence; denial, invalid input, or untrusted artifacts exit 1.
+The verifier reports historical validity, not permission to execute now.
+The proof bundle contains neither trust configuration nor private keys.
+In a real integration provision the trust configuration independently; never
+take it from the evidence sender. The launcher models that exchange with
+ephemeral test keys. It does not establish a production trust relationship.
 
 This is a reproducible local reference flow, not three independent customers,
 operators, or production services. The launcher models host-authenticated
@@ -52,7 +67,26 @@ prevention. The file write is a temporary local effect. Signed execution
 evidence binds the recorder-supplied result but does not prove an external
 business system performed that effect. No network calls are made.
 
-The artifacts retain the existing BESA admission and evidence schemas. The
-example composes `admitPreExecution`, `withBesaExecutor`,
-`verifyPreExecutionAdmission`, and `verifyActionEvidence`; it introduces no new
-signature format or cryptographic primitive.
+The example's transport-only proof bundle has a new version because its files
+separate trust from artifacts. The signed artifacts and SDK schemas are
+unchanged. This still uses the BESA SDK in all three roles. It proves
+process and key separation, not conformance between independent
+implementations or independence from the recorder's stated result.
+
+## Independent receipt vector check
+
+From a checkout, Python 3 and OpenSSL 3.x can independently check the frozen
+ALLOW and DENY receipt vectors without Node.js or the SDK:
+
+```sh
+python conformance/check_pre_execution_v1.py
+```
+
+Use `--openssl /path/to/openssl` if it is not on PATH. The checker verifies
+domain-separated Ed25519 signatures with the pinned fixture key, policy,
+request, action and receipt digests, and rejection of changed signed bodies
+and request binding. Its canonicalization is restricted to printable ASCII
+and safe integers, which covers these fixtures. It does not validate general
+schemas, live trust, delegation, execution evidence, or replay; use the full
+BESA conformance suite for those checks. This is independent cryptographic
+vector coverage, not an independent production implementation.

@@ -1,245 +1,236 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, fstatSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  addTrustAnchor,
-  admitPreExecution,
-  createExternalAuthority,
-  emptyTrustStore,
-  generateKeyPair,
-  hashActionPolicy,
-  hashPreExecutionReceipt,
-  hashRequest,
-  InMemoryReplayStore,
-  parseArtifactJson,
-  verifyActionEvidence,
-  verifyPreExecutionAdmission,
-  withBesaExecutor,
+  addTrustAnchor, admitPreExecution, createDelegation, emptyTrustStore, generateKeyPair,
+  hashActionPolicy, hashPreExecutionReceipt, hashRequest, InMemoryReplayStore,
+  normalizeDelegationAuthority, parseArtifactJson, publicKeyId, verifyActionEvidence,
+  verifyPreExecutionAdmission, withBesaExecutor,
 } from "@dorigjo/besa";
 
 const script = fileURLToPath(import.meta.url);
+const format = "besa-cross-operator-proof-bundle-v2";
 const asJson = (value) => `${JSON.stringify(value, null, 2)}\n`;
-const readJson = (path) => parseArtifactJson(readFileSync(path));
 const writeJson = (path, value) => writeFileSync(path, asJson(value), { flag: "wx", mode: 0o600 });
-const inputPath = (root) => join(root, "admission.json");
-const executionPath = (root) => join(root, "execution.json");
-const verificationPath = (root) => join(root, "verification.json");
-const outputPath = (root) => join(root, "artifact.txt");
+const principalId = "principal:platform";
+const agentId = "agent:release-bot";
+const audience = "https://tools.example/artifacts";
+const executorId = "executor:staging-artifact-store";
+const constraints = { exact: { environment: "staging" }, maximums: {} };
+const policy = {
+  version: 1,
+  policyId: "artifact-publish-staging-v1",
+  delegationRequired: true,
+  rules: [{
+    ruleId: "staging-publish", principals: [principalId], agents: [agentId],
+    tools: ["artifact.publish"], operations: ["publish"], resources: ["artifact:staging"],
+    allowedScopes: ["artifact:write"], maxRisk: "medium", constraints,
+  }],
+};
 
-function runOperator(role, root) {
-  execFileSync(process.execPath, [script, role, root], { stdio: "pipe", encoding: "utf8" });
+function readJson(path) {
+  const fd = openSync(path, "r");
+  try {
+    if (!fstatSync(fd).isFile()) throw new TypeError("expected a regular file");
+    const bytes = Buffer.alloc(1_048_577);
+    let length = 0;
+    while (length < bytes.length) {
+      const read = readSync(fd, bytes, length, bytes.length - length, null);
+      if (read === 0) break;
+      length += read;
+    }
+    return parseArtifactJson(bytes.subarray(0, length));
+  } finally {
+    closeSync(fd);
+  }
 }
 
-function issuer(root) {
+function runOperator(args, setup) {
+  return execFileSync(process.execPath, [script, ...args], {
+    input: setup === undefined ? "" : asJson(setup), encoding: "utf8", timeout: 15_000,
+  });
+}
+
+function issuer(root, { trust, issuerKey, normalizerKey, principalKey, agentPublicKey }) {
   const now = new Date();
   const issuedAt = now.toISOString();
-  const notBefore = new Date(now.getTime() - 60_000).toISOString();
   const expiresAt = new Date(now.getTime() + 300_000).toISOString();
-  const issuerKey = generateKeyPair();
-  const normalizerKey = generateKeyPair();
-  const principalId = "principal:platform";
-  const agentId = "agent:release-bot";
-  const audience = "https://tools.example/artifacts";
-  const executorId = "executor:staging-artifact-store";
-  const policy = {
-    version: 1,
-    policyId: "artifact-publish-staging-v1",
-    delegationRequired: false,
-    rules: [{
-      ruleId: "staging-publish",
-      principals: [principalId],
-      agents: [agentId],
-      tools: ["artifact.publish"],
-      operations: ["publish"],
-      resources: ["artifact:staging"],
-      allowedScopes: ["artifact:write"],
-      maxRisk: "medium",
-      constraints: { exact: { environment: "staging" }, maximums: {} },
-    }],
-  };
   const parameters = { content: "BESA protected artifact", environment: "staging" };
   const context = { executorId, route: "artifact-store/staging" };
   const request = {
-    requestVersion: 1,
-    parameters,
-    context,
-    audience,
-    requestedAt: issuedAt,
+    requestVersion: 1, parameters, context, audience, requestedAt: issuedAt,
     policy: { id: policy.policyId, version: 1, hash: hashActionPolicy(policy) },
     action: {
-      artifactVersion: 1,
-      principalId,
-      agentId,
-      authority: "authority:ci-platform",
-      tool: "artifact.publish",
-      operation: "publish",
-      resource: "artifact:staging",
-      requestHash: hashRequest(parameters),
-      scopes: ["artifact:write"],
-      constraints: { environment: "staging" },
-      expiresAt,
-      nonce: "cross_operator_0123456789abcdef",
-      riskClass: "medium",
-      contextHash: hashRequest(context),
+      artifactVersion: 1, principalId, agentId, authority: "authority:ci-platform",
+      tool: "artifact.publish", operation: "publish", resource: "artifact:staging",
+      requestHash: hashRequest(parameters), contextHash: hashRequest(context),
+      scopes: ["artifact:write"], constraints: constraints.exact,
+      expiresAt, nonce: "cross_operator_0123456789abcdef", riskClass: "medium",
     },
   };
-  const authority = createExternalAuthority({
-    artifactVersion: 1,
-    mechanism: "mcp-ema-access-token",
-    principalId,
-    agentId,
-    issuer: "authority:ci-platform",
-    audience,
-    tools: ["artifact.publish"],
-    operations: ["publish"],
-    resources: ["artifact:staging"],
-    scopes: ["artifact:write"],
-    constraints: { exact: { environment: "staging" }, maximums: {} },
-    notBefore,
-    expiresAt,
-    assertionDigest: "a".repeat(64),
-    delegationChainHash: null,
-  }, { id: "normalizer:ci-platform", keyPair: normalizerKey, issuedAt });
-  const trustStore = addTrustAnchor(emptyTrustStore(), issuerKey.publicKeyDer, notBefore);
-  const authorityTrustStore = addTrustAnchor(emptyTrustStore(), normalizerKey.publicKeyDer, notBefore);
-  const input = { request, authority };
-  const receipt = admitPreExecution(input, {
-    policy,
-    audience,
-    issuerId: "admission:ci-platform",
-    keyPair: issuerKey,
-    trustStore,
-    authorityTrustStore,
-  }, now);
+  const delegationChain = [createDelegation({
+    issuerId: principalId, subjectId: agentId, subjectPublicKey: agentPublicKey,
+    allowedOperations: ["publish"], allowedResources: ["artifact:staging"],
+    scopes: ["artifact:write"], constraints, issuedAt, notBefore: issuedAt, expiresAt,
+    parentDelegationHash: null,
+  }, principalKey)];
+  const authority = normalizeDelegationAuthority(delegationChain, request.action, {
+    issuer: "authority:ci-platform", audience, normalizerId: "normalizer:ci-platform",
+    keyPair: normalizerKey, clock: () => now, trustStore: trust.delegationTrustStore,
+    authenticatedAgentId: agentId,
+  });
+  const input = { request, authority, delegationChain };
+  const issuerId = "admission:ci-platform";
+  const receipt = admitPreExecution(input, { ...trust, issuerId, keyPair: issuerKey }, now);
   assert.equal(receipt.decision, "allow");
-  writeJson(inputPath(root), { format: "besa-pre-execution-bundle-v1", input, receipt,
-    policy, audience, trustStore, authorityTrustStore });
+  writeJson(join(root, "admission.json"), { input, receipt });
+
+  const alternate = generateKeyPair();
+  const untrustedReceipt = admitPreExecution(input, {
+    ...trust, issuerId, keyPair: alternate,
+    trustStore: addTrustAnchor(emptyTrustStore(), alternate.publicKeyDer, issuedAt),
+  }, now);
+  assert.equal(untrustedReceipt.decision, "allow");
+  writeJson(join(root, "untrusted-admission.json"), untrustedReceipt);
 }
 
-async function executor(root) {
-  const bundle = readJson(inputPath(root));
-  const recorderKey = generateKeyPair();
-  const caller = { principalId: "principal:platform", agentId: "agent:release-bot" };
+async function executor(root, { trust, recorderKey }) {
+  const { input, receipt } = readJson(join(root, "admission.json"));
+  const caller = { principalId, agentId };
   let handlerCalls = 0;
   let evidence;
-  const guarded = withBesaExecutor({
-    policy: bundle.policy,
-    audience: bundle.audience,
-    trustStore: bundle.trustStore,
-    authorityTrustStore: bundle.authorityTrustStore,
-    executorId: "executor:staging-artifact-store",
-    recorderId: "recorder:artifact-store",
-    evidenceKeyPair: recorderKey,
+  const config = {
+    ...trust, executorId, recorderId: "recorder:artifact-store", evidenceKeyPair: recorderKey,
     replayStore: new InMemoryReplayStore(),
     admissionSink: { async append() {} },
     evidenceSink: { async append(record) { evidence = record.evidence; } },
-  }, (verified) => {
-    handlerCalls += 1;
+  };
+  const execute = (verified) => {
+    handlerCalls++;
     const content = verified.request.parameters.content;
-    writeFileSync(outputPath(root), content, { flag: "wx", mode: 0o600 });
+    writeFileSync(join(root, "artifact.txt"), content, { flag: "wx", mode: 0o600 });
     return { stored: true, resource: verified.request.action.resource, bytes: Buffer.byteLength(content) };
-  });
+  };
+  const guarded = withBesaExecutor(config, execute);
 
-  const result = await guarded(bundle.input, bundle.receipt, caller);
+  const changed = structuredClone(input);
+  changed.request.parameters.content = "substituted content";
+  await assert.rejects(guarded(input, readJson(join(root, "untrusted-admission.json")), caller),
+    { reasonCode: "TRUST_ADMISSION_ISSUER_UNTRUSTED" });
+  await assert.rejects(guarded(changed, receipt, caller), { reasonCode: "ADMISSION_REQUEST_MISMATCH" });
+  await assert.rejects(guarded({ ...input, authority: null }, receipt, caller),
+    { reasonCode: "ADMISSION_REQUEST_MISMATCH" });
+  await assert.rejects(withBesaExecutor({ ...config, audience: "https://tools.example/other" }, execute)(input, receipt, caller),
+    { reasonCode: "ADMISSION_REQUEST_MISMATCH" });
+  await assert.rejects(withBesaExecutor({ ...config, executorId: "executor:other" }, execute)(input, receipt, caller),
+    { reasonCode: "ADMISSION_EXECUTOR_MISMATCH" });
+  await assert.rejects(withBesaExecutor({ ...config, clock: () => new Date(receipt.expiresAt) }, execute)(input, receipt, caller),
+    { reasonCode: "EXPIRY_ACTION_EXPIRED" });
+  assert.equal(handlerCalls, 0, "denied inputs must not invoke the executor");
+
+  const result = await guarded(input, receipt, caller);
   assert.ok(evidence, "executor must write signed result evidence");
-
-  const mutatedInput = structuredClone(bundle.input);
-  mutatedInput.request.parameters.content = "substituted content";
-  let mutationRejected = false;
-  try { await guarded(mutatedInput, bundle.receipt, caller); }
-  catch { mutationRejected = true; }
-
-  let replayRejected = false;
-  try { await guarded(bundle.input, bundle.receipt, caller); }
-  catch { replayRejected = true; }
-
-  assert.equal(mutationRejected, true);
-  assert.equal(replayRejected, true);
-  assert.equal(handlerCalls, 1, "mutation and replay must not invoke the executor again");
-  assert.equal(readFileSync(outputPath(root), "utf8"), bundle.input.request.parameters.content);
-
-  const verificationTrustStore = addTrustAnchor(bundle.trustStore, recorderKey.publicKeyDer,
-    new Date().toISOString());
-  writeJson(executionPath(root), {
-    result: result.result,
-    evidence,
-    recorderTrustStore: verificationTrustStore,
-    handlerCalls,
-    mutationRejected,
-    replayRejected,
-  });
+  assert.equal(handlerCalls, 1, "allow must invoke the executor exactly once");
+  await assert.rejects(guarded(input, receipt, caller), { reasonCode: "REPLAY_DETECTED" });
+  assert.equal(handlerCalls, 1, "replay must not invoke the executor again");
+  writeJson(join(root, "execution.json"), { result: result.result, evidence });
+  process.stdout.write(asJson({
+    handlerCalls, deniedHandlerCalls: handlerCalls - 1, untrustedIssuerRejected: true,
+    invalidAuthorityRejected: true, wrongAudienceRejected: true, wrongExecutorRejected: true, expiredRejected: true,
+    mutationRejected: true, replayRejected: true,
+    effectMatchesAuthorizedInput: readFileSync(join(root, "artifact.txt"), "utf8") === input.request.parameters.content,
+  }));
 }
 
-function verifier(root) {
-  const bundle = readJson(inputPath(root));
-  const execution = readJson(executionPath(root));
-  const admission = verifyPreExecutionAdmission(bundle.receipt, bundle.input, {
-    policy: bundle.policy,
-    audience: bundle.audience,
-    trustStore: bundle.trustStore,
-    authorityTrustStore: bundle.authorityTrustStore,
-  }, new Date(), "audit");
-  const executionEvidence = verifyActionEvidence(execution.evidence, {
-    action: bundle.input.request.action,
-    capability: bundle.receipt.capability,
-    result: execution.result,
-    trustStore: execution.recorderTrustStore,
-    receiptHash: hashPreExecutionReceipt(bundle.receipt),
-  });
-  const report = {
+function verifyBundle(bundle, trust) {
+  if (bundle.format !== format) throw new TypeError("unknown bundle format");
+  const { admission: { input, receipt }, execution } = bundle;
+  const admission = verifyPreExecutionAdmission(receipt, input, trust, new Date(), "audit");
+  const allowed = admission.valid && admission.receipt?.decision === "allow";
+  let executionEvidence = { valid: false, reasonCode: "ADMISSION_NOT_VERIFIED_ALLOW" };
+  if (allowed) {
+    if (execution.evidence?.recorderPublicKeyId !== trust.recorderPublicKeyId) {
+      executionEvidence.reasonCode = "RECORDER_PIN_MISMATCH";
+    } else if (execution.evidence?.executorId !== trust.executorId ||
+        input.request.context.executorId !== trust.executorId) {
+      executionEvidence.reasonCode = "EXECUTOR_PIN_MISMATCH";
+    } else {
+      executionEvidence = verifyActionEvidence(execution.evidence, {
+        action: input.request.action, capability: admission.receipt.capability,
+        result: execution.result, trustStore: trust.executionTrustStore,
+        receiptHash: hashPreExecutionReceipt(admission.receipt),
+      });
+    }
+  }
+  return {
     verifier: "operator-c-offline-verifier",
     admissionValid: admission.valid,
     admissionDecision: admission.receipt?.decision ?? null,
     admissionReason: admission.reasonCode,
+    delegationBound: allowed && admission.receipt.delegationChainHash !== null,
     executionEvidenceValid: executionEvidence.valid,
     executionEvidenceReason: executionEvidence.reasonCode,
-    handlerCalls: execution.handlerCalls,
-    mutationRejected: execution.mutationRejected,
-    replayRejected: execution.replayRejected,
-    effectMatchesAuthorizedInput: existsSync(outputPath(root)) &&
-      readFileSync(outputPath(root), "utf8") === bundle.input.request.parameters.content,
-    privateKeysProvided: false,
-    networkUsed: false,
+    executionAuthorizedNow: false,
   };
-  assert.equal(report.admissionValid, true);
-  assert.equal(report.admissionDecision, "allow");
-  assert.equal(report.executionEvidenceValid, true);
-  assert.equal(report.handlerCalls, 1);
-  assert.equal(report.mutationRejected, true);
-  assert.equal(report.replayRejected, true);
-  assert.equal(report.effectMatchesAuthorizedInput, true);
-  writeJson(verificationPath(root), report);
 }
 
-function main() {
-  const role = process.argv[2];
-  const root = process.argv[3];
-  if (role === "issuer") return issuer(root);
-  if (role === "executor") return executor(root);
-  if (role === "verifier") return verifier(root);
-  const keep = process.argv.includes("--keep");
+function demo(keep) {
   const workspace = mkdtempSync(join(tmpdir(), "besa-cross-operator-"));
+  let complete = false;
   try {
-    runOperator("issuer", workspace);
-    runOperator("executor", workspace);
-    runOperator("verifier", workspace);
-    const report = readJson(verificationPath(workspace));
-    const bundle = {
-      format: "besa-cross-operator-proof-bundle-v1",
-      admission: readJson(inputPath(workspace)),
-      execution: readJson(executionPath(workspace)),
-      verification: report,
+    // Fixture provisioning models an out-of-band public-key exchange. Only
+    // ephemeral signing keys go over stdin to the role that needs them.
+    const issuerKey = generateKeyPair();
+    const normalizerKey = generateKeyPair();
+    const principalKey = generateKeyPair();
+    const recorderKey = generateKeyPair();
+    const at = new Date().toISOString();
+    const pin = (key) => addTrustAnchor(emptyTrustStore(), key.publicKeyDer, at);
+    const trust = {
+      policy, audience, trustStore: pin(issuerKey), authorityTrustStore: pin(normalizerKey),
+      delegationTrustStore: pin(principalKey),
     };
-    writeJson(join(workspace, "proof-bundle.json"), bundle);
-    process.stdout.write(`${JSON.stringify({ ...report, proofBundle: keep ? join(workspace, "proof-bundle.json") : undefined })}\n`);
-    if (!keep) rmSync(workspace, { recursive: true, force: true });
-  } catch (error) {
-    if (!keep) rmSync(workspace, { recursive: true, force: true });
-    throw error;
+    const trustPath = join(workspace, "verifier-trust.json");
+    writeJson(trustPath, {
+      ...trust, executorId, recorderPublicKeyId: publicKeyId(recorderKey.publicKeyDer),
+      executionTrustStore: addTrustAnchor(trust.trustStore, recorderKey.publicKeyDer, at),
+    });
+    runOperator(["issuer", workspace], {
+      trust, issuerKey, normalizerKey, principalKey, agentPublicKey: generateKeyPair().publicKeyDer,
+    });
+    const observations = parseArtifactJson(runOperator(["executor", workspace], { trust, recorderKey }));
+    const proofPath = join(workspace, "proof-bundle.json");
+    writeJson(proofPath, {
+      format, admission: readJson(join(workspace, "admission.json")), execution: readJson(join(workspace, "execution.json")),
+    });
+    const report = parseArtifactJson(runOperator(["verify", proofPath, trustPath]));
+    assert.equal(report.executionEvidenceValid, true);
+    assert.equal(report.delegationBound, true);
+    assert.equal(observations.effectMatchesAuthorizedInput, true);
+    complete = true;
+    process.stdout.write(`${JSON.stringify({
+      ...report, ...observations, privateKeysProvided: false, networkUsed: false,
+      ...(keep ? { proofBundle: proofPath, verifierTrust: trustPath } : {}),
+    })}\n`);
+  } finally {
+    if (!keep || !complete) rmSync(workspace, { recursive: true, force: true });
   }
 }
 
-await main();
+const [role, first, second] = process.argv.slice(2);
+if (role === "issuer") issuer(first, parseArtifactJson(readFileSync(0)));
+else if (role === "executor") await executor(first, parseArtifactJson(readFileSync(0)));
+else if (role === "verify") {
+  try {
+    const report = verifyBundle(readJson(first), readJson(second));
+    process.stdout.write(asJson(report));
+    if (!report.executionEvidenceValid) process.exitCode = 1;
+  } catch {
+    process.stdout.write(asJson({ executionEvidenceValid: false, executionEvidenceReason: "INVALID_PROOF_INPUT" }));
+    process.exitCode = 1;
+  }
+} else if (role === undefined || role === "--keep") demo(role === "--keep");
+else throw new TypeError("expected --keep or verify <bundle> <trust>");
