@@ -91,9 +91,62 @@ def delegation_constraints_narrow(parent, child):
                 canonical_ascii(child_constraints["exact"][key]) == canonical_ascii(value)
                 for key, value in parent_constraints["exact"].items()), "DELEGATION_WIDENING")
     require(all(key in child_constraints["maximums"] and
-                type(child_constraints["maximums"][key]) in (int, float) and
+                type(child_constraints["maximums"][key]) is int and
                 child_constraints["maximums"][key] <= value
                 for key, value in parent_constraints["maximums"].items()), "DELEGATION_WIDENING")
+
+
+def validate_constraint_json(value, depth=0):
+    require(depth <= 64, "INVALID_DELEGATION_CONSTRAINTS")
+    if isinstance(value, str):
+        require(0 < len(value) <= 16_384 and value == value.strip(),
+                "INVALID_DELEGATION_CONSTRAINTS")
+    elif isinstance(value, list):
+        for item in value:
+            validate_constraint_json(item, depth + 1)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            require(isinstance(key, str) and 0 < len(key) <= 256 and key == key.strip(),
+                    "INVALID_DELEGATION_CONSTRAINTS")
+            validate_constraint_json(item, depth + 1)
+    elif type(value) is int:
+        require(abs(value) <= 2**53 - 1, "INVALID_DELEGATION_CONSTRAINTS")
+    else:
+        require(value is None or type(value) is bool, "INVALID_DELEGATION_CONSTRAINTS")
+
+
+def validate_delegation_shape(delegation):
+    require(delegation["artifactVersion"] == 1 and
+            isinstance(delegation["delegationId"], str) and
+            re.fullmatch(r"dlg_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+                         delegation["delegationId"]), "INVALID_DELEGATION")
+    for field in ("issuerId", "subjectId"):
+        value = delegation[field]
+        require(isinstance(value, str) and 0 < len(value) <= 512 and value == value.strip(),
+                "INVALID_DELEGATION_IDENTITY")
+    for field in ("allowedOperations", "allowedResources", "scopes"):
+        values = delegation[field]
+        require(isinstance(values, list) and 0 < len(values) <= 128 and
+                all(isinstance(item, str) and 0 < len(item) <= 2_048 and item == item.strip()
+                    for item in values) and values == sorted(values) and
+                len(values) == len(set(values)), "INVALID_DELEGATION_LIST")
+        if field == "allowedOperations":
+            require(all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}", item) for item in values),
+                    "INVALID_DELEGATION_LIST")
+    constraints = delegation["constraints"]
+    fields(constraints, "exact maximums")
+    require(isinstance(constraints["exact"], dict) and isinstance(constraints["maximums"], dict),
+            "INVALID_DELEGATION_CONSTRAINTS")
+    validate_constraint_json(constraints["exact"])
+    for key, maximum in constraints["maximums"].items():
+        require(isinstance(key, str) and 0 < len(key) <= 256 and key == key.strip() and
+                type(maximum) is int and 0 <= maximum <= 2**53 - 1,
+                "INVALID_DELEGATION_CONSTRAINTS")
+    for field in ("issuedAt", "notBefore", "expiresAt"):
+        utc(delegation[field])
+    parent_hash = delegation["parentDelegationHash"]
+    require(parent_hash is None or (isinstance(parent_hash, str) and
+            re.fullmatch(r"[a-f0-9]{64}", parent_hash)), "INVALID_DELEGATION_PARENT")
 
 
 def verify_delegation_chain(openssl, chain, trust_store, verification_time, authority_time):
@@ -107,8 +160,8 @@ def verify_delegation_chain(openssl, chain, trust_store, verification_time, auth
                 "issuedAt notBefore expiresAt parentDelegationHash algorithm signature")
     for index, delegation in enumerate(chain):
         fields(delegation, required)
-        for field in ("allowedOperations", "allowedResources", "scopes"):
-            identifiers(delegation[field])
+        require(len(canonical_ascii(delegation)) <= 131_072, "DELEGATION_TOO_LARGE")
+        validate_delegation_shape(delegation)
         signed(openssl, delegation, "delegation", "issuerPublicKey", trust_store,
                "issuedAt", verification_time, trusted=(index == 0))
         subject = key_bytes(delegation["subjectPublicKey"])
@@ -119,11 +172,8 @@ def verify_delegation_chain(openssl, chain, trust_store, verification_time, auth
         require(delegation["issuerPublicKeyId"] not in revoked and
                 delegation["subjectPublicKeyId"] not in revoked, "DELEGATION_KEY_REVOKED")
         issued, not_before, expiry = (utc(delegation[name]) for name in ("issuedAt", "notBefore", "expiresAt"))
-        require(issued <= not_before < expiry and not_before <= authority_time < expiry,
+        require(issued <= expiry and not_before < expiry and not_before <= authority_time < expiry,
                 "DELEGATION_TIME_INVALID")
-        fields(delegation["constraints"], "exact maximums")
-        require(isinstance(delegation["constraints"]["exact"], dict) and
-                isinstance(delegation["constraints"]["maximums"], dict), "INVALID_DELEGATION_CONSTRAINTS")
         if index == 0:
             matches(delegation, {"parentDelegationHash": None}, "DELEGATION_ROOT_INVALID")
             continue
