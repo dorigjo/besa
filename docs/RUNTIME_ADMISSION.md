@@ -357,9 +357,9 @@ a transaction-scoped client or a query proxy that does not provide an isolated
 connection. Provision the fixed table
 once using `POSTGRES_REPLAY_SCHEMA_SQL` with a migration principal; runtime
 initialization only checks that the table is present and does not issue DDL.
-The earlier callback constructor existed only in the unpublished 1.4.0 source
-candidate; the published 1.3.0 SDK does not include this adapter. Upgrade
-candidate callers by passing the application pool directly, as shown below.
+The callback constructor from an earlier pre-release draft was not shipped.
+The released 1.4.0 SDK accepts the application pool directly, as shown below;
+callers upgrading from 1.3.0 should use this constructor.
 All executors must target
 the same authoritative primary and use the same stable namespace for a given
 security domain. Its primary key and one `INSERT ... ON CONFLICT DO NOTHING`
