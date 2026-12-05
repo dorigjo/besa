@@ -183,7 +183,13 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
-          cache-dependency-path: examples/commercial-verifier/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            examples/commercial-verifier/package-lock.json
+      - name: Install core build dependencies
+        run: npm ci --ignore-scripts
+      - name: Build SDK used by the evidence fixture
+        run: npm run build
       - name: Install reference dependencies without lifecycle scripts
         working-directory: examples/commercial-verifier
         run: npm ci --ignore-scripts
