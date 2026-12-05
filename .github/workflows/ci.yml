@@ -56,6 +56,10 @@ jobs:
       - name: Verify protocol conformance vectors
         run: npm run conformance
 
+      - name: Verify frozen admission bytes without the SDK
+        if: matrix.node-version == 24
+        run: python3 conformance/check_pre_execution_v1.py
+
       - name: Run consequential-action demos
         run: npm run demo
 
