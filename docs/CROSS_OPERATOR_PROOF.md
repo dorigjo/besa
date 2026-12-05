@@ -1,9 +1,11 @@
 # Cross-Operator Proof
 
-Run from the repository after `npm run build`:
+From a clean checkout, install the locked dependencies and run the receiver
+evaluation:
 
 ```sh
-node examples/cross-operator-proof.mjs
+npm ci --ignore-scripts
+npm run demo:receiver
 ```
 
 To exercise the packaged clean-room path, run `npm pack` from the repository,
@@ -42,8 +44,9 @@ JSON artifacts through a fresh temporary directory:
 The package smoke test runs this example from a fresh installed-package
 directory so package exports and example imports are exercised together.
 
-Pass `--keep` to retain both paths printed by the command (`proofBundle` and
-`verifierTrust`). Verify just those two local files from a separate process:
+Pass `npm run demo:receiver -- --keep` to retain both paths printed by the
+command (`proofBundle` and `verifierTrust`). Verify just those two local files
+from a separate process:
 
 ```sh
 node examples/cross-operator-proof.mjs verify /path/to/proof-bundle.json /path/to/verifier-trust.json
