@@ -39,7 +39,7 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Audit production dependency surface
-        run: npm audit --omit=dev
+        run: npx --yes npm@11.19.1 audit --omit=dev
 
       - name: Build
         run: npm run build
@@ -155,7 +155,7 @@ jobs:
 
       - name: Audit production dependency surface
         working-directory: n8n-nodes-besa
-        run: npm audit --omit=dev
+        run: npx --yes npm@11.19.1 audit --omit=dev
 
       - name: Build, test, lint, and inspect package
         working-directory: n8n-nodes-besa
