@@ -23,7 +23,8 @@ node node_modules/@dorigjo/besa/examples/cross-operator-proof.mjs
 
 Replace the tarball path with the exact file emitted by `npm pack` on your
 platform. This flow uses the package contents rather than repository-local
-imports. The 1.4.0 tarball is a local candidate until its release is approved.
+imports. To evaluate the published release instead, install
+`@dorigjo/besa@1.4.0` and run the same packaged example.
 
 The command starts three separate local Node processes and exchanges bounded
 JSON artifacts through a fresh temporary directory:
