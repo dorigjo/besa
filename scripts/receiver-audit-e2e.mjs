@@ -18,6 +18,14 @@ function runPython(bundle, trust) {
   return execFileSync(python, args, { cwd: root, encoding: "utf8", timeout: 20_000 });
 }
 
+function assertRejected(bundle, trust, reason, label) {
+  assert.throws(() => runPython(bundle, trust), (error) => {
+    assert.notEqual(error?.status, 0, `${label} must exit nonzero`);
+    assert.match(String(error?.stdout), new RegExp(`"reasonCode": "${reason}"`), label);
+    return true;
+  }, `${label} must be rejected`);
+}
+
 try {
   const generated = JSON.parse(execFileSync(process.execPath,
     [join(root, "examples", "cross-operator-proof.mjs"), "--keep"],
@@ -49,24 +57,37 @@ try {
   });
   const revokedTrustPath = join(temporary, "revoked-intermediate-trust.json");
   writeFileSync(revokedTrustPath, `${JSON.stringify(revokedTrust)}\n`, { flag: "wx" });
-  assert.throws(() => runPython(sourceProof, revokedTrustPath),
-    (error) => error && error.status !== 0, "revoked intermediate key must be rejected");
+  assertRejected(sourceProof, revokedTrustPath, "DELEGATION_KEY_REVOKED", "revoked intermediate key");
+  const signedWidening = structuredClone(proof);
+  signedWidening.admission.input.delegationChain[1] = JSON.parse(
+    readFileSync(join(sourceDirectory, "widened-child.json"), "utf8"));
+  const wideningPath = join(temporary, "signed-widening.json");
+  writeFileSync(wideningPath, `${JSON.stringify(signedWidening)}\n`, { flag: "wx" });
+  assertRejected(wideningPath, sourceTrust, "DELEGATION_WIDENING", "validly signed scope widening");
+  const wrongParent = structuredClone(proof);
+  wrongParent.admission.input.delegationChain[1] = JSON.parse(
+    readFileSync(join(sourceDirectory, "wrong-parent-child.json"), "utf8"));
+  const wrongParentPath = join(temporary, "wrong-parent.json");
+  writeFileSync(wrongParentPath, `${JSON.stringify(wrongParent)}\n`, { flag: "wx" });
+  assertRejected(wrongParentPath, sourceTrust, "DELEGATION_PARENT_MISMATCH", "signed child with wrong parent");
   const attacks = [
-    ["missing intermediate", (copy) => { copy.admission.input.delegationChain = [copy.admission.input.delegationChain[0]]; }],
-    ["reordered chain", (copy) => { copy.admission.input.delegationChain.reverse(); }],
-    ["mutated child grant", (copy) => { copy.admission.input.delegationChain[1].allowedResources = ["artifact:production"]; }],
+    ["missing intermediate", "DELEGATION_IDENTITY_MISMATCH",
+      (copy) => { copy.admission.input.delegationChain = [copy.admission.input.delegationChain[0]]; }],
+    ["reordered chain", "UNTRUSTED_SIGNER", (copy) => { copy.admission.input.delegationChain.reverse(); }],
+    ["mutated child grant", "SIGNATURE_INVALID",
+      (copy) => { copy.admission.input.delegationChain[1].allowedResources = ["artifact:production"]; }],
   ];
-  for (const [label, mutate] of attacks) {
+  for (const [label, reason, mutate] of attacks) {
     const candidate = structuredClone(proof);
     mutate(candidate);
     const candidatePath = join(temporary, `${label.replaceAll(" ", "-")}.json`);
     writeFileSync(candidatePath, `${JSON.stringify(candidate)}\n`, { flag: "wx" });
-    assert.throws(() => runPython(candidatePath, sourceTrust), (error) =>
-      error && error.status !== 0, `${label} must be rejected`);
+    assertRejected(candidatePath, sourceTrust, reason, label);
   }
   process.stdout.write(JSON.stringify({
     validMultiHop: true, chainLength: 2,
-    rejectedMutations: ["revoked intermediate key", ...attacks.map(([label]) => label)],
+    rejectedMutations: ["revoked intermediate key", "validly signed scope widening",
+      "signed child with wrong parent", ...attacks.map(([label]) => label)],
     independentVerifier: "python-openssl", externalEffectVerified: false,
   }) + "\n");
 } finally {

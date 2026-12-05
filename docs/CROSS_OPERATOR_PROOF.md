@@ -108,7 +108,9 @@ npm run test:receiver-audit
 
 The command generates ephemeral test keys, produces a local proof, verifies it
 with the Python implementation and OpenSSL, then verifies rejection of a
-missing intermediate, reordered chain, and altered child grant. Python 3 and
+revoked intermediate, a validly signed widening child, a signed child linked
+to the wrong parent, a missing intermediate, a reordered chain, and an
+unsigned grant mutation. Python 3 and
 OpenSSL 3.x must be available; `BESA_PYTHON` and `BESA_OPENSSL` can select
 their executable paths. To inspect a retained proof manually, run
 `npm run demo:receiver -- --keep`, then pass its printed `proofBundle` and
