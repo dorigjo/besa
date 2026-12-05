@@ -1,0 +1,16 @@
+{
+  "name": "@dorigjo/besa-commercial-verifier-reference",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:postgres": "node test/postgres-e2e.mjs",
+    "start": "node src/server.mjs"
+  },
+  "dependencies": {
+    "@dorigjo/besa": "1.4.0",
+    "pg": "8.23.1",
+    "stripe": "23.2.0"
+  }
+}

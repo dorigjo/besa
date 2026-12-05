@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import { createVerificationEngine, tenantApiKeyHash } from "../src/engine.mjs";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const apiKey = "test_api_key_for_commercial_engine_0001";
+
+function proofFixture() {
+  const generated = JSON.parse(execFileSync(process.execPath,
+    [join(root, "examples/cross-operator-proof.mjs"), "--keep"],
+    { cwd: root, encoding: "utf8", timeout: 30_000 }));
+  const bundle = JSON.parse(readFileSync(generated.proofBundle, "utf8"));
+  const trust = JSON.parse(readFileSync(generated.verifierTrust, "utf8"));
+  const input = bundle.admission.input;
+  const receipt = bundle.admission.receipt;
+  return {
+    body: { input, receipt },
+    execution: bundle.execution,
+    verification: {
+      policy: trust.policy,
+      audience: trust.audience,
+      trustStore: trust.trustStore,
+      authorityTrustStore: trust.authorityTrustStore,
+      delegationTrustStore: trust.delegationTrustStore,
+      executorId: trust.executorId,
+      recorderPublicKeyId: trust.recorderPublicKeyId,
+      executionTrustStore: trust.executionTrustStore,
+    },
+    directory: dirname(generated.proofBundle),
+  };
+}
+
+class MemoryUsageStore {
+  counts = new Map();
+  idempotency = new Map();
+  async reserve(input) {
+    const key = `${input.tenantId}:${input.idempotencyKey}`;
+    const previous = this.idempotency.get(key);
+    if (previous) return previous === input.requestDigest ? "duplicate" : "conflict";
+    const count = this.counts.get(input.tenantId) ?? 0;
+    if (count >= input.monthlyLimit) return "limit";
+    this.idempotency.set(key, input.requestDigest);
+    this.counts.set(input.tenantId, count + 1);
+    return "recorded";
+  }
+}
+
+test("tenant API verifies real multi-hop evidence and meters idempotently", async (t) => {
+  const fixture = proofFixture();
+  t.after(() => rmSync(fixture.directory, { recursive: true, force: true }));
+  const usageStore = new MemoryUsageStore();
+  const tenants = [{
+    id: "tenant-a",
+    apiKeySha256: tenantApiKeyHash(apiKey),
+    monthlyLimit: 3,
+    verification: fixture.verification,
+  }];
+  const engine = createVerificationEngine({ tenants, usageStore,
+    clock: () => new Date("2026-12-06T10:00:00.000Z") });
+  const completeBody = { ...fixture.body, execution: fixture.execution };
+  const rawBody = Buffer.from(JSON.stringify(completeBody));
+
+  const allowed = await engine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "verify-request-000001", rawBody });
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.body.valid, true);
+  assert.equal(allowed.body.decision, "allow");
+  assert.equal(allowed.body.authorizedNow, false);
+  assert.equal(allowed.body.checks.policyAndDelegation, "verified");
+  assert.equal(allowed.body.checks.executionEvidence, "verified");
+  assert.equal(allowed.body.externalEffectVerified, false);
+
+  const duplicate = await engine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "verify-request-000001", rawBody });
+  assert.equal(duplicate.body.usage.idempotent, true);
+  assert.equal(usageStore.counts.get("tenant-a"), 1);
+
+  const changed = structuredClone(completeBody);
+  changed.input.request.parameters.content = "cross-tenant or modified action";
+  const invalid = await engine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "verify-request-000002", rawBody: Buffer.from(JSON.stringify(changed)) });
+  assert.equal(invalid.body.valid, false);
+  assert.equal(invalid.body.reasonCode, "ADMISSION_REQUEST_MISMATCH");
+
+  const changedResult = structuredClone(completeBody);
+  changedResult.execution.result = { altered: true };
+  const invalidEvidence = await engine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "verify-request-000005", rawBody: Buffer.from(JSON.stringify(changedResult)) });
+  assert.equal(invalidEvidence.body.admissionValid, true);
+  assert.equal(invalidEvidence.body.valid, false);
+  assert.equal(invalidEvidence.body.reasonCode, "EVIDENCE_LINK_MISMATCH");
+
+  const overLimit = await engine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "verify-request-000003", rawBody });
+  assert.equal(overLimit.status, 429);
+  assert.equal(overLimit.body.reasonCode, "MONTHLY_LIMIT_REACHED");
+
+  const unauthorized = await engine.verify({ authorization: "Bearer wrong", rawBody,
+    idempotencyKey: "verify-request-000004" });
+  assert.equal(unauthorized.status, 401);
+  assert.equal(usageStore.counts.get("tenant-a"), 3);
+
+  const conflict = await engine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "verify-request-000001", rawBody: Buffer.from(JSON.stringify(changed)) });
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.body.reasonCode, "IDEMPOTENCY_CONFLICT");
+});
+
+test("tenant trust configuration is selected only by the authenticated API key", async (t) => {
+  const fixture = proofFixture();
+  t.after(() => rmSync(fixture.directory, { recursive: true, force: true }));
+  const usageStore = new MemoryUsageStore();
+  const engine = createVerificationEngine({ tenants: [
+    { id: "tenant-a", apiKeySha256: tenantApiKeyHash(apiKey), monthlyLimit: 10,
+      verification: fixture.verification },
+    { id: "tenant-b", apiKeySha256: tenantApiKeyHash("test_api_key_for_other_tenant_0002"), monthlyLimit: 10,
+      verification: { ...fixture.verification, trustStore: { version: 1, keys: [] } } },
+  ], usageStore });
+  const result = await engine.verify({ authorization: "Bearer test_api_key_for_other_tenant_0002",
+    idempotencyKey: "verify-other-tenant-01", rawBody: Buffer.from(JSON.stringify(fixture.body)) });
+  assert.equal(result.body.tenantId, "tenant-b");
+  assert.equal(result.body.valid, false);
+  assert.equal(result.body.reasonCode, "TRUST_ADMISSION_ISSUER_UNTRUSTED");
+  assert.equal(usageStore.counts.has("tenant-a"), false);
+});
+
+test("bad token, invalid idempotency key and ambiguous JSON fail before metering", async () => {
+  const store = new MemoryUsageStore();
+  const engine = createVerificationEngine({ tenants: [{ id: "t", apiKeySha256: tenantApiKeyHash(apiKey),
+    monthlyLimit: 1, verification: {} }], usageStore: store });
+  const unauthorized = await engine.verify({ authorization: "Bearer not-a-token",
+    idempotencyKey: "verify-invalid-0001", rawBody: Buffer.from("{}") });
+  assert.equal(unauthorized.status, 401);
+  const badKey = await engine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "bad", rawBody: Buffer.from("{}") });
+  assert.equal(badKey.status, 400);
+  const duplicateJson = await engine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "verify-invalid-0002", rawBody: Buffer.from('{"input":{},"input":{},"receipt":{}}') });
+  assert.equal(duplicateJson.body.reasonCode, "JSON_INVALID");
+  assert.equal(store.counts.size, 0);
+});

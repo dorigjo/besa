@@ -1,0 +1,203 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import {
+  canonicalize,
+  hashPreExecutionReceipt,
+  parseArtifactJson,
+  verifyActionEvidence,
+  verifyPreExecutionAdmission,
+} from "@dorigjo/besa";
+
+const KEY_HASH = /^[a-f0-9]{64}$/;
+const IDEMPOTENCY_KEY = /^[A-Za-z0-9._:-]{16,128}$/;
+
+function digest(value) {
+  return createHash("sha256").update(canonicalize(value), "utf8").digest("hex");
+}
+
+function tokenDigest(value) {
+  return createHash("sha256").update(value, "utf8").digest();
+}
+
+function validateTenants(tenants) {
+  if (!Array.isArray(tenants) || tenants.length < 1 || tenants.length > 10_000) {
+    throw new TypeError("tenant configuration must contain 1-10000 entries");
+  }
+  const ids = new Set();
+  const hashes = new Set();
+  for (const tenant of tenants) {
+    if (!tenant || typeof tenant.id !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(tenant.id) ||
+        !KEY_HASH.test(tenant.apiKeySha256) || ids.has(tenant.id) || hashes.has(tenant.apiKeySha256) ||
+        !tenant.verification || !Number.isSafeInteger(tenant.monthlyLimit) || tenant.monthlyLimit < 1) {
+      throw new TypeError("tenant configuration is invalid");
+    }
+    ids.add(tenant.id);
+    hashes.add(tenant.apiKeySha256);
+  }
+  return tenants;
+}
+
+export function authenticateTenant(header, tenants) {
+  validateTenants(tenants);
+  const match = /^Bearer ([A-Za-z0-9._~-]{32,512})$/.exec(header ?? "");
+  if (!match) return undefined;
+  const candidate = tokenDigest(match[1]);
+  let selected;
+  for (const tenant of tenants) {
+    const expected = Buffer.from(tenant.apiKeySha256, "hex");
+    if (timingSafeEqual(candidate, expected)) selected = tenant;
+  }
+  return selected;
+}
+
+function requestEnvelope(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      (Object.keys(body).length !== 2 && Object.keys(body).length !== 3) ||
+      !Object.hasOwn(body, "input") || !Object.hasOwn(body, "receipt") ||
+      Object.keys(body).some((key) => !["input", "receipt", "execution"].includes(key))) return false;
+  const input = body.input;
+  if (input === null || typeof input !== "object" || Array.isArray(input) ||
+      !Object.hasOwn(input, "request") || !Object.hasOwn(input, "authority")) return false;
+  if (body.execution === undefined) return true;
+  const execution = body.execution;
+  return execution !== null && typeof execution === "object" && !Array.isArray(execution) &&
+    Object.keys(execution).length === 2 && Object.hasOwn(execution, "result") &&
+    Object.hasOwn(execution, "evidence");
+}
+
+export function createVerificationEngine({ tenants, usageStore, clock = () => new Date() }) {
+  const configuredTenants = validateTenants(tenants);
+  if (!usageStore || typeof usageStore.reserve !== "function") {
+    throw new TypeError("usageStore.reserve is required");
+  }
+
+  return Object.freeze({
+    async verify({ authorization, idempotencyKey, rawBody }) {
+      const tenant = authenticateTenant(authorization, configuredTenants);
+      if (!tenant) return { status: 401, body: { valid: false, reasonCode: "API_KEY_INVALID" } };
+      if (!IDEMPOTENCY_KEY.test(idempotencyKey ?? "")) {
+        return { status: 400, body: { valid: false, reasonCode: "IDEMPOTENCY_KEY_INVALID" } };
+      }
+
+      let body;
+      try {
+        body = parseArtifactJson(rawBody);
+      } catch {
+        return { status: 400, body: { valid: false, reasonCode: "JSON_INVALID" } };
+      }
+      if (!requestEnvelope(body)) {
+        return { status: 400, body: { valid: false, reasonCode: "SCHEMA_REQUEST_INVALID" } };
+      }
+
+      let requestDigest;
+      try {
+        requestDigest = digest(body);
+      } catch {
+        return { status: 400, body: { valid: false, reasonCode: "CANONICAL_INPUT_INVALID" } };
+      }
+
+      let reservation;
+      try {
+        reservation = await usageStore.reserve({
+          tenantId: tenant.id,
+          idempotencyKey,
+          requestDigest,
+          monthlyLimit: tenant.monthlyLimit,
+          at: clock(),
+        });
+      } catch {
+        return { status: 503, body: { valid: false, reasonCode: "USAGE_STORE_UNAVAILABLE" } };
+      }
+      if (reservation === "limit") {
+        return { status: 429, body: { valid: false, reasonCode: "MONTHLY_LIMIT_REACHED" } };
+      }
+      if (reservation === "inactive") {
+        return { status: 402, body: { valid: false, reasonCode: "BILLING_ENTITLEMENT_INACTIVE" } };
+      }
+      if (reservation === "conflict") {
+        return { status: 409, body: { valid: false, reasonCode: "IDEMPOTENCY_CONFLICT" } };
+      }
+      if (reservation !== "recorded" && reservation !== "duplicate") {
+        return { status: 503, body: { valid: false, reasonCode: "USAGE_RESERVATION_INVALID" } };
+      }
+
+      const checkedAt = clock();
+      try {
+        const verification = verifyPreExecutionAdmission(
+          body.receipt,
+          body.input,
+          tenant.verification,
+          checkedAt,
+          "audit",
+        );
+        const admissionValid = verification.valid;
+        let executionEvidence = { valid: false, reasonCode: "EXECUTION_EVIDENCE_NOT_SUPPLIED" };
+        if (body.execution !== undefined) {
+          const trust = tenant.verification;
+          const evidence = body.execution.evidence;
+          if (!admissionValid || verification.receipt?.decision !== "allow") {
+            executionEvidence.reasonCode = "ADMISSION_NOT_VERIFIED_ALLOW";
+          } else if (!trust.executionTrustStore || typeof trust.executorId !== "string" ||
+              typeof trust.recorderPublicKeyId !== "string" ||
+              body.input.request.context.executorId !== trust.executorId ||
+              evidence?.executorId !== trust.executorId ||
+              evidence?.recorderPublicKeyId !== trust.recorderPublicKeyId) {
+            executionEvidence.reasonCode = "EXECUTOR_OR_RECORDER_MISMATCH";
+          } else {
+            const evidenceResult = verifyActionEvidence(evidence, {
+              action: body.input.request.action,
+              capability: verification.receipt.capability,
+              result: body.execution.result,
+              receiptHash: hashPreExecutionReceipt(verification.receipt),
+              trustStore: trust.executionTrustStore,
+            }, checkedAt);
+            executionEvidence = { valid: evidenceResult.valid, reasonCode: evidenceResult.reasonCode };
+          }
+        }
+        return {
+          status: 200,
+          body: {
+            schemaVersion: 1,
+            tenantId: tenant.id,
+            verification: "historical",
+            valid: verification.valid && (body.execution === undefined || executionEvidence.valid),
+            admissionValid,
+            decision: verification.receipt?.decision ?? null,
+            authorizedNow: false,
+            reasonCode: !admissionValid
+              ? verification.reasonCode
+              : body.execution !== undefined && !executionEvidence.valid
+                ? executionEvidence.reasonCode : verification.reasonCode,
+            checks: {
+              signatureAndTrust: verification.valid ? "verified" : "failed",
+              exactRequestAndAuthorityBinding: verification.valid ? "verified" : "failed",
+              policyAndDelegation: verification.valid && verification.receipt?.decision === "allow"
+                ? "verified" : "not-established-for-denial",
+              historicalValidity: verification.valid ? "verified" : "failed",
+              executionEvidence: body.execution === undefined
+                ? "not-supplied" : executionEvidence.valid ? "verified" : executionEvidence.reasonCode,
+            },
+            externalEffectVerified: false,
+            checkedAt: checkedAt.toISOString(),
+            usage: { idempotent: reservation === "duplicate" },
+          },
+        };
+      } catch {
+        return { status: 200, body: {
+          schemaVersion: 1, tenantId: tenant.id, verification: "historical", valid: false,
+          admissionValid: false, decision: null, authorizedNow: false, reasonCode: "VERIFIER_FAILURE",
+          checks: { signatureAndTrust: "failed", exactRequestAndAuthorityBinding: "failed",
+            policyAndDelegation: "failed", historicalValidity: "failed", executionEvidence: "not-verified" },
+          externalEffectVerified: false,
+          checkedAt: checkedAt.toISOString(), usage: { idempotent: reservation === "duplicate" },
+        } };
+      }
+    },
+  });
+}
+
+export function tenantApiKeyHash(apiKey) {
+  if (typeof apiKey !== "string" || !/^[A-Za-z0-9._~-]{32,512}$/.test(apiKey)) {
+    throw new TypeError("API key must be 32-512 URL-safe characters");
+  }
+  return tokenDigest(apiKey).toString("hex");
+}
