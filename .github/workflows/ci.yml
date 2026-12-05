@@ -39,7 +39,7 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Audit production dependency surface
-        run: npm audit --omit=dev
+        run: npx --yes npm@11.19.1 audit --omit=dev
 
       - name: Build
         run: npm run build
@@ -63,6 +63,10 @@ jobs:
       - name: Audit the frozen receiver profile without the SDK
         if: matrix.node-version == 24
         run: python3 -B conformance/test_receiver_audit.py
+
+      - name: Verify multi-hop receiver profile with Python and OpenSSL
+        if: matrix.node-version == 24
+        run: npm run test:receiver-audit
 
       - name: Run consequential-action demos
         run: npm run demo
@@ -151,7 +155,7 @@ jobs:
 
       - name: Audit production dependency surface
         working-directory: n8n-nodes-besa
-        run: npm audit --omit=dev
+        run: npx --yes npm@11.19.1 audit --omit=dev
 
       - name: Build, test, lint, and inspect package
         working-directory: n8n-nodes-besa

@@ -20,6 +20,7 @@
     "conformance": "npm run build && node --test dist/tests/golden.test.js dist/tests/conformance-v11.test.js dist/tests/conformance-v12.test.js dist/tests/json-boundary.test.js",
     "demo": "npm run build && node dist/demo.js",
     "demo:receiver": "npm run build && node examples/cross-operator-proof.mjs",
+    "test:receiver-audit": "npm run build && node scripts/receiver-audit-e2e.mjs",
     "benchmark": "npm run build && node dist/benchmark.js",
     "traction": "node scripts/traction-report.mjs",
     "test:examples": "tsc -p tsconfig.examples.json",

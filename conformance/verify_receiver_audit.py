@@ -1,4 +1,4 @@
-"""Independent historical audit of the single-delegation receiver profile."""
+"""Independent historical audit of the bounded receiver proof profile."""
 
 import argparse
 import base64
@@ -53,21 +53,23 @@ def key_bytes(value):
     return decoded
 
 
-def signed(openssl, value, domain, name, store, issued, verification_time):
+def signed(openssl, value, domain, name, store, issued, verification_time, trusted=True):
     matches(value, {"artifactVersion": 1, "algorithm": "ed25519"}, "UNSUPPORTED_SIGNATURE")
     key = key_bytes(value[name])
     key_id = hashlib.sha256(key).hexdigest()
     require(len(key) == 44 and key.startswith(bytes.fromhex("302a300506032b6570032100")),
             "INVALID_ED25519_KEY")
     require(value[name + "Id"] == key_id, "KEY_FINGERPRINT_MISMATCH")
-    fields(store, "version keys")
-    matches(store, {"version": 1}, "UNSUPPORTED_TRUST_STORE")
-    anchors = [item for item in store["keys"] if item.get("publicKeyId") == key_id]
-    require(len(anchors) == 1, "UNTRUSTED_SIGNER")
-    anchor = anchors[0]
-    fields(anchor, "publicKey publicKeyId addedAt status")
-    matches(anchor, {"publicKey": value[name], "status": "active"}, "UNTRUSTED_SIGNER")
-    require(utc(anchor["addedAt"]) <= utc(value[issued]) <= verification_time, "SIGNER_TIME_INVALID")
+    if trusted:
+        fields(store, "version keys")
+        matches(store, {"version": 1}, "UNSUPPORTED_TRUST_STORE")
+        anchors = [item for item in store["keys"] if item.get("publicKeyId") == key_id]
+        require(len(anchors) == 1, "UNTRUSTED_SIGNER")
+        anchor = anchors[0]
+        fields(anchor, "publicKey publicKeyId addedAt status")
+        matches(anchor, {"publicKey": value[name], "status": "active"}, "UNTRUSTED_SIGNER")
+        require(utc(anchor["addedAt"]) <= utc(value[issued]), "SIGNER_TIME_INVALID")
+    require(utc(value[issued]) <= verification_time, "SIGNER_TIME_INVALID")
     signature = key_bytes(value["signature"])
     body = {k: v for k, v in value.items() if k != "signature"}
     require(len(signature) == 64 and verify(openssl, key, ("besa:" + domain + ":v1\0").encode("ascii")
@@ -79,6 +81,119 @@ def grant(action, parameters, constraints):
     require(constraints["maximums"] == {}, "UNSUPPORTED_NUMERIC_CONSTRAINT")
     matches(action["constraints"], constraints["exact"], "CONSTRAINT_MISMATCH")
     matches(parameters, action["constraints"], "ARGUMENT_MISMATCH")
+
+
+def delegation_constraints_narrow(parent, child):
+    parent_constraints, child_constraints = parent["constraints"], child["constraints"]
+    fields(parent_constraints, "exact maximums")
+    fields(child_constraints, "exact maximums")
+    require(all(key in child_constraints["exact"] and
+                canonical_ascii(child_constraints["exact"][key]) == canonical_ascii(value)
+                for key, value in parent_constraints["exact"].items()), "DELEGATION_WIDENING")
+    require(all(key in child_constraints["maximums"] and
+                type(child_constraints["maximums"][key]) is int and
+                child_constraints["maximums"][key] <= value
+                for key, value in parent_constraints["maximums"].items()), "DELEGATION_WIDENING")
+
+
+def validate_constraint_json(value, depth=0):
+    require(depth <= 64, "INVALID_DELEGATION_CONSTRAINTS")
+    if isinstance(value, str):
+        require(0 < len(value) <= 16_384 and value == value.strip(),
+                "INVALID_DELEGATION_CONSTRAINTS")
+    elif isinstance(value, list):
+        for item in value:
+            validate_constraint_json(item, depth + 1)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            require(isinstance(key, str) and 0 < len(key) <= 256 and key == key.strip(),
+                    "INVALID_DELEGATION_CONSTRAINTS")
+            validate_constraint_json(item, depth + 1)
+    elif type(value) is int:
+        require(abs(value) <= 2**53 - 1, "INVALID_DELEGATION_CONSTRAINTS")
+    else:
+        require(value is None or type(value) is bool, "INVALID_DELEGATION_CONSTRAINTS")
+
+
+def validate_delegation_shape(delegation):
+    require(delegation["artifactVersion"] == 1 and
+            isinstance(delegation["delegationId"], str) and
+            re.fullmatch(r"dlg_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+                         delegation["delegationId"]), "INVALID_DELEGATION")
+    for field in ("issuerId", "subjectId"):
+        value = delegation[field]
+        require(isinstance(value, str) and 0 < len(value) <= 512 and value == value.strip(),
+                "INVALID_DELEGATION_IDENTITY")
+    for field in ("allowedOperations", "allowedResources", "scopes"):
+        values = delegation[field]
+        require(isinstance(values, list) and 0 < len(values) <= 128 and
+                all(isinstance(item, str) and 0 < len(item) <= 2_048 and item == item.strip()
+                    for item in values) and values == sorted(values) and
+                len(values) == len(set(values)), "INVALID_DELEGATION_LIST")
+        if field == "allowedOperations":
+            require(all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}", item) for item in values),
+                    "INVALID_DELEGATION_LIST")
+    constraints = delegation["constraints"]
+    fields(constraints, "exact maximums")
+    require(isinstance(constraints["exact"], dict) and isinstance(constraints["maximums"], dict),
+            "INVALID_DELEGATION_CONSTRAINTS")
+    validate_constraint_json(constraints["exact"])
+    for key, maximum in constraints["maximums"].items():
+        require(isinstance(key, str) and 0 < len(key) <= 256 and key == key.strip() and
+                type(maximum) is int and 0 <= maximum <= 2**53 - 1,
+                "INVALID_DELEGATION_CONSTRAINTS")
+    for field in ("issuedAt", "notBefore", "expiresAt"):
+        utc(delegation[field])
+    parent_hash = delegation["parentDelegationHash"]
+    require(parent_hash is None or (isinstance(parent_hash, str) and
+            re.fullmatch(r"[a-f0-9]{64}", parent_hash)), "INVALID_DELEGATION_PARENT")
+
+
+def verify_delegation_chain(openssl, chain, trust_store, verification_time, authority_time):
+    require(isinstance(chain, list) and 0 < len(chain) <= 64, "INVALID_DELEGATION_CHAIN")
+    fields(trust_store, "version keys")
+    matches(trust_store, {"version": 1}, "UNSUPPORTED_TRUST_STORE")
+    revoked = {item.get("publicKeyId") for item in trust_store["keys"]
+               if isinstance(item, dict) and item.get("status") == "revoked"}
+    required = ("artifactVersion delegationId issuerId issuerPublicKey issuerPublicKeyId subjectId "
+                "subjectPublicKey subjectPublicKeyId allowedOperations allowedResources scopes constraints "
+                "issuedAt notBefore expiresAt parentDelegationHash algorithm signature")
+    for index, delegation in enumerate(chain):
+        fields(delegation, required)
+        require(len(canonical_ascii(delegation)) <= 131_072, "DELEGATION_TOO_LARGE")
+        validate_delegation_shape(delegation)
+        signed(openssl, delegation, "delegation", "issuerPublicKey", trust_store,
+               "issuedAt", verification_time, trusted=(index == 0))
+        subject = key_bytes(delegation["subjectPublicKey"])
+        require(len(subject) == 44 and subject.startswith(bytes.fromhex("302a300506032b6570032100")),
+                "INVALID_ED25519_KEY")
+        matches(delegation, {"subjectPublicKeyId": hashlib.sha256(subject).hexdigest()},
+                "DELEGATION_IDENTITY_MISMATCH")
+        require(delegation["issuerPublicKeyId"] not in revoked and
+                delegation["subjectPublicKeyId"] not in revoked, "DELEGATION_KEY_REVOKED")
+        issued, not_before, expiry = (utc(delegation[name]) for name in ("issuedAt", "notBefore", "expiresAt"))
+        require(issued <= expiry and not_before < expiry and not_before <= authority_time < expiry,
+                "DELEGATION_TIME_INVALID")
+        if index == 0:
+            matches(delegation, {"parentDelegationHash": None}, "DELEGATION_ROOT_INVALID")
+            continue
+        parent = chain[index - 1]
+        matches(delegation, {
+            "parentDelegationHash": digest("besa:delegation-artifact:v1", parent),
+            "issuerId": parent["subjectId"],
+            "issuerPublicKey": parent["subjectPublicKey"],
+            "issuerPublicKeyId": parent["subjectPublicKeyId"],
+        }, "DELEGATION_PARENT_MISMATCH")
+        require(set(delegation["allowedOperations"]) <= set(parent["allowedOperations"]) and
+                set(delegation["allowedResources"]) <= set(parent["allowedResources"]) and
+                set(delegation["scopes"]) <= set(parent["scopes"]) and
+                utc(delegation["notBefore"]) >= utc(parent["notBefore"]) and
+                utc(delegation["expiresAt"]) <= utc(parent["expiresAt"]), "DELEGATION_WIDENING")
+        delegation_constraints_narrow(parent, delegation)
+    leaf = chain[-1]
+    chain_hash = digest("besa:delegation-chain:v1",
+                        [digest("besa:delegation-artifact:v1", item) for item in chain])
+    return leaf, chain_hash
 
 
 def verify_bundle(openssl, bundle, trust, at):
@@ -116,16 +231,12 @@ def verify_bundle(openssl, bundle, trust, at):
     matches(request, {"requestVersion": 1, "policy": {"version": 1, "id": policy["policyId"], "hash": policy_hash}},
             "POLICY_MISMATCH")
 
-    require(len(input_["delegationChain"]) == 1, "UNSUPPORTED_DELEGATION_CHAIN")
-    leaf = input_["delegationChain"][0]
-    fields(leaf, "artifactVersion delegationId issuerId issuerPublicKey issuerPublicKeyId subjectId subjectPublicKey subjectPublicKeyId allowedOperations allowedResources scopes constraints issuedAt notBefore expiresAt parentDelegationHash algorithm signature")
-    signed(openssl, leaf, "delegation", "issuerPublicKey", trust["delegationTrustStore"], "issuedAt", at)
-    subject = key_bytes(leaf["subjectPublicKey"])
-    require(len(subject) == 44 and subject.startswith(bytes.fromhex("302a300506032b6570032100")),
-            "INVALID_ED25519_KEY")
-    matches(leaf, {"issuerId": action["principalId"], "subjectId": action["agentId"], "parentDelegationHash": None,
-                   "subjectPublicKeyId": hashlib.sha256(subject).hexdigest()}, "DELEGATION_IDENTITY_MISMATCH")
-    chain_hash = digest("besa:delegation-chain:v1", [digest("besa:delegation-artifact:v1", leaf)])
+    leaf, chain_hash = verify_delegation_chain(
+        openssl, input_["delegationChain"], trust["delegationTrustStore"], at,
+        utc(authority["issuedAt"]))
+    root = input_["delegationChain"][0]
+    matches(root, {"issuerId": action["principalId"]}, "DELEGATION_IDENTITY_MISMATCH")
+    matches(leaf, {"subjectId": action["agentId"]}, "DELEGATION_IDENTITY_MISMATCH")
     fields(authority, "artifactVersion mechanism principalId agentId issuer audience tools operations resources scopes constraints notBefore expiresAt assertionDigest delegationChainHash normalizerId publicKey publicKeyId issuedAt algorithm signature")
     signed(openssl, authority, "external-authority", "publicKey", trust["authorityTrustStore"], "issuedAt", at)
     matches(authority, {"mechanism": "besa-delegation", "issuer": action["authority"],
@@ -141,7 +252,8 @@ def verify_bundle(openssl, bundle, trust, at):
     fields(receipt, "artifactVersion receiptId requestDigest actionHash principalId agentId audience authorityHash assertionDigest delegationChainHash policyId policyVersion policyHash decision reasonCode issuedAt expiresAt nonce issuerId issuerPublicKey issuerPublicKeyId algorithm capability signature")
     signed(openssl, receipt, "pre-execution-admission", "issuerPublicKey", trust["trustStore"], "issuedAt", at)
     issued, expiry = utc(receipt["issuedAt"]), utc(action["expiresAt"])
-    require(utc(leaf["issuedAt"]) <= utc(authority["issuedAt"]) <= issued
+    require(utc(input_["delegationChain"][0]["issuedAt"]) <= utc(authority["issuedAt"]) <= issued
+            and utc(leaf["issuedAt"]) <= utc(authority["issuedAt"])
             and utc(leaf["notBefore"]) <= utc(authority["issuedAt"])
             and utc(request["requestedAt"]) <= issued < expiry <= utc(authority["expiresAt"]), "ADMISSION_TIME_INVALID")
     common = {key: action[key] for key in ("principalId", "agentId", "nonce", "expiresAt")}
