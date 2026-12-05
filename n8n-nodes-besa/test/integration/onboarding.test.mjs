@@ -12,6 +12,14 @@ import { createMockExecuteFunctions } from '../support/helpers.mjs';
 const workflowUrl = new URL('../../examples/workflows/besa-demo.workflow.json', import.meta.url);
 const manifestUrl = new URL('../../../examples/manifest.yaml', import.meta.url);
 
+test('build includes the original light and dark icons at their runtime paths', async () => {
+	for (const name of ['besa.svg', 'besa.dark.svg']) {
+		const source = new URL(`../../nodes/Besa/${name}`, import.meta.url);
+		const output = new URL(`../../dist/nodes/Besa/${name}`, import.meta.url);
+		assert.deepEqual(await readFile(output), await readFile(source));
+	}
+});
+
 test('onboarding: shipped demo and example manifest complete the real CLI/node crypto chain', async (t) => {
 	const workflow = JSON.parse(await readFile(workflowUrl, 'utf8'));
 	const setNode = workflow.nodes.find((node) => node.name === 'Set Signed Manifest');

@@ -45,20 +45,25 @@
     "strict": false
   },
   "scripts": {
-    "build": "n8n-node build && node scripts/bundle.mjs",
-    "dev": "n8n-node dev",
-    "lint": "n8n-node lint",
-    "lint:fix": "n8n-node lint --fix",
+    "build": "tsc --noEmit && node scripts/bundle.mjs",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "test": "npm run build && node --test",
     "pack:check": "npm pack --dry-run"
   },
   "devDependencies": {
     "@dorigjo/besa": "1.3.0",
-    "@n8n/node-cli": "^1.4.2",
+    "@eslint/js": "9.39.5",
+    "@n8n/eslint-plugin-community-nodes": "1.4.1",
     "@types/node": "^24.0.0",
     "esbuild": "^0.28.2",
+    "eslint": "9.29.0",
+    "eslint-import-resolver-typescript": "4.4.5",
+    "eslint-plugin-import-x": "4.17.1",
+    "eslint-plugin-n8n-nodes-base": "2.0.0",
     "n8n-workflow": "^2.16.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "typescript-eslint": "8.70.0"
   },
   "peerDependencies": {
     "n8n-workflow": "*"

@@ -6,10 +6,14 @@
 // files at build time. n8n-workflow stays external: it is provided by the
 // n8n runtime itself and must never be bundled.
 import { build } from 'esbuild';
+import { copyFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const outdir = join(root, 'dist');
+
+await rm(outdir, { recursive: true, force: true });
 
 await build({
 	entryPoints: [
@@ -17,7 +21,7 @@ await build({
 		join(root, 'credentials/BesaSigningKeyApi.credentials.ts'),
 	],
 	outbase: root,
-	outdir: join(root, 'dist'),
+	outdir,
 	bundle: true,
 	platform: 'node',
 	target: 'node20',
@@ -26,3 +30,7 @@ await build({
 	sourcemap: false,
 	logLevel: 'info',
 });
+
+for (const icon of ['besa.svg', 'besa.dark.svg']) {
+	await copyFile(join(root, 'nodes/Besa', icon), join(outdir, 'nodes/Besa', icon));
+}

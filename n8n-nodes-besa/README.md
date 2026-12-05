@@ -115,6 +115,19 @@ Keep the manifest and request references to **Set Signed Manifest**. This is a
 manifest-policy gate, not an atomic side-effect or replay/idempotency guarantee.
 The shipped minimal demo deliberately omits IF/HTTP and never calls a real API.
 
+## Local development
+
+Run `npm ci --ignore-scripts`, `npm run lint`, `npm test` and
+`npm run pack:check` from this package directory. The test command type-checks
+and bundles the node, including its icons. The lint configuration uses the
+n8n self-hosted community-node rules directly. Build automation does not install
+the n8n node generator or its embedded development server.
+
+For manual runtime testing, load `dist/` in a separate, local n8n instance
+using [n8n's private-node instructions](https://docs.n8n.io/integrations/creating-nodes/deploy/install-private-nodes/).
+The local instance supplies `n8n-workflow`; do not copy this project's
+development dependencies into it.
+
 ## Operations
 
 | Operation | Needs credential | What it does |
