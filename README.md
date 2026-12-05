@@ -179,6 +179,16 @@ See [the contract and migration guide](docs/RUNTIME_ADMISSION.md),
 [the threat boundaries](docs/THREAT_MODEL.md). These additive APIs require v1.2.0;
 the immutable v1.1.1 package does not contain them.
 
+### Experimental tenant verification service
+
+The isolated commercial verifier reference uses the published SDK, tenant-
+specific trust configuration, transactional PostgreSQL usage limits and Stripe
+test-mode billing hooks. From a clean source checkout, run
+`npm run test:commercial-verifier` and, with Docker,
+`npm run test:commercial-verifier:postgres`. This is not a hosted
+service or self-service signup product; operators still provision tenants and
+trust anchors. See [the experiment and its cost model](docs/COMMERCIAL_VERIFICATION.md).
+
 ## The v1.1 protocol
 
 | Artifact | Purpose |

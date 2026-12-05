@@ -1,0 +1,32 @@
+[
+  {
+    "id": "tenant:example",
+    "apiKeySha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "monthlyLimit": 1000,
+    "verification": {
+      "policy": {
+        "version": 1,
+        "policyId": "replace-with-tenant-policy",
+        "delegationRequired": false,
+        "rules": [{
+          "ruleId": "example",
+          "principals": ["principal:replace-me"],
+          "agents": ["agent:replace-me"],
+          "tools": ["example.read"],
+          "operations": ["read"],
+          "resources": ["resource:example"],
+          "allowedScopes": ["example:read"],
+          "maxRisk": "low",
+          "constraints": { "exact": {}, "maximums": {} }
+        }]
+      },
+      "audience": "https://verifier.example.test",
+      "trustStore": { "version": 1, "keys": [] },
+      "authorityTrustStore": { "version": 1, "keys": [] },
+      "delegationTrustStore": { "version": 1, "keys": [] },
+      "executorId": "executor:replace-me",
+      "recorderPublicKeyId": "replace-with-key-fingerprint",
+      "executionTrustStore": { "version": 1, "keys": [] }
+    }
+  }
+]
