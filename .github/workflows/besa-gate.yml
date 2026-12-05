@@ -9,6 +9,7 @@ on:
       - 'scripts/**'
       - 'tests/**'
       - 'examples/**'
+      - 'n8n-nodes-besa/**'
       - 'CHANGELOG.md'
       - '.github/dependabot.yml'
       - '.github/workflows/npm-release.yml'
