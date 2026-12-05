@@ -15,6 +15,10 @@ on:
         description: Test npm Trusted Publishing with a dry run instead of publishing
         default: false
         type: boolean
+      verify_registry:
+        description: Verify an already-published version without publishing
+        default: false
+        type: boolean
       expected_integrity:
         description: Reviewed sha512 integrity (required for publish or probe)
         default: ''
@@ -317,28 +321,81 @@ jobs:
             echo 'OIDC dry run succeeded; no package was published.'
             exit 0
           fi
-          echo 'npm publish succeeded; checking immutable registry metadata and provenance.'
-          for attempt in 1 2 3; do
-            metadata=$(npm view "@dorigjo/besa@$VERSION" version dist.integrity dist.attestations --json --registry=https://registry.npmjs.org) || metadata=''
-            if jq -e --arg v "$VERSION" --arg i "$INTEGRITY" \
-                '.version == $v and ."dist.integrity" == $i and (."dist.attestations".url | type == "string")' \
-                <<< "$metadata" >/dev/null && \
-                test "$(npm view @dorigjo/besa dist-tags.latest --registry=https://registry.npmjs.org)" = "$VERSION"; then
-              exit 0
-            fi
-            sleep 5
-          done
-          echo 'Publish returned success; registry verification failed. Check npm before any retry.' >&2
-          exit 1
+          echo 'npm publish succeeded; public registry verification runs as a separate read-only job.'
 
   verify-public-install:
-    if: inputs.publish && !inputs.probe_oidc
+    if: ${{ always() && needs.qualify.result == 'success' && (inputs.verify_registry || (inputs.publish && !inputs.probe_oidc && needs.publish.result == 'success')) }}
     needs: [qualify, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      version: ${{ steps.registry.outputs.version }}
+      integrity: ${{ steps.registry.outputs.integrity }}
     steps:
+      - name: Verify published registry metadata with bounded retries
+        id: registry
+        env:
+          VERSION: ${{ inputs.expected_version }}
+          EXPECTED_INTEGRITY: ${{ inputs.expected_integrity }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const version = process.env.VERSION;
+          const expected = process.env.EXPECTED_INTEGRITY;
+          if (!/^\d+\.\d+\.\d+$/.test(version) || !/^sha512-[A-Za-z0-9+/]+=*$/.test(expected)) {
+            console.error("Registry verification requires a valid version and reviewed SHA-512 integrity.");
+            process.exit(1);
+          }
+          const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+          let last = "no response";
+          for (let attempt = 1; attempt <= 8; attempt++) {
+            try {
+              const [versionResponse, packageResponse] = await Promise.all([
+                fetch(`https://registry.npmjs.org/@dorigjo%2fbesa/${version}`, {
+                  headers: { accept: "application/json" },
+                  redirect: "error",
+                  signal: AbortSignal.timeout(10000),
+                }),
+                fetch("https://registry.npmjs.org/@dorigjo%2fbesa", {
+                  headers: { accept: "application/json" },
+                  redirect: "error",
+                  signal: AbortSignal.timeout(10000),
+                }),
+              ]);
+              if (!versionResponse.ok || !packageResponse.ok) {
+                last = `version HTTP ${versionResponse.status}; package HTTP ${packageResponse.status}`;
+              } else {
+                const [metadata, packageMetadata] = await Promise.all([
+                  versionResponse.json(), packageResponse.json(),
+                ]);
+                const integrity = metadata?.dist?.integrity;
+                const provenance = metadata?.dist?.attestations?.url;
+                const provenanceUrl = typeof provenance === "string" ? new URL(provenance) : null;
+                if (metadata?.name === "@dorigjo/besa" && metadata?.version === version &&
+                    integrity === expected && provenanceUrl?.protocol === "https:" &&
+                    provenanceUrl.host === "registry.npmjs.org" &&
+                    packageMetadata?.name === "@dorigjo/besa" &&
+                    packageMetadata?.["dist-tags"]?.latest === version) {
+                  console.log(`Registry version ${version}, latest tag, SHA-512 integrity and provenance reference verified.`);
+                  console.log(`Provenance reference host: ${provenanceUrl.host}`);
+                  console.log(`Registry verification attempts: ${attempt}`);
+                  await import("node:fs/promises").then(fs => fs.appendFile(process.env.GITHUB_OUTPUT,
+                    `version=${version}\nintegrity=${integrity}\n`));
+                  process.exit(0);
+                }
+                last = "metadata, latest tag, integrity, or provenance reference mismatch";
+              }
+            } catch (error) {
+              last = error?.name === "TimeoutError" ? "request timeout" : "registry request failed";
+            }
+            if (attempt < 8) await delay(Math.min(2000 * attempt, 10000));
+          }
+          console.error(`Registry verification failed after bounded retries: ${last}`);
+          process.exit(1);
+          NODE
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.sha }}
@@ -350,3 +407,15 @@ jobs:
       - run: npm run test:package
         env:
           BESA_REGISTRY_VERSION: ${{ needs.qualify.outputs.version }}
+      - name: Verify npm package signature and provenance
+        env:
+          VERSION: ${{ needs.qualify.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          consumer=$(mktemp -d "$RUNNER_TEMP/besa-signature-check.XXXXXX")
+          trap 'rm -rf -- "$consumer"' EXIT
+          printf '{"private":true,"version":"1.0.0"}\n' > "$consumer/package.json"
+          npm install --prefix "$consumer" --ignore-scripts --no-audit --no-fund \
+            --registry=https://registry.npmjs.org "@dorigjo/besa@$VERSION"
+          (cd "$consumer" && npm audit signatures --registry=https://registry.npmjs.org)
