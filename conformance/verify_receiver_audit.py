@@ -1,0 +1,195 @@
+"""Independent historical audit of the single-delegation receiver profile."""
+
+import argparse
+import base64
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+
+from check_pre_execution_v1 import canonical_ascii, digest, require, verify
+
+
+def load(path):
+    def object_pairs(pairs):
+        require(len(dict(pairs)) == len(pairs), "DUPLICATE_FIELD")
+        return dict(pairs)
+
+    with Path(path).open("rb") as source:
+        raw = source.read(1_048_577)
+    require(len(raw) <= 1_048_576, "INPUT_SIZE")
+    value = json.loads(raw.decode("utf-8"), object_pairs_hook=object_pairs)
+    canonical_ascii(value)
+    return value
+
+
+def fields(value, names):
+    require(isinstance(value, dict) and set(value) == set(names.split()), "UNSUPPORTED_FIELDS")
+
+
+def matches(value, expected, reason):
+    require(all(key in value and canonical_ascii(value[key]) == canonical_ascii(want)
+                for key, want in expected.items()), reason)
+
+
+def identifiers(values):
+    require(isinstance(values, list) and 0 < len(values) <= 128 and
+            all(isinstance(v, str) and 0 < len(v) <= 256 and v == v.strip() for v in values) and
+            len(set(values)) == len(values), "INVALID_IDENTIFIER_LIST")
+    return set(values)
+
+
+def utc(value):
+    require(isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", value),
+            "INVALID_TIMESTAMP")
+    return datetime.fromisoformat(value[:-1] + "+00:00")
+
+
+def key_bytes(value):
+    decoded = base64.b64decode(value, validate=True)
+    require(base64.b64encode(decoded).decode("ascii") == value, "INVALID_BASE64")
+    return decoded
+
+
+def signed(openssl, value, domain, name, store, issued, verification_time):
+    matches(value, {"artifactVersion": 1, "algorithm": "ed25519"}, "UNSUPPORTED_SIGNATURE")
+    key = key_bytes(value[name])
+    key_id = hashlib.sha256(key).hexdigest()
+    require(len(key) == 44 and key.startswith(bytes.fromhex("302a300506032b6570032100")),
+            "INVALID_ED25519_KEY")
+    require(value[name + "Id"] == key_id, "KEY_FINGERPRINT_MISMATCH")
+    fields(store, "version keys")
+    matches(store, {"version": 1}, "UNSUPPORTED_TRUST_STORE")
+    anchors = [item for item in store["keys"] if item.get("publicKeyId") == key_id]
+    require(len(anchors) == 1, "UNTRUSTED_SIGNER")
+    anchor = anchors[0]
+    fields(anchor, "publicKey publicKeyId addedAt status")
+    matches(anchor, {"publicKey": value[name], "status": "active"}, "UNTRUSTED_SIGNER")
+    require(utc(anchor["addedAt"]) <= utc(value[issued]) <= verification_time, "SIGNER_TIME_INVALID")
+    signature = key_bytes(value["signature"])
+    body = {k: v for k, v in value.items() if k != "signature"}
+    require(len(signature) == 64 and verify(openssl, key, ("besa:" + domain + ":v1\0").encode("ascii")
+            + canonical_ascii(body), signature), "SIGNATURE_INVALID")
+
+
+def grant(action, parameters, constraints):
+    fields(constraints, "exact maximums")
+    require(constraints["maximums"] == {}, "UNSUPPORTED_NUMERIC_CONSTRAINT")
+    matches(action["constraints"], constraints["exact"], "CONSTRAINT_MISMATCH")
+    matches(parameters, action["constraints"], "ARGUMENT_MISMATCH")
+
+
+def verify_bundle(openssl, bundle, trust, at):
+    fields(bundle, "format admission execution")
+    matches(bundle, {"format": "besa-cross-operator-proof-bundle-v2"}, "UNSUPPORTED_BUNDLE")
+    fields(trust, "policy audience executorId trustStore authorityTrustStore delegationTrustStore recorderPublicKeyId executionTrustStore")
+    fields(bundle["admission"], "input receipt")
+    input_, receipt = bundle["admission"]["input"], bundle["admission"]["receipt"]
+    fields(input_, "request authority delegationChain")
+    request, authority = input_["request"], input_["authority"]
+    fields(request, "requestVersion action parameters context audience policy requestedAt")
+    action, parameters = request["action"], request["parameters"]
+    fields(action, "artifactVersion principalId agentId authority tool operation resource requestHash scopes constraints expiresAt nonce riskClass contextHash")
+    matches(action, {"artifactVersion": 1, "requestHash": digest("besa:request:v1", parameters),
+                     "contextHash": digest("besa:request:v1", request["context"])}, "ARGUMENT_OR_CONTEXT_MISMATCH")
+    require(isinstance(parameters, dict) and isinstance(action["constraints"], dict)
+            and re.fullmatch(r"[A-Za-z0-9_-]{16,128}", action["nonce"]), "INVALID_ACTION")
+    require(request["audience"] == trust["audience"] == authority["audience"] == receipt["audience"], "AUDIENCE_MISMATCH")
+    require(request["context"]["executorId"] == trust["executorId"], "EXECUTOR_MISMATCH")
+    policy = trust["policy"]
+    fields(policy, "version policyId delegationRequired rules")
+    matches(policy, {"version": 1, "delegationRequired": True}, "UNSUPPORTED_POLICY")
+    require(len(policy["rules"]) == 1, "UNSUPPORTED_POLICY")
+    rule = policy["rules"][0]
+    fields(rule, "ruleId principals agents tools operations resources allowedScopes maxRisk constraints")
+    risks = ["low", "medium", "high"]
+    require(risks.index(action["riskClass"]) <= risks.index(rule["maxRisk"]), "POLICY_RISK_DENIED")
+    for field, permitted in (("principalId", "principals"), ("agentId", "agents"), ("tool", "tools"),
+                             ("operation", "operations"), ("resource", "resources")):
+        require(action[field] in identifiers(rule[permitted]), "POLICY_DENIED")
+    scopes = identifiers(action["scopes"])
+    require(scopes <= identifiers(rule["allowedScopes"]), "POLICY_SCOPE_DENIED")
+    grant(action, parameters, rule["constraints"])
+    policy_hash = digest("besa:action-policy:v1", policy)
+    matches(request, {"requestVersion": 1, "policy": {"version": 1, "id": policy["policyId"], "hash": policy_hash}},
+            "POLICY_MISMATCH")
+
+    require(len(input_["delegationChain"]) == 1, "UNSUPPORTED_DELEGATION_CHAIN")
+    leaf = input_["delegationChain"][0]
+    fields(leaf, "artifactVersion delegationId issuerId issuerPublicKey issuerPublicKeyId subjectId subjectPublicKey subjectPublicKeyId allowedOperations allowedResources scopes constraints issuedAt notBefore expiresAt parentDelegationHash algorithm signature")
+    signed(openssl, leaf, "delegation", "issuerPublicKey", trust["delegationTrustStore"], "issuedAt", at)
+    subject = key_bytes(leaf["subjectPublicKey"])
+    require(len(subject) == 44 and subject.startswith(bytes.fromhex("302a300506032b6570032100")),
+            "INVALID_ED25519_KEY")
+    matches(leaf, {"issuerId": action["principalId"], "subjectId": action["agentId"], "parentDelegationHash": None,
+                   "subjectPublicKeyId": hashlib.sha256(subject).hexdigest()}, "DELEGATION_IDENTITY_MISMATCH")
+    chain_hash = digest("besa:delegation-chain:v1", [digest("besa:delegation-artifact:v1", leaf)])
+    fields(authority, "artifactVersion mechanism principalId agentId issuer audience tools operations resources scopes constraints notBefore expiresAt assertionDigest delegationChainHash normalizerId publicKey publicKeyId issuedAt algorithm signature")
+    signed(openssl, authority, "external-authority", "publicKey", trust["authorityTrustStore"], "issuedAt", at)
+    matches(authority, {"mechanism": "besa-delegation", "issuer": action["authority"],
+                        "principalId": action["principalId"], "agentId": action["agentId"], "tools": [action["tool"]],
+                        "operations": leaf["allowedOperations"], "resources": leaf["allowedResources"], "scopes": leaf["scopes"],
+                        "constraints": leaf["constraints"], "notBefore": leaf["notBefore"], "expiresAt": leaf["expiresAt"],
+                        "delegationChainHash": chain_hash, "assertionDigest": chain_hash}, "DELEGATED_AUTHORITY_MISMATCH")
+    require(action["operation"] in identifiers(leaf["allowedOperations"])
+            and action["resource"] in identifiers(leaf["allowedResources"])
+            and scopes <= identifiers(leaf["scopes"]), "DELEGATION_SCOPE_DENIED")
+    grant(action, parameters, leaf["constraints"])
+
+    fields(receipt, "artifactVersion receiptId requestDigest actionHash principalId agentId audience authorityHash assertionDigest delegationChainHash policyId policyVersion policyHash decision reasonCode issuedAt expiresAt nonce issuerId issuerPublicKey issuerPublicKeyId algorithm capability signature")
+    signed(openssl, receipt, "pre-execution-admission", "issuerPublicKey", trust["trustStore"], "issuedAt", at)
+    issued, expiry = utc(receipt["issuedAt"]), utc(action["expiresAt"])
+    require(utc(leaf["issuedAt"]) <= utc(authority["issuedAt"]) <= issued
+            and utc(leaf["notBefore"]) <= utc(authority["issuedAt"])
+            and utc(request["requestedAt"]) <= issued < expiry <= utc(authority["expiresAt"]), "ADMISSION_TIME_INVALID")
+    common = {key: action[key] for key in ("principalId", "agentId", "nonce", "expiresAt")}
+    common.update(actionHash=digest("besa:action-envelope:v1", action), delegationChainHash=chain_hash,
+                  policyId=policy["policyId"], decision="allow", reasonCode="ACTION_ALLOWED")
+    matches(receipt, {**common, "policyVersion": 1, "policyHash": policy_hash, "assertionDigest": chain_hash,
+                      "requestDigest": digest("besa:pre-execution-request:v1", request),
+                      "authorityHash": digest("besa:external-authority-artifact:v1", authority)}, "ADMISSION_LINK_MISMATCH")
+    cap = receipt["capability"]
+    fields(cap, "artifactVersion capabilityId actionHash principalId agentId authority tool operation resource constraintsHash expiresAt nonce policyId delegationChainHash decision reasonCode issuerId issuerPublicKey issuerPublicKeyId issuedAt algorithm signature")
+    signed(openssl, cap, "action-capability", "issuerPublicKey", trust["trustStore"], "issuedAt", at)
+    matches(cap, {**common, **{k: action[k] for k in ("authority", "tool", "operation", "resource")},
+                  **{k: receipt[k] for k in ("issuerId", "issuerPublicKey", "issuerPublicKeyId", "issuedAt")},
+                  "constraintsHash": digest("besa:action-constraints:v1", action["constraints"])}, "CAPABILITY_LINK_MISMATCH")
+
+    execution = bundle["execution"]
+    fields(execution, "result evidence")
+    evidence = execution["evidence"]
+    fields(evidence, "artifactVersion evidenceId actionHash capabilityHash delegationChainHash receiptHash resultHash outcome executorId startedAt completedAt recorderId recorderPublicKey recorderPublicKeyId recordedAt algorithm signature")
+    signed(openssl, evidence, "action-evidence", "recorderPublicKey", trust["executionTrustStore"], "recordedAt", at)
+    require(issued <= utc(evidence["startedAt"]) < expiry and utc(evidence["startedAt"]) <= utc(evidence["completedAt"])
+            <= utc(evidence["recordedAt"]) <= at, "EXECUTION_TIME_INVALID")
+    matches(evidence, {"actionHash": common["actionHash"], "delegationChainHash": chain_hash,
+                       "receiptHash": digest("besa:pre-execution-receipt-artifact:v1", receipt),
+                       "capabilityHash": digest("besa:action-capability-artifact:v1", cap),
+                       "resultHash": digest("besa:execution-result:v1", execution["result"]),
+                       "executorId": trust["executorId"], "recorderPublicKeyId": trust["recorderPublicKeyId"]}, "EVIDENCE_LINK_MISMATCH")
+    require(evidence["outcome"] in ("succeeded", "failed"), "UNSUPPORTED_OUTCOME")
+    return {"valid": True, "scope": "historical-receiver-profile", "outcome": evidence["outcome"],
+            "authorizedNow": False, "externalEffectVerified": False}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("bundle")
+    parser.add_argument("trust")
+    parser.add_argument("--openssl", default="openssl")
+    args = parser.parse_args()
+    try:
+        result = verify_bundle(args.openssl, load(args.bundle), load(args.trust), datetime.now(timezone.utc))
+    except (ValueError, LookupError, TypeError, AttributeError, RecursionError, OSError, subprocess.SubprocessError) as error:
+        details = error.args[0] if error.args else ""
+        reason = details if isinstance(details, str) and re.fullmatch(r"[A-Z][A-Z_]{1,63}", details) else "INVALID_INPUT"
+        print(json.dumps({"valid": False, "reasonCode": reason, "authorizedNow": False}))
+        return 1
+    print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

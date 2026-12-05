@@ -60,6 +60,10 @@ jobs:
         if: matrix.node-version == 24
         run: python3 conformance/check_pre_execution_v1.py
 
+      - name: Audit the frozen receiver profile without the SDK
+        if: matrix.node-version == 24
+        run: python3 -B conformance/test_receiver_audit.py
+
       - name: Run consequential-action demos
         run: npm run demo
 

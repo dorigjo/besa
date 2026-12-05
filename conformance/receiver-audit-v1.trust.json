@@ -1,0 +1,90 @@
+{
+  "policy": {
+    "version": 1,
+    "policyId": "artifact-publish-staging-v1",
+    "delegationRequired": true,
+    "rules": [
+      {
+        "ruleId": "staging-publish",
+        "principals": [
+          "principal:platform"
+        ],
+        "agents": [
+          "agent:release-bot"
+        ],
+        "tools": [
+          "artifact.publish"
+        ],
+        "operations": [
+          "publish"
+        ],
+        "resources": [
+          "artifact:staging"
+        ],
+        "allowedScopes": [
+          "artifact:write"
+        ],
+        "maxRisk": "medium",
+        "constraints": {
+          "exact": {
+            "environment": "staging"
+          },
+          "maximums": {}
+        }
+      }
+    ]
+  },
+  "audience": "https://tools.example/artifacts",
+  "trustStore": {
+    "version": 1,
+    "keys": [
+      {
+        "publicKeyId": "4bd67b9820a01a0cbb579046ca854e4da8bb9c7c7cfcc4a7d2af4c0c708e70ae",
+        "publicKey": "MCowBQYDK2VwAyEA7r6DYpRkhgyN7KfpCIswW9YC9506eRNUCd1V9Eup3B4=",
+        "status": "active",
+        "addedAt": "2026-12-05T14:35:29.941Z"
+      }
+    ]
+  },
+  "authorityTrustStore": {
+    "version": 1,
+    "keys": [
+      {
+        "publicKeyId": "4540ed98e18e66cbe69c911131343aa34e237dda917f320a0675582846fa569a",
+        "publicKey": "MCowBQYDK2VwAyEAIFhNEzmXckjzhg3BVViCdcQvV14DWwDfFV8V+iTMH5Q=",
+        "status": "active",
+        "addedAt": "2026-12-05T14:35:29.941Z"
+      }
+    ]
+  },
+  "delegationTrustStore": {
+    "version": 1,
+    "keys": [
+      {
+        "publicKeyId": "372c801f637e980a8932b5bbb71a8d0448bedca87718e4eae811b3846e6ad8e4",
+        "publicKey": "MCowBQYDK2VwAyEAVCMb22Dt2Zvx0pjOivMTejxExPn3y9K6eczof4Yl6QM=",
+        "status": "active",
+        "addedAt": "2026-12-05T14:35:29.941Z"
+      }
+    ]
+  },
+  "executorId": "executor:staging-artifact-store",
+  "recorderPublicKeyId": "c5dcdc31aad0204bb413cdc450a48334392876e310d557bc50903a9c4ec8f8d4",
+  "executionTrustStore": {
+    "version": 1,
+    "keys": [
+      {
+        "publicKeyId": "4bd67b9820a01a0cbb579046ca854e4da8bb9c7c7cfcc4a7d2af4c0c708e70ae",
+        "publicKey": "MCowBQYDK2VwAyEA7r6DYpRkhgyN7KfpCIswW9YC9506eRNUCd1V9Eup3B4=",
+        "status": "active",
+        "addedAt": "2026-12-05T14:35:29.941Z"
+      },
+      {
+        "publicKeyId": "c5dcdc31aad0204bb413cdc450a48334392876e310d557bc50903a9c4ec8f8d4",
+        "publicKey": "MCowBQYDK2VwAyEANAVuFRDNm0xxtMm6F1fdObrAgohtAE1pHqm46C31LwY=",
+        "status": "active",
+        "addedAt": "2026-12-05T14:35:29.941Z"
+      }
+    ]
+  }
+}
