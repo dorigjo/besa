@@ -47,7 +47,6 @@ directory so package exports and example imports are exercised together.
 Pass `npm run demo:receiver -- --keep` to retain both paths printed by the
 command (`proofBundle` and `verifierTrust`). Verify just those two local files
 from a separate process:
-
 ```sh
 node examples/cross-operator-proof.mjs verify /path/to/proof-bundle.json /path/to/verifier-trust.json
 ```

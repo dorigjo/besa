@@ -11,6 +11,14 @@ on:
         description: Publish to npm after qualification (false only builds and verifies)
         default: false
         type: boolean
+      probe_oidc:
+        description: Test npm Trusted Publishing with a dry run instead of publishing
+        default: false
+        type: boolean
+      expected_integrity:
+        description: Reviewed sha512 integrity (required for publish or probe)
+        default: ''
+        type: string
 
 permissions: {}
 
@@ -126,7 +134,7 @@ jobs:
           retention-days: 7
 
   publish:
-    if: inputs.publish && github.repository == 'dorigjo/besa' && github.ref == 'refs/heads/main'
+    if: (inputs.publish || inputs.probe_oidc) && github.repository == 'dorigjo/besa' && github.ref == 'refs/heads/main'
     needs: qualify
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -151,11 +159,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.qualify.outputs.version }}
           INTEGRITY: ${{ needs.qualify.outputs.integrity }}
+          EXPECTED_INTEGRITY: ${{ inputs.expected_integrity }}
+          PROBE_OIDC: ${{ inputs.probe_oidc }}
         shell: bash
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .protected)" = true
+          if [[ -z "$EXPECTED_INTEGRITY" || "$EXPECTED_INTEGRITY" != "$INTEGRITY" ]]; then
+            echo 'Artifact does not match the reviewed sha512 integrity input.' >&2
+            exit 1
+          fi
           node -e '
             const [major, minor, patch] = process.argv[1].split(".").map(Number);
             if (major < 11 || (major === 11 && (minor < 5 || (minor === 5 && patch < 1)))) process.exit(1);
@@ -164,6 +178,14 @@ jobs:
           git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/v$VERSION" || tag_status=$?
           test "$tag_status" -eq 2
           cd "$RUNNER_TEMP/npm-release"
+          tar -xOzf besa-release.tgz package/package.json | node -e '
+            const manifest = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            if (manifest.name !== "@dorigjo/besa" ||
+                manifest.version !== process.env.VERSION ||
+                manifest.repository?.url !== "git+https://github.com/dorigjo/besa.git") {
+              throw new Error("packed npm identity or repository URL does not match the release");
+            }
+          '
           node --input-type=module -e '
             import { createHash } from "node:crypto";
             import { readFileSync } from "node:fs";
@@ -184,7 +206,118 @@ jobs:
             const delta = next.split(".").map((part, index) => BigInt(part) - previous[index]);
             if ((delta.find(part => part !== 0n) ?? 0n) <= 0n) throw new Error("refusing to move npm latest backwards");
           '
-          npm publish ./besa-release.tgz --access public --tag latest --provenance --ignore-scripts --registry=https://registry.npmjs.org
+          if [[ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" || -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]]; then
+            echo 'GitHub Actions did not make its OIDC issuer available to the job.' >&2
+            exit 1
+          fi
+          node --input-type=module -e '
+            let response, claims, idToken;
+            try {
+              const url = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+              url.searchParams.set("audience", "npm:registry.npmjs.org");
+              response = await fetch(url, {
+                headers: { Authorization: "Bearer " + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN },
+                redirect: "error", signal: AbortSignal.timeout(10000),
+              });
+              if (!response.ok) {
+                console.error("GitHub OIDC token acquisition rejected (HTTP " + response.status + ").");
+                process.exit(1);
+              }
+              idToken = (await response.json()).value;
+              claims = JSON.parse(Buffer.from(idToken.split(".")[1], "base64url").toString("utf8"));
+            } catch {
+              console.error("GitHub OIDC token acquisition or claims inspection failed.");
+              process.exit(1);
+            }
+            const workflow = "dorigjo/besa/.github/workflows/npm-release.yml@refs/heads/main";
+            const expected = {
+              iss: "https://token.actions.githubusercontent.com", aud: "npm:registry.npmjs.org",
+              repository: "dorigjo/besa", ref: "refs/heads/main", sha: process.env.GITHUB_SHA,
+              workflow_ref: workflow, environment: "npm-release", runner_environment: "github-hosted",
+              event_name: "workflow_dispatch",
+            };
+            const mismatched = Object.keys(expected).filter(key => claims[key] !== expected[key]);
+            if (claims.job_workflow_ref && claims.job_workflow_ref !== workflow) mismatched.push("job_workflow_ref");
+            if (mismatched.length) {
+              console.error("Unexpected GitHub OIDC claim names: " + mismatched.join(", "));
+              process.exit(1);
+            }
+            console.log("GitHub OIDC token acquired; expected workflow, environment, runner and npm audience verified.");
+            if (process.env.PROBE_OIDC === "true") {
+              let exchange, body;
+              try {
+                exchange = await fetch("https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/@dorigjo%2fbesa", {
+                  method: "POST", headers: { Authorization: "Bearer " + idToken },
+                  redirect: "error", signal: AbortSignal.timeout(10000),
+                });
+                body = await exchange.json().catch(() => null);
+              } catch {
+                console.error("npm OIDC exchange request failed before a response was received.");
+                process.exit(1);
+              }
+              console.log("npm OIDC exchange HTTP " + exchange.status);
+              for (const header of ["x-request-id", "npm-request-id", "cf-ray"]) {
+                const id = exchange.headers.get(header);
+                if (id && /^[a-z0-9-]{4,80}$/i.test(id)) console.log(header + ": " + id);
+              }
+              if (!exchange.ok || typeof body?.token !== "string" || !body.token) {
+                const message = String(body?.message ?? body?.error ?? "");
+                if (/package not found/i.test(message)) console.error("npm classified the exchange as package not found.");
+                else if (/workflow|environment|trusted publisher/i.test(message)) console.error("npm classified the exchange as an identity or policy mismatch.");
+                else console.error("npm did not issue an npm publishing token.");
+                process.exit(1);
+              }
+              console.log("Direct npm token exchange succeeded, with no package upload.");
+            }
+          '
+          unset NPM_ID_TOKEN NODE_AUTH_TOKEN NPM_TOKEN
+          export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/besa-no-user.npmrc"
+          export NPM_CONFIG_GLOBALCONFIG="$RUNNER_TEMP/besa-no-global.npmrc"
+          publish_log=$(mktemp "$RUNNER_TEMP/besa-npm-publish.XXXXXX")
+          trap 'rm -f -- "$publish_log"' EXIT
+          flags=()
+          if [[ "$PROBE_OIDC" == true ]]; then
+            flags+=(--dry-run)
+          fi
+          status=0
+          npm publish ./besa-release.tgz --access public --tag latest --provenance --ignore-scripts \
+            --registry=https://registry.npmjs.org --loglevel=verbose --logs-max=0 "${flags[@]}" \
+            > "$publish_log" 2>&1 || status=$?
+          # npm's verbose log can contain credentials. Emit only classified
+          # outcomes and stable error codes, never a URL, header, or body.
+          if grep -Fxq 'npm verbose oidc Successfully retrieved and set token' "$publish_log"; then
+            echo 'npm Trusted Publishing token exchange succeeded.'
+            oidc_verified=true
+          else
+            oidc_verified=false
+            if grep -Fq 'Failed token exchange request' "$publish_log"; then
+              echo 'npm Trusted Publishing token exchange was rejected.' >&2
+              grep -E '^npm http fetch POST [0-9]{3} https://registry[.]npmjs[.]org/-/npm/v1/oidc/token/exchange/package/[^ ]+ ' "$publish_log" |
+                awk '{print "npm token exchange HTTP " $5}' || true
+              if grep -Fiq 'package not found' "$publish_log"; then
+                echo 'npm reported package not found during token exchange.' >&2
+              elif grep -Eiq 'failed token exchange request.*(workflow|environment|trusted publisher)' "$publish_log"; then
+                echo 'npm reported a trusted publisher identity or policy mismatch.' >&2
+              fi
+            elif grep -Fq 'Failed to fetch id_token from GitHub' "$publish_log"; then
+              echo 'npm could not obtain a GitHub OIDC identity token.' >&2
+            else
+              echo 'npm did not confirm an OIDC token exchange.' >&2
+            fi
+          fi
+          if [[ "$status" -ne 0 ]]; then
+            grep -E '^npm error code E[A-Z0-9_]{2,30}$' "$publish_log" || true
+            exit "$status"
+          fi
+          if [[ "$oidc_verified" != true ]]; then
+            echo 'An authenticated OIDC release was not established. Check npm before any retry.' >&2
+            exit 1
+          fi
+          if [[ "$PROBE_OIDC" == true ]]; then
+            echo 'OIDC dry run succeeded; no package was published.'
+            exit 0
+          fi
+          echo 'npm publish succeeded; checking immutable registry metadata and provenance.'
           for attempt in 1 2 3; do
             metadata=$(npm view "@dorigjo/besa@$VERSION" version dist.integrity dist.attestations --json --registry=https://registry.npmjs.org) || metadata=''
             if jq -e --arg v "$VERSION" --arg i "$INTEGRITY" \
@@ -199,6 +332,7 @@ jobs:
           exit 1
 
   verify-public-install:
+    if: inputs.publish && !inputs.probe_oidc
     needs: [qualify, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 15
