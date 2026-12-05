@@ -37,7 +37,7 @@ manifest. No Besa source build is needed:
 mkdir besa-n8n-demo
 cd besa-n8n-demo
 npm init -y
-npm install @dorigjo/besa@1.3.0
+npm install @dorigjo/besa@1.4.0
 node -e "const fs=require('node:fs');fs.mkdirSync('examples',{recursive:true});fs.copyFileSync('node_modules/@dorigjo/besa/examples/manifest.yaml','examples/manifest.yaml');"
 ```
 
