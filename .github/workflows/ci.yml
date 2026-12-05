@@ -64,6 +64,10 @@ jobs:
         if: matrix.node-version == 24
         run: python3 -B conformance/test_receiver_audit.py
 
+      - name: Verify multi-hop receiver profile with Python and OpenSSL
+        if: matrix.node-version == 24
+        run: npm run test:receiver-audit
+
       - name: Run consequential-action demos
         run: npm run demo
 

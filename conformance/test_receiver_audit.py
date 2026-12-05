@@ -43,7 +43,7 @@ class ReceiverProfile(unittest.TestCase):
     def test_unsigned_mutation_missing_chain_and_signed_field_changes(self):
         for path, value, reason in [
             (("admission", "input", "request", "parameters", "content"), "different", "ARGUMENT_OR_CONTEXT_MISMATCH"),
-            (("admission", "input", "delegationChain"), [], "UNSUPPORTED_DELEGATION_CHAIN"),
+            (("admission", "input", "delegationChain"), [], "INVALID_DELEGATION_CHAIN"),
             (("admission", "input", "authority", "normalizerId"), "normalizer:other", "SIGNATURE_INVALID"),
             (("admission", "receipt", "reasonCode"), "ACTION_DENIED", "SIGNATURE_INVALID"),
             (("execution", "result"), {"stored": False}, "EVIDENCE_LINK_MISMATCH"),
