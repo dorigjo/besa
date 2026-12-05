@@ -113,7 +113,39 @@ git diff --cached --name-only
 
 ## Publish
 
-Only after every gate is green and npm authentication is confirmed:
+Use the manually dispatched **Publish npm release** workflow on `main`.
+Start with `expected_version` set to the exact package version and leave
+`publish` off. This checks successful post-merge runs on the exact commit
+and produces an inspectable tarball without requesting an npm credential.
+
+One-time setup, in this order:
+
+1. In GitHub, create the `npm-release` environment for `dorigjo/besa`. Set
+   deployment branches and tags to **Selected branches and tags**. Add a
+   **branch** rule for `main` only. Do not add a tag rule. Keep normal
+   `main` protections enabled. The environment is part of the OIDC trust
+   binding; a branch-only conditional in YAML is not a substitute.
+2. After `npm-release.yml` lands on `main` and the qualification run passes,
+   an npm package owner opens the settings for `@dorigjo/besa`, then
+   **Trusted publishing → GitHub Actions**. Set organization or user
+   `dorigjo`, repository `besa`, workflow filename `npm-release.yml` and
+   environment `npm-release`. Allow `npm publish` for direct releases.
+   Keep 2FA and do not create a long-lived npm token. Do this just before an
+   authorized first publish; npm expires unvalidated configurations.
+3. Dispatch again on `main` with the exact `expected_version` and
+   `publish` enabled. The workflow requalifies the commit, publishes the
+   hashed tarball, and checks its registry integrity, provenance metadata,
+   dist-tag and a public consumer install. It has no push, tag or Pages
+   deployment trigger. A tag and GitHub release are separate, authorized
+   operations after registry verification.
+
+See [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) for
+registry requirements. If direct OIDC publication is not allowed, stop and
+confirm npm's requirements before proceeding. Never weaken 2FA to unblock a
+release. If the workflow reports success from `npm publish` but the final
+checks fail, inspect the registry first; a published version is immutable.
+
+For an authorized manual release only, after the same gates:
 
 ```powershell
 npm whoami

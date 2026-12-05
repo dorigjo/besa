@@ -1,0 +1,218 @@
+name: Publish npm release
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_version:
+        description: Exact package.json version to qualify
+        required: true
+        type: string
+      publish:
+        description: Publish to npm after qualification (false only builds and verifies)
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: besa-npm-release
+  cancel-in-progress: false
+
+env:
+  npm_config_fetch_timeout: '20000'
+  npm_config_fetch_retries: '1'
+
+jobs:
+  qualify:
+    if: github.repository == 'dorigjo/besa' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+    steps:
+      - name: Require exact main CI and security gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .protected)" = true
+
+          require_jobs() {
+            local workflow=$1 run_id jobs
+            shift
+            run_id=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" \
+              -f branch=main -f event=push -f head_sha="$GITHUB_SHA" -F per_page=1 |
+              jq -er --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+                .workflow_runs[0] | select(.head_sha == $sha and .head_repository.full_name == $repo
+                  and .head_branch == "main" and .event == "push" and .conclusion == "success") | .id')
+            jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100&filter=latest")
+            for name in "$@"; do
+              jq -e --arg name "$name" --arg sha "$GITHUB_SHA" '
+                [.jobs[] | select(.name == $name and .head_sha == $sha)] |
+                length == 1 and .[0].conclusion == "success"' <<< "$jobs" >/dev/null
+            done
+            if [ "$workflow" = ci.yml ]; then
+              jq -e '
+                [.jobs[] | select(.name == "Node 24") | .steps[] | select(.conclusion == "success") | .name] |
+                (index("Run pinned agentgateway v1.7 MCP E2E") != null) and
+                (index("Verify atomic PostgreSQL replay enforcement") != null) and
+                (index("Package smoke test") != null) and
+                (index("Generate and validate CycloneDX SBOM") != null)' <<< "$jobs" >/dev/null
+            fi
+            printf 'Qualified %s: %s\n' "$workflow" "$run_id"
+          }
+          require_jobs ci.yml 'Node 20' 'Node 22' 'Node 24' 'Container smoke test' \
+            'n8n community node / Node 20' 'n8n community node / Node 22' 'n8n community node / Node 24'
+          require_jobs codeql.yml 'Analyze JavaScript and TypeScript'
+          require_jobs besa-gate.yml 'Verify manifest and policy'
+
+      - name: Checkout release commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+
+      - name: Build and verify the npm tarball
+        id: pack
+        env:
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node -e '
+            const p = require("./package.json"), l = require("./package-lock.json");
+            if (p.name !== "@dorigjo/besa" || !/^\d+\.\d+\.\d+$/.test(p.version) ||
+                p.version !== process.env.EXPECTED_VERSION || p.version !== l.version ||
+                p.version !== l.packages[""].version) process.exit(1);
+          '
+          npm ci --ignore-scripts
+          npm audit --omit=dev
+          npm run build
+          npm run verify:package-surface
+          git diff --exit-code
+          mkdir "$RUNNER_TEMP/npm-release"
+          npm pack --ignore-scripts --json --pack-destination "$RUNNER_TEMP/npm-release" > "$RUNNER_TEMP/pack.json"
+          node -e '
+            const { readFileSync, appendFileSync, renameSync } = require("node:fs");
+            const { createHash } = require("node:crypto");
+            const [p] = JSON.parse(readFileSync(process.env.RUNNER_TEMP + "/pack.json"));
+            const version = process.env.EXPECTED_VERSION, dir = process.env.RUNNER_TEMP + "/npm-release/";
+            if (p.name !== "@dorigjo/besa" || p.version !== version ||
+                p.filename !== "dorigjo-besa-" + version + ".tgz") process.exit(1);
+            const integrity = "sha512-" + createHash("sha512").update(readFileSync(dir + p.filename)).digest("base64");
+            if (integrity !== p.integrity) process.exit(1);
+            renameSync(dir + p.filename, dir + "besa-release.tgz");
+            appendFileSync(process.env.GITHUB_OUTPUT, "version=" + version + "\n" + "integrity=" + integrity + "\n");
+          '
+
+      - name: Store qualified tarball
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: besa-${{ github.sha }}
+          path: ${{ runner.temp }}/npm-release/besa-release.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: inputs.publish && github.repository == 'dorigjo/besa' && github.ref == 'refs/heads/main'
+    needs: qualify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm-release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+
+      - name: Download qualified tarball
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: besa-${{ github.sha }}
+          path: ${{ runner.temp }}/npm-release
+
+      - name: Publish only the qualified artifact using npm Trusted Publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.qualify.outputs.version }}
+          INTEGRITY: ${{ needs.qualify.outputs.integrity }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .protected)" = true
+          node -e '
+            const [major, minor, patch] = process.argv[1].split(".").map(Number);
+            if (major < 11 || (major === 11 && (minor < 5 || (minor === 5 && patch < 1)))) process.exit(1);
+          ' "$(npm --version)"
+          tag_status=0
+          git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/v$VERSION" || tag_status=$?
+          test "$tag_status" -eq 2
+          cd "$RUNNER_TEMP/npm-release"
+          node --input-type=module -e '
+            import { createHash } from "node:crypto";
+            import { readFileSync } from "node:fs";
+            const integrity = "sha512-" + createHash("sha512").update(readFileSync("besa-release.tgz")).digest("base64");
+            if (integrity !== process.env.INTEGRITY) throw new Error("qualified tarball checksum mismatch");
+            const version = /^[0-9]+\.[0-9]+\.[0-9]+$/;
+            const next = process.env.VERSION;
+            if (!version.test(next)) throw new Error("expected a stable release version");
+            const registry = "https://registry.npmjs.org/@dorigjo%2fbesa/";
+            const options = { signal: AbortSignal.timeout(10000), redirect: "error" };
+            const existing = await fetch(registry + next, options);
+            if (existing.status !== 404) throw new Error("failed to confirm that the npm version is absent");
+            const metadata = await fetch(registry + "latest", options);
+            if (!metadata.ok) throw new Error("failed to read the current npm latest version");
+            const latest = (await metadata.json()).version;
+            if (!version.test(latest)) throw new Error("unexpected npm latest version format");
+            const previous = latest.split(".").map(BigInt);
+            const delta = next.split(".").map((part, index) => BigInt(part) - previous[index]);
+            if ((delta.find(part => part !== 0n) ?? 0n) <= 0n) throw new Error("refusing to move npm latest backwards");
+          '
+          npm publish ./besa-release.tgz --access public --tag latest --provenance --ignore-scripts --registry=https://registry.npmjs.org
+          for attempt in 1 2 3; do
+            metadata=$(npm view "@dorigjo/besa@$VERSION" version dist.integrity dist.attestations --json --registry=https://registry.npmjs.org) || metadata=''
+            if jq -e --arg v "$VERSION" --arg i "$INTEGRITY" \
+                '.version == $v and ."dist.integrity" == $i and (."dist.attestations".url | type == "string")' \
+                <<< "$metadata" >/dev/null && \
+                test "$(npm view @dorigjo/besa dist-tags.latest --registry=https://registry.npmjs.org)" = "$VERSION"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo 'Publish returned success; registry verification failed. Check npm before any retry.' >&2
+          exit 1
+
+  verify-public-install:
+    needs: [qualify, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - run: npm run test:package
+        env:
+          BESA_REGISTRY_VERSION: ${{ needs.qualify.outputs.version }}
