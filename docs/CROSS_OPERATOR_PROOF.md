@@ -90,3 +90,28 @@ and safe integers, which covers these fixtures. It does not validate general
 schemas, live trust, delegation, execution evidence, or replay; use the full
 BESA conformance suite for those checks. This is independent cryptographic
 vector coverage, not an independent production implementation.
+
+## Independent receiver audit
+
+After generating a bundle with `--keep`, verify the two retained files
+with Python and OpenSSL instead of Node or the SDK:
+
+```sh
+python -B conformance/verify_receiver_audit.py /path/to/proof-bundle.json /path/to/verifier-trust.json
+```
+
+For a reproducible check, pass the checked-in
+`conformance/receiver-audit-v1.proof.json` and
+`conformance/receiver-audit-v1.trust.json`. These are public test-only artifacts;
+never import their anchors into a live deployment. No signing keys are
+needed. Run `python -B conformance/test_receiver_audit.py` for the
+positive and negative cases.
+
+The verifier covers one direct principal-to-agent delegation, a single
+exact-constraint policy rule, printed ASCII and safe integer JSON, and
+separately provisioned active keys. It checks authority, time of
+admission and execution, the request and all links through the signed
+result. It fails on profiles outside this subset. It does not implement
+multi-hop delegation, live revocation lookup, network authentication,
+replay consumption or confirmation of an external effect. This historical
+tool can never authorize current execution.
