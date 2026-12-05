@@ -72,3 +72,21 @@ separate trust from artifacts. The signed artifacts and SDK schemas are
 unchanged. This still uses the BESA SDK in all three roles. It proves
 process and key separation, not conformance between independent
 implementations or independence from the recorder's stated result.
+
+## Independent receipt vector check
+
+From a checkout, Python 3 and OpenSSL 3.x can independently check the frozen
+ALLOW and DENY receipt vectors without Node.js or the SDK:
+
+```sh
+python conformance/check_pre_execution_v1.py
+```
+
+Use `--openssl /path/to/openssl` if it is not on PATH. The checker verifies
+domain-separated Ed25519 signatures with the pinned fixture key, policy,
+request, action and receipt digests, and rejection of changed signed bodies
+and request binding. Its canonicalization is restricted to printable ASCII
+and safe integers, which covers these fixtures. It does not validate general
+schemas, live trust, delegation, execution evidence, or replay; use the full
+BESA conformance suite for those checks. This is independent cryptographic
+vector coverage, not an independent production implementation.
