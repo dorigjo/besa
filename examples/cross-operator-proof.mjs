@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   addTrustAnchor, admitPreExecution, createDelegation, emptyTrustStore, generateKeyPair,
-  hashActionPolicy, hashPreExecutionReceipt, hashRequest, InMemoryReplayStore,
+  hashActionPolicy, hashDelegation, hashPreExecutionReceipt, hashRequest, InMemoryReplayStore,
   normalizeDelegationAuthority, parseArtifactJson, publicKeyId, verifyActionEvidence,
   verifyPreExecutionAdmission, withBesaExecutor,
 } from "@dorigjo/besa";
@@ -54,7 +54,7 @@ function runOperator(args, setup) {
   });
 }
 
-function issuer(root, { trust, issuerKey, normalizerKey, principalKey, agentPublicKey }) {
+function issuer(root, { trust, issuerKey, normalizerKey, principalKey, brokerKey, agentPublicKey }) {
   const now = new Date();
   const issuedAt = now.toISOString();
   const expiresAt = new Date(now.getTime() + 300_000).toISOString();
@@ -71,12 +71,30 @@ function issuer(root, { trust, issuerKey, normalizerKey, principalKey, agentPubl
       expiresAt, nonce: "cross_operator_0123456789abcdef", riskClass: "medium",
     },
   };
-  const delegationChain = [createDelegation({
-    issuerId: principalId, subjectId: agentId, subjectPublicKey: agentPublicKey,
+  const rootDelegation = createDelegation({
+    issuerId: principalId, subjectId: "agent:deployment-broker", subjectPublicKey: brokerKey.publicKeyDer,
     allowedOperations: ["publish"], allowedResources: ["artifact:staging"],
     scopes: ["artifact:write"], constraints, issuedAt, notBefore: issuedAt, expiresAt,
     parentDelegationHash: null,
-  }, principalKey)];
+  }, principalKey);
+  const delegationChain = [rootDelegation, createDelegation({
+    issuerId: "agent:deployment-broker", subjectId: agentId, subjectPublicKey: agentPublicKey,
+    allowedOperations: ["publish"], allowedResources: ["artifact:staging"],
+    scopes: ["artifact:write"], constraints, issuedAt, notBefore: issuedAt, expiresAt,
+    parentDelegationHash: hashDelegation(rootDelegation),
+  }, brokerKey)];
+  writeJson(join(root, "widened-child.json"), createDelegation({
+    issuerId: "agent:deployment-broker", subjectId: agentId, subjectPublicKey: agentPublicKey,
+    allowedOperations: ["publish"], allowedResources: ["artifact:production"],
+    scopes: ["artifact:write"], constraints, issuedAt, notBefore: issuedAt, expiresAt,
+    parentDelegationHash: hashDelegation(rootDelegation),
+  }, brokerKey));
+  writeJson(join(root, "wrong-parent-child.json"), createDelegation({
+    issuerId: "agent:deployment-broker", subjectId: agentId, subjectPublicKey: agentPublicKey,
+    allowedOperations: ["publish"], allowedResources: ["artifact:staging"],
+    scopes: ["artifact:write"], constraints, issuedAt, notBefore: issuedAt, expiresAt,
+    parentDelegationHash: "0".repeat(64),
+  }, brokerKey));
   const authority = normalizeDelegationAuthority(delegationChain, request.action, {
     issuer: "authority:ci-platform", audience, normalizerId: "normalizer:ci-platform",
     keyPair: normalizerKey, clock: () => now, trustStore: trust.delegationTrustStore,
@@ -186,6 +204,7 @@ function demo(keep) {
     const issuerKey = generateKeyPair();
     const normalizerKey = generateKeyPair();
     const principalKey = generateKeyPair();
+    const brokerKey = generateKeyPair();
     const recorderKey = generateKeyPair();
     const at = new Date().toISOString();
     const pin = (key) => addTrustAnchor(emptyTrustStore(), key.publicKeyDer, at);
@@ -200,6 +219,7 @@ function demo(keep) {
     });
     runOperator(["issuer", workspace], {
       trust, issuerKey, normalizerKey, principalKey, agentPublicKey: generateKeyPair().publicKeyDer,
+      brokerKey,
     });
     const observations = parseArtifactJson(runOperator(["executor", workspace], { trust, recorderKey }));
     const proofPath = join(workspace, "proof-bundle.json");

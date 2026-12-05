@@ -29,9 +29,10 @@ imports. To evaluate the published release instead, install
 The command starts three separate local Node processes and exchanges bounded
 JSON artifacts through a fresh temporary directory:
 
-1. Operator A signs a principal-to-agent delegation limited to publishing a
-   staging artifact, normalizes that delegated authority, and issues an ALLOW
-   receipt for the exact operation, resource, and content.
+1. Operator A signs a principal-to-broker delegation and a broker-to-agent
+   delegation. The child grant is bounded by the parent. The normalizer binds
+   the complete chain and issues an ALLOW receipt for the exact operation,
+   resource, and content.
 2. Operator B uses locally configured trust anchors, policy, audience, and
    executor identity. A receipt from an untrusted key (even with the same issuer
    label), missing authority, changed content, a wrong audience or executor,
@@ -89,32 +90,42 @@ Use `--openssl /path/to/openssl` if it is not on PATH. The checker verifies
 domain-separated Ed25519 signatures with the pinned fixture key, policy,
 request, action and receipt digests, and rejection of changed signed bodies
 and request binding. Its canonicalization is restricted to printable ASCII
-and safe integers, which covers these fixtures. It does not validate general
-schemas, live trust, delegation, execution evidence, or replay; use the full
-BESA conformance suite for those checks. This is independent cryptographic
-vector coverage, not an independent production implementation.
+and safe integers, which covers these fixtures. This remains a narrow frozen
+receipt-vector check, not a general verifier.
 
 ## Independent receiver audit
 
-After generating a bundle with `--keep`, verify the two retained files
-with Python and OpenSSL instead of Node or the SDK:
+The receiver audit now verifies the same bounded delegation-chain semantics
+as the SDK: an externally trusted root, child signer linkage to the parent's
+subject key, scope and constraint attenuation, validity times, supplied key
+revocation entries, and the complete ordered chain digest. The cross-operator
+example uses two delegation hops. Run the independent Python/OpenSSL positive
+and mutation tests with:
 
 ```sh
-python -B conformance/verify_receiver_audit.py /path/to/proof-bundle.json /path/to/verifier-trust.json
+npm run test:receiver-audit
 ```
 
-For a reproducible check, pass the checked-in
-`conformance/receiver-audit-v1.proof.json` and
-`conformance/receiver-audit-v1.trust.json`. These are public test-only artifacts;
-never import their anchors into a live deployment. No signing keys are
-needed. Run `python -B conformance/test_receiver_audit.py` for the
-positive and negative cases.
+The command generates ephemeral test keys, produces a local proof, verifies it
+with the Python implementation and OpenSSL, then verifies rejection of a
+revoked intermediate, a validly signed widening child, a signed child linked
+to the wrong parent, a missing intermediate, a reordered chain, and an
+unsigned grant mutation. Python 3 and
+OpenSSL 3.x must be available; `BESA_PYTHON` and `BESA_OPENSSL` can select
+their executable paths. To inspect a retained proof manually, run
+`npm run demo:receiver -- --keep`, then pass its printed `proofBundle` and
+`verifierTrust` paths to `python -B conformance/verify_receiver_audit.py`.
+The frozen historical single-hop vector remains checked separately with
+`python -B conformance/test_receiver_audit.py`; it has not been rewritten.
 
-The verifier covers one direct principal-to-agent delegation, a single
-exact-constraint policy rule, printed ASCII and safe integer JSON, and
-separately provisioned active keys. It checks authority, time of
-admission and execution, the request and all links through the signed
-result. It fails on profiles outside this subset. It does not implement
-multi-hop delegation, live revocation lookup, network authentication,
-replay consumption or confirmation of an external effect. This historical
-tool can never authorize current execution.
+The verifier covers up to 64 linked delegations, a single exact-constraint
+policy rule, printed ASCII and safe integer JSON, and separately provisioned
+trust anchors. Its revocation list is a supplied snapshot, not a live service;
+verification cannot establish snapshot freshness. It checks authority, time
+of admission and execution, the request and all links through the signed
+result. It does not authenticate network callers, consume replay state, or
+confirm an external effect. This historical tool can never authorize current
+execution. The dynamic proof uses the BESA SDK to issue artifacts and a
+separate Python/OpenSSL implementation to verify them; it demonstrates
+cross-implementation verification for this profile, not an independent audit
+or third-party deployment acceptance.
