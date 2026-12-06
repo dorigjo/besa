@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "test:postgres": "node test/postgres-e2e.mjs",
+    "evaluate": "node src/evaluate.mjs",
     "start": "node src/server.mjs"
   },
   "dependencies": {

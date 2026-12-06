@@ -1,5 +1,5 @@
 const volumes = [1_000, 100_000, 1_000_000, 100_000_000];
-const verificationMs = Number(process.env.BESA_VERIFY_MS ?? "1.87416");
+const verificationMs = Number(process.env.BESA_VERIFY_MS ?? "2.19453");
 const memoryMb = Number(process.env.BESA_LAMBDA_MEMORY_MB ?? "128");
 const gbSecondRate = Number(process.env.BESA_LAMBDA_GB_SECOND_USD ?? "0.0000166667");
 const requestPerMillion = Number(process.env.BESA_LAMBDA_REQUEST_PER_MILLION_USD ?? "0.20");
