@@ -7,8 +7,8 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { Pool } from "pg";
-import { parseArtifactJson } from "@dorigjo/besa";
 import { tenantApiKeyHash } from "./engine.mjs";
+import { createBenchmarkFixture } from "./benchmark-fixture.mjs";
 import { benchmarkEndpoint, createBenchmarkServerEnvironment, fetchBenchmarkTarget } from "./benchmark-network.mjs";
 import { COMMERCIAL_SCHEMA_SQL } from "./postgres-usage-store.mjs";
 
@@ -94,18 +94,12 @@ const tenantId = "http-benchmark-tenant";
 let containerId;
 let pool;
 let server;
-let proofWorkspace;
 let serverOutput = "";
 try {
-  const proofEnv = { TEMP: work, TMP: work, TMPDIR: work,
-    ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) };
-  const proof = parseArtifactJson(run(process.execPath,
-    [join(root, "examples/cross-operator-proof.mjs"), "--emit-artifacts"], { env: proofEnv }));
-  const bundle = proof.proofBundle;
-  const trust = proof.verifierTrust;
-  const request = bundle.admission.input;
-  const verifierBody = JSON.stringify({ input: request, receipt: bundle.admission.receipt,
-    execution: bundle.execution });
+  const fixture = await createBenchmarkFixture();
+  const trust = fixture.verifierTrust;
+  const verifierBody = JSON.stringify({ input: fixture.input, receipt: fixture.receipt,
+    execution: { result: fixture.result, evidence: fixture.evidence } });
   const tenantsPath = join(work, "tenants.json");
   const postgresEnvPath = join(work, "postgres.env");
   const monthlyLimit = count * 2 + 11;
