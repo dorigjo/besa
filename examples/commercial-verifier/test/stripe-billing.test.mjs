@@ -77,6 +77,99 @@ test("failed invoice maps only by stored Stripe customer and fails closed on sto
     { status: 503, reasonCode: "STRIPE_ENTITLEMENT_STORE_UNAVAILABLE" });
 });
 
+test("thin asynchronous meter error notifications are verified, deduplicated and correlated only by stable identifiers", async () => {
+  const stripe = new Stripe(secretKey);
+  const reports = [];
+  const identifier = "a".repeat(64);
+  let validSignature = true;
+  stripe.parseEventNotification = (_payload, signature, secret) => {
+    assert.equal(secret, "whsec_meter_test_only");
+    if (!validSignature || signature !== "valid-test-signature") throw new Error("invalid signature");
+    return {
+      id: "evt_meter_error1",
+      type: "v1.billing.meter.error_report_triggered",
+      async fetchEvent() {
+        return {
+          id: "evt_meter_error1",
+          object: "v2.core.event",
+          type: "v1.billing.meter.error_report_triggered",
+          data: {
+            validation_start: "2026-12-06T11:00:00.000Z",
+            validation_end: "2026-12-06T11:01:00.000Z",
+            reason: { error_count: 7, error_types: [{
+              code: "meter_event_invalid_value", error_count: 7,
+              sample_errors: [{ request: { identifier: `besa_meter_${identifier}` }, error_message: "not persisted" },
+                { request: { identifier: "attacker-controlled" }, error_message: "not persisted" }],
+            }] },
+          },
+        };
+      },
+    };
+  };
+  const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, meterWebhookSecret: "whsec_meter_test_only",
+    store: { async applyEntitlementEvent() { return "applied"; }, async recordStripeMeterErrorReport(report) {
+      reports.push(report);
+      return reports.length === 1 ? "recorded" : "duplicate";
+    } } });
+
+  assert.deepEqual(await billing.handleMeterErrorWebhook(Buffer.from("synthetic"), "valid-test-signature"),
+    { status: 200, reasonCode: "STRIPE_METER_REPORT_RECORDED" });
+  assert.equal(reports[0].eventId, "evt_meter_error1");
+  assert.deepEqual(reports[0].eventIdentifiers, [identifier]);
+  assert.deepEqual(reports[0].errorCodes, ["meter_event_invalid_value"]);
+  assert.equal(reports[0].errorCount, 7);
+  assert.equal(JSON.stringify(reports[0]).includes("not persisted"), false);
+  assert.deepEqual(await billing.handleMeterErrorWebhook(Buffer.from("synthetic"), "valid-test-signature"),
+    { status: 200, reasonCode: "STRIPE_METER_REPORT_DUPLICATE" });
+  assert.equal(reports.length, 2);
+
+  validSignature = false;
+  assert.deepEqual(await billing.handleMeterErrorWebhook(Buffer.from("synthetic"), "invalid-signature"),
+    { status: 400, reasonCode: "STRIPE_METER_SIGNATURE_INVALID" });
+});
+
+test("Stripe SDK verifies thin event signatures before event details are fetched", () => {
+  const stripe = new Stripe(secretKey);
+  const payload = JSON.stringify({
+    id: "evt_meter_signature1", object: "v2.core.event",
+    type: "v1.billing.meter.error_report_triggered", created: new Date().toISOString(),
+    related_object: { id: "mtr_test1", type: "billing.meter", url: "/v1/billing/meters/mtr_test1" },
+  });
+  const signature = stripe.webhooks.generateTestHeaderString({ payload, secret: "whsec_meter_test_only" });
+  const notification = stripe.parseEventNotification(payload, signature, "whsec_meter_test_only");
+  assert.equal(notification.id, "evt_meter_signature1");
+  assert.equal(notification.type, "v1.billing.meter.error_report_triggered");
+  assert.throws(() => stripe.parseEventNotification(payload, "t=1,v1=00", "whsec_meter_test_only"));
+});
+
+test("thin meter reports accept SDK-verified test events and reject malformed semantics or unavailable fetches", async () => {
+  const stripe = new Stripe(secretKey);
+  let event;
+  stripe.parseEventNotification = () => ({ id: "evt_meter_live1", type: "v1.billing.meter.no_meter_found",
+    async fetchEvent() { return event; } });
+  let stored = 0;
+  const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, meterWebhookSecret: "whsec_meter_test_only",
+    store: { async applyEntitlementEvent() { return "applied"; }, async recordStripeMeterErrorReport() { stored++; return "recorded"; } } });
+  event = { id: "evt_meter_live1", object: "v2.core.event", type: "v1.billing.meter.no_meter_found",
+    data: { validation_start: "2026-12-06T11:00:00Z", validation_end: "2026-12-06T11:01:00Z",
+      reason: { error_count: 1, error_types: [] } } };
+  assert.equal((await billing.handleMeterErrorWebhook(Buffer.from("fixture"), "sig")).reasonCode,
+    "STRIPE_METER_REPORT_RECORDED");
+  event = { ...event, id: "evt_meter_other1" };
+  assert.equal((await billing.handleMeterErrorWebhook(Buffer.from("fixture"), "sig")).reasonCode,
+    "STRIPE_METER_EVENT_INVALID", "fetched event must match the signed notification ID");
+  event = { ...event, id: "evt_meter_live1", object: "invalid.event",
+    data: { ...event.data, validation_end: "2026-12-06T10:00:00Z" } };
+  assert.equal((await billing.handleMeterErrorWebhook(Buffer.from("fixture"), "sig")).reasonCode,
+    "STRIPE_METER_EVENT_INVALID");
+  assert.equal(stored, 1);
+
+  stripe.parseEventNotification = () => ({ id: "evt_meter_unavailable1", type: "v1.billing.meter.no_meter_found",
+    async fetchEvent() { throw new Error("offline"); } });
+  assert.deepEqual(await billing.handleMeterErrorWebhook(Buffer.from("fixture"), "sig"),
+    { status: 503, reasonCode: "STRIPE_METER_EVENT_FETCH_UNAVAILABLE" });
+});
+
 test("checkout uses a server-selected sandbox price and stable provider idempotency", async () => {
   const calls = [];
   const stripe = {

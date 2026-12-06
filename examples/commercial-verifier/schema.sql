@@ -84,6 +84,18 @@ CREATE TABLE IF NOT EXISTS public.besa_stripe_meter_outbox (
       OR (status <> 'leased' AND lease_token IS NULL AND lease_until IS NULL))
 );
 
+CREATE TABLE IF NOT EXISTS public.besa_stripe_meter_error_reports (
+  event_id text PRIMARY KEY CHECK (event_id ~ '^evt_[A-Za-z0-9_]+$'),
+  event_type text NOT NULL CHECK (event_type IN ('v1.billing.meter.error_report_triggered', 'v1.billing.meter.no_meter_found')),
+  validation_start timestamptz NOT NULL,
+  validation_end timestamptz NOT NULL,
+  error_count integer NOT NULL CHECK (error_count >= 0),
+  error_codes jsonb NOT NULL,
+  matched_event_count integer NOT NULL CHECK (matched_event_count >= 0),
+  received_at timestamptz NOT NULL,
+  CHECK (validation_end >= validation_start)
+);
+
 CREATE INDEX IF NOT EXISTS besa_stripe_meter_outbox_pending_idx
   ON public.besa_stripe_meter_outbox (next_attempt_at, created_at)
   WHERE status = 'pending';

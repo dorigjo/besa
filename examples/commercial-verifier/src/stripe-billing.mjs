@@ -1,6 +1,47 @@
 const STRIPE_TEST_KEY = /^sk_test_[A-Za-z0-9_]{8,}$/;
 
-export function createStripeSandbox({ stripe, secretKey, webhookSecret, store, clock = () => new Date() }) {
+const METER_ERROR_TYPES = new Set([
+  "v1.billing.meter.error_report_triggered",
+  "v1.billing.meter.no_meter_found",
+]);
+
+function parseMeterErrorReport(event) {
+  if (!event || event.object !== "v2.core.event" || !METER_ERROR_TYPES.has(event.type) ||
+      !/^evt_[A-Za-z0-9_]+$/.test(event.id ?? "")) return undefined;
+  const data = event.data;
+  const start = Date.parse(data?.validation_start);
+  const end = Date.parse(data?.validation_end);
+  const errors = data?.reason;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start ||
+      !Number.isSafeInteger(errors?.error_count) || errors.error_count < 0 ||
+      !Array.isArray(errors.error_types) || errors.error_types.length > 100) return undefined;
+  const identifiers = new Set();
+  const codes = [];
+  for (const error of errors.error_types) {
+    if (typeof error?.code !== "string" || !/^[a-z0-9_]{1,80}$/.test(error.code) ||
+        !Number.isSafeInteger(error.error_count) || error.error_count < 0 ||
+        !Array.isArray(error.sample_errors) || error.sample_errors.length > 100) return undefined;
+    codes.push(error.code);
+    for (const sample of error.sample_errors) {
+      const requestIdentifier = sample?.request?.identifier;
+      if (typeof requestIdentifier !== "string") continue;
+      const identifier = /^besa_meter_([a-f0-9]{64})$/.exec(requestIdentifier)?.[1] ??
+        (/^[a-f0-9]{64}$/.test(requestIdentifier) ? requestIdentifier : undefined);
+      if (identifier) identifiers.add(identifier);
+    }
+  }
+  return {
+    eventId: event.id,
+    eventType: event.type,
+    validationStart: new Date(start),
+    validationEnd: new Date(end),
+    errorCount: errors.error_count,
+    errorCodes: [...new Set(codes)].sort(),
+    eventIdentifiers: [...identifiers].sort(),
+  };
+}
+
+export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWebhookSecret, store, clock = () => new Date() }) {
   if (!STRIPE_TEST_KEY.test(secretKey ?? "")) throw new TypeError("Stripe test-mode secret key required");
   if (!stripe || typeof stripe.webhooks?.constructEvent !== "function" ||
       typeof store?.applyEntitlementEvent !== "function") {
@@ -110,6 +151,39 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, store, c
         return { status: 200, reasonCode: `STRIPE_EVENT_${applied.toUpperCase().replaceAll("-", "_")}` };
       } catch {
         return { status: 503, reasonCode: "STRIPE_ENTITLEMENT_STORE_UNAVAILABLE" };
+      }
+    },
+
+    async handleMeterErrorWebhook(rawBody, signature) {
+      if (typeof meterWebhookSecret !== "string" ||
+          typeof stripe.parseEventNotification !== "function" ||
+          typeof store?.recordStripeMeterErrorReport !== "function") {
+        return { status: 503, reasonCode: "METER_ERROR_WEBHOOK_NOT_CONFIGURED" };
+      }
+      let notification;
+      try {
+        notification = stripe.parseEventNotification(rawBody, signature, meterWebhookSecret);
+      } catch {
+        return { status: 400, reasonCode: "STRIPE_METER_SIGNATURE_INVALID" };
+      }
+      if (!METER_ERROR_TYPES.has(notification?.type) || typeof notification.fetchEvent !== "function") {
+        return { status: 200, reasonCode: "STRIPE_METER_EVENT_IGNORED" };
+      }
+      let event;
+      try { event = await notification.fetchEvent(); }
+      catch { return { status: 503, reasonCode: "STRIPE_METER_EVENT_FETCH_UNAVAILABLE" }; }
+      const report = parseMeterErrorReport(event);
+      if (!report || report.eventId !== notification.id || report.eventType !== notification.type ||
+          !Number.isFinite(clock().getTime())) {
+        return { status: 400, reasonCode: "STRIPE_METER_EVENT_INVALID" };
+      }
+      try {
+        const result = await store.recordStripeMeterErrorReport({ ...report, receivedAt: clock() });
+        return { status: 200, reasonCode: result === "duplicate"
+          ? "STRIPE_METER_REPORT_DUPLICATE"
+          : "STRIPE_METER_REPORT_RECORDED" };
+      } catch {
+        return { status: 503, reasonCode: "STRIPE_METER_REPORT_STORE_UNAVAILABLE" };
       }
     },
   });
