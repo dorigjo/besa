@@ -62,8 +62,9 @@ test("tenant API verifies real multi-hop evidence and meters idempotently", asyn
     monthlyLimit: 3,
     verification: fixture.verification,
   }];
+  const fixtureTime = new Date(fixture.execution.evidence.recordedAt);
   const engine = createVerificationEngine({ tenants, usageStore,
-    clock: () => new Date("2026-12-06T10:00:00.000Z") });
+    clock: () => new Date(fixtureTime) });
   const completeBody = { ...fixture.body, execution: fixture.execution };
   const rawBody = Buffer.from(JSON.stringify(completeBody));
 
