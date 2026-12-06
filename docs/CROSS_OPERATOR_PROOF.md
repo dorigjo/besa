@@ -133,3 +133,34 @@ execution. The dynamic proof uses the BESA SDK to issue artifacts and a
 separate Python/OpenSSL implementation to verify them; it demonstrates
 cross-implementation verification for this profile, not an independent audit
 or third-party deployment acceptance.
+
+## Credential-isolation comparison
+
+Run the local synthetic resource comparison:
+
+```sh
+npm run demo:credential-isolation
+```
+
+The report compares three configurations against a loopback-only mock refund
+resource. A broad synthetic agent credential writes directly (the deliberate
+negative baseline); a read-only credential can read but receives `403` for a
+write; and an agent process with no resource credential receives `401` on a
+direct write attempt. In the conditional case, a host-side issuer constructs
+the exact `EUR 2.00` action, and the existing `withBesaExecutor` validates the
+admission before its handler uses the resource credential. A changed amount
+and a replay are rejected before the protected handler; expected call counts
+are one authorized handler invocation and zero denied invocations.
+
+The agent is a child process with an explicit environment allowlist. It and the
+executor still run under the same OS identity on one machine; this is not a
+sandbox, container boundary, network isolation, or proof against a malicious
+same-user process inspecting or altering the host. The server and credentials
+are synthetic and loopback-only. In deployment, remove broad credentials when
+possible; otherwise isolate the resource credential and enforce admission at
+the only resource-side write path using OS/network controls appropriate to the
+host. BESA alone cannot remove alternate routes. If policy says an agent must
+never write, restricted credentials are simpler and preferable. BESA's
+incremental case is conditional authorization for an identity that legitimately
+needs narrowly bounded writes, with a receiver able to verify the signed
+decision.
