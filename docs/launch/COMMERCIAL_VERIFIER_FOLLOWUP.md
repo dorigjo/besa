@@ -8,21 +8,25 @@ current rules and reproducing the commands below from the intended commit.
 
 ## Draft
 
-Thanks for the concrete objections. The current main branch has a reproducible
-receiver proof and an isolated commercial-verifier reference. Here is what the
-implementation does and does not address:
+Thanks for the concrete objections. Current `main` now has a reproducible
+credential-boundary comparison, a bounded receiver-verification proof, and an
+isolated commercial-verifier reference. These are local synthetic tests, not
+customer deployments. Here is what the implementation does and does not prove:
 
-- **Remove write credentials from the agent:** agreed where the workflow can
-  use a separate human-held or brokered write credential. That is simpler and
-  can eliminate the agent's write path entirely. BESA is only relevant when a
-  workflow still needs a write-capable identity and the resource-side executor
-  can enforce a narrower, per-action grant. BESA does not make an alternate
-  unprotected credential or route safe.
-- **A wrapper only sees routed calls:** agreed. The protected handler in the
-  demo rejects missing/mismatched admission, but the guarantee ends at that
-  integration boundary. Operators must remove or separately protect direct
-  backend routes and credentials. This is not process sandboxing or network
-  isolation.
+- **Remove write credentials from the agent:** agreed; that is preferable when
+  sufficient. `npm run demo:credential-isolation` compares a broad synthetic
+  agent credential (direct write succeeds), a read-only credential (read works,
+  direct write gets 403), and a conditional BESA path (agent has no privileged
+  credential, valid admission reaches the protected executor once). BESA is
+  useful only when the same workflow legitimately needs conditional writes;
+  the demo does not claim that BESA is better than removing that authority.
+- **A wrapper only sees routed calls:** agreed. The proof rejects missing
+  credentials, changed arguments, and replay at the demonstrated resource
+  boundary. Its optional container mode uses a Docker network namespace with
+  no network, a read-only filesystem, dropped capabilities, and resource
+  limits; CI exercises that mode. This is a bounded reference, not a general
+  sandbox or host-compromise defense. Operators must close alternate routes
+  and protect the real backend and credentials.
 - **TTL and one-shot nonce, especially across runtimes:** admission binds
   expiry and nonce; the repository also tests atomic PostgreSQL replay
   enforcement for executors that share that backend. The local receiver demo
@@ -53,9 +57,10 @@ implementation does and does not address:
 The current reference includes an independent Python/OpenSSL verifier for a
 bounded profile. It checks trust anchors, multi-hop delegation and attenuation,
 issuer linkage, audience, executor, exact request/policy binding, time,
-revocation snapshot, and linked evidence. It is an independent implementation
-for that profile, not a general-purpose verifier, production service, or
-external audit.
+revocation snapshot, and linked evidence. The same fixture is checked by the
+TypeScript SDK and this Python implementation. That is cross-implementation
+verification, not independent organizations, a general-purpose verifier,
+production service, or external audit.
 
 The commercial verifier sample adds tenant-selected trust configuration,
 hashed API-key lookup, machine-readable historical verification, PostgreSQL
@@ -74,6 +79,7 @@ npm ci
 npm run commercial:evaluate
 npm run test:commercial-verifier
 npm run test:receiver-audit
+npm run demo:credential-isolation
 ```
 
 For the commercial evaluation, expect a valid two-hop ALLOW and linked
@@ -81,8 +87,19 @@ execution evidence, rejection of modified arguments and a tenant with the wrong
 trust anchor, and idempotent duplicate accounting. The report must keep
 `authorizedNow` and `externalEffectVerified` false. The receiver audit uses a
 separate Python/OpenSSL implementation and checks positive and mutation cases.
-Python 3 and OpenSSL 3.x are required for that last command. No network service,
-payment, or customer secret is used by these evaluation commands.
+Python 3 and OpenSSL 3.x are required for `test:receiver-audit`. The credential
+demo uses only synthetic credentials and a local loopback resource. To repeat
+the additional network-namespace check, Docker with a working Linux engine is
+required:
+
+```sh
+npm ci
+docker build --tag besa:ci .
+npm run demo:credential-isolation:container
+```
+
+No payment or customer secret is used by these evaluation commands. A clean
+local run is not external reproduction.
 
 Ask an evaluator to compare the native gateway/IAM path with the BESA receiver
 path and report: clean setup time; files/configuration changed; runtime
@@ -93,9 +110,9 @@ interest, willingness to integrate, identified budget owner, and willingness
 to pay. A clone/download or successful local run is not a user, integration,
 or commercial validation.
 
-The classifier is in the unreleased source change and is not included in
-published 1.4.0; run its tests from the reviewed source branch. The hypothesis
-is falsified for that workflow if native controls produce
+The classifier is now in `main` but is not included in published 1.4.0; it
+does not change V1 receipts or the commercial verifier's tenant policy. The
+hypothesis is falsified for that workflow if native controls produce
 equivalent receiver-verifiable evidence with lower total integration/operating
 cost, or if the receiver has no requirement/value for independently portable
 evidence. This draft is not published; no external evaluation has yet been

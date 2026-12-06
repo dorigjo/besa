@@ -58,19 +58,18 @@ lower operating cost, the hosted-verification feature should be dropped.
 The original [Reddit discussion](https://www.reddit.com/r/mcp/comments/1wr2okk/i_built_an_exactaction_gate_for_consequential_mcp/)
 contains several substantive objections. The unpublished
 `docs/launch/COMMERCIAL_VERIFIER_FOLLOWUP.md` answers those comments against
-the current implementation. In short: removing write credentials from an
-agent is preferable when the workflow allows it; a BESA wrapper protects only
-the execution path that actually enforces it; a nonce is not global replay
-protection without shared atomic state; and a signed decision proves the
-trusted issuer made that decision, not that its policy was correct. One comment
-also asks how consequential actions are classified and when a human should be
-called. The core SDK now has an additive deterministic operator-configured
+the current implementation. In short: the synthetic credential comparison
+shows that removing write credentials is preferable when sufficient, while
+the conditional path demonstrates a narrower admitted write when needed. The
+container mode demonstrates one bounded no-network agent profile, not a general
+sandbox. A nonce is not global replay protection without shared atomic state;
+a signature proves the configured issuer signed a decision, not that its
+policy was correct. The core SDK now has a deterministic operator-configured
 classifier with `ALLOW`, `DENY`, and `REQUIRE_APPROVAL`; unmatched actions deny,
 and approval-required classifications never authorize execution. The
-commercial verifier reference does not configure tenant classification or
-provide human approval. Approval remains the responsibility of the operator's
-trusted authority workflow, and V1 receipts do not embed the new classification
-policy. The draft is not published and does not claim commenter endorsement.
+commercial verifier does not configure tenant classification or provide human
+approval, and V1 receipts do not embed the classification policy. The draft is
+not published and does not claim commenter endorsement.
 
 ## Independent evaluation protocol
 
@@ -86,6 +85,7 @@ npm ci
 npm run commercial:evaluate
 npm run test:commercial-verifier
 npm run test:receiver-audit
+npm run demo:credential-isolation
 ```
 
 The evaluation builds the local fixture producer, installs the commercial
@@ -101,6 +101,15 @@ duplicate request, `authorizedNow: false`, and
 separate Python/OpenSSL implementation. This is a local clean-checkout result,
 not an external operator, customer, production integration, or third-party
 security review.
+
+The credential demo uses only synthetic credentials and a local resource. It
+checks a broad direct-write credential, a restricted read-only credential, and
+the conditional BESA executor path. The optional
+`npm run demo:credential-isolation:container` requires Docker with a working
+Linux engine and a locally built image. Run `docker build --tag besa:ci .`
+first; the command then checks the agent proposal inside a no-network,
+read-only, capability-dropped container. It does not establish a general host
+or process isolation guarantee.
 
 For a falsifiable comparison, run the same proposed operation through the
 operator's native IAM/gateway control first, then through the BESA receiver
