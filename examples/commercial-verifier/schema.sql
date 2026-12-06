@@ -50,6 +50,12 @@ CREATE TABLE IF NOT EXISTS public.besa_verification_usage_monthly (
   PRIMARY KEY (tenant_id, usage_month)
 );
 
+CREATE TABLE IF NOT EXISTS public.besa_tenant_api_rate_limits (
+  tenant_id text PRIMARY KEY REFERENCES public.besa_commercial_tenants(tenant_id) ON DELETE CASCADE,
+  window_start timestamptz NOT NULL,
+  request_count integer NOT NULL CHECK (request_count > 0)
+);
+
 INSERT INTO public.besa_verification_usage_monthly (tenant_id, usage_month, used_count, updated_at)
 SELECT tenant_id, usage_month, count(*)::bigint, max(created_at)
 FROM public.besa_verification_usage

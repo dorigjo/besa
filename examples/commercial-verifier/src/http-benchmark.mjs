@@ -10,13 +10,13 @@ import { Pool } from "pg";
 import { tenantApiKeyHash } from "./engine.mjs";
 import { createBenchmarkFixture } from "./benchmark-fixture.mjs";
 import { benchmarkEndpoint, createBenchmarkServerEnvironment,
-  fetchBenchmarkTarget } from "./benchmark-network.mjs";
+  fetchBenchmarkTarget, serializeBenchmarkTenants } from "./benchmark-network.mjs";
 import { COMMERCIAL_SCHEMA_SQL } from "./postgres-usage-store.mjs";
 
 const root = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 const exampleRoot = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const image = "postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73";
-const count = Number(process.env.BESA_HTTP_BENCH_SAMPLES ?? 150);
+const count = Number(process.env.BESA_HTTP_BENCH_SAMPLES ?? 100);
 const repeats = Number(process.env.BESA_HTTP_BENCH_REPEATS ?? 3);
 const poolMax = Number(process.env.BESA_HTTP_BENCH_POOL_SIZE ?? 10);
 const warmupRequests = 20;
@@ -32,11 +32,11 @@ const fullScenarios = [
 const scenarios = profile === "pool-tuning"
   ? fullScenarios.filter((scenario) => scenario.tenantMode === "independent-tenants")
   : fullScenarios;
-if (!Number.isSafeInteger(count) || count < 100 || count > 1_000 ||
+if (!Number.isSafeInteger(count) || count < 50 || count > 100 || count + warmupRequests > 120 ||
     !Number.isSafeInteger(repeats) || repeats < 2 || repeats > 5 ||
     !Number.isSafeInteger(poolMax) || poolMax < 1 || poolMax > 64 ||
     !["full", "pool-tuning"].includes(profile)) {
-  throw new TypeError("benchmark requires 100-1000 requests and 2-5 repeats per workload");
+  throw new TypeError("benchmark requires 50-100 requests, 20 warm-ups, and 2-5 repeats per workload");
 }
 
 const run = (command, args, options = {}) => {
@@ -185,8 +185,7 @@ try {
         metered: scenario.metered });
     }
   }
-  writeFileSync(tenantsPath, JSON.stringify(tenants.map(({ metered, ...tenant }) => tenant)),
-    { flag: "wx", mode: 0o600 });
+  writeFileSync(tenantsPath, serializeBenchmarkTenants(tenants), { flag: "wx", mode: 0o600 });
 
   writeFileSync(postgresEnvPath, `POSTGRES_USER=besa\nPOSTGRES_PASSWORD=${databasePassword}\nPOSTGRES_DB=besa_benchmark\n`,
     { flag: "wx", mode: 0o600 });
@@ -218,32 +217,43 @@ try {
     (tenant_id,entitlement_status,monthly_limit,stripe_customer_id,stripe_meter_event_name)
     VALUES ${rows.join(",")}`, values);
 
-  server = spawn(process.execPath, [join(exampleRoot, "src/server.mjs")], {
-    cwd: exampleRoot,
-    env: createBenchmarkServerEnvironment({ port: 0, poolMax,
-      databaseUrl: `postgres://besa:${databasePassword}@127.0.0.1:${databasePort}/besa_benchmark`,
-      tenantsPath, systemRoot: process.env.SystemRoot }),
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-  server.stdin.setDefaultEncoding("utf8");
-  server.stdout.setEncoding("utf8");
-  server.stderr.setEncoding("utf8");
-  server.stdout.on("data", consumeServerStdout);
-  server.stderr.on("data", (value) => { serverOutput = `${serverOutput}${value}`.slice(-4096); });
+  async function startVerifierServer() {
+    serverOutput = "";
+    serverStdoutBuffer = "";
+    server = spawn(process.execPath, [join(exampleRoot, "src/server.mjs")], {
+      cwd: exampleRoot,
+      env: createBenchmarkServerEnvironment({ port: 0, poolMax,
+        databaseUrl: `postgres://besa:${databasePassword}@127.0.0.1:${databasePort}/besa_benchmark`,
+        tenantsPath, systemRoot: process.env.SystemRoot }),
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    server.stdin.setDefaultEncoding("utf8");
+    server.stdout.setEncoding("utf8");
+    server.stderr.setEncoding("utf8");
+    server.stdout.on("data", consumeServerStdout);
+    server.stderr.on("data", (value) => { serverOutput = `${serverOutput}${value}`.slice(-4096); });
 
-  let endpoint;
-  for (let i = 0; i < 100 && !endpoint; i++) {
-    if (server.exitCode !== null) throw new Error(`commercial verifier exited during startup (${server.exitCode})`);
-    const port = /commercial verifier listening on 127\.0\.0\.1:(\d+)/.exec(serverOutput);
-    if (port) endpoint = benchmarkEndpoint(Number(port[1]));
-    else await delay(50);
+    let endpoint;
+    for (let i = 0; i < 100 && !endpoint; i++) {
+      if (server.exitCode !== null) throw new Error(`commercial verifier exited during startup (${server.exitCode})`);
+      const port = /commercial verifier listening on 127\.0\.0\.1:(\d+)/.exec(serverOutput);
+      if (port) endpoint = benchmarkEndpoint(Number(port[1]));
+      else await delay(50);
+    }
+    assert.ok(endpoint, "commercial verifier did not bind its ephemeral IPv4 loopback port");
+    const metricsRouteProbe = await fetch(`http://127.0.0.1:${new URL(endpoint).port}/__benchmark/metrics`, {
+      redirect: "error", signal: AbortSignal.timeout(2_000),
+    });
+    assert.equal(metricsRouteProbe.status, 404, "benchmark metrics must not be exposed over HTTP");
+    return endpoint;
   }
-  assert.ok(endpoint, "commercial verifier did not bind its ephemeral IPv4 loopback port");
-  const metricsRouteProbe = await fetch(`http://127.0.0.1:${new URL(endpoint).port}/__benchmark/metrics`, {
-    redirect: "error", signal: AbortSignal.timeout(2_000),
-  });
-  assert.equal(metricsRouteProbe.status, 404, "benchmark metrics must not be exposed over HTTP");
-  await responseFor(endpoint, tenants[0].apiKey, verifierBody, "http-bench-readiness-0001");
+
+  async function stopVerifierServer() {
+    if (!server || server.exitCode !== null) return;
+    server.kill("SIGTERM");
+    await Promise.race([new Promise((resolve) => server.once("close", resolve)), delay(5_000)]);
+    server = undefined;
+  }
   const dbSamples = [];
   const results = [];
   for (let scenarioIndex = 0; scenarioIndex < scenarios.length; scenarioIndex++) {
@@ -253,6 +263,10 @@ try {
     for (const workers of concurrencyLevels) {
       for (let repeat = 0; repeat < repeats; repeat++) {
         const label = `${scenarioName}-w${workers}-r${repeat}`;
+        const groupIds = group.map((tenant) => tenant.id);
+        await pool.query("DELETE FROM public.besa_tenant_api_rate_limits WHERE tenant_id = ANY($1::text[])",
+          [groupIds]);
+        const endpoint = await startVerifierServer();
         const warmupTenants = scenario.tenantMode === "same-tenant" ? group.slice(0, 1) : group;
         const warmup = await measureWorkload(endpoint, verifierBody, warmupTenants, workers, warmupRequests,
           `http-bench-warm-${label}`);
@@ -299,6 +313,7 @@ try {
         dbSamples.push(dbSampleCount);
         process.stderr.write(`${JSON.stringify({ event: "benchmark-run", scenario: scenarioName,
           workers, repeat: repeat + 1, errors: measurement.errors })}\n`);
+        await stopVerifierServer();
       }
     }
   }

@@ -13,6 +13,7 @@ import { createTenantControlPlane } from "./tenant-control.mjs";
 import { createAccountRoutes } from "./account-routes.mjs";
 import { loadCommercialVerifierConfig } from "./server-config.mjs";
 import { createBenchmarkMetrics } from "./benchmark-metrics.mjs";
+import { createProcessRateLimiter } from "./process-rate-limit.mjs";
 
 const MAX_BODY_BYTES = 1_048_576;
 const config = loadCommercialVerifierConfig();
@@ -74,24 +75,13 @@ const oidcAuth = accountMode ? await createOidcAccountAuth({ ...oidc, store }) :
 const accountRoutes = accountMode ? createAccountRoutes({ oidc: oidcAuth,
   control: createTenantControlPlane({ store }), store, publicOrigin: oidc.publicOrigin }) : undefined;
 const engine = createVerificationEngine({ tenants, usageStore: store, benchmarkMetrics,
-  resolveTenant: accountMode ? resolveTenant : undefined });
+  resolveTenant: accountMode ? resolveTenant : undefined,
+  tenantRateLimiter: ({ tenantId }) => store.consumeTenantRequestLimit({ tenantId,
+    limit: 120 }) });
 const stripe = billingConfigured ? new Stripe(stripeKey) : undefined;
 const billing = stripe ? createStripeSandbox({ stripe, secretKey: stripeKey, webhookSecret,
   meterWebhookSecret: meterWebhookConfigured ? meterWebhookSecret : undefined, store }) : undefined;
-const rateWindows = new Map();
-
-function rateAllowed(key) {
-  const now = Date.now();
-  let window = rateWindows.get(key);
-  if (!window || now - window.start >= 60_000) {
-    if (rateWindows.size >= 10_000) rateWindows.delete(rateWindows.keys().next().value);
-    rateWindows.set(key, { start: now, count: 1 });
-    return true;
-  }
-  if (window.count >= (config.benchmarkMode ? 100_000 : 120)) return false;
-  window.count += 1;
-  return true;
-}
+const rateAllowed = createProcessRateLimiter({ limit: 120 });
 
 function send(res, status, body) {
   const raw = JSON.stringify(body);

@@ -94,6 +94,29 @@ try {
     ["tenant:other", currentMonth])).rows[0].count, 1);
 
   const secondStore = new PostgresCommercialStore(pool);
+  await assert.rejects(store.consumeTenantRequestLimit({ tenantId: "tenant:integration", limit: 121 }),
+    /valid tenant rate-limit claim required/);
+  await pool.query(
+    `INSERT INTO public.besa_tenant_api_rate_limits (tenant_id,window_start,request_count)
+     VALUES ($1,date_trunc('minute',clock_timestamp()) + interval '1 day',1)
+     ON CONFLICT (tenant_id) DO UPDATE SET window_start=EXCLUDED.window_start,request_count=1`,
+    ["tenant:integration"],
+  );
+  const rateResults = await Promise.all(Array.from({ length: 100 }, (_, index) =>
+    (index % 2 ? store : secondStore).consumeTenantRequestLimit({ tenantId: "tenant:integration", limit: 38 })));
+  assert.equal(rateResults.filter(Boolean).length, 37,
+    "independent application instances share one atomic per-tenant request limit");
+  assert.equal((await pool.query("SELECT request_count FROM public.besa_tenant_api_rate_limits WHERE tenant_id=$1",
+    ["tenant:integration"])).rows[0].request_count, 39,
+  "the counter saturates at the first denied request");
+  assert.equal(await secondStore.consumeTenantRequestLimit({ tenantId: "tenant:other", limit: 37 }), true,
+    "one tenant cannot consume another tenant's rate budget");
+  await pool.query("UPDATE public.besa_tenant_api_rate_limits SET window_start=date_trunc('minute',clock_timestamp()) - interval '1 minute',request_count=100 WHERE tenant_id=$1",
+    ["tenant:other"]);
+  assert.equal(await store.consumeTenantRequestLimit({ tenantId: "tenant:other", limit: 37 }), true,
+    "the database-authoritative minute boundary resets an older tenant bucket");
+  assert.equal((await pool.query("SELECT request_count FROM public.besa_tenant_api_rate_limits WHERE tenant_id=$1",
+    ["tenant:other"])).rows[0].request_count, 1);
   const claimAt = new Date(Date.now() + 1_000);
   const concurrentClaims = await Promise.all([
     store.claimStripeMeterEvents({ limit: 10 }),

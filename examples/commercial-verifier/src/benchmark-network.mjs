@@ -17,6 +17,24 @@ export function validateBenchmarkEndpoint(value) {
   return url;
 }
 
+export function serializeBenchmarkTenants(tenants) {
+  if (!Array.isArray(tenants) || tenants.length < 1 || tenants.length > 10_000) {
+    throw new TypeError("benchmark tenants must be a non-empty bounded array");
+  }
+  const safeTenants = tenants.map((entry) => {
+    const { id, apiKey, apiKeySha256, monthlyLimit, verification } = entry ?? {};
+    if (typeof apiKey !== "string" || !/^[A-Za-z0-9_-]{32,64}$/.test(apiKey) ||
+        typeof id !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(id) ||
+        typeof apiKeySha256 !== "string" || !/^[a-f0-9]{64}$/.test(apiKeySha256) ||
+        !Number.isSafeInteger(monthlyLimit) || monthlyLimit < 1 ||
+        !verification || typeof verification !== "object" || Array.isArray(verification)) {
+      throw new TypeError("benchmark tenant configuration is invalid");
+    }
+    return { id, apiKeySha256, monthlyLimit, verification };
+  });
+  return JSON.stringify(safeTenants);
+}
+
 export async function fetchBenchmarkTarget(value, init) {
   const url = validateBenchmarkEndpoint(value);
   return fetch(url, { ...init, redirect: "error" });
@@ -30,6 +48,7 @@ export function createBenchmarkServerEnvironment({ port, databaseUrl, tenantsPat
     throw new TypeError("benchmark server configuration must use an ephemeral port and local benchmark database");
   }
   return Object.freeze({
+    NODE_ENV: "test",
     PORT: "0",
     BESA_BENCHMARK_MODE: "1",
     BESA_BENCHMARK_POOL_MAX: String(poolMax),

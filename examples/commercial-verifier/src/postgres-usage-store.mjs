@@ -184,6 +184,28 @@ export class PostgresCommercialStore {
     return result.rows?.length === 1 ? result.rows[0] : undefined;
   }
 
+  async consumeTenantRequestLimit({ tenantId, limit = 120 }) {
+    if (typeof tenantId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(tenantId) ||
+        !Number.isSafeInteger(limit) || limit < 1 || limit > 120) {
+      throw new TypeError("valid tenant rate-limit claim required");
+    }
+    const result = await this.#pool.query(
+      `INSERT INTO public.besa_tenant_api_rate_limits AS stored
+         (tenant_id, window_start, request_count)
+       VALUES ($1,date_trunc('minute',clock_timestamp()),1)
+       ON CONFLICT (tenant_id) DO UPDATE SET
+         window_start = GREATEST(stored.window_start, EXCLUDED.window_start),
+         request_count = CASE WHEN EXCLUDED.window_start > stored.window_start
+           THEN 1 ELSE LEAST(stored.request_count + 1, $2 + 1) END
+       RETURNING request_count`,
+      [tenantId, limit],
+    );
+    if (result.rows?.length !== 1 || !Number.isSafeInteger(result.rows[0].request_count)) {
+      throw new Error("tenant rate-limit store returned an invalid result");
+    }
+    return result.rows[0].request_count <= limit;
+  }
+
   async createTrustEnrollmentChallenge({ challengeId, tenantId, issuer, subject, purpose,
     publicKeyId, publicKey, challenge, payloadDigest, expiresAt, at = new Date() }) {
     const client = await this.#pool.connect();

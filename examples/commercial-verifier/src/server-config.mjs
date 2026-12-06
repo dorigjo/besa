@@ -41,6 +41,7 @@ export function loadCommercialVerifierConfig(env = process.env) {
   const benchmarkMode = env.BESA_BENCHMARK_MODE === "1";
   const benchmarkPoolMax = Number(env.BESA_BENCHMARK_POOL_MAX ?? 10);
   if ((configured(env.BESA_BENCHMARK_MODE) && !benchmarkMode) ||
+      (benchmarkMode && env.NODE_ENV !== "test") ||
       (benchmarkMode && (!configured(tenantsPath) || accountMode || !localBenchmarkDatabase(databaseUrl) ||
         !Number.isSafeInteger(benchmarkPoolMax) || benchmarkPoolMax < 1 || benchmarkPoolMax > 64)) ||
       !Number.isSafeInteger(port) || (benchmarkMode ? port !== 0 : port < 1) || port > 65_535 || !configured(databaseUrl) ||
