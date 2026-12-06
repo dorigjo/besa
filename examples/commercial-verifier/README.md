@@ -7,10 +7,11 @@ and offline verification remain usable without this package.
 
 ## Local setup
 
-Requirements: Node.js 20+, Docker, PostgreSQL test-mode environment, and a
-Stripe sandbox with a webhook endpoint secret and configured sandbox Prices.
-No live Stripe key is accepted. Tests use synthetic signatures and a pinned
-PostgreSQL container; they do not call Stripe or charge a payment method.
+Requirements: Node.js 20+. PostgreSQL is required to run the service and its
+database integration test. Docker is used by the pinned PostgreSQL test. Stripe
+sandbox credentials are optional for account/trust enrollment, but required to
+enable checkout, portal and webhook routes. No live Stripe key is accepted.
+Tests use synthetic signatures and do not call Stripe or charge a payment method.
 
 For an evaluation that needs no Docker, database, Stripe account, or secrets,
 install the repository dependencies once, then run this from the BESA
@@ -46,17 +47,77 @@ trust anchors, policy, authority trust, delegation trust, and audience; it
 must be supplied by the verifier operator and not accepted from evidence
 senders.
 
+For operator-provisioned tenants, configure `BESA_TENANTS_PATH`. For the
+reference account-management path, omit it and configure an OIDC issuer that
+you control, a confidential client registered with the exact callback URI, and
+the public HTTPS origin. Apply `schema.sql` before startup. The Node process
+binds to loopback; a TLS-terminating reverse proxy must expose only the intended
+routes and must not inject identity from forwarded headers. OIDC discovery and
+all discovered endpoints are restricted to the configured HTTPS issuer origin,
+and redirects are rejected by the back-channel HTTP client.
+
 ```sh
 export DATABASE_URL='postgres://...'
-export BESA_TENANTS_PATH='/run/secrets/besa-tenants.json'
-export STRIPE_SECRET_KEY='sk_test_...'
-export STRIPE_WEBHOOK_SECRET='whsec_...'
-export STRIPE_PRICE_PRODUCTION='price_...'
-export STRIPE_PRICE_BUSINESS='price_...'
-export STRIPE_PRICE_INFRASTRUCTURE='price_...'
-export BESA_BILLING_RETURN_ORIGIN='https://your-local-test-app.example'
+export BESA_OIDC_ISSUER='https://identity.example.test/'
+export BESA_OIDC_CLIENT_ID='...'
+export BESA_OIDC_CLIENT_SECRET='...'
+export BESA_OIDC_REDIRECT_URI='https://verifier.example.test/v1/account/callback'
+export BESA_PUBLIC_ORIGIN='https://verifier.example.test'
 npm start
 ```
+
+This reference flow supports `GET /v1/account/login`, the fixed callback,
+`GET /v1/account/session`, and same-origin CSRF-protected tenant management.
+Tenant workspaces are owned by the verified OIDC `(issuer, subject)` pair;
+OIDC subject control does not prove legal company ownership or employment.
+Unsafe management operations require a login no older than five minutes.
+Login state is one-time, short-lived, and bound to a Secure/HttpOnly browser
+cookie. Sessions and API-key secrets are stored only as SHA-256 digests; an API
+key is returned once. Workspaces start with empty trust stores and a 1,000
+verification monthly cap, with at most ten workspaces, five active keys per
+workspace, ten pending trust challenges, and 128 anchors per trust purpose.
+
+Trust enrollment requires the authenticated owner, a short-lived server
+challenge, and an Ed25519 proof of possession over BESA's domain-separated
+challenge message. This proves control of the proposed private key, not that
+the key belongs to a legitimate issuer or is appropriate for the selected
+purpose. The tenant owner must verify issuer identity and key purpose through
+an independent channel before enrollment. Revocation is owner-controlled and
+takes effect on subsequent database-backed verification requests.
+
+Stripe settings are optional in account mode. If omitted, billing endpoints
+return `BILLING_NOT_CONFIGURED`; onboarding does not grant paid entitlement.
+Enable sandbox billing only when all of `STRIPE_SECRET_KEY` (test-mode only),
+`STRIPE_WEBHOOK_SECRET`, and `BESA_BILLING_RETURN_ORIGIN` are configured. The
+server rejects live-mode keys. Plan prices are selected by server-side
+`STRIPE_PRICE_*` configuration, never by the client.
+
+Account route contract:
+
+| Method and path | Purpose | Authorization |
+| --- | --- | --- |
+| `GET /v1/account/login` | Start OIDC authorization-code + PKCE login | Rate-limited; creates one-time browser-bound state |
+| `GET /v1/account/callback` | Complete the fixed OIDC callback | OIDC state cookie, issuer/audience/nonce/signature/expiry validation |
+| `GET /v1/account/session` | List the signed-in owner's workspaces | Secure session cookie |
+| `POST /v1/account/logout` | Revoke the current session | Session, exact `Origin`, CSRF cookie/header |
+| `POST /v1/tenants` | Create a workspace with policy and audience | Recent session, exact `Origin`, CSRF |
+| `POST /v1/tenants/{id}/api-keys` | Issue a one-time API secret | Recent owner session, exact `Origin`, CSRF |
+| `DELETE /v1/tenants/{id}/api-keys/{keyId}` | Revoke an API key | Recent owner session, exact `Origin`, CSRF |
+| `POST /v1/tenants/{id}/trust-challenges` | Create a short-lived issuer-key challenge | Recent owner session, exact `Origin`, CSRF |
+| `POST /v1/tenants/{id}/trust-challenges/{challengeId}/confirm` | Activate a key after signed proof of possession | Recent owner session, exact `Origin`, CSRF |
+| `DELETE /v1/tenants/{id}/trust-anchors/{purpose}/{keyId}` | Revoke an enrolled trust anchor | Recent owner session, exact `Origin`, CSRF |
+| `GET /v1/tenants/{id}/audit` | Read workspace control events | Owner session |
+
+Unsafe JSON routes require `Content-Type: application/json`. Browser mutations
+must send the `besa_csrf` cookie value as `X-CSRF-Token`; the server compares
+the token to its stored hash and requires the exact configured HTTPS `Origin`.
+Trust-challenge creation accepts `{ "purpose": "authority",
+"publicKey": "<base64 Ed25519 SPKI>" }`. The owner must sign the returned
+`signingMessage` bytes (base64url-decoded) with the matching private key, then
+POST the base64url signature to the confirmation route. A proof only confirms
+key possession; it does not make the key trustworthy. The verifier still
+checks each signed artifact against that tenant's independently configured
+trust stores and policy.
 
 `POST /v1/verify/pre-execution` requires the tenant bearer key and an
 `Idempotency-Key`. Its body is exactly `{ "input": ..., "receipt": ... }`,
@@ -82,11 +143,17 @@ blocks verification). Subscription cancellation and payment-failure events
 remove the active entitlement. A later trusted subscription update is needed
 to restore it.
 
-The operator must bootstrap tenant rows and install/rotate tenant trust config.
-There is no unauthenticated public signup, email verification, automated
-tenant trust enrollment, production monitoring, database migration runner, or
-hosted deployment. Do not describe these gaps as self-service onboarding or a
-production billing system. The monthly quota remains a hard cap.
+The OIDC account path is a self-hosted reference implementation, not a
+production-ready public signup service. It has no email verification beyond
+the configured OIDC provider's claims, organization verification, invite or
+multi-member administration, external identity-proofing, automated key
+provenance checks, migration runner, hosted deployment, production monitoring,
+distributed rate limiter, or account recovery workflow. The process-local
+rate limit is not effective across replicas. Trust ownership and legal
+organization authority remain operator responsibilities. The monthly quota
+remains a hard cap. The audit table rejects normal update/delete/truncate
+operations, but a database owner or superuser can alter the schema or disable
+triggers; it is not cryptographic or externally immutable evidence.
 
 ## Optional Stripe metering reference
 

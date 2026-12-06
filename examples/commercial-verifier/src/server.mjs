@@ -3,39 +3,43 @@ import { readFileSync } from "node:fs";
 import { Pool } from "pg";
 import Stripe from "stripe";
 import { parseArtifactJson } from "@dorigjo/besa";
-import { authenticateTenant, createVerificationEngine } from "./engine.mjs";
+import { authenticateTenant, createVerificationEngine, tenantApiKeyHash } from "./engine.mjs";
 import { PostgresCommercialStore } from "./postgres-usage-store.mjs";
 import { createStripeSandbox } from "./stripe-billing.mjs";
+import { createOidcAccountAuth } from "./oidc-account-auth.mjs";
+import { createTenantControlPlane } from "./tenant-control.mjs";
+import { createAccountRoutes } from "./account-routes.mjs";
+import { loadCommercialVerifierConfig } from "./server-config.mjs";
 
 const MAX_BODY_BYTES = 1_048_576;
-const port = Number(process.env.PORT ?? 8788);
-const tenantsPath = process.env.BESA_TENANTS_PATH;
-const databaseUrl = process.env.DATABASE_URL;
+const config = loadCommercialVerifierConfig();
+const { port, tenantsPath, accountMode, databaseUrl, oidc, billingConfigured, billingOrigin, priceIds } = config;
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-const returnOrigin = process.env.BESA_BILLING_RETURN_ORIGIN;
-const priceIds = {
-  production: process.env.STRIPE_PRICE_PRODUCTION,
-  business: process.env.STRIPE_PRICE_BUSINESS,
-  infrastructure: process.env.STRIPE_PRICE_INFRASTRUCTURE,
-};
 
-if (!Number.isSafeInteger(port) || port < 1 || port > 65_535 || !tenantsPath || !databaseUrl ||
-    !stripeKey || !webhookSecret || !returnOrigin) {
-  throw new Error("PORT, BESA_TENANTS_PATH, DATABASE_URL, Stripe test key, webhook secret, and billing return origin are required");
-}
-const billingOrigin = new URL(returnOrigin);
-if (billingOrigin.protocol !== "https:" || billingOrigin.pathname !== "/" || billingOrigin.search || billingOrigin.hash) {
-  throw new Error("BESA_BILLING_RETURN_ORIGIN must be an HTTPS origin without path, query, or fragment");
-}
-
-const tenants = parseArtifactJson(readFileSync(tenantsPath));
+const tenants = tenantsPath ? parseArtifactJson(readFileSync(tenantsPath)) : [];
 const pool = new Pool({ connectionString: databaseUrl, max: 10, idleTimeoutMillis: 10_000,
   connectionTimeoutMillis: 3_000, statement_timeout: 5_000 });
 const store = new PostgresCommercialStore(pool);
-const engine = createVerificationEngine({ tenants, usageStore: store });
-const stripe = new Stripe(stripeKey);
-const billing = createStripeSandbox({ stripe, secretKey: stripeKey, webhookSecret, store });
+function apiToken(authorization) {
+  return /^Bearer ([A-Za-z0-9._~-]{32,512})$/.exec(authorization ?? "")?.[1];
+}
+async function resolveTenant(authorization) {
+  const token = apiToken(authorization);
+  if (!token) return undefined;
+  const tenant = await store.tenantForApiKeyHash(tenantApiKeyHash(token));
+  if (tenant && (!tenant.verification || typeof tenant.verification !== "object")) {
+    throw new Error("tenant verification configuration unavailable");
+  }
+  return tenant;
+}
+const oidcAuth = accountMode ? await createOidcAccountAuth({ ...oidc, store }) : undefined;
+const accountRoutes = accountMode ? createAccountRoutes({ oidc: oidcAuth,
+  control: createTenantControlPlane({ store }), store, publicOrigin: oidc.publicOrigin }) : undefined;
+const engine = createVerificationEngine({ tenants, usageStore: store,
+  resolveTenant: accountMode ? resolveTenant : undefined });
+const stripe = billingConfigured ? new Stripe(stripeKey) : undefined;
+const billing = stripe ? createStripeSandbox({ stripe, secretKey: stripeKey, webhookSecret, store }) : undefined;
 const rateWindows = new Map();
 
 function rateAllowed(key) {
@@ -82,6 +86,19 @@ function readBody(req) {
 }
 
 const server = http.createServer(async (req, res) => {
+  const pathname = (req.url ?? "").split("?", 1)[0];
+  if (accountMode && /^\/v1\/(account|tenants)(\/|$)/.test(pathname)) {
+    const clientKey = req.socket.remoteAddress ?? "unknown";
+    if (!rateAllowed(clientKey)) {
+      req.resume(); send(res, 429, { valid: false, reasonCode: "RATE_LIMITED" }); return;
+    }
+    if (req.method === "POST" && pathname !== "/v1/account/logout" &&
+        req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
+      req.resume(); send(res, 415, { reasonCode: "CONTENT_TYPE_UNSUPPORTED" }); return;
+    }
+    await accountRoutes(req, res, { send, readBody });
+    return;
+  }
   if (req.method !== "POST" || !["/v1/verify/pre-execution", "/v1/stripe/webhook",
     "/v1/billing/checkout", "/v1/billing/portal"].includes(req.url)) {
     send(res, 404, { valid: false, reasonCode: "ROUTE_NOT_FOUND" });
@@ -106,12 +123,16 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (req.url === "/v1/stripe/webhook") {
+    if (!billing) { send(res, 503, { received: false, reasonCode: "BILLING_NOT_CONFIGURED" }); return; }
     const outcome = await billing.handleWebhook(rawBody, req.headers["stripe-signature"]);
     send(res, outcome.status, { received: outcome.status < 400, reasonCode: outcome.reasonCode });
     return;
   }
   if (req.url === "/v1/billing/checkout" || req.url === "/v1/billing/portal") {
-    const tenant = authenticateTenant(req.headers.authorization, tenants);
+    if (!billing) { send(res, 503, { valid: false, reasonCode: "BILLING_NOT_CONFIGURED" }); return; }
+    const tenant = accountMode
+      ? await resolveTenant(req.headers.authorization).catch(() => undefined)
+      : authenticateTenant(req.headers.authorization, tenants);
     if (!tenant) {
       req.resume();
       send(res, 401, { valid: false, reasonCode: "API_KEY_INVALID" });

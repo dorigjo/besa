@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@dorigjo/besa": "1.4.0",
+    "openid-client": "6.8.8",
     "pg": "8.23.1",
     "stripe": "23.2.0"
   }

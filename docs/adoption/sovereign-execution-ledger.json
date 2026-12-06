@@ -2,7 +2,7 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-06",
   "repository": "dorigjo/besa",
-  "mainCommit": "821d170e926715d3fb4d0d64c9fae740575d8ee7",
+  "mainCommit": "6da940872dfe5cd0cb55fc0b7168939ae5ea5871",
   "package": {
     "sourceVersion": "1.4.0",
     "publishedVersion": "1.4.0",
@@ -78,7 +78,8 @@
       "evidence": ["npm run commercial:evaluate", "examples/commercial-verifier/README.md"],
       "limitations": [
         "Fixture-backed local evaluation, not a hosted service",
-        "Tenant rows and trust anchors remain operator-provisioned",
+        "OIDC account-management and proof-of-possession trust-enrollment reference path is available only in the unmerged candidate worktree",
+        "OIDC identity proves control of an issuer/subject, not legal organization ownership; trust-key legitimacy still requires out-of-band verification",
         "Historical verification does not authorize current execution or consume replay state"
       ]
     },
@@ -98,9 +99,19 @@
     },
     {
       "id": "tenant-ownership-and-trust-enrollment",
-      "status": "NOT_IMPLEMENTED",
-      "blocker": "No configured identity-provider ownership flow or secure tenant self-service enrollment",
-      "securityConstraint": "Do not accept uploaded trust anchors without authenticated tenant authority and key-possession proof"
+      "status": "IMPLEMENTED_PARTIAL",
+      "evidence": [
+        "examples/commercial-verifier/src/oidc-account-auth.mjs",
+        "examples/commercial-verifier/src/account-routes.mjs",
+        "examples/commercial-verifier/src/tenant-control.mjs",
+        "examples/commercial-verifier/src/postgres-usage-store.mjs",
+        "examples/commercial-verifier/test/tenant-control.test.mjs",
+        "examples/commercial-verifier/test/oidc-account-auth.test.mjs",
+        "examples/commercial-verifier/test/account-routes.test.mjs",
+        "examples/commercial-verifier/test/postgres-e2e.mjs"
+      ],
+      "blocker": "Real OIDC-provider deployment and independent issuer-key legitimacy checks have not been performed",
+      "securityConstraint": "Trust remains empty by default; enrollment requires an authenticated owner and proof of key possession, while external issuer identity and key purpose must be verified out of band"
     },
     {
       "id": "stripe-sandbox-e2e",
@@ -157,6 +168,24 @@
       ],
       "externalOperatorVerified": false,
       "customerOrRevenueVerified": false
+    },
+    "candidateWorktreeEvaluation": {
+      "baseCommit": "6da940872dfe5cd0cb55fc0b7168939ae5ea5871",
+      "branch": "codex/oidc-tenant-enrollment",
+      "committed": false,
+      "rootUnitTests": "377 passed on base commit; candidate adds only commercial reference changes",
+      "commercialVerifierTests": "29 passed",
+      "commercialPostgresE2E": "PASS; ownership isolation, one-time OIDC state consumption, API-key revocation, atomic proof-of-possession enrollment, trust revocation, and update/delete/truncate guards",
+      "productionDependencyAudit": "0 findings for commercial verifier dependencies",
+      "adoptionEvaluation": {
+        "status": "passed",
+        "baseCommit": "6da940872dfe5cd0cb55fc0b7168939ae5ea5871",
+        "workingTreeClean": false,
+        "externalOperatorVerified": false,
+        "customerOrRevenueVerified": false
+      },
+      "realOidcProvider": "NOT RUN",
+      "realStripeSandbox": "NOT RUN"
     },
     "latestMainCi": "PASS on merge commit 821d170e926715d3fb4d0d64c9fae740575d8ee7: Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container smoke",
     "latestMainManifestGate": "PASS on merge commit 821d170e926715d3fb4d0d64c9fae740575d8ee7",

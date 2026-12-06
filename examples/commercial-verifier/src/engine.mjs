@@ -73,15 +73,25 @@ function requestEnvelope(body) {
     Object.hasOwn(execution, "evidence");
 }
 
-export function createVerificationEngine({ tenants, usageStore, clock = () => new Date() }) {
-  const configuredTenants = validateTenants(tenants);
+export function createVerificationEngine({ tenants, usageStore, resolveTenant, clock = () => new Date() }) {
+  if (resolveTenant !== undefined && typeof resolveTenant !== "function") {
+    throw new TypeError("resolveTenant must be a function");
+  }
+  const configuredTenants = resolveTenant ? [] : validateTenants(tenants);
   if (!usageStore || typeof usageStore.reserve !== "function") {
     throw new TypeError("usageStore.reserve is required");
   }
 
   return Object.freeze({
     async verify({ authorization, idempotencyKey, rawBody }) {
-      const tenant = authenticateTenant(authorization, configuredTenants);
+      let tenant;
+      try {
+        tenant = resolveTenant
+          ? await resolveTenant(authorization)
+          : authenticateTenant(authorization, configuredTenants);
+      } catch {
+        return { status: 503, body: { valid: false, reasonCode: "API_KEY_STORE_UNAVAILABLE" } };
+      }
       if (!tenant) return { status: 401, body: { valid: false, reasonCode: "API_KEY_INVALID" } };
       if (!IDEMPOTENCY_KEY.test(idempotencyKey ?? "")) {
         return { status: 400, body: { valid: false, reasonCode: "IDEMPOTENCY_KEY_INVALID" } };
