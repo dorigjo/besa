@@ -8,13 +8,30 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const python = process.env.BESA_PYTHON || (process.platform === "win32" ? "py" : "python3");
 const pythonPrefix = process.platform === "win32" && python === "py" ? ["-3"] : [];
-const openssl = process.env.BESA_OPENSSL;
+function resolveOpenSsl() {
+  const configured = process.env.BESA_OPENSSL;
+  const candidates = configured ? [configured] : ["openssl"];
+  if (!configured && process.platform === "win32") {
+    candidates.push(join(process.env.ProgramFiles || "C:\\Program Files", "Git", "usr", "bin", "openssl.exe"));
+  }
+  for (const candidate of candidates) {
+    try {
+      const version = execFileSync(candidate, ["version"], { encoding: "utf8", timeout: 5_000 }).trim();
+      if (/^OpenSSL 3\./.test(version)) return candidate;
+    } catch {
+      // Try the next known executable without echoing environment details.
+    }
+  }
+  throw new Error("OpenSSL 3.x is required; add it to PATH or set BESA_OPENSSL to its executable path");
+}
+
+const openssl = resolveOpenSsl();
 const temporary = mkdtempSync(join(tmpdir(), "besa-multihop-audit-"));
 let generatedDirectory;
 
 function runPython(bundle, trust) {
   const args = [...pythonPrefix, "-B", join(root, "conformance", "verify_receiver_audit.py"), bundle, trust];
-  if (openssl) args.push("--openssl", openssl);
+  args.push("--openssl", openssl);
   return execFileSync(python, args, { cwd: root, encoding: "utf8", timeout: 20_000 });
 }
 
