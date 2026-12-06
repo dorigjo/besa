@@ -1,4 +1,5 @@
 import http from "node:http";
+import { createInterface } from "node:readline";
 import { readFileSync } from "node:fs";
 import { performance, monitorEventLoopDelay } from "node:perf_hooks";
 import { Pool } from "pg";
@@ -24,10 +25,38 @@ const stripeKey = process.env.STRIPE_SECRET_KEY;
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
 const tenants = tenantsPath ? parseArtifactJson(readFileSync(tenantsPath)) : [];
-const pool = new Pool({ connectionString: databaseUrl, max: 10, idleTimeoutMillis: 10_000,
+const pool = new Pool({ connectionString: databaseUrl, max: config.benchmarkMode ? config.benchmarkPoolMax : 10,
+  idleTimeoutMillis: 10_000,
   application_name: config.benchmarkMode ? "besa-benchmark-server" : "besa-commercial-verifier",
   connectionTimeoutMillis: 3_000, statement_timeout: 5_000 });
 const store = new PostgresCommercialStore(pool, { benchmarkMetrics });
+function benchmarkSnapshot() {
+  const cpu = process.cpuUsage(lastCpuUsage);
+  lastCpuUsage = process.cpuUsage();
+  const memory = process.memoryUsage();
+  const eventLoop = eventLoopDelay ? {
+    meanMs: Number((eventLoopDelay.mean / 1e6).toFixed(3)),
+    p95Ms: Number((eventLoopDelay.percentile(95) / 1e6).toFixed(3)),
+    maxMs: Number((eventLoopDelay.max / 1e6).toFixed(3)),
+  } : undefined;
+  eventLoopDelay?.reset();
+  return {
+    format: "besa-commercial-benchmark-metrics-v1",
+    node: { cpuUserMs: Number((cpu.user / 1000).toFixed(3)),
+      cpuSystemMs: Number((cpu.system / 1000).toFixed(3)), rssBytes: memory.rss,
+      heapUsedBytes: memory.heapUsed, eventLoopDelay: eventLoop },
+    pool: { max: pool.options.max, total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount },
+    observations: benchmarkMetrics.snapshotAndReset(),
+  };
+}
+if (config.benchmarkMode) {
+  const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  input.on("line", (line) => {
+    if (line === "BESA_BENCHMARK_SNAPSHOT") {
+      process.stdout.write(`BESA_BENCHMARK_METRICS ${JSON.stringify(benchmarkSnapshot())}\n`);
+    }
+  });
+}
 function apiToken(authorization) {
   return /^Bearer ([A-Za-z0-9._~-]{32,512})$/.exec(authorization ?? "")?.[1];
 }
@@ -98,29 +127,6 @@ const server = http.createServer(async (req, res) => {
     benchmarkMetrics.observe("http.response", performance.now() - requestStarted);
   });
   const pathname = (req.url ?? "").split("?", 1)[0];
-  if (config.benchmarkMode && req.method === "GET" && req.url === "/__benchmark/metrics") {
-    if (!authenticateTenant(req.headers.authorization, tenants)) {
-      req.resume(); send(res, 401, { valid: false, reasonCode: "API_KEY_INVALID" }); return;
-    }
-    const cpu = process.cpuUsage(lastCpuUsage);
-    lastCpuUsage = process.cpuUsage();
-    const memory = process.memoryUsage();
-    const eventLoop = eventLoopDelay ? {
-      meanMs: Number((eventLoopDelay.mean / 1e6).toFixed(3)),
-      p95Ms: Number((eventLoopDelay.percentile(95) / 1e6).toFixed(3)),
-      maxMs: Number((eventLoopDelay.max / 1e6).toFixed(3)),
-    } : undefined;
-    eventLoopDelay?.reset();
-    send(res, 200, {
-      format: "besa-commercial-benchmark-metrics-v1",
-      node: { cpuUserMs: Number((cpu.user / 1000).toFixed(3)),
-        cpuSystemMs: Number((cpu.system / 1000).toFixed(3)), rssBytes: memory.rss,
-        heapUsedBytes: memory.heapUsed, eventLoopDelay: eventLoop },
-      pool: { max: pool.options.max, total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount },
-      observations: benchmarkMetrics.snapshotAndReset(),
-    });
-    return;
-  }
   if (accountMode && /^\/v1\/(account|tenants)(\/|$)/.test(pathname)) {
     const clientKey = req.socket.remoteAddress ?? "unknown";
     if (!rateAllowed(clientKey)) {

@@ -39,6 +39,11 @@ test("ephemeral listener ports are restricted to explicit static-tenant benchmar
     STRIPE_WEBHOOK_SECRET: "whsec_test_only", BESA_BILLING_RETURN_ORIGIN: "https://billing.example.test",
   };
   assert.equal(loadCommercialVerifierConfig(benchmark).benchmarkMode, true);
+  assert.equal(loadCommercialVerifierConfig(benchmark).benchmarkPoolMax, 10);
+  assert.equal(loadCommercialVerifierConfig({ ...benchmark, BESA_BENCHMARK_POOL_MAX: "20" }).benchmarkPoolMax, 20);
+  for (const BESA_BENCHMARK_POOL_MAX of ["0", "65", "1.5", "invalid"]) {
+    assert.throws(() => loadCommercialVerifierConfig({ ...benchmark, BESA_BENCHMARK_POOL_MAX }), /configure/);
+  }
   assert.throws(() => loadCommercialVerifierConfig({ ...benchmark, BESA_BENCHMARK_MODE: "" }), /configure/);
   assert.throws(() => loadCommercialVerifierConfig({ ...benchmark, BESA_BENCHMARK_MODE: "true" }), /configure/);
   assert.throws(() => loadCommercialVerifierConfig({ ...benchmark, PORT: "8788" }), /configure/);

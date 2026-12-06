@@ -7,20 +7,6 @@ export function benchmarkEndpoint(port) {
   return `http://127.0.0.1:${port}${VERIFY_PATH}`;
 }
 
-export function benchmarkMetricsEndpoint(port) {
-  if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
-    throw new TypeError("benchmark port must be an assigned TCP port");
-  }
-  return `http://127.0.0.1:${port}/__benchmark/metrics`;
-}
-
-export async function fetchBenchmarkMetrics(port, apiKey) {
-  const url = new URL(benchmarkMetricsEndpoint(port));
-  const response = await fetch(url, { headers: { authorization: `Bearer ${apiKey}` }, redirect: "error" });
-  if (!response.ok) throw new Error(`benchmark metrics unavailable (${response.status})`);
-  return response.json();
-}
-
 export function validateBenchmarkEndpoint(value) {
   if (typeof value !== "string") throw new TypeError("benchmark target must be a URL string");
   const url = new URL(value);
@@ -36,16 +22,17 @@ export async function fetchBenchmarkTarget(value, init) {
   return fetch(url, { ...init, redirect: "error" });
 }
 
-export function createBenchmarkServerEnvironment({ port, databaseUrl, tenantsPath, systemRoot }) {
+export function createBenchmarkServerEnvironment({ port, databaseUrl, tenantsPath, systemRoot, poolMax = 10 }) {
   const database = new URL(databaseUrl);
   if (port !== 0 || !["postgres:", "postgresql:"].includes(database.protocol) ||
       database.hostname !== "127.0.0.1" || database.pathname !== "/besa_benchmark" ||
-      !tenantsPath || database.search || database.hash) {
+      !tenantsPath || database.search || database.hash || !Number.isSafeInteger(poolMax) || poolMax < 1 || poolMax > 64) {
     throw new TypeError("benchmark server configuration must use an ephemeral port and local benchmark database");
   }
   return Object.freeze({
     PORT: "0",
     BESA_BENCHMARK_MODE: "1",
+    BESA_BENCHMARK_POOL_MAX: String(poolMax),
     DATABASE_URL: database.href,
     BESA_TENANTS_PATH: tenantsPath,
     STRIPE_SECRET_KEY: "sk_test_benchmark_only",

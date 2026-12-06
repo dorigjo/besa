@@ -9,7 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Pool } from "pg";
 import { tenantApiKeyHash } from "./engine.mjs";
 import { createBenchmarkFixture } from "./benchmark-fixture.mjs";
-import { benchmarkEndpoint, createBenchmarkServerEnvironment, fetchBenchmarkMetrics,
+import { benchmarkEndpoint, createBenchmarkServerEnvironment,
   fetchBenchmarkTarget } from "./benchmark-network.mjs";
 import { COMMERCIAL_SCHEMA_SQL } from "./postgres-usage-store.mjs";
 
@@ -18,17 +18,24 @@ const exampleRoot = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const image = "postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73";
 const count = Number(process.env.BESA_HTTP_BENCH_SAMPLES ?? 150);
 const repeats = Number(process.env.BESA_HTTP_BENCH_REPEATS ?? 3);
+const poolMax = Number(process.env.BESA_HTTP_BENCH_POOL_SIZE ?? 10);
 const warmupRequests = 20;
-const concurrencyLevels = [1, 2, 4, 8, 16, 32, 64];
+const profile = process.env.BESA_HTTP_BENCH_PROFILE ?? "full";
+const concurrencyLevels = profile === "pool-tuning" ? [16, 32, 64] : [1, 2, 4, 8, 16, 32, 64];
 const tenantPoolSize = 64;
-const scenarios = [
+const fullScenarios = [
   { tenantMode: "same-tenant", metered: false },
   { tenantMode: "independent-tenants", metered: false },
   { tenantMode: "same-tenant", metered: true },
   { tenantMode: "independent-tenants", metered: true },
 ];
+const scenarios = profile === "pool-tuning"
+  ? fullScenarios.filter((scenario) => scenario.tenantMode === "independent-tenants")
+  : fullScenarios;
 if (!Number.isSafeInteger(count) || count < 100 || count > 1_000 ||
-    !Number.isSafeInteger(repeats) || repeats < 2 || repeats > 5) {
+    !Number.isSafeInteger(repeats) || repeats < 2 || repeats > 5 ||
+    !Number.isSafeInteger(poolMax) || poolMax < 1 || poolMax > 64 ||
+    !["full", "pool-tuning"].includes(profile)) {
   throw new TypeError("benchmark requires 100-1000 requests and 2-5 repeats per workload");
 }
 
@@ -123,6 +130,43 @@ let containerId;
 let pool;
 let server;
 let serverOutput = "";
+let serverStdoutBuffer = "";
+const benchmarkMetricWaiters = [];
+function consumeServerStdout(value) {
+  serverStdoutBuffer += value;
+  const lines = serverStdoutBuffer.split("\n");
+  serverStdoutBuffer = lines.pop().slice(-16_384);
+  for (const line of lines) {
+    if (line.startsWith("BESA_BENCHMARK_METRICS ")) {
+      const waiter = benchmarkMetricWaiters.shift();
+      if (!waiter) continue;
+      try { waiter.resolve(JSON.parse(line.slice("BESA_BENCHMARK_METRICS ".length))); }
+      catch { waiter.reject(new Error("benchmark metrics IPC returned malformed JSON")); }
+    } else {
+      serverOutput = `${serverOutput}${line}\n`.slice(-4096);
+    }
+  }
+}
+function requestBenchmarkMetrics(child) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const index = benchmarkMetricWaiters.indexOf(waiter);
+      if (index >= 0) benchmarkMetricWaiters.splice(index, 1);
+      reject(new Error("benchmark metrics IPC timed out"));
+    }, 5_000);
+    const waiter = {
+      resolve: (value) => { clearTimeout(timer); resolve(value); },
+      reject: (error) => { clearTimeout(timer); reject(error); },
+    };
+    benchmarkMetricWaiters.push(waiter);
+    child.stdin.write("BESA_BENCHMARK_SNAPSHOT\n", (error) => {
+      if (!error) return;
+      const index = benchmarkMetricWaiters.indexOf(waiter);
+      if (index >= 0) benchmarkMetricWaiters.splice(index, 1);
+      waiter.reject(error);
+    });
+  });
+}
 try {
   const fixture = await createBenchmarkFixture();
   const trust = fixture.verifierTrust;
@@ -176,14 +220,15 @@ try {
 
   server = spawn(process.execPath, [join(exampleRoot, "src/server.mjs")], {
     cwd: exampleRoot,
-    env: createBenchmarkServerEnvironment({ port: 0,
+    env: createBenchmarkServerEnvironment({ port: 0, poolMax,
       databaseUrl: `postgres://besa:${databasePassword}@127.0.0.1:${databasePort}/besa_benchmark`,
       tenantsPath, systemRoot: process.env.SystemRoot }),
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["pipe", "pipe", "pipe"],
   });
+  server.stdin.setDefaultEncoding("utf8");
   server.stdout.setEncoding("utf8");
   server.stderr.setEncoding("utf8");
-  server.stdout.on("data", (value) => { serverOutput = `${serverOutput}${value}`.slice(-4096); });
+  server.stdout.on("data", consumeServerStdout);
   server.stderr.on("data", (value) => { serverOutput = `${serverOutput}${value}`.slice(-4096); });
 
   let endpoint;
@@ -194,6 +239,10 @@ try {
     else await delay(50);
   }
   assert.ok(endpoint, "commercial verifier did not bind its ephemeral IPv4 loopback port");
+  const metricsRouteProbe = await fetch(`http://127.0.0.1:${new URL(endpoint).port}/__benchmark/metrics`, {
+    redirect: "error", signal: AbortSignal.timeout(2_000),
+  });
+  assert.equal(metricsRouteProbe.status, 404, "benchmark metrics must not be exposed over HTTP");
   await responseFor(endpoint, tenants[0].apiKey, verifierBody, "http-bench-readiness-0001");
   const dbSamples = [];
   const results = [];
@@ -208,8 +257,7 @@ try {
         const warmup = await measureWorkload(endpoint, verifierBody, warmupTenants, workers, warmupRequests,
           `http-bench-warm-${label}`);
         if (warmup.errors) throw new Error(`benchmark warm-up failed: ${JSON.stringify({ label, failureCodes: warmup.failureCodes })}`);
-        const apiKeyForMetrics = group[0].apiKey;
-        await fetchBenchmarkMetrics(Number(new URL(endpoint).port), apiKeyForMetrics);
+        await requestBenchmarkMetrics(server);
         const dbBefore = await databaseActivity();
         let dbSampleCount = 0;
         let dbMaxActive = 0;
@@ -239,7 +287,7 @@ try {
         await new Promise((resolve) => setTimeout(resolve, 20));
         if (samplingError) throw new Error("PostgreSQL activity sampling failed");
         const dbAfter = await databaseActivity();
-        const appMetrics = await fetchBenchmarkMetrics(Number(new URL(endpoint).port), apiKeyForMetrics);
+        const appMetrics = await requestBenchmarkMetrics(server);
         const containerMetrics = parseDockerStats(containerId);
         results.push({ scenario: scenarioName, repeat: repeat + 1, ...measurement,
           node: appMetrics.node, nodeObservations: appMetrics.observations,
@@ -294,6 +342,7 @@ try {
   }
   process.stdout.write(`${JSON.stringify({
     format: "besa-commercial-http-benchmark-v2",
+    profile,
     mode: "local-loopback-http-with-ephemeral-postgresql",
     evidence: "synthetic-two-hop-allow-with-linked-execution-evidence",
     applicationExternalServicesUsed: false,
@@ -306,7 +355,7 @@ try {
     databaseSamplingIntervalMs: 100,
     host: { node: process.version, platform: process.platform, arch: process.arch,
       logicalCpuCount: cpus().length, cpuModel: cpus()[0]?.model ?? "unknown" },
-    database: { image, serverPoolMax: 10, sampledWorkloadCount: dbSamples.length },
+    database: { image, serverPoolMax: poolMax, sampledWorkloadCount: dbSamples.length },
     summaries,
     ...(process.env.BESA_HTTP_BENCH_VERBOSE === "1" ? { runs: results } : {}),
     limitations: ["Loopback plaintext HTTP; no production TLS proxy, auth provider, or remote network",

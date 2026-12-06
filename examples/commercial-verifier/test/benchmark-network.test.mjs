@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import test from "node:test";
-import { benchmarkEndpoint, benchmarkMetricsEndpoint, createBenchmarkServerEnvironment, fetchBenchmarkTarget,
+import { benchmarkEndpoint, createBenchmarkServerEnvironment, fetchBenchmarkTarget,
   validateBenchmarkEndpoint } from "../src/benchmark-network.mjs";
 
 test("benchmark target accepts only a canonical IPv4 loopback endpoint", () => {
@@ -16,13 +16,6 @@ test("benchmark target accepts only a canonical IPv4 loopback endpoint", () => {
     "http://user:pass@127.0.0.1:43127/v1/verify/pre-execution",
     "https://127.0.0.1:43127/v1/verify/pre-execution"]) {
     assert.throws(() => validateBenchmarkEndpoint(value), TypeError, value);
-  }
-});
-
-test("benchmark metrics endpoint is a fixed loopback path and rejects invalid ports", () => {
-  assert.equal(benchmarkMetricsEndpoint(43127), "http://127.0.0.1:43127/__benchmark/metrics");
-  for (const port of [0, -1, 65_536, 1.5, Number.NaN]) {
-    assert.throws(() => benchmarkMetricsEndpoint(port), TypeError);
   }
 });
 
@@ -64,9 +57,11 @@ test("benchmark server gets only synthetic allowlisted settings and a local data
     databaseUrl: "postgres://besa:synthetic@127.0.0.1:54321/besa_benchmark",
     tenantsPath: "C:/temporary/tenants.json", systemRoot: "C:/Windows" });
   assert.deepEqual(Object.keys(env).sort(), ["BESA_BENCHMARK_MODE", "BESA_BILLING_RETURN_ORIGIN",
-    "BESA_TENANTS_PATH", "DATABASE_URL", "PORT", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "SystemRoot"].sort());
+    "BESA_BENCHMARK_POOL_MAX", "BESA_TENANTS_PATH", "DATABASE_URL", "PORT", "STRIPE_SECRET_KEY",
+    "STRIPE_WEBHOOK_SECRET", "SystemRoot"].sort());
   assert.equal(env.STRIPE_SECRET_KEY, "sk_test_benchmark_only");
   assert.equal(env.PORT, "0");
+  assert.equal(env.BESA_BENCHMARK_POOL_MAX, "10");
   for (const databaseUrl of ["postgres://u:p@db.example/besa_benchmark",
     "postgres://u:p@127.0.0.1:54321/other", "postgres://u:p@127.0.0.1:54321/besa_benchmark?sslmode=require"]) {
     assert.throws(() => createBenchmarkServerEnvironment({ port: 0, databaseUrl,
@@ -75,4 +70,7 @@ test("benchmark server gets only synthetic allowlisted settings and a local data
   assert.throws(() => createBenchmarkServerEnvironment({ port: 43127,
     databaseUrl: "postgres://u:p@127.0.0.1:54321/besa_benchmark",
     tenantsPath: "C:/temporary/tenants.json" }), TypeError);
+  assert.throws(() => createBenchmarkServerEnvironment({ port: 0,
+    databaseUrl: "postgres://u:p@127.0.0.1:54321/besa_benchmark",
+    tenantsPath: "C:/temporary/tenants.json", poolMax: 65 }), TypeError);
 });

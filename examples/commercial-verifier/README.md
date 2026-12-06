@@ -55,11 +55,13 @@ Each workload reports p50/p95/p99 latency, throughput, bounded application
 CPU/RSS/event-loop and SQL-phase timings, pool wait, sampled PostgreSQL active
 and lock-wait counts, and Docker database resource snapshots. Set
 `BESA_HTTP_BENCH_SAMPLES` to 100-1000 and
-`BESA_HTTP_BENCH_REPEATS` to 2-5 to adjust the bounded workload. The server
+`BESA_HTTP_BENCH_REPEATS` to 2-5 to adjust the bounded workload. Set
+`BESA_HTTP_BENCH_POOL_SIZE` to 1-64 to compare benchmark-only PostgreSQL pool
+sizes; the normal service pool remains fixed at 10. The server
 binds an OS-assigned `127.0.0.1` port; the client accepts only canonical
-loopback targets and rejects redirects. A benchmark-only metrics route is
-available only in explicit static-tenant benchmark mode and requires a
-disposable benchmark API key. The child gets an allowlisted environment, and
+loopback targets and rejects redirects. Process and database benchmark metrics
+are exchanged only with the locally spawned child through its stdin/stdout pipes;
+there is no benchmark metrics HTTP endpoint. The child gets an allowlisted environment, and
 database credentials use a temporary Docker env file created with mode 0600
 (the host operating system's ACL semantics still apply).
 It does not measure hosted infrastructure cost, production capacity, TLS proxy
@@ -68,6 +70,9 @@ need to obtain the pinned image if it is not already present locally. The
 database activity sampler is periodic and may miss brief lock waits. The
 benchmark is local diagnostic evidence, not an economic, production capacity,
 or SLA claim.
+
+For a focused connection-pool comparison, set `BESA_HTTP_BENCH_PROFILE=pool-tuning`;
+this measures 16/32/64 workers for independent tenants (metered and unmetered).
 
 The API binds only to `127.0.0.1`. Before starting it, provision a PostgreSQL
 database with `schema.sql`, create each tenant row using a migration/admin
