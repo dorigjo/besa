@@ -72,14 +72,11 @@ verified. It cannot authorize execution or establish a real-world effect.
 
 ## Reproduce and evaluate
 
-From a clean checkout of the reviewed commit:
+From a clean checkout of the reviewed commit (the final JSON summary identifies
+the commit and explicitly marks external operator/customer verification false):
 
 ```sh
-npm ci
-npm run commercial:evaluate
-npm run test:commercial-verifier
-npm run test:receiver-audit
-npm run demo:credential-isolation
+npm ci && npm run adoption:evaluate
 ```
 
 For the commercial evaluation, expect a valid two-hop ALLOW and linked

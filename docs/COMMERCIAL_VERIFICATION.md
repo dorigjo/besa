@@ -74,19 +74,29 @@ not published and does not claim commenter endorsement.
 ## Independent evaluation protocol
 
 Use a clean checkout and keep the evaluator's trust configuration under the
-evaluator's control. The local commercial evaluation generates temporary
-signing keys and timestamps; compare its machine-readable assertions, not a
-byte-for-byte output transcript:
+evaluator's control. One command runs the existing local commercial evaluation,
+commercial API tests, separate Python/OpenSSL receiver audit, credential-boundary
+demo, and documentation checks in sequence. It stops on the first failure and
+prints a machine-readable final summary:
 
 ```sh
 git clone https://github.com/dorigjo/besa.git
 cd besa
 npm ci
-npm run commercial:evaluate
-npm run test:commercial-verifier
-npm run test:receiver-audit
-npm run demo:credential-isolation
+npm run adoption:evaluate
 ```
+
+The runner's ordered commands can be inspected without executing them using
+`node scripts/external-evaluation.mjs --print-plan`. Requirements are Node.js
+20+, npm, Python 3, and OpenSSL 3.x. Docker, Stripe, and cloud credentials are
+not needed. The evaluation installs the commercial example's locked
+dependencies, so registry access is required during dependency installation.
+It requires no network calls to a BESA-hosted service.
+
+The local commercial evaluation generates temporary signing keys and
+timestamps; compare the machine-readable assertions, not a byte-for-byte output
+transcript. The result remains a local clean-checkout run, not an external
+operator, customer, production integration, or third-party security review.
 
 The evaluation builds the local fixture producer, installs the commercial
 reference package's locked dependencies, then verifies evidence using the exact
