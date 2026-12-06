@@ -7,11 +7,13 @@
     "test": "node --test test/*.test.mjs",
     "test:postgres": "node test/postgres-e2e.mjs",
     "evaluate": "node src/evaluate.mjs",
+    "benchmark:http": "node src/http-benchmark.mjs",
     "flush:meter-events": "node src/flush-meter-outbox.mjs",
     "start": "node src/server.mjs"
   },
   "dependencies": {
     "@dorigjo/besa": "1.4.0",
+    "openid-client": "6.8.8",
     "pg": "8.23.1",
     "stripe": "23.2.0"
   }

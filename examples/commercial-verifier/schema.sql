@@ -87,3 +87,107 @@ CREATE TABLE IF NOT EXISTS public.besa_stripe_meter_outbox (
 CREATE INDEX IF NOT EXISTS besa_stripe_meter_outbox_pending_idx
   ON public.besa_stripe_meter_outbox (next_attempt_at, created_at)
   WHERE status = 'pending';
+
+ALTER TABLE public.besa_commercial_tenants
+  ADD COLUMN IF NOT EXISTS tenant_name text,
+  ADD COLUMN IF NOT EXISTS owner_issuer text,
+  ADD COLUMN IF NOT EXISTS owner_subject text,
+  ADD COLUMN IF NOT EXISTS verification_config jsonb,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT clock_timestamp();
+
+CREATE TABLE IF NOT EXISTS public.besa_account_login_transactions (
+  state_hash text PRIMARY KEY CHECK (state_hash ~ '^[a-f0-9]{64}$'),
+  nonce text NOT NULL,
+  code_verifier text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE INDEX IF NOT EXISTS besa_account_login_transactions_expiry_idx
+  ON public.besa_account_login_transactions (expires_at);
+
+CREATE TABLE IF NOT EXISTS public.besa_account_sessions (
+  session_hash text PRIMARY KEY CHECK (session_hash ~ '^[a-f0-9]{64}$'),
+  csrf_hash text NOT NULL CHECK (csrf_hash ~ '^[a-f0-9]{64}$'),
+  owner_issuer text NOT NULL,
+  owner_subject text NOT NULL,
+  auth_time bigint NOT NULL,
+  expires_at timestamptz NOT NULL,
+  revoked_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE INDEX IF NOT EXISTS besa_account_sessions_owner_idx
+  ON public.besa_account_sessions (owner_issuer, owner_subject, expires_at)
+  WHERE revoked_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS besa_account_sessions_cleanup_idx
+  ON public.besa_account_sessions (expires_at, created_at);
+
+CREATE TABLE IF NOT EXISTS public.besa_tenant_api_keys (
+  key_id text PRIMARY KEY,
+  tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id),
+  key_hash text NOT NULL UNIQUE CHECK (key_hash ~ '^[a-f0-9]{64}$'),
+  created_by_issuer text NOT NULL,
+  created_by_subject text NOT NULL,
+  created_at timestamptz NOT NULL,
+  revoked_at timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS besa_tenant_api_keys_active_idx
+  ON public.besa_tenant_api_keys (tenant_id, key_id)
+  WHERE revoked_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS public.besa_trust_enrollment_challenges (
+  challenge_id text PRIMARY KEY,
+  tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id),
+  purpose text NOT NULL CHECK (purpose IN ('admission', 'authority', 'delegation', 'execution')),
+  public_key_id text NOT NULL CHECK (public_key_id ~ '^[a-f0-9]{64}$'),
+  public_key text NOT NULL,
+  challenge text NOT NULL,
+  payload_digest text NOT NULL CHECK (payload_digest ~ '^[a-f0-9]{64}$'),
+  created_by_issuer text NOT NULL,
+  created_by_subject text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+CREATE INDEX IF NOT EXISTS besa_trust_enrollment_challenges_expiry_idx
+  ON public.besa_trust_enrollment_challenges (tenant_id, expires_at);
+
+CREATE TABLE IF NOT EXISTS public.besa_tenant_control_audit (
+  event_id text PRIMARY KEY,
+  tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id),
+  actor_issuer text NOT NULL,
+  actor_subject text NOT NULL,
+  event_type text NOT NULL CHECK (event_type IN
+    ('tenant.created', 'api_key.created', 'api_key.revoked', 'trust_anchor.enrolled', 'trust_anchor.revoked')),
+  object_id text NOT NULL,
+  details jsonb NOT NULL DEFAULT '{}'::jsonb,
+  occurred_at timestamptz NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS besa_tenant_control_audit_tenant_idx
+  ON public.besa_tenant_control_audit (tenant_id, occurred_at DESC, event_id);
+
+CREATE OR REPLACE FUNCTION public.besa_reject_control_audit_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'BESA tenant control audit is append-only';
+END;
+$$;
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'besa_tenant_control_audit_no_update_delete'
+      AND tgrelid = 'public.besa_tenant_control_audit'::regclass) THEN
+    CREATE TRIGGER besa_tenant_control_audit_no_update_delete
+      BEFORE UPDATE OR DELETE ON public.besa_tenant_control_audit
+      FOR EACH ROW EXECUTE FUNCTION public.besa_reject_control_audit_mutation();
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'besa_tenant_control_audit_no_truncate'
+      AND tgrelid = 'public.besa_tenant_control_audit'::regclass) THEN
+    CREATE TRIGGER besa_tenant_control_audit_no_truncate
+      BEFORE TRUNCATE ON public.besa_tenant_control_audit
+      FOR EACH STATEMENT EXECUTE FUNCTION public.besa_reject_control_audit_mutation();
+  END IF;
+END $$;

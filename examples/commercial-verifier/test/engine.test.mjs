@@ -134,6 +134,30 @@ test("tenant trust configuration is selected only by the authenticated API key",
   assert.equal(usageStore.counts.has("tenant-a"), false);
 });
 
+test("database-backed tenant resolution selects only the authenticated tenant and fails closed on store errors", async (t) => {
+  const fixture = proofFixture();
+  t.after(() => rmSync(fixture.directory, { recursive: true, force: true }));
+  const store = new MemoryUsageStore();
+  const tenant = { id: "tenant-db", monthlyLimit: 2, verification: fixture.verification };
+  const engine = createVerificationEngine({ tenants: [], usageStore: store,
+    resolveTenant: async (authorization) => authorization === `Bearer ${apiKey}` ? tenant : undefined });
+  const accepted = await engine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "db-resolve-request-01", rawBody: Buffer.from(JSON.stringify(fixture.body)) });
+  assert.equal(accepted.body.valid, true);
+  assert.equal(accepted.body.tenantId, tenant.id);
+  const denied = await engine.verify({ authorization: "Bearer wrong",
+    idempotencyKey: "db-resolve-request-02", rawBody: Buffer.from(JSON.stringify(fixture.body)) });
+  assert.equal(denied.status, 401);
+  assert.equal(store.counts.has(tenant.id), true);
+  const unavailable = createVerificationEngine({ tenants: [], usageStore: store,
+    resolveTenant: async () => { throw new Error("database detail must not escape"); } });
+  const outage = await unavailable.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "db-resolve-request-03", rawBody: Buffer.from(JSON.stringify(fixture.body)) });
+  assert.equal(outage.status, 503);
+  assert.equal(outage.body.reasonCode, "API_KEY_STORE_UNAVAILABLE");
+  assert.equal(store.reservations.length, 1, "unavailable account store fails before usage reservation");
+});
+
 test("bad token, invalid idempotency key and ambiguous JSON fail before metering", async () => {
   const store = new MemoryUsageStore();
   const engine = createVerificationEngine({ tenants: [{ id: "t", apiKeySha256: tenantApiKeyHash(apiKey),

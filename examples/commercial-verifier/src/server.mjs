@@ -1,41 +1,81 @@
 import http from "node:http";
+import { createInterface } from "node:readline";
 import { readFileSync } from "node:fs";
+import { performance, monitorEventLoopDelay } from "node:perf_hooks";
 import { Pool } from "pg";
 import Stripe from "stripe";
 import { parseArtifactJson } from "@dorigjo/besa";
-import { authenticateTenant, createVerificationEngine } from "./engine.mjs";
+import { authenticateTenant, createVerificationEngine, tenantApiKeyHash } from "./engine.mjs";
 import { PostgresCommercialStore } from "./postgres-usage-store.mjs";
 import { createStripeSandbox } from "./stripe-billing.mjs";
+import { createOidcAccountAuth } from "./oidc-account-auth.mjs";
+import { createTenantControlPlane } from "./tenant-control.mjs";
+import { createAccountRoutes } from "./account-routes.mjs";
+import { loadCommercialVerifierConfig } from "./server-config.mjs";
+import { createBenchmarkMetrics } from "./benchmark-metrics.mjs";
 
 const MAX_BODY_BYTES = 1_048_576;
-const port = Number(process.env.PORT ?? 8788);
-const tenantsPath = process.env.BESA_TENANTS_PATH;
-const databaseUrl = process.env.DATABASE_URL;
+const config = loadCommercialVerifierConfig();
+const { port, tenantsPath, accountMode, databaseUrl, oidc, billingConfigured, billingOrigin, priceIds } = config;
+const benchmarkMetrics = config.benchmarkMode ? createBenchmarkMetrics() : undefined;
+const eventLoopDelay = config.benchmarkMode ? monitorEventLoopDelay({ resolution: 20 }) : undefined;
+if (eventLoopDelay) eventLoopDelay.enable();
+let lastCpuUsage = process.cpuUsage();
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-const returnOrigin = process.env.BESA_BILLING_RETURN_ORIGIN;
-const priceIds = {
-  production: process.env.STRIPE_PRICE_PRODUCTION,
-  business: process.env.STRIPE_PRICE_BUSINESS,
-  infrastructure: process.env.STRIPE_PRICE_INFRASTRUCTURE,
-};
 
-if (!Number.isSafeInteger(port) || port < 1 || port > 65_535 || !tenantsPath || !databaseUrl ||
-    !stripeKey || !webhookSecret || !returnOrigin) {
-  throw new Error("PORT, BESA_TENANTS_PATH, DATABASE_URL, Stripe test key, webhook secret, and billing return origin are required");
-}
-const billingOrigin = new URL(returnOrigin);
-if (billingOrigin.protocol !== "https:" || billingOrigin.pathname !== "/" || billingOrigin.search || billingOrigin.hash) {
-  throw new Error("BESA_BILLING_RETURN_ORIGIN must be an HTTPS origin without path, query, or fragment");
-}
-
-const tenants = parseArtifactJson(readFileSync(tenantsPath));
-const pool = new Pool({ connectionString: databaseUrl, max: 10, idleTimeoutMillis: 10_000,
+const tenants = tenantsPath ? parseArtifactJson(readFileSync(tenantsPath)) : [];
+const pool = new Pool({ connectionString: databaseUrl, max: config.benchmarkMode ? config.benchmarkPoolMax : 10,
+  idleTimeoutMillis: 10_000,
+  application_name: config.benchmarkMode ? "besa-benchmark-server" : "besa-commercial-verifier",
   connectionTimeoutMillis: 3_000, statement_timeout: 5_000 });
-const store = new PostgresCommercialStore(pool);
-const engine = createVerificationEngine({ tenants, usageStore: store });
-const stripe = new Stripe(stripeKey);
-const billing = createStripeSandbox({ stripe, secretKey: stripeKey, webhookSecret, store });
+const store = new PostgresCommercialStore(pool, { benchmarkMetrics });
+function benchmarkSnapshot() {
+  const cpu = process.cpuUsage(lastCpuUsage);
+  lastCpuUsage = process.cpuUsage();
+  const memory = process.memoryUsage();
+  const eventLoop = eventLoopDelay ? {
+    meanMs: Number((eventLoopDelay.mean / 1e6).toFixed(3)),
+    p95Ms: Number((eventLoopDelay.percentile(95) / 1e6).toFixed(3)),
+    maxMs: Number((eventLoopDelay.max / 1e6).toFixed(3)),
+  } : undefined;
+  eventLoopDelay?.reset();
+  return {
+    format: "besa-commercial-benchmark-metrics-v1",
+    node: { cpuUserMs: Number((cpu.user / 1000).toFixed(3)),
+      cpuSystemMs: Number((cpu.system / 1000).toFixed(3)), rssBytes: memory.rss,
+      heapUsedBytes: memory.heapUsed, eventLoopDelay: eventLoop },
+    pool: { max: pool.options.max, total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount },
+    observations: benchmarkMetrics.snapshotAndReset(),
+  };
+}
+if (config.benchmarkMode) {
+  const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  input.on("line", (line) => {
+    if (line === "BESA_BENCHMARK_SNAPSHOT") {
+      process.stdout.write(`BESA_BENCHMARK_METRICS ${JSON.stringify(benchmarkSnapshot())}\n`);
+    }
+  });
+}
+function apiToken(authorization) {
+  return /^Bearer ([A-Za-z0-9._~-]{32,512})$/.exec(authorization ?? "")?.[1];
+}
+async function resolveTenant(authorization) {
+  const token = apiToken(authorization);
+  if (!token) return undefined;
+  const tenant = await store.tenantForApiKeyHash(tenantApiKeyHash(token));
+  if (tenant && (!tenant.verification || typeof tenant.verification !== "object")) {
+    throw new Error("tenant verification configuration unavailable");
+  }
+  return tenant;
+}
+const oidcAuth = accountMode ? await createOidcAccountAuth({ ...oidc, store }) : undefined;
+const accountRoutes = accountMode ? createAccountRoutes({ oidc: oidcAuth,
+  control: createTenantControlPlane({ store }), store, publicOrigin: oidc.publicOrigin }) : undefined;
+const engine = createVerificationEngine({ tenants, usageStore: store, benchmarkMetrics,
+  resolveTenant: accountMode ? resolveTenant : undefined });
+const stripe = billingConfigured ? new Stripe(stripeKey) : undefined;
+const billing = stripe ? createStripeSandbox({ stripe, secretKey: stripeKey, webhookSecret, store }) : undefined;
 const rateWindows = new Map();
 
 function rateAllowed(key) {
@@ -46,7 +86,7 @@ function rateAllowed(key) {
     rateWindows.set(key, { start: now, count: 1 });
     return true;
   }
-  if (window.count >= 120) return false;
+  if (window.count >= (config.benchmarkMode ? 100_000 : 120)) return false;
   window.count += 1;
   return true;
 }
@@ -82,6 +122,23 @@ function readBody(req) {
 }
 
 const server = http.createServer(async (req, res) => {
+  const requestStarted = benchmarkMetrics ? performance.now() : 0;
+  if (benchmarkMetrics) res.once("finish", () => {
+    benchmarkMetrics.observe("http.response", performance.now() - requestStarted);
+  });
+  const pathname = (req.url ?? "").split("?", 1)[0];
+  if (accountMode && /^\/v1\/(account|tenants)(\/|$)/.test(pathname)) {
+    const clientKey = req.socket.remoteAddress ?? "unknown";
+    if (!rateAllowed(clientKey)) {
+      req.resume(); send(res, 429, { valid: false, reasonCode: "RATE_LIMITED" }); return;
+    }
+    if (req.method === "POST" && pathname !== "/v1/account/logout" &&
+        req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
+      req.resume(); send(res, 415, { reasonCode: "CONTENT_TYPE_UNSUPPORTED" }); return;
+    }
+    await accountRoutes(req, res, { send, readBody });
+    return;
+  }
   if (req.method !== "POST" || !["/v1/verify/pre-execution", "/v1/stripe/webhook",
     "/v1/billing/checkout", "/v1/billing/portal"].includes(req.url)) {
     send(res, 404, { valid: false, reasonCode: "ROUTE_NOT_FOUND" });
@@ -106,12 +163,16 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (req.url === "/v1/stripe/webhook") {
+    if (!billing) { send(res, 503, { received: false, reasonCode: "BILLING_NOT_CONFIGURED" }); return; }
     const outcome = await billing.handleWebhook(rawBody, req.headers["stripe-signature"]);
     send(res, outcome.status, { received: outcome.status < 400, reasonCode: outcome.reasonCode });
     return;
   }
   if (req.url === "/v1/billing/checkout" || req.url === "/v1/billing/portal") {
-    const tenant = authenticateTenant(req.headers.authorization, tenants);
+    if (!billing) { send(res, 503, { valid: false, reasonCode: "BILLING_NOT_CONFIGURED" }); return; }
+    const tenant = accountMode
+      ? await resolveTenant(req.headers.authorization).catch(() => undefined)
+      : authenticateTenant(req.headers.authorization, tenants);
     if (!tenant) {
       req.resume();
       send(res, 401, { valid: false, reasonCode: "API_KEY_INVALID" });
@@ -160,7 +221,10 @@ const server = http.createServer(async (req, res) => {
 server.requestTimeout = 10_000;
 server.headersTimeout = 5_000;
 server.keepAliveTimeout = 5_000;
-server.listen(port, "127.0.0.1", () => process.stdout.write(`commercial verifier listening on 127.0.0.1:${port}\n`));
+server.listen(port, "127.0.0.1", () => {
+  const address = server.address();
+  process.stdout.write(`commercial verifier listening on 127.0.0.1:${address.port}\n`);
+});
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => server.close(async () => { await pool.end(); process.exit(0); }));

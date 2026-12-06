@@ -26,8 +26,16 @@ verification. Cancellation and payment failure revoke the active entitlement.
 
 ## Still missing for a commercial service
 
-The sample requires operator-created tenant rows and configured trust roots.
-It has no verified public tenant signup or automated trust enrollment. Its
+The sample retains operator-provisioned mode and also contains a self-hosted
+OIDC account-management reference path. That path binds workspace ownership to
+the verified `(issuer, subject)` pair, provides bounded tenant and API-key
+management, and enrolls trust anchors only after owner authorization plus
+Ed25519 proof of possession. It does not prove organizational authority or
+validate key provenance; operators must verify issuer identity and key purpose
+out of band before enrollment. It has no production identity proofing, invites,
+multi-member administration, recovery flow, or automated external trust
+validation. Stripe sandbox settings are optional in account mode; when absent,
+billing routes fail closed as not configured. Its
 optional Stripe meter-event outbox is written transactionally with usage
 reservations and delivered by a bounded, one-shot sandbox-only worker using
 stable identifiers. PostgreSQL tests cover transactional enqueue, concurrent
@@ -36,12 +44,23 @@ account has been exercised, and the sample does not reconcile asynchronous
 meter-processing errors or prove invoice inclusion. The monthly quota remains
 a hard limit. No production service, customer tenant or payment was created.
 
+OIDC account mode uses one-time state, PKCE, nonce, short `max_age`, a
+browser-bound Secure/HttpOnly state cookie, same-origin CSRF checks, hashed
+sessions/API keys and owner-scoped PostgreSQL transactions. Tests use mocked
+OIDC clients and do not establish compatibility with a specific live identity
+provider. The workspace-control audit table rejects ordinary update/delete/
+truncate statements, but database owners can change triggers or schema; this
+is not an externally immutable or cryptographically signed audit log.
+
 The API binds only to loopback and has a process-local per-address abuse
 limit. That limiter is not distributed. Public deployment would require an
 operator's TLS, network protection, durable database, secret management,
-monitoring, restore drills, and a distributed rate limit. Tenant configuration
-rotation and revocation are deployment responsibilities. This work does not
-alter action replay semantics: evidence verification is historical and does
+monitoring, restore drills, and a distributed rate limit. OIDC provider trust,
+organizational verification, root-key legitimacy, and cross-replica
+session/rate-limit operations remain deployment responsibilities. Tenant
+configuration rotation and revocation are owner-controlled operations in the
+reference account path, and deployment responsibilities in static mode. This
+work does not alter action replay semantics: evidence verification is historical and does
 not consume executor replay state.
 
 ## Distribution and differentiation

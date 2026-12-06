@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { Pool } from "pg";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { COMMERCIAL_SCHEMA_SQL, PostgresCommercialStore } from "../src/postgres-usage-store.mjs";
+import { canonicalize, generateKeyPair, publicKeyId } from "@dorigjo/besa";
+import { tenantApiKeyHash } from "../src/engine.mjs";
 
 const image = "postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73";
 const name = `besa-commercial-${process.pid}-${randomBytes(5).toString("hex")}`;
@@ -138,10 +140,95 @@ try {
     ["tenant:integration", currentMonth])).rows[0].count, 2);
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
     ["tenant:integration", currentMonth])).rows[0].count, 2);
+
+  const account = { issuer: "https://identity.example.test/", subject: "owner-1" };
+  const otherAccount = { issuer: "https://identity.example.test/", subject: "owner-2" };
+  const verificationConfig = {
+    policy: { version: 1, policyId: "policy:test", delegationRequired: false, rules: [] },
+    audience: "https://receiver.example.test",
+    trustStore: { version: 1, keys: [] },
+    authorityTrustStore: { version: 1, keys: [] },
+    delegationTrustStore: { version: 1, keys: [] },
+  };
+  const owned = await store.createOwnedTenant({ name: "Owner workspace", ...account,
+    verification: verificationConfig, at });
+  assert.ok(owned?.id);
+  assert.equal((await store.listOwnedTenants(account)).some((tenant) => tenant.id === owned.id), true);
+  assert.equal((await store.listOwnedTenants(otherAccount)).some((tenant) => tenant.id === owned.id), false,
+    "tenant ownership is bound to the OIDC issuer and subject");
+
+  await store.createLoginTransaction({ stateHash: "a".repeat(64), nonce: "nonce", codeVerifier: "verifier",
+    expiresAt: new Date(at.getTime() + 60_000).toISOString() });
+  const consumed = await Promise.all([
+    store.consumeLoginTransaction({ stateHash: "a".repeat(64), at: at.toISOString() }),
+    store.consumeLoginTransaction({ stateHash: "a".repeat(64), at: at.toISOString() }),
+  ]);
+  assert.equal(consumed.filter(Boolean).length, 1, "OIDC login state is consumed atomically once");
+  await store.createAccountSession({ tokenHash: "b".repeat(64), csrfHash: "c".repeat(64),
+    ...account, authTime: Math.floor(at.getTime() / 1000), expiresAt: new Date(at.getTime() + 60_000).toISOString() });
+  assert.equal((await store.resolveAccountSession({ tokenHash: "b".repeat(64), at: at.toISOString() })).subject,
+    account.subject);
+  assert.equal(await store.revokeAccountSession({ tokenHash: "b".repeat(64) }), true);
+  assert.equal(await store.resolveAccountSession({ tokenHash: "b".repeat(64), at: at.toISOString() }), undefined);
+
+  const apiSecret = randomBytes(32).toString("base64url");
+  const apiKey = await store.createTenantApiKey({ tenantId: owned.id, ...account,
+    keyHash: tenantApiKeyHash(apiSecret), at });
+  assert.ok(apiKey?.keyId);
+  assert.equal((await store.tenantForApiKeyHash(tenantApiKeyHash(apiSecret))).id, owned.id);
+  assert.equal(await store.revokeTenantApiKey({ tenantId: owned.id, keyId: apiKey.keyId,
+    ...otherAccount, at }), false, "another account cannot revoke a tenant API key");
+  assert.equal(await store.revokeTenantApiKey({ tenantId: owned.id, keyId: apiKey.keyId,
+    ...account, at }), true);
+  assert.equal(await store.tenantForApiKeyHash(tenantApiKeyHash(apiSecret)), undefined);
+
+  const issuerKey = generateKeyPair();
+  const issuerId = publicKeyId(issuerKey.publicKeyDer);
+  const payload = { version: 1, challengeId: randomBytes(16).toString("hex"), tenantId: owned.id,
+    purpose: "authority", publicKeyId: issuerId, publicKey: issuerKey.publicKeyDer,
+    challenge: randomBytes(32).toString("base64url"), expiresAt: new Date(at.getTime() + 60_000).toISOString() };
+  const payloadDigest = createHash("sha256").update(canonicalize(payload)).digest("hex");
+  assert.equal(await store.createTrustEnrollmentChallenge({ challengeId: payload.challengeId,
+    tenantId: owned.id, ...account, purpose: payload.purpose, publicKeyId: issuerId,
+    publicKey: issuerKey.publicKeyDer, challenge: payload.challenge, payloadDigest,
+    expiresAt: payload.expiresAt, at }), true);
+  assert.equal(await store.getTrustEnrollmentChallenge({ challengeId: payload.challengeId,
+    tenantId: owned.id, ...otherAccount, at: at.toISOString() }), undefined,
+  "challenge state is not readable across tenant ownership boundaries");
+  const activated = await Promise.all([
+    store.activateTrustEnrollment({ challengeId: payload.challengeId, tenantId: owned.id,
+      ...account, payloadDigest, anchor: { publicKeyId: issuerId, publicKey: issuerKey.publicKeyDer,
+        status: "active", addedAt: at.toISOString() }, at }),
+    store.activateTrustEnrollment({ challengeId: payload.challengeId, tenantId: owned.id,
+      ...account, payloadDigest, anchor: { publicKeyId: issuerId, publicKey: issuerKey.publicKeyDer,
+        status: "active", addedAt: at.toISOString() }, at }),
+  ]);
+  assert.equal(activated.filter(Boolean).length, 1, "a trust-enrollment challenge activates at most once");
+  const persistedTrust = (await pool.query("SELECT verification_config FROM public.besa_commercial_tenants WHERE tenant_id=$1",
+    [owned.id])).rows[0].verification_config;
+  assert.equal(persistedTrust.authorityTrustStore.keys[0].publicKeyId, issuerId);
+  assert.equal(await store.revokeTrustAnchor({ tenantId: owned.id, ...otherAccount, purpose: "authority", keyId: issuerId, at }), false);
+  assert.equal(await store.revokeTrustAnchor({ tenantId: owned.id, ...account, purpose: "authority", keyId: issuerId, at }), true);
+  const revokedTrust = (await pool.query("SELECT verification_config FROM public.besa_commercial_tenants WHERE tenant_id=$1",
+    [owned.id])).rows[0].verification_config;
+  assert.equal(revokedTrust.authorityTrustStore.keys[0].status, "revoked");
+  assert.ok((await store.listTenantControlAudit({ tenantId: owned.id, ...account })).length >= 5);
+  const auditRows = await store.listTenantControlAudit({ tenantId: owned.id, ...account });
+  const auditEventId = auditRows[0].eventId;
+  await assert.rejects(pool.query("UPDATE public.besa_tenant_control_audit SET details='{}'::jsonb WHERE event_id=$1",
+    [auditEventId]), /append-only/);
+  await assert.rejects(pool.query("DELETE FROM public.besa_tenant_control_audit WHERE event_id=$1", [auditEventId]), /append-only/);
+  await assert.rejects(pool.query("TRUNCATE public.besa_tenant_control_audit"), /append-only/);
+  assert.equal((await store.listTenantControlAudit({ tenantId: owned.id, ...account })).length, auditRows.length,
+    "control audit rows reject update, delete, and truncate mutations");
+
   process.stdout.write(JSON.stringify({ image, concurrentRequests: 12, reservations: 2,
     monthlyLimitFailClosed: true, idempotency: "tenant-scoped", aggregateCounter: "transactional-with-legacy-backfill",
     stripeMeterOutbox: "transactional-idempotent-per-customer-worker-lease-and-bounded-retry-window", cancellation: "applied",
-    staleEvent: "ignored", ambiguousTimestamp: "indeterminate-fail-closed" }) + "\n");
+    staleEvent: "ignored", ambiguousTimestamp: "indeterminate-fail-closed",
+    accountOwnership: "issuer-subject-bound", loginState: "atomic-single-use",
+    apiKeyRotation: "hash-only-and-revocable", trustEnrollment: "owner-plus-proof-of-possession-single-use",
+    controlAudit: "update-delete-truncate-trigger-guards" }) + "\n");
 } finally {
   if (pool) await pool.end().catch(() => undefined);
   if (container) spawnSync("docker", ["rm", "--force", container], { stdio: "ignore", timeout: 30_000 });

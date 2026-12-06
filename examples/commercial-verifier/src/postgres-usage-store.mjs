@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { performance } from "node:perf_hooks";
 
 export const COMMERCIAL_SCHEMA_SQL = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
 
@@ -9,21 +10,328 @@ function monthStart(date) {
 
 export class PostgresCommercialStore {
   #pool;
+  #benchmarkMetrics;
 
-  constructor(pool) {
+  constructor(pool, { benchmarkMetrics } = {}) {
     if (!pool || typeof pool.connect !== "function") throw new TypeError("PostgreSQL pool required");
+    if (benchmarkMetrics !== undefined && typeof benchmarkMetrics.observe !== "function") {
+      throw new TypeError("benchmark metric observer is invalid");
+    }
     this.#pool = pool;
+    this.#benchmarkMetrics = benchmarkMetrics;
+  }
+
+  async #reserveQuery(client, name, sql, parameters) {
+    if (!this.#benchmarkMetrics) return client.query(sql, parameters);
+    const started = performance.now();
+    try { return await client.query(sql, parameters); }
+    finally { this.#benchmarkMetrics.observe(`db.reserve.${name}`, performance.now() - started); }
+  }
+
+  async createLoginTransaction({ stateHash, nonce, codeVerifier, expiresAt }) {
+    await this.#pool.query(
+      "WITH stale AS (SELECT state_hash FROM public.besa_account_login_transactions WHERE expires_at <= clock_timestamp() ORDER BY expires_at LIMIT 1000) DELETE FROM public.besa_account_login_transactions t USING stale WHERE t.state_hash=stale.state_hash",
+    );
+    await this.#pool.query(
+      "INSERT INTO public.besa_account_login_transactions (state_hash, nonce, code_verifier, expires_at) VALUES ($1,$2,$3,$4::timestamptz)",
+      [stateHash, nonce, codeVerifier, expiresAt],
+    );
+  }
+
+  async consumeLoginTransaction({ stateHash, at }) {
+    const result = await this.#pool.query(
+      "DELETE FROM public.besa_account_login_transactions WHERE state_hash = $1 AND expires_at > $2::timestamptz RETURNING nonce, code_verifier",
+      [stateHash, at],
+    );
+    const row = result.rows?.[0];
+    return row ? { nonce: row.nonce, codeVerifier: row.code_verifier } : undefined;
+  }
+
+  async createAccountSession({ tokenHash, csrfHash, issuer, subject, authTime, expiresAt }) {
+    await this.#pool.query(
+      "WITH stale AS (SELECT session_hash FROM public.besa_account_sessions WHERE expires_at <= clock_timestamp() OR revoked_at IS NOT NULL ORDER BY expires_at LIMIT 1000) DELETE FROM public.besa_account_sessions s USING stale WHERE s.session_hash=stale.session_hash",
+    );
+    await this.#pool.query(
+      "INSERT INTO public.besa_account_sessions (session_hash, csrf_hash, owner_issuer, owner_subject, auth_time, expires_at) VALUES ($1,$2,$3,$4,$5,$6::timestamptz)",
+      [tokenHash, csrfHash, issuer, subject, authTime, expiresAt],
+    );
+  }
+
+  async resolveAccountSession({ tokenHash, at }) {
+    const result = await this.#pool.query(
+      "SELECT owner_issuer AS issuer, owner_subject AS subject, csrf_hash AS \"csrfHash\", auth_time AS \"authTime\", expires_at AS \"expiresAt\" FROM public.besa_account_sessions WHERE session_hash = $1 AND revoked_at IS NULL AND expires_at > $2::timestamptz",
+      [tokenHash, at],
+    );
+    return result.rows?.[0];
+  }
+
+  async revokeAccountSession({ tokenHash }) {
+    const result = await this.#pool.query(
+      "UPDATE public.besa_account_sessions SET revoked_at = clock_timestamp() WHERE session_hash = $1 AND revoked_at IS NULL RETURNING session_hash",
+      [tokenHash],
+    );
+    return result.rows?.length === 1;
+  }
+
+  async createOwnedTenant({ name, issuer, subject, verification, monthlyLimit = 1000, at = new Date() }) {
+    const tenantId = `tenant:${randomUUID()}`;
+    const eventId = randomUUID();
+    const client = await this.#pool.connect();
+    let open = false;
+    try {
+      await client.query("BEGIN");
+      open = true;
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [JSON.stringify([issuer, subject])]);
+      const count = await client.query(
+        "SELECT count(*)::int AS count FROM public.besa_commercial_tenants WHERE owner_issuer = $1 AND owner_subject = $2",
+        [issuer, subject],
+      );
+      if (count.rows?.[0]?.count >= 10) {
+        await client.query("ROLLBACK");
+        open = false;
+        return undefined;
+      }
+      await client.query(
+        "INSERT INTO public.besa_commercial_tenants (tenant_id, tenant_name, owner_issuer, owner_subject, verification_config, entitlement_status, monthly_limit) VALUES ($1,$2,$3,$4,$5::jsonb,'active',$6)",
+        [tenantId, name, issuer, subject, JSON.stringify(verification), monthlyLimit],
+      );
+      await client.query(
+        "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at) VALUES ($1,$2,$3,$4,'tenant.created',$2,$5::jsonb,$6::timestamptz)",
+        [eventId, tenantId, issuer, subject, JSON.stringify({ name }), at.toISOString()],
+      );
+      await client.query("COMMIT");
+      open = false;
+      return { id: tenantId, name, monthlyLimit };
+    } catch (error) {
+      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async listOwnedTenants({ issuer, subject }) {
+    const result = await this.#pool.query(
+      "SELECT tenant_id AS id, tenant_name AS name, entitlement_status AS entitlement, monthly_limit AS monthlyLimit FROM public.besa_commercial_tenants WHERE owner_issuer = $1 AND owner_subject = $2 ORDER BY created_at NULLS LAST, tenant_id LIMIT 10",
+      [issuer, subject],
+    );
+    return result.rows ?? [];
+  }
+
+  async createTenantApiKey({ tenantId, issuer, subject, keyHash, at = new Date() }) {
+    const keyId = randomUUID();
+    const client = await this.#pool.connect();
+    let open = false;
+    try {
+      await client.query("BEGIN");
+      open = true;
+      const owned = await client.query(
+        "SELECT tenant_id FROM public.besa_commercial_tenants WHERE tenant_id=$1 AND owner_issuer=$2 AND owner_subject=$3 FOR UPDATE",
+        [tenantId, issuer, subject],
+      );
+      if (owned.rows?.length !== 1) {
+        await client.query("ROLLBACK"); open = false; return undefined;
+      }
+      const activeKeys = await client.query(
+        "SELECT count(*)::int AS count FROM public.besa_tenant_api_keys WHERE tenant_id=$1 AND revoked_at IS NULL",
+        [tenantId],
+      );
+      if (activeKeys.rows?.[0]?.count >= 5) {
+        await client.query("ROLLBACK"); open = false; return undefined;
+      }
+      await client.query(
+        "INSERT INTO public.besa_tenant_api_keys (key_id,tenant_id,key_hash,created_by_issuer,created_by_subject,created_at) VALUES ($1,$2,$3,$4,$5,$6::timestamptz)",
+        [keyId, tenantId, keyHash, issuer, subject, at.toISOString()],
+      );
+      await client.query(
+        "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,occurred_at) VALUES ($1,$2,$3,$4,'api_key.created',$5,$6::timestamptz)",
+        [randomUUID(), tenantId, issuer, subject, keyId, at.toISOString()],
+      );
+      await client.query("COMMIT"); open = false;
+      return { keyId };
+    } catch (error) {
+      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async revokeTenantApiKey({ tenantId, keyId, issuer, subject, at = new Date() }) {
+    const client = await this.#pool.connect();
+    let open = false;
+    try {
+      await client.query("BEGIN"); open = true;
+      const updated = await client.query(
+        "UPDATE public.besa_tenant_api_keys k SET revoked_at=$4::timestamptz FROM public.besa_commercial_tenants t WHERE k.tenant_id=$1 AND k.key_id=$2 AND k.revoked_at IS NULL AND t.tenant_id=k.tenant_id AND t.owner_issuer=$3 AND t.owner_subject=$5 RETURNING k.key_id",
+        [tenantId, keyId, issuer, at.toISOString(), subject],
+      );
+      if (updated.rows?.length !== 1) {
+        await client.query("ROLLBACK"); open = false; return false;
+      }
+      await client.query(
+        "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,occurred_at) VALUES ($1,$2,$3,$4,'api_key.revoked',$5,$6::timestamptz)",
+        [randomUUID(), tenantId, issuer, subject, keyId, at.toISOString()],
+      );
+      await client.query("COMMIT"); open = false; return true;
+    } catch (error) {
+      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async tenantForApiKeyHash(keyHash) {
+    const result = await this.#pool.query(
+      "SELECT t.tenant_id AS id, t.monthly_limit AS \"monthlyLimit\", t.entitlement_status AS entitlement, t.verification_config AS verification FROM public.besa_tenant_api_keys k JOIN public.besa_commercial_tenants t USING (tenant_id) WHERE k.key_hash=$1 AND k.revoked_at IS NULL",
+      [keyHash],
+    );
+    return result.rows?.length === 1 ? result.rows[0] : undefined;
+  }
+
+  async createTrustEnrollmentChallenge({ challengeId, tenantId, issuer, subject, purpose,
+    publicKeyId, publicKey, challenge, payloadDigest, expiresAt, at = new Date() }) {
+    const client = await this.#pool.connect();
+    let open = false;
+    try {
+      await client.query("BEGIN"); open = true;
+      const tenant = await client.query(
+        "SELECT tenant_id FROM public.besa_commercial_tenants WHERE tenant_id=$1 AND owner_issuer=$2 AND owner_subject=$3 FOR UPDATE",
+        [tenantId, issuer, subject],
+      );
+      if (tenant.rows?.length !== 1) { await client.query("ROLLBACK"); open = false; return false; }
+      await client.query(
+        "WITH stale AS (SELECT challenge_id FROM public.besa_trust_enrollment_challenges WHERE tenant_id=$1 AND expires_at <= $2::timestamptz ORDER BY expires_at LIMIT 1000) DELETE FROM public.besa_trust_enrollment_challenges c USING stale WHERE c.challenge_id=stale.challenge_id",
+        [tenantId, at.toISOString()],
+      );
+      const pending = await client.query(
+        "SELECT count(*)::int AS count FROM public.besa_trust_enrollment_challenges WHERE tenant_id=$1 AND expires_at > $2::timestamptz",
+        [tenantId, at.toISOString()],
+      );
+      if (pending.rows?.[0]?.count >= 10) { await client.query("ROLLBACK"); open = false; return false; }
+      const result = await client.query(
+        "INSERT INTO public.besa_trust_enrollment_challenges (challenge_id,tenant_id,purpose,public_key_id,public_key,challenge,payload_digest,created_by_issuer,created_by_subject,expires_at) SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10::timestamptz WHERE EXISTS (SELECT 1 FROM public.besa_commercial_tenants WHERE tenant_id=$2 AND owner_issuer=$8 AND owner_subject=$9 AND entitlement_status <> 'indeterminate') RETURNING challenge_id",
+        [challengeId, tenantId, purpose, publicKeyId, publicKey, challenge, payloadDigest, issuer, subject, expiresAt],
+      );
+      if (result.rows?.length !== 1) { await client.query("ROLLBACK"); open = false; return false; }
+      await client.query(
+        "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at) VALUES ($1,$2,$3,$4,'trust_anchor.enrolled',$5,$6::jsonb,$7::timestamptz)",
+        [randomUUID(), tenantId, issuer, subject, challengeId, JSON.stringify({ status: "challenge-created", purpose, publicKeyId }), at.toISOString()],
+      );
+      await client.query("COMMIT"); open = false; return true;
+    } catch (error) {
+      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async getTrustEnrollmentChallenge({ challengeId, tenantId, issuer, subject, at }) {
+    const result = await this.#pool.query(
+      "SELECT c.challenge_id AS \"challengeId\",c.tenant_id AS \"tenantId\",c.purpose,c.public_key_id AS \"publicKeyId\",c.public_key AS \"publicKey\",c.challenge,c.payload_digest AS \"payloadDigest\",c.expires_at AS \"expiresAt\" FROM public.besa_trust_enrollment_challenges c JOIN public.besa_commercial_tenants t USING (tenant_id) WHERE c.challenge_id=$1 AND c.tenant_id=$2 AND c.created_by_issuer=$3 AND c.created_by_subject=$4 AND t.owner_issuer=$3 AND t.owner_subject=$4 AND c.expires_at > $5::timestamptz",
+      [challengeId, tenantId, issuer, subject, at],
+    );
+    return result.rows?.[0];
+  }
+
+  async activateTrustEnrollment({ challengeId, tenantId, issuer, subject, payloadDigest,
+    anchor, at = new Date() }) {
+    const purposeStores = { admission: "trustStore", authority: "authorityTrustStore",
+      delegation: "delegationTrustStore", execution: "executionTrustStore" };
+    const client = await this.#pool.connect();
+    let open = false;
+    try {
+      await client.query("BEGIN"); open = true;
+      const challenge = await client.query(
+        "DELETE FROM public.besa_trust_enrollment_challenges WHERE challenge_id=$1 AND tenant_id=$2 AND created_by_issuer=$3 AND created_by_subject=$4 AND payload_digest=$5 AND expires_at > $6::timestamptz RETURNING purpose,public_key_id,public_key",
+        [challengeId, tenantId, issuer, subject, payloadDigest, at.toISOString()],
+      );
+      if (challenge.rows?.length !== 1 || challenge.rows[0].public_key_id !== anchor.publicKeyId ||
+          challenge.rows[0].public_key !== anchor.publicKey || !purposeStores[challenge.rows[0].purpose]) {
+        await client.query("ROLLBACK"); open = false; return false;
+      }
+      const tenant = await client.query(
+        "SELECT verification_config FROM public.besa_commercial_tenants WHERE tenant_id=$1 AND owner_issuer=$2 AND owner_subject=$3 FOR UPDATE",
+        [tenantId, issuer, subject],
+      );
+      const config = tenant.rows?.[0]?.verification_config;
+      if (!config) { await client.query("ROLLBACK"); open = false; return false; }
+      const field = purposeStores[challenge.rows[0].purpose];
+      const trustStore = config[field] ?? { version: 1, keys: [] };
+      if (trustStore.keys.some((key) => key.publicKeyId === anchor.publicKeyId) || trustStore.keys.length >= 128) {
+        await client.query("ROLLBACK"); open = false; return false;
+      }
+      config[field] = { version: 1, keys: [...trustStore.keys, anchor] };
+      await client.query(
+        "UPDATE public.besa_commercial_tenants SET verification_config=$2::jsonb WHERE tenant_id=$1",
+        [tenantId, JSON.stringify(config)],
+      );
+      await client.query(
+        "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at) VALUES ($1,$2,$3,$4,'trust_anchor.enrolled',$5,$6::jsonb,$7::timestamptz)",
+        [randomUUID(), tenantId, issuer, subject, anchor.publicKeyId,
+          JSON.stringify({ purpose: challenge.rows[0].purpose }), at.toISOString()],
+      );
+      await client.query("COMMIT"); open = false; return true;
+    } catch (error) {
+      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async revokeTrustAnchor({ tenantId, issuer, subject, purpose, keyId, at = new Date() }) {
+    const purposeStores = { admission: "trustStore", authority: "authorityTrustStore",
+      delegation: "delegationTrustStore", execution: "executionTrustStore" };
+    const field = purposeStores[purpose];
+    if (!field) return false;
+    const client = await this.#pool.connect();
+    let open = false;
+    try {
+      await client.query("BEGIN"); open = true;
+      const result = await client.query(
+        "SELECT verification_config FROM public.besa_commercial_tenants WHERE tenant_id=$1 AND owner_issuer=$2 AND owner_subject=$3 FOR UPDATE",
+        [tenantId, issuer, subject],
+      );
+      const config = result.rows?.[0]?.verification_config;
+      if (!config || !config[field]) { await client.query("ROLLBACK"); open = false; return false; }
+      let changed = false;
+      const keys = config[field].keys.map((key) => {
+        if (key.publicKeyId !== keyId || key.status !== "active") return key;
+        changed = true;
+        return { ...key, status: "revoked", revokedAt: at.toISOString() };
+      });
+      if (!changed) {
+        await client.query("ROLLBACK"); open = false; return false;
+      }
+      config[field] = { version: 1, keys };
+      await client.query("UPDATE public.besa_commercial_tenants SET verification_config=$2::jsonb WHERE tenant_id=$1",
+        [tenantId, JSON.stringify(config)]);
+      await client.query(
+        "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at) VALUES ($1,$2,$3,$4,'trust_anchor.revoked',$5,$6::jsonb,$7::timestamptz)",
+        [randomUUID(), tenantId, issuer, subject, keyId, JSON.stringify({ purpose }), at.toISOString()],
+      );
+      await client.query("COMMIT"); open = false; return true;
+    } catch (error) {
+      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async listTenantControlAudit({ tenantId, issuer, subject, limit = 100 }) {
+    const result = await this.#pool.query(
+      "SELECT a.event_id AS \"eventId\",a.event_type AS \"eventType\",a.object_id AS \"objectId\",a.details,a.occurred_at AS \"occurredAt\" FROM public.besa_tenant_control_audit a JOIN public.besa_commercial_tenants t USING (tenant_id) WHERE a.tenant_id=$1 AND t.owner_issuer=$2 AND t.owner_subject=$3 ORDER BY a.occurred_at DESC,a.event_id LIMIT $4",
+      [tenantId, issuer, subject, limit],
+    );
+    return result.rows ?? [];
   }
 
   async reserve({ tenantId, idempotencyKey, requestDigest, meterIdentifier, monthlyLimit, at }) {
     if (!(at instanceof Date) || !Number.isFinite(at.getTime())) throw new TypeError("invalid timestamp");
+    const transactionStarted = this.#benchmarkMetrics ? performance.now() : 0;
+    const connectStarted = this.#benchmarkMetrics ? performance.now() : 0;
     const client = await this.#pool.connect();
+    if (this.#benchmarkMetrics) {
+      this.#benchmarkMetrics.observe("db.pool_acquire", performance.now() - connectStarted);
+    }
     let open = false;
     let releaseError;
     try {
-      await client.query("BEGIN");
+      await this.#reserveQuery(client, "begin", "BEGIN");
       open = true;
-      const tenantResult = await client.query(
+      const tenantResult = await this.#reserveQuery(client, "tenant_lock",
         "SELECT entitlement_status, monthly_limit, stripe_customer_id, stripe_meter_event_name FROM public.besa_commercial_tenants WHERE tenant_id = $1 FOR UPDATE",
         [tenantId],
       );
@@ -39,12 +347,12 @@ export class PostgresCommercialStore {
         return "inactive";
       }
 
-      const existing = await client.query(
+      const existing = await this.#reserveQuery(client, "idempotency_lookup",
         "SELECT request_digest FROM public.besa_verification_usage WHERE tenant_id = $1 AND idempotency_key = $2",
         [tenantId, idempotencyKey],
       );
       if (existing.rows?.length) {
-        await client.query("COMMIT");
+        await this.#reserveQuery(client, "commit", "COMMIT");
         open = false;
         return existing.rows[0].request_digest === requestDigest ? "duplicate" : "conflict";
       }
@@ -55,48 +363,51 @@ export class PostgresCommercialStore {
       }
 
       const month = monthStart(at);
-      await client.query(
+      await this.#reserveQuery(client, "counter_initialize",
         "INSERT INTO public.besa_verification_usage_monthly (tenant_id, usage_month, used_count, updated_at) VALUES ($1, $2::date, 0, $3::timestamptz) ON CONFLICT (tenant_id, usage_month) DO NOTHING",
         [tenantId, month, at.toISOString()],
       );
-      const usage = await client.query(
+      const usage = await this.#reserveQuery(client, "counter_lock",
         "SELECT used_count FROM public.besa_verification_usage_monthly WHERE tenant_id = $1 AND usage_month = $2::date FOR UPDATE",
         [tenantId, month],
       );
       const cap = BigInt(tenant.monthly_limit ?? monthlyLimit);
       if (!usage.rows?.length) throw new Error("monthly usage counter missing after initialization");
       if (BigInt(usage.rows[0].used_count) >= cap) {
-        await client.query("COMMIT");
+        await this.#reserveQuery(client, "commit", "COMMIT");
         open = false;
         return "limit";
       }
 
-      await client.query(
+      await this.#reserveQuery(client, "usage_insert",
         "INSERT INTO public.besa_verification_usage (tenant_id, usage_month, idempotency_key, request_digest, created_at) VALUES ($1, $2::date, $3, $4, $5::timestamptz)",
         [tenantId, month, idempotencyKey, requestDigest, at.toISOString()],
       );
       if (tenant.stripe_meter_event_name) {
-        await client.query(
+        await this.#reserveQuery(client, "outbox_insert",
           "INSERT INTO public.besa_stripe_meter_outbox (event_identifier, tenant_id, stripe_customer_id, event_name, occurred_at, status, next_attempt_at, created_at) VALUES ($1, $2, $3, $4, clock_timestamp(), 'pending', clock_timestamp(), clock_timestamp())",
           [meterIdentifier, tenantId, tenant.stripe_customer_id, tenant.stripe_meter_event_name],
         );
       }
-      await client.query(
+      await this.#reserveQuery(client, "counter_update",
         "UPDATE public.besa_verification_usage_monthly SET used_count = used_count + 1, updated_at = $3::timestamptz WHERE tenant_id = $1 AND usage_month = $2::date",
         [tenantId, month, at.toISOString()],
       );
-      await client.query("COMMIT");
+      await this.#reserveQuery(client, "commit", "COMMIT");
       open = false;
       return "recorded";
     } catch (error) {
       releaseError = error instanceof Error ? error : new Error("usage transaction failed");
       if (open) {
-        try { await client.query("ROLLBACK"); }
+        try { await this.#reserveQuery(client, "rollback", "ROLLBACK"); }
         catch { releaseError = new Error("usage transaction rollback failed"); }
       }
       throw error;
     } finally {
       client.release(releaseError);
+      if (this.#benchmarkMetrics) {
+        this.#benchmarkMetrics.observe("db.reserve.transaction", performance.now() - transactionStarted);
+      }
     }
   }
 

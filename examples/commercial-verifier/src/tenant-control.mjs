@@ -1,0 +1,136 @@
+import { createHash, createPublicKey, randomBytes, randomUUID, verify as verifyEd25519 } from "node:crypto";
+import { canonicalize, publicKeyId, signatureMessage, validateActionPolicy, validateTrustStore } from "@dorigjo/besa";
+import { tenantApiKeyHash } from "./engine.mjs";
+
+const PURPOSES = new Set(["admission", "authority", "delegation", "execution"]);
+const CONTROL = /[\u0000-\u001f\u007f]/;
+
+function identity(account) {
+  if (!account || typeof account.issuer !== "string" || account.issuer.length > 512 ||
+      typeof account.subject !== "string" || !/^[\x21-\x7e]{1,255}$/.test(account.subject)) {
+    throw new TypeError("verified account identity required");
+  }
+  return { issuer: account.issuer, subject: account.subject };
+}
+
+function digest(value) {
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function trustPayload(row) {
+  return {
+    version: 1,
+    challengeId: row.challengeId,
+    tenantId: row.tenantId,
+    purpose: row.purpose,
+    publicKeyId: row.publicKeyId,
+    publicKey: row.publicKey,
+    challenge: row.challenge,
+    expiresAt: row.expiresAt instanceof Date ? row.expiresAt.toISOString() : row.expiresAt,
+  };
+}
+
+export function createTenantControlPlane({ store, clock = () => new Date() }) {
+  if (!store) throw new TypeError("commercial account store required");
+
+  return Object.freeze({
+    async createTenant(account, { name, policy, audience, executorId, recorderPublicKeyId }) {
+      const owner = identity(account);
+      if (typeof name !== "string" || name.length < 1 || name.length > 80 || name !== name.trim() ||
+          name !== name.normalize("NFC") || CONTROL.test(name)) throw new TypeError("TENANT_NAME_INVALID");
+      const policyCheck = validateActionPolicy(policy);
+      if (!policyCheck.ok) throw new TypeError("TENANT_POLICY_INVALID");
+      const url = new URL(audience);
+      if (url.protocol !== "https:" || url.username || url.password || url.hash) {
+        throw new TypeError("TENANT_AUDIENCE_INVALID");
+      }
+      if ((executorId === undefined) !== (recorderPublicKeyId === undefined) ||
+          (executorId !== undefined && (typeof executorId !== "string" || typeof recorderPublicKeyId !== "string"))) {
+        throw new TypeError("TENANT_EXECUTION_TRUST_INVALID");
+      }
+      const at = clock();
+      const verification = {
+        policy: policyCheck.policy,
+        audience: url.href,
+        trustStore: { version: 1, keys: [] },
+        authorityTrustStore: { version: 1, keys: [] },
+        delegationTrustStore: { version: 1, keys: [] },
+        ...(executorId === undefined ? {} : { executorId, recorderPublicKeyId,
+          executionTrustStore: { version: 1, keys: [] } }),
+      };
+      return store.createOwnedTenant({ name, ...owner, verification, at });
+    },
+
+    async issueApiKey(account, tenantId) {
+      const owner = identity(account);
+      const secret = randomBytes(32).toString("base64url");
+      const created = await store.createTenantApiKey({ tenantId, ...owner,
+        keyHash: tenantApiKeyHash(secret), at: clock() });
+      return created ? { keyId: created.keyId, secret } : undefined;
+    },
+
+    async revokeApiKey(account, tenantId, keyId) {
+      return store.revokeTenantApiKey({ tenantId, keyId, ...identity(account), at: clock() });
+    },
+
+    async createTrustChallenge(account, tenantId, { purpose, publicKey }) {
+      const owner = identity(account);
+      if (!PURPOSES.has(purpose) || typeof publicKey !== "string" || publicKey.length > 128) {
+        throw new TypeError("TRUST_ENROLLMENT_REQUEST_INVALID");
+      }
+      const at = clock();
+      const keyId = publicKeyId(publicKey);
+      const anchor = { publicKeyId: keyId, publicKey, status: "active", addedAt: at.toISOString() };
+      if (!validateTrustStore({ version: 1, keys: [anchor] }).ok) {
+        throw new TypeError("TRUST_ENROLLMENT_KEY_INVALID");
+      }
+      const payload = {
+        version: 1,
+        challengeId: randomUUID(),
+        tenantId,
+        purpose,
+        publicKeyId: keyId,
+        publicKey,
+        challenge: randomBytes(32).toString("base64url"),
+        expiresAt: new Date(at.getTime() + 5 * 60_000).toISOString(),
+      };
+      const payloadDigest = digest(canonicalize(payload));
+      const saved = await store.createTrustEnrollmentChallenge({ challengeId: payload.challengeId,
+        tenantId, ...owner, purpose, publicKeyId: keyId, publicKey, challenge: payload.challenge,
+        payloadDigest, expiresAt: payload.expiresAt, at });
+      if (!saved) return undefined;
+      return { payload, signingMessage: signatureMessage("tenant-trust-enrollment", payload).toString("base64url") };
+    },
+
+    async confirmTrustChallenge(account, tenantId, challengeId, signature) {
+      const owner = identity(account);
+      if (typeof signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(signature)) return false;
+      const at = clock();
+      const row = await store.getTrustEnrollmentChallenge({ challengeId, tenantId, ...owner,
+        at: at.toISOString() });
+      if (!row) return false;
+      const payload = trustPayload(row);
+      const payloadDigest = digest(canonicalize(payload));
+      if (payloadDigest !== row.payloadDigest) return false;
+      let key;
+      try {
+        key = createPublicKey({ key: Buffer.from(row.publicKey, "base64"), format: "der", type: "spki" });
+      } catch { return false; }
+      if (key.asymmetricKeyType !== "ed25519") return false;
+      const proof = Buffer.from(signature, "base64url");
+      if (proof.length !== 64 || proof.toString("base64url") !== signature ||
+          !verifyEd25519(null, Buffer.from(signatureMessage("tenant-trust-enrollment", payload)), key, proof)) {
+        return false;
+      }
+      const anchor = { publicKeyId: row.publicKeyId, publicKey: row.publicKey,
+        status: "active", addedAt: at.toISOString() };
+      return store.activateTrustEnrollment({ challengeId, tenantId, ...owner,
+        payloadDigest, anchor, at });
+    },
+
+    async revokeTrustAnchor(account, tenantId, purpose, keyId) {
+      if (!PURPOSES.has(purpose)) return false;
+      return store.revokeTrustAnchor({ tenantId, ...identity(account), purpose, keyId, at: clock() });
+    },
+  });
+}
