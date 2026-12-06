@@ -69,10 +69,14 @@ node scripts/commercial-economics.mjs
 ```
 
 The recorded local run used Node.js 24.22.2, Windows x64, Intel Core i3-1005G1,
-1,000 samples after 100 warmups: full-action verification p50 2,230.48
-microseconds, p95 4,328.85 microseconds, p99 6,335.52 microseconds. The
-calculator's default duration uses the measured p50 and rounds up to 3 billed
-milliseconds. Re-run `npm run benchmark` for an environment-specific value.
+250 samples after 100 warmups, with ten operations per sample: full-action
+verification p50 1,989.18 microseconds, p95 3,941.54 microseconds, p99
+4,771.10 microseconds. Other operations in the same run were canonicalization
+(6.32/19.12/53.65 microseconds p50/p95/p99), action-envelope hashing
+(23.53/53.19/101.68), capability verification (320.84/423.33/498.49), and
+admission (51.20/80.52/123.60). The script uses a single synchronous process;
+these are not concurrent throughput measurements. Re-run `npm run benchmark`
+for an environment-specific value.
 
 The calculator rounds the measured p50 up to a millisecond and applies AWS
 Lambda request and x86 GB-second list prices. This local synchronous CPU
@@ -86,12 +90,14 @@ The per-request COGS allowances in the output show the maximum cost under a 5%
 COGS target at the illustrative $499, $2,499, and $9,999 monthly prices, before
 actual fixed and variable service expenses are known.
 
-At that input, estimated compute-plus-request cost is $0.000206 per 1,000,
-$0.020625 per 100,000, $0.20625 per 1 million, and $20.625001 per 100 million
-monthly verifications. These are arithmetic scenario outputs, not measured
-service COGS; they omit PostgreSQL, network/API gateway, cold starts, logging,
-monitoring, billing fees, support, and taxes. The 100-million figure is
-especially not evidence that the reference service sustains that volume.
+At the refreshed 1.98918 ms input, estimated compute-plus-request cost is
+$0.000204 per 1,000, $0.020417 per 100,000, $0.204167 per 1 million, and
+$20.416667 per 100 million monthly verifications. These are arithmetic
+scenario outputs, not measured service COGS; they omit PostgreSQL, network/API
+gateway, cold starts, logging, monitoring, billing fees, support, and taxes.
+The 100-million figure is especially not evidence that the reference service
+sustains that volume. No hosted throughput, service unit cost, gross margin,
+customer revenue, or payment has been measured.
 
 The 2026-12-06 list-price inputs are from [AWS Lambda Pricing](https://aws.amazon.com/lambda/pricing/)
 and [AWS Lambda 1ms billing granularity](https://aws.amazon.com/about-aws/whats-new/2020/12/aws-lambda-changes-duration-billing-granularity-from-100ms-to-1ms/).
