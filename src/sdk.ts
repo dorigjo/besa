@@ -38,6 +38,7 @@ export * from "./keystore.js";
 export * from "./evidence.js";
 export * from "./action.js";
 export * from "./action-policy.js";
+export * from "./action-classification.js";
 export * from "./action-policy-io.js";
 export * from "./action-capability.js";
 export * from "./action-evidence.js";

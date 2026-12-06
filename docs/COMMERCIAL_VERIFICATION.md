@@ -64,9 +64,13 @@ the execution path that actually enforces it; a nonce is not global replay
 protection without shared atomic state; and a signed decision proves the
 trusted issuer made that decision, not that its policy was correct. One comment
 also asks how consequential actions are classified and when a human should be
-called: this reference does not classify actions or provide a human-approval
-workflow. The draft is not published and does not claim that commenters
-endorsed BESA or that these objections have been resolved for their systems.
+called. The core SDK now has an additive deterministic operator-configured
+classifier with `ALLOW`, `DENY`, and `REQUIRE_APPROVAL`; unmatched actions deny,
+and approval-required classifications never authorize execution. The
+commercial verifier reference does not configure tenant classification or
+provide human approval. Approval remains the responsibility of the operator's
+trusted authority workflow, and V1 receipts do not embed the new classification
+policy. The draft is not published and does not claim commenter endorsement.
 
 ## Independent evaluation protocol
 

@@ -26,6 +26,43 @@ authenticated caller / verified external assertion
 does not authorize an arbitrary operation. External grants and Besa policy
 must both allow the concrete action before the executor can be called.
 
+### Deterministic action classification
+
+`classifyAction(action, classificationPolicy)` provides an additive,
+operator-configured classification stage with `ALLOW`, `DENY`, and
+`REQUIRE_APPROVAL` results. It matches explicit tool, operation, resource,
+scope, risk, and parameter constraints; the policy default is fixed to
+`DENY`, and overlapping matches choose the most restrictive result
+(`DENY` > `REQUIRE_APPROVAL` > `ALLOW`). It does not use a model to make the
+final decision.
+
+Classification is not an authorization artifact. In particular,
+`REQUIRE_APPROVAL` never permits execution and this API does not collect or
+verify human approval. `authorizeClassifiedAction` requires both a
+classification of `ALLOW` and the existing `ActionPolicyV1` to allow the
+action. The resulting decision still must pass the normal authority,
+delegation, signed-admission, replay, and executor checks. If an operator uses
+an external approval system, that system must produce applicable trusted
+authority/evidence before a newly evaluated action can be admitted; a boolean
+or caller-supplied flag is not approval evidence. These new classification
+policies are not embedded in or retroactively added to v1 signed receipts.
+
+```ts
+const classified = authorizeClassifiedAction(
+  action,
+  operatorClassificationPolicy,
+  actionPolicy,
+);
+if (classified.authorization.decision !== "allow") {
+  throw new Error(classified.classification.reasonCode);
+}
+// Continue through signed pre-execution admission and the protected executor.
+```
+
+The action and both policies above must come from the trusted integration and
+operator configuration, not from the agent request. Do not call the protected
+handler directly after this classification step.
+
 At custom HTTP/MCP/file transports, decode untrusted raw JSON with the SDK's
 `parseArtifactJson(textOrUtf8Bytes)` before passing objects to admission or
 verification. It rejects duplicate decoded keys, malformed Unicode and lossy

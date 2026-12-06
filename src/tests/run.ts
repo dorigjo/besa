@@ -25,6 +25,7 @@ import "./evidence.test.js";
 import "./action.test.js";
 import "./action-fuzz.test.js";
 import "./action-policy.test.js";
+import "./action-classification.test.js";
 import "./action-policy-io.test.js";
 import "./delegation.test.js";
 import "./action-capability.test.js";
