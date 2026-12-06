@@ -2,7 +2,7 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-06",
   "repository": "dorigjo/besa",
-  "mainCommit": "1924bfa550834c58eff584853505ea03d88ffa97",
+  "mainCommit": "821d170e926715d3fb4d0d64c9fae740575d8ee7",
   "package": {
     "sourceVersion": "1.4.0",
     "publishedVersion": "1.4.0",
@@ -17,6 +17,8 @@
         "docs/COMMERCIAL_VERIFICATION.md",
         "docs/launch/COMMERCIAL_VERIFIER_FOLLOWUP.md",
         "PR #68, merged as 1924bfa550834c58eff584853505ea03d88ffa97",
+        "PR #70, merged as 821d170e926715d3fb4d0d64c9fae740575d8ee7",
+        "npm run adoption:evaluate",
         "npm run commercial:evaluate",
         "npm run test:receiver-audit",
         "npm run demo:credential-isolation"
@@ -81,6 +83,20 @@
       ]
     },
     {
+      "id": "one-command-independent-evaluation",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "scripts/external-evaluation.mjs",
+        "scripts/external-evaluation.test.mjs",
+        "PR #70, merged as 821d170e926715d3fb4d0d64c9fae740575d8ee7",
+        "npm run adoption:evaluate on clean main at 821d170e926715d3fb4d0d64c9fae740575d8ee7"
+      ],
+      "limitations": [
+        "Evaluation is a local clean-checkout run, not independent external reproduction",
+        "The report explicitly records externalOperatorVerified=false and customerOrRevenueVerified=false"
+      ]
+    },
+    {
       "id": "tenant-ownership-and-trust-enrollment",
       "status": "NOT_IMPLEMENTED",
       "blocker": "No configured identity-provider ownership flow or secure tenant self-service enrollment",
@@ -120,21 +136,32 @@
     }
   ],
   "validation": {
-    "rootUnitTests": "370 passed",
+    "rootUnitTests": "377 passed on PR #70 final head; post-merge CI passed on main",
     "conformance": "58 passed",
-    "latestMainUnitTests": "377 passed on merge commit dec36226fdd540a4a79a8c98236e69b2f23c7144; post-merge CI passed on 1924bfa550834c58eff584853505ea03d88ffa97",
+    "latestMainUnitTests": "377 passed on PR #70 final head fee309f29078ec9e1863fdf3f7fafaae77abecb2; post-merge CI passed on 821d170e926715d3fb4d0d64c9fae740575d8ee7",
     "cleanCheckout": [
       "npm ci",
-      "npm run commercial:evaluate",
-      "npm run test:commercial-verifier",
-      "npm run test:receiver-audit",
-      "npm run demo:credential-isolation",
-      "npm run test:docs"
+      "npm run adoption:evaluate"
     ],
-    "latestMainCi": "PASS on merge commit 1924bfa550834c58eff584853505ea03d88ffa97: Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container smoke",
-    "latestMainManifestGate": "PASS on merge commit 1924bfa550834c58eff584853505ea03d88ffa97",
-    "latestMainCodeQL": "PASS on merge commit 1924bfa550834c58eff584853505ea03d88ffa97",
-    "latestPullRequestChecks": "PR #68 head 3d167883b6da75b3cd72691e0c4fd85228c218a0 passed all required checks; post-merge checks passed on 1924bfa550834c58eff584853505ea03d88ffa97; Pages deploy skipped",
+    "latestAdoptionEvaluation": {
+      "commit": "821d170e926715d3fb4d0d64c9fae740575d8ee7",
+      "status": "passed",
+      "workingTreeClean": true,
+      "runtime": "Node.js v24.22.2 on win32-x64",
+      "steps": [
+        "commercial:evaluate",
+        "test:commercial-verifier (12/12)",
+        "test:receiver-audit",
+        "demo:credential-isolation",
+        "test:docs"
+      ],
+      "externalOperatorVerified": false,
+      "customerOrRevenueVerified": false
+    },
+    "latestMainCi": "PASS on merge commit 821d170e926715d3fb4d0d64c9fae740575d8ee7: Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container smoke",
+    "latestMainManifestGate": "PASS on merge commit 821d170e926715d3fb4d0d64c9fae740575d8ee7",
+    "latestMainCodeQL": "PASS on merge commit 821d170e926715d3fb4d0d64c9fae740575d8ee7",
+    "latestPullRequestChecks": "PR #70 final head fee309f29078ec9e1863fdf3f7fafaae77abecb2 passed CI, Manifest Gate, and CodeQL; merged as 821d170e926715d3fb4d0d64c9fae740575d8ee7; post-merge CI, Manifest Gate, and CodeQL passed; Pages deploy skipped",
     "pagesDeployment": "SKIPPED; no production deployment performed",
     "credentialIsolationContainer": "CI PASS on PR #68 and post-merge main; local rerun unavailable because Docker Desktop Linux engine was not running",
     "realStripeSandbox": "NOT RUN",
