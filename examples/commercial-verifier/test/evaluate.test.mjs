@@ -18,6 +18,8 @@ test("one-command commercial evaluation is local, bounded, and reports only veri
   assert.equal(report.externalServicesUsed, false);
   assert.equal(report.validEvidence.valid, true);
   assert.equal(report.validEvidence.executionEvidence, "verified");
+  assert.equal(report.validEvidence.delegation, "bound");
+  assert.equal(report.validEvidence.delegationHops, 2);
   assert.equal(report.validEvidence.authorizedNow, false);
   assert.equal(report.validEvidence.externalEffectVerified, false);
   assert.equal(report.modifiedRequest.reasonCode, "ADMISSION_REQUEST_MISMATCH");

@@ -7,7 +7,7 @@ import { parseArtifactJson } from "@dorigjo/besa";
 import { createVerificationEngine, tenantApiKeyHash } from "./engine.mjs";
 
 const exampleRoot = dirname(fileURLToPath(import.meta.url));
-const proofScript = resolve(exampleRoot, "../node_modules/@dorigjo/besa/examples/cross-operator-proof.mjs");
+const proofScript = resolve(exampleRoot, "../../cross-operator-proof.mjs");
 const apiKey = "local_evaluation_only_besa_verifier_key_0001";
 const otherTenantKey = "local_evaluation_only_other_tenant_key_0002";
 const temporaryRoot = resolve(tmpdir());
@@ -50,15 +50,11 @@ try {
   const bundle = parseArtifactJson(readFileSync(fixture.proofBundle));
   const admissionBundle = bundle.admission;
   const executionBundle = bundle.execution;
-  const trust = {
-    policy: admissionBundle.policy,
-    audience: admissionBundle.audience,
-    trustStore: admissionBundle.trustStore,
-    authorityTrustStore: admissionBundle.authorityTrustStore,
-    executorId: admissionBundle.input.request.context.executorId,
-    recorderPublicKeyId: executionBundle.evidence.recorderPublicKeyId,
-    executionTrustStore: executionBundle.recorderTrustStore,
-  };
+  if (!Array.isArray(admissionBundle.input.delegationChain) ||
+      admissionBundle.input.delegationChain.length !== 2) {
+    throw new Error("commercial evaluation requires the two-hop delegated proof fixture");
+  }
+  const trust = parseArtifactJson(readFileSync(fixture.verifierTrust));
   const usageStore = new MemoryUsageStore();
   const tenants = [
     { id: "evaluation-tenant", apiKeySha256: tenantApiKeyHash(apiKey), monthlyLimit: 10,
@@ -95,6 +91,7 @@ try {
       valid: valid.body.valid,
       admissionDecision: valid.body.decision,
       delegation: admissionBundle.receipt.delegationChainHash ? "bound" : "not-present",
+      delegationHops: admissionBundle.input.delegationChain.length,
       executionEvidence: valid.body.checks.executionEvidence,
       authorizedNow: valid.body.authorizedNow,
       externalEffectVerified: valid.body.externalEffectVerified,
