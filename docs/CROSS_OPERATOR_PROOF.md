@@ -112,7 +112,11 @@ revoked intermediate, a validly signed widening child, a signed child linked
 to the wrong parent, a missing intermediate, a reordered chain, and an
 unsigned grant mutation. Python 3 and
 OpenSSL 3.x must be available; `BESA_PYTHON` and `BESA_OPENSSL` can select
-their executable paths. To inspect a retained proof manually, run
+their executable paths. On Windows, the runner also checks the standard Git
+for Windows `usr/bin/openssl.exe` path when OpenSSL is not on `PATH`. It checks
+for OpenSSL 3.x before generating the proof and reports a direct setup error
+if the executable is missing or incompatible. To inspect a retained proof
+manually, run
 `npm run demo:receiver -- --keep`, then pass its printed `proofBundle` and
 `verifierTrust` paths to `python -B conformance/verify_receiver_audit.py`.
 The frozen historical single-hop vector remains checked separately with
