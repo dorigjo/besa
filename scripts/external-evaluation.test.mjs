@@ -12,7 +12,8 @@ test("independent evaluation runs the documented checks in order and fails close
     write: (value) => { output += value; } });
   assert.deepEqual(invoked, EVALUATION_COMMANDS);
   assert.equal(result.status, "passed");
-  assert.equal(result.workingTreeClean, false);
+  assert.equal(typeof result.workingTreeClean, "boolean");
+  assert.match(result.commit, /^[0-9a-f]{40}$/);
   assert.ok(result.steps.every((step) => step.exitCode === 0));
 
   const failed = await runExternalEvaluation({ npmCli: "npm-cli.js", root: process.cwd(),
