@@ -1,0 +1,113 @@
+{
+  "ledgerVersion": 1,
+  "recordedAt": "2026-12-06",
+  "repository": "dorigjo/besa",
+  "mainCommit": "42f354e80f769cc86e2ffb41f75f2b795cd20371",
+  "package": {
+    "sourceVersion": "1.4.0",
+    "publishedVersion": "1.4.0",
+    "publicationRechecked": false,
+    "republishAuthorized": false
+  },
+  "workstreams": [
+    {
+      "id": "reddit-objections",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "docs/COMMERCIAL_VERIFICATION.md",
+        "docs/launch/COMMERCIAL_VERIFIER_FOLLOWUP.md"
+      ],
+      "limitations": ["Follow-up is an unpublished draft", "No commenters are counted as adopters"]
+    },
+    {
+      "id": "credential-isolation",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "examples/credential-isolation-proof.mjs",
+        "scripts/credential-isolation.test.mjs",
+        "PR #63",
+        "PR #64",
+        "GitHub container CI on main commit 42f354e80f769cc86e2ffb41f75f2b795cd20371"
+      ],
+      "limitations": [
+        "Synthetic local resource only",
+        "Container proof is not a general sandbox or host-compromise defense",
+        "BESA protects only execution paths that enforce it"
+      ]
+    },
+    {
+      "id": "cross-runtime-receiver-verification",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "npm run test:receiver-audit",
+        "examples/cross-operator-proof.mjs",
+        "conformance/verify_receiver_audit.py"
+      ],
+      "limitations": ["Separate implementations and local processes are not independent organizations"]
+    },
+    {
+      "id": "commercial-reference-evaluation",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": ["npm run commercial:evaluate", "examples/commercial-verifier/README.md"],
+      "limitations": [
+        "Fixture-backed local evaluation, not a hosted service",
+        "Tenant rows and trust anchors remain operator-provisioned",
+        "Historical verification does not authorize current execution or consume replay state"
+      ]
+    },
+    {
+      "id": "tenant-ownership-and-trust-enrollment",
+      "status": "NOT_IMPLEMENTED",
+      "blocker": "No configured identity-provider ownership flow or secure tenant self-service enrollment",
+      "securityConstraint": "Do not accept uploaded trust anchors without authenticated tenant authority and key-possession proof"
+    },
+    {
+      "id": "stripe-sandbox-e2e",
+      "status": "UNVERIFIED",
+      "evidence": ["Unit tests use synthetic webhook signatures and mocks"],
+      "blocker": "No real Stripe test-mode account flow was executed"
+    },
+    {
+      "id": "external-adoption-and-revenue",
+      "status": "UNVERIFIED",
+      "measurements": {
+        "independentOperators": null,
+        "externalIntegrations": null,
+        "payingCustomers": null,
+        "revenueUsd": null
+      }
+    },
+    {
+      "id": "operational-http-economics",
+      "status": "IMPLEMENTED_PARTIAL",
+      "evidence": ["npm run benchmark", "scripts/commercial-economics.mjs"],
+      "limitations": [
+        "Current benchmark measures local synchronous core operations only",
+        "No full HTTP/PostgreSQL hosted throughput or total cost of service measured"
+      ]
+    },
+    {
+      "id": "n8n-development-dependency-audit",
+      "status": "IMPLEMENTED_PARTIAL",
+      "evidence": ["npm audit reports 7 aggregate entries in dev dependencies; npm audit --omit=dev reports 0"],
+      "underlyingAdvisories": 3,
+      "limitations": ["Findings are in the development toolchain; compatible remediation is not established"]
+    }
+  ],
+  "validation": {
+    "rootUnitTests": "370 passed",
+    "conformance": "58 passed",
+    "cleanCheckout": [
+      "npm ci",
+      "npm run commercial:evaluate",
+      "npm run test:receiver-audit",
+      "npm run demo:credential-isolation"
+    ],
+    "latestMainCi": "PASS",
+    "latestMainManifestGate": "PASS",
+    "latestMainCodeQL": "PASS",
+    "pagesDeployment": "SKIPPED; no production deployment performed",
+    "realStripeSandbox": "NOT RUN",
+    "externalOperatorReproduction": "PENDING"
+  }
+}
