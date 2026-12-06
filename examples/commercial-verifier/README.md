@@ -10,7 +10,9 @@ and offline verification remain usable without this package.
 Requirements: Node.js 20+. PostgreSQL is required to run the service and its
 database integration test. Docker is used by the pinned PostgreSQL test. Stripe
 sandbox credentials are optional for account/trust enrollment, but required to
-enable checkout, portal and webhook routes. No live Stripe key is accepted.
+enable checkout, portal and snapshot webhook routes. The optional
+`STRIPE_METER_WEBHOOK_SECRET` enables the separate thin meter-error route when
+complete sandbox billing settings are present. No live Stripe key is accepted.
 Tests use synthetic signatures and do not call Stripe or charge a payment method.
 
 For an evaluation that needs no Docker, database, Stripe account, or secrets,
@@ -222,10 +224,29 @@ conflicts and exhausted/old retries become `ambiguous` and require operator
 reconciliation. Automatic retries stop before Stripe's documented minimum
 24-hour identifier-deduplication window expires. A sent row means Stripe
 accepted the API request, not that asynchronous meter processing included it
-on an invoice. Stripe documents asynchronous processing and possible later
-meter errors; this sample does not yet reconcile those error notifications.
+on an invoice. To capture later asynchronous meter errors, configure a Stripe
+Workbench thin-event destination for `v1.billing.meter.error_report_triggered`
+and `v1.billing.meter.no_meter_found`, point it to `POST /v1/stripe/meter-errors`,
+and set its endpoint signing secret as `STRIPE_METER_WEBHOOK_SECRET`. This is a
+separate endpoint secret from the snapshot webhook secret. The SDK verifies the
+notification signature and fetches the full event using the configured
+test-mode API key. Reports are deduplicated by Stripe event ID; only sample
+request identifiers matching BESA's stable event ID format are correlated to
+outbox rows and marked `rejected`. Stripe's report contains samples, not a
+complete per-event ledger, so unmatched error counts remain report-level
+signals requiring operator review. This does not confirm invoice inclusion or
+payment settlement. Operators can review persisted summaries with:
+
+```sql
+SELECT event_id, event_type, validation_start, validation_end, error_count,
+       error_codes, matched_event_count, received_at
+FROM public.besa_stripe_meter_error_reports
+ORDER BY received_at DESC
+LIMIT 100;
+```
+
 See [Stripe meter events](https://docs.stripe.com/api/billing/meter-event/create)
-and [usage recording](https://docs.stripe.com/billing/subscriptions/usage-based/recording-usage-api).
+and [usage recording and asynchronous error reports](https://docs.stripe.com/billing/subscriptions/usage-based/recording-usage-api).
 
 The local mock and PostgreSQL tests do not contact Stripe. No Stripe sandbox
 account has been exercised, and this outbox does not make the example a

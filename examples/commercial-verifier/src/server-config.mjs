@@ -30,6 +30,10 @@ export function loadCommercialVerifierConfig(env = process.env) {
   if (oidcValues.some(configured) && !accountMode) throw new TypeError("all OIDC account settings are required together");
 
   const billingSettings = [env.STRIPE_SECRET_KEY, env.STRIPE_WEBHOOK_SECRET, env.BESA_BILLING_RETURN_ORIGIN];
+  const meterWebhookSecret = env.STRIPE_METER_WEBHOOK_SECRET;
+  if (configured(meterWebhookSecret) && !configured(env.STRIPE_SECRET_KEY)) {
+    throw new TypeError("meter webhook requires the complete Stripe sandbox configuration");
+  }
   const billingConfigured = billingSettings.every(configured);
   const tenantsPath = env.BESA_TENANTS_PATH;
   const port = Number(env.PORT ?? 8788);
@@ -58,7 +62,8 @@ export function loadCommercialVerifierConfig(env = process.env) {
   }
 
   return Object.freeze({ port, tenantsPath, accountMode, databaseUrl, oidc: Object.freeze(oidc),
-    billingConfigured, billingOrigin, benchmarkMode, benchmarkPoolMax,
+    billingConfigured, billingOrigin, meterWebhookConfigured: configured(meterWebhookSecret),
+    meterWebhookSecret, benchmarkMode, benchmarkPoolMax,
     priceIds: Object.freeze({ production: env.STRIPE_PRICE_PRODUCTION,
       business: env.STRIPE_PRICE_BUSINESS, infrastructure: env.STRIPE_PRICE_INFRASTRUCTURE }) });
 }

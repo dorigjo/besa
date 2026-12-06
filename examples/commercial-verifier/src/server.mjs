@@ -16,7 +16,8 @@ import { createBenchmarkMetrics } from "./benchmark-metrics.mjs";
 
 const MAX_BODY_BYTES = 1_048_576;
 const config = loadCommercialVerifierConfig();
-const { port, tenantsPath, accountMode, databaseUrl, oidc, billingConfigured, billingOrigin, priceIds } = config;
+const { port, tenantsPath, accountMode, databaseUrl, oidc, billingConfigured, billingOrigin,
+  meterWebhookConfigured, meterWebhookSecret, priceIds } = config;
 const benchmarkMetrics = config.benchmarkMode ? createBenchmarkMetrics() : undefined;
 const eventLoopDelay = config.benchmarkMode ? monitorEventLoopDelay({ resolution: 20 }) : undefined;
 if (eventLoopDelay) eventLoopDelay.enable();
@@ -75,7 +76,8 @@ const accountRoutes = accountMode ? createAccountRoutes({ oidc: oidcAuth,
 const engine = createVerificationEngine({ tenants, usageStore: store, benchmarkMetrics,
   resolveTenant: accountMode ? resolveTenant : undefined });
 const stripe = billingConfigured ? new Stripe(stripeKey) : undefined;
-const billing = stripe ? createStripeSandbox({ stripe, secretKey: stripeKey, webhookSecret, store }) : undefined;
+const billing = stripe ? createStripeSandbox({ stripe, secretKey: stripeKey, webhookSecret,
+  meterWebhookSecret: meterWebhookConfigured ? meterWebhookSecret : undefined, store }) : undefined;
 const rateWindows = new Map();
 
 function rateAllowed(key) {
@@ -139,7 +141,7 @@ const server = http.createServer(async (req, res) => {
     await accountRoutes(req, res, { send, readBody });
     return;
   }
-  if (req.method !== "POST" || !["/v1/verify/pre-execution", "/v1/stripe/webhook",
+  if (req.method !== "POST" || !["/v1/verify/pre-execution", "/v1/stripe/webhook", "/v1/stripe/meter-errors",
     "/v1/billing/checkout", "/v1/billing/portal"].includes(req.url)) {
     send(res, 404, { valid: false, reasonCode: "ROUTE_NOT_FOUND" });
     return;
@@ -160,6 +162,14 @@ const server = http.createServer(async (req, res) => {
   catch (error) {
     send(res, error.status === 413 ? 413 : 400,
       { valid: false, reasonCode: error.status === 413 ? "BODY_TOO_LARGE" : "BODY_INVALID" });
+    return;
+  }
+  if (req.url === "/v1/stripe/meter-errors") {
+    if (!billing || !meterWebhookConfigured) {
+      send(res, 503, { received: false, reasonCode: "METER_ERROR_WEBHOOK_NOT_CONFIGURED" }); return;
+    }
+    const outcome = await billing.handleMeterErrorWebhook(rawBody, req.headers["stripe-signature"]);
+    send(res, outcome.status, { received: outcome.status < 400, reasonCode: outcome.reasonCode });
     return;
   }
   if (req.url === "/v1/stripe/webhook") {

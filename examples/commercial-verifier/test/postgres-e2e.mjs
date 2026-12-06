@@ -118,6 +118,30 @@ try {
   assert.equal(await store.completeStripeMeterEvent({ eventIdentifier: retryClaim.events[0].event_identifier,
     leaseToken: retryClaim.events[0].lease_token }), true);
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_stripe_meter_outbox WHERE tenant_id=$1 AND status='sent'", ["tenant:integration"])).rows[0].count, 2);
+  const sampledIdentifier = String(firstReserved + 1).padStart(64, "0");
+  const meterReport = { eventId: "evt_meter_report_e2e1", eventType: "v1.billing.meter.error_report_triggered",
+    validationStart: new Date(at.getTime() - 60_000), validationEnd: at, errorCount: 1,
+    errorCodes: ["meter_event_invalid_value"], eventIdentifiers: [sampledIdentifier], receivedAt: at };
+  assert.equal(await store.recordStripeMeterErrorReport(meterReport), "recorded");
+  assert.equal(await store.recordStripeMeterErrorReport(meterReport), "duplicate");
+  assert.equal((await pool.query("SELECT status,last_error_code FROM public.besa_stripe_meter_outbox WHERE event_identifier=$1",
+    [sampledIdentifier])).rows[0].status, "rejected", "an identified asynchronous Stripe failure is applied to its matching usage event");
+  assert.equal((await pool.query("SELECT matched_event_count FROM public.besa_stripe_meter_error_reports WHERE event_id=$1",
+    [meterReport.eventId])).rows[0].matched_event_count, 1);
+
+  const reportLease = "shared-test-lease";
+  await pool.query("UPDATE public.besa_commercial_tenants SET meter_lease_token=$2,meter_lease_until=$3 WHERE tenant_id=ANY($1::text[])",
+    [["tenant:integration", "tenant:other"], reportLease, new Date(at.getTime() + 60_000).toISOString()]);
+  await pool.query(
+    "INSERT INTO public.besa_stripe_meter_outbox (event_identifier,tenant_id,stripe_customer_id,event_name,occurred_at,status,attempts,first_attempt_at,next_attempt_at,lease_token,lease_until,created_at) VALUES ($1,'tenant:integration','cus_besaTest','besa_verification',$3,'leased',1,$3,$3,$4,$5,$3),($2,'tenant:other','cus_besaTest','besa_verification',$3,'leased',1,$3,$3,$4,$5,$3)",
+    ["9".repeat(64), "8".repeat(64), at.toISOString(), reportLease, new Date(at.getTime() + 60_000).toISOString()]);
+  assert.equal(await store.recordStripeMeterErrorReport({ ...meterReport, eventId: "evt_meter_report_e2e2",
+    eventIdentifiers: ["9".repeat(64)] }), "recorded");
+  const tenantLeases = await pool.query("SELECT tenant_id,meter_lease_token FROM public.besa_commercial_tenants WHERE tenant_id=ANY($1::text[]) ORDER BY tenant_id",
+    [["tenant:integration", "tenant:other"]]);
+  assert.equal(tenantLeases.rows.find((row) => row.tenant_id === "tenant:integration").meter_lease_token, null);
+  assert.equal(tenantLeases.rows.find((row) => row.tenant_id === "tenant:other").meter_lease_token, reportLease,
+    "a report for one tenant cannot clear another tenant's in-flight meter lease");
   await pool.query(
     "INSERT INTO public.besa_stripe_meter_outbox (event_identifier, tenant_id, stripe_customer_id, event_name, occurred_at, status, attempts, first_attempt_at, next_attempt_at, created_at) VALUES ($1,$2,'cus_besaTest','besa_verification',$3,'pending',1,$4,$3,$3),($5,$2,'cus_besaTest','besa_verification',$6,'pending',0,NULL,$7,$7)",
     ["e".repeat(64), "tenant:integration", claimAt.toISOString(), new Date(claimAt.getTime() - 24 * 60 * 60_000).toISOString(),

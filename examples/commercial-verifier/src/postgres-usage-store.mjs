@@ -543,6 +543,80 @@ export class PostgresCommercialStore {
     }
   }
 
+  async recordStripeMeterErrorReport({ eventId, eventType, validationStart, validationEnd,
+    errorCount, errorCodes, eventIdentifiers, receivedAt }) {
+    if (!/^evt_[A-Za-z0-9_]+$/.test(eventId ?? "") ||
+        !["v1.billing.meter.error_report_triggered", "v1.billing.meter.no_meter_found"].includes(eventType) ||
+        !(validationStart instanceof Date) || !Number.isFinite(validationStart.getTime()) ||
+        !(validationEnd instanceof Date) || !Number.isFinite(validationEnd.getTime()) ||
+        validationEnd < validationStart || !Number.isSafeInteger(errorCount) || errorCount < 0 ||
+        !Array.isArray(errorCodes) || errorCodes.some((code) => !/^[a-z0-9_]{1,80}$/.test(code)) ||
+        !Array.isArray(eventIdentifiers) || eventIdentifiers.length > 10_000 ||
+        eventIdentifiers.some((id) => !/^[a-f0-9]{64}$/.test(id)) ||
+        !(receivedAt instanceof Date) || !Number.isFinite(receivedAt.getTime())) {
+      throw new TypeError("validated Stripe meter error report required");
+    }
+    const client = await this.#pool.connect();
+    let open = false;
+    try {
+      await client.query("BEGIN");
+      open = true;
+      const inserted = await client.query(
+        `INSERT INTO public.besa_stripe_meter_error_reports
+           (event_id,event_type,validation_start,validation_end,error_count,error_codes,matched_event_count,received_at)
+         VALUES ($1,$2,$3::timestamptz,$4::timestamptz,$5,$6::jsonb,0,$7::timestamptz)
+         ON CONFLICT (event_id) DO NOTHING RETURNING event_id`,
+        [eventId, eventType, validationStart.toISOString(), validationEnd.toISOString(), errorCount,
+          JSON.stringify(errorCodes), receivedAt.toISOString()],
+      );
+      if (!inserted.rowCount) {
+        await client.query("COMMIT");
+        open = false;
+        return "duplicate";
+      }
+      let matched = 0;
+      if (eventIdentifiers.length) {
+        const affected = await client.query(
+          "SELECT event_identifier,tenant_id,lease_token FROM public.besa_stripe_meter_outbox WHERE event_identifier=ANY($1::text[]) AND status IN ('pending','sent','ambiguous','leased') FOR UPDATE",
+          [eventIdentifiers],
+        );
+        const affectedIdentifiers = (affected.rows ?? []).map((row) => row.event_identifier);
+        matched = affectedIdentifiers.length;
+        if (affectedIdentifiers.length) {
+          const result = await client.query(
+            `UPDATE public.besa_stripe_meter_outbox
+             SET status = 'rejected', last_error_code = 'STRIPE_ASYNC_METER_REJECTED',
+                 lease_token = NULL, lease_until = NULL
+             WHERE event_identifier = ANY($1::text[])`, [affectedIdentifiers],
+          );
+          if (result.rowCount !== matched) throw new Error("meter error event set changed during transaction");
+          const leaseRows = (affected.rows ?? []).filter((row) => row.lease_token);
+          if (leaseRows.length) {
+            await client.query(
+              `UPDATE public.besa_commercial_tenants t
+               SET meter_lease_token=NULL, meter_lease_until=NULL
+               WHERE (t.tenant_id,t.meter_lease_token) IN
+                 (SELECT tenant_id,lease_token FROM unnest($1::text[],$2::text[]) AS leases(tenant_id,lease_token))`,
+              [leaseRows.map((row) => row.tenant_id), leaseRows.map((row) => row.lease_token)],
+            );
+          }
+        }
+      }
+      await client.query(
+        "UPDATE public.besa_stripe_meter_error_reports SET matched_event_count=$2 WHERE event_id=$1",
+        [eventId, matched],
+      );
+      await client.query("COMMIT");
+      open = false;
+      return "recorded";
+    } catch (error) {
+      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async #finishStripeMeterEvent({ eventIdentifier, leaseToken, status }) {
     const client = await this.#pool.connect();
     let open = false;

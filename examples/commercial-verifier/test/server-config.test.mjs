@@ -27,6 +27,13 @@ test("billing requires a complete sandbox credential and callback configuration"
   assert.equal(config.billingOrigin.origin, "https://billing.example.test");
 });
 
+test("thin meter-event webhook secret requires complete sandbox billing settings", () => {
+  assert.throws(() => loadCommercialVerifierConfig({
+    DATABASE_URL: "postgres://localhost/besa", BESA_TENANTS_PATH: "tenants.json",
+    PORT: "8788", STRIPE_METER_WEBHOOK_SECRET: "whsec_meter_test",
+  }), /meter webhook requires the complete Stripe sandbox configuration/);
+});
+
 test("legacy operator mode still requires complete Stripe sandbox settings", () => {
   assert.throws(() => loadCommercialVerifierConfig({ DATABASE_URL: account.DATABASE_URL,
     BESA_TENANTS_PATH: "tenants.json" }), /DATABASE_URL, and either no Stripe settings/);
