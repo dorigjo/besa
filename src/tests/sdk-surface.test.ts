@@ -11,6 +11,7 @@ import * as sdk from "../sdk.js";
  * rather than a silent break for downstream consumers.
  */
 const FROZEN_SDK_SURFACE = [
+  "ACTION_CLASSIFICATION_REASON",
   "ACTION_POLICY_REASON",
   "ACTION_REASON",
   "AUTHORITY_REASON",
@@ -36,10 +37,12 @@ const FROZEN_SDK_SURFACE = [
   "admitAndConsume",
   "admitPreExecution",
   "applyKeyRotation",
+  "authorizeClassifiedAction",
   "canonicalize",
   "checkActionEnvelope",
   "checkGrant",
   "checkTrustedKey",
+  "classifyAction",
   "createActionCapability",
   "createActionEvidence",
   "createDelegation",
@@ -89,6 +92,7 @@ const FROZEN_SDK_SURFACE = [
   "signWithKeyPair",
   "signatureMessage",
   "validateActionCapability",
+  "validateActionClassificationPolicy",
   "validateActionEnvelope",
   "validateActionEvidence",
   "validateActionPolicy",

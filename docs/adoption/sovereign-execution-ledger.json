@@ -2,7 +2,7 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-06",
   "repository": "dorigjo/besa",
-  "mainCommit": "cc019ea4c7111600f64eff2c40f9e79d6dd5463f",
+  "mainCommit": "11470845d3072189997c9ec3c812b8bef7fd7c35",
   "package": {
     "sourceVersion": "1.4.0",
     "publishedVersion": "1.4.0",
@@ -18,6 +18,22 @@
         "docs/launch/COMMERCIAL_VERIFIER_FOLLOWUP.md"
       ],
       "limitations": ["Follow-up is an unpublished draft", "No commenters are counted as adopters"]
+    },
+    {
+      "id": "deterministic-action-classification",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "src/action-classification.ts",
+        "src/tests/action-classification.test.ts",
+        "docs/RUNTIME_ADMISSION.md",
+        "candidate test run: 377 unit tests and 58 conformance vectors passed"
+      ],
+      "limitations": [
+        "Unreleased source API; not included in published 1.4.0",
+        "REQUIRE_APPROVAL never authorizes or collects approval",
+        "Classification policy is not embedded in or independently verified from V1 receipts",
+        "Commercial verifier reference does not configure tenant classification policies"
+      ]
     },
     {
       "id": "credential-isolation",
@@ -103,9 +119,10 @@
       "npm run test:receiver-audit",
       "npm run demo:credential-isolation"
     ],
-    "latestMainCi": "PASS on cc019ea4c7111600f64eff2c40f9e79d6dd5463f",
-    "latestMainManifestGate": "PASS on cc019ea4c7111600f64eff2c40f9e79d6dd5463f",
-    "latestMainCodeQL": "PASS on cc019ea4c7111600f64eff2c40f9e79d6dd5463f",
+    "latestMainCi": "NOT_OBSERVED on merge commit 11470845d3072189997c9ec3c812b8bef7fd7c35",
+    "latestMainManifestGate": "NOT_OBSERVED on merge commit 11470845d3072189997c9ec3c812b8bef7fd7c35",
+    "latestMainCodeQL": "NOT_OBSERVED on merge commit 11470845d3072189997c9ec3c812b8bef7fd7c35",
+    "latestPullRequestChecks": "PR #66 head 0067e234425e33c55317502b8378625f99b3be03 passed Node 20/22/24, container, n8n, commercial verifier, Manifest Gate, CodeQL and Pages build; Pages deploy skipped",
     "pagesDeployment": "SKIPPED; no production deployment performed",
     "realStripeSandbox": "NOT RUN",
     "externalOperatorReproduction": "PENDING",

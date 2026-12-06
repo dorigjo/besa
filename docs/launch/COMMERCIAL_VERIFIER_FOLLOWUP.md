@@ -36,10 +36,12 @@ implementation does and does not address:
   prove the issuer's policy was correct or that an upstream identity claim was
   valid unless that issuer verified it.
 - **Which actions are consequential, and when should a human be called?** The
-  reference binds the operation/resource/arguments supplied by the integration
-  and applies configured policy. It does not discover consequential tools or
-  provide a human escalation/approval workflow. Those classifications and
-  approvals remain with the operator's policy and authority systems.
+  core SDK now provides an additive deterministic operator-configured
+  classifier (`ALLOW`, `DENY`, `REQUIRE_APPROVAL`), with unmatched actions
+  denied. `REQUIRE_APPROVAL` is not execution permission. The commercial
+  verifier reference does not configure that policy or provide an approval
+  workflow; those remain in the operator's policy and trusted authority
+  systems. V1 admission receipts do not embed the new classification policy.
 - **Does a separate protocol add value over IAM or a gateway?** Not where the
   native system already blocks the action and supplies evidence acceptable to
   the receiver. The testable BESA hypothesis is narrower: a different receiver
@@ -91,7 +93,9 @@ interest, willingness to integrate, identified budget owner, and willingness
 to pay. A clone/download or successful local run is not a user, integration,
 or commercial validation.
 
-The hypothesis is falsified for that workflow if native controls produce
+The classifier is in the unreleased source change and is not included in
+published 1.4.0; run its tests from the reviewed source branch. The hypothesis
+is falsified for that workflow if native controls produce
 equivalent receiver-verifiable evidence with lower total integration/operating
 cost, or if the receiver has no requirement/value for independently portable
 evidence. This draft is not published; no external evaluation has yet been
