@@ -117,6 +117,9 @@ jobs:
       - name: Build hosted verifier image
         run: docker build --pull --tag besa:ci .
 
+      - name: Verify isolated agent cannot reach the protected resource
+        run: npm run demo:credential-isolation:container
+
       - name: Verify non-root, read-only runtime and probes
         run: |
           test "$(docker image inspect --format '{{.Config.User}}' besa:ci)" = "node"

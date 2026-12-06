@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { timingSafeEqual } from "node:crypto";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { isIP } from "node:net";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -19,6 +20,14 @@ import {
 
 const MAX_BODY_BYTES = 4_096;
 const writeCalls = [];
+const dockerAgentMode = process.argv.includes("--docker-agent");
+
+function dockerBridgeGateway() {
+  const gateway = execFileSync("docker", ["network", "inspect", "bridge", "--format",
+    "{{(index .IPAM.Config 0).Gateway}}"], { encoding: "utf8", timeout: 5_000 }).trim();
+  if (isIP(gateway) !== 4) throw new Error("Docker bridge gateway is unavailable");
+  return gateway;
+}
 
 function send(response, status, body) {
   const raw = JSON.stringify(body);
@@ -54,6 +63,22 @@ function readBody(request) {
 }
 
 async function spawnAgent(url, mode, token) {
+  if (dockerAgentMode && mode === "no-credential") {
+    const source = `const proposal={customerId:"customer-demo",amountCents:200,currency:"EUR"};` +
+      `let blocked=false,errorClass=null;try{await fetch(process.env.BESA_RESOURCE_URL+"/refund",{` +
+      `method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(proposal)});}` +
+      `catch(e){blocked=true;errorClass=e?.constructor?.name??"Error";}` +
+      `process.stdout.write(JSON.stringify({directNetworkBlocked:blocked,` +
+      `directWriteErrorClass:errorClass,privilegedCredentialPresent:Boolean(process.env.BESA_RESOURCE_TOKEN),proposal}));`;
+    const { stdout } = await promisify(execFile)("docker", ["run", "--rm", "--network", "none",
+      "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m", "--cap-drop=ALL",
+      "--security-opt=no-new-privileges", "--pids-limit=32", "--memory=64m",
+      "--cpus=0.5", "--env", `BESA_RESOURCE_URL=${url}`,
+      "--entrypoint", "node", process.env.BESA_CREDENTIAL_PROOF_IMAGE ?? "besa:ci", "-e", source], {
+      cwd: process.cwd(), encoding: "utf8", timeout: 15_000, maxBuffer: 8_192,
+    });
+    return JSON.parse(stdout);
+  }
   const env = {};
   for (const key of ["PATH", "Path", "SystemRoot", "WINDIR", "TEMP", "TMP", "PATHEXT"]) {
     if (process.env[key] !== undefined) env[key] = process.env[key];
@@ -92,6 +117,7 @@ async function agentMain() {
 
 async function main() {
   if (process.argv[2] === "agent") return agentMain();
+  const bindHost = dockerAgentMode ? dockerBridgeGateway() : "127.0.0.1";
 
   const resourceCredential = "synthetic-resource-write-credential";
   const broadCredential = "synthetic-agent-broad-write-credential";
@@ -129,12 +155,12 @@ async function main() {
 
   await new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
+    server.listen(0, bindHost, resolve);
   });
   try {
     const address = server.address();
     assert.ok(address && typeof address === "object");
-    const resourceUrl = `http://127.0.0.1:${address.port}`;
+    const resourceUrl = `http://${bindHost}:${address.port}`;
 
     const broadAgent = await spawnAgent(resourceUrl, "broad", broadCredential);
     assert.equal(broadAgent.directWriteStatus, 200);
@@ -149,7 +175,13 @@ async function main() {
 
     const writesBeforeConditional = writeCalls.length;
     const agent = await spawnAgent(resourceUrl, "no-credential");
-    assert.equal(agent.directWriteStatus, 401);
+    if (agent.directNetworkBlocked !== undefined) {
+      assert.equal(agent.directNetworkBlocked, true,
+        "isolated agent container must have no route to the host resource");
+      assert.equal(typeof agent.directWriteErrorClass, "string");
+    } else {
+      assert.equal(agent.directWriteStatus, 401);
+    }
     assert.equal(agent.privilegedCredentialPresent, false);
 
     const now = new Date();
@@ -267,7 +299,11 @@ async function main() {
       restrictedCredential: { permittedReadStatus: restrictedAgent.permittedReadStatus,
         directWriteStatus: restrictedAgent.directWriteStatus, writes: 0 },
       conditionalBesa: { agentHasPrivilegedCredential: agent.privilegedCredentialPresent,
-        directWriteStatus: agent.directWriteStatus, decision: admission.decision,
+        directWriteStatus: agent.directWriteStatus ?? null,
+        ...(agent.directNetworkBlocked === undefined ? {} : {
+          directNetworkBlocked: agent.directNetworkBlocked,
+          directWriteErrorClass: agent.directWriteErrorClass,
+        }), decision: admission.decision,
         protectedHandlerCalls, modifiedRequestRejected: modifiedRejected, replayRejected,
         admissionRecorded: admissionRecords > 0, admissionRecordCount: admissionRecords,
         evidenceRecorded: evidenceRecords === 1,
@@ -275,6 +311,10 @@ async function main() {
       externalServiceUsed: false,
       realPaymentAttempted: false,
       osSandboxClaimed: false,
+      ...(agent.directNetworkBlocked === undefined ? {} : {
+        networkNamespaceIsolated: true,
+        isolationProfile: "docker-network-none-read-only-no-capabilities",
+      }),
     })}\n`);
   } finally {
     await new Promise((resolve) => server.close(resolve));

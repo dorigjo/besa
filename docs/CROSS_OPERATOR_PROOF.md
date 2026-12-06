@@ -164,3 +164,14 @@ never write, restricted credentials are simpler and preferable. BESA's
 incremental case is conditional authorization for an identity that legitimately
 needs narrowly bounded writes, with a receiver able to verify the signed
 decision.
+
+On a Docker-enabled Linux host, the optional container test runs the
+no-credential agent in a read-only container with no network namespace,
+capabilities dropped, no-new-privileges, and bounded memory/PIDs. It confirms
+that the agent's direct request cannot reach the host's loopback-only mock
+resource, then returns its proposal over captured stdout; the host-side BESA
+executor alone performs the mock write. Run `npm run
+demo:credential-isolation:container` after building the repository's `besa:ci`
+image. CI runs this proof as part of the container job. This is a local
+container/network-isolation demonstration, not production isolation guidance,
+multi-tenant sandbox certification, or proof against host compromise.

@@ -21,6 +21,7 @@
     "demo": "npm run build && node dist/demo.js",
     "demo:receiver": "npm run build && node examples/cross-operator-proof.mjs",
     "demo:credential-isolation": "npm run build && node examples/credential-isolation-proof.mjs",
+    "demo:credential-isolation:container": "npm run build && node examples/credential-isolation-proof.mjs --docker-agent",
     "test:receiver-audit": "npm run build && node scripts/receiver-audit-e2e.mjs",
     "test:commercial-verifier": "npm run build && npm ci --ignore-scripts --prefix examples/commercial-verifier && npm test --prefix examples/commercial-verifier",
     "test:commercial-verifier:postgres": "npm run test:postgres --prefix examples/commercial-verifier",
