@@ -1,50 +1,98 @@
-# Technical follow-up draft (not published)
+# Technical follow-up draft for the original Reddit thread (not published)
 
-**Author disclosure:** I maintain BESA. This draft is not based on new
-third-party feedback. The repository contains an earlier Reddit launch draft,
-but no original discussion URL, comments, or independently attributable
-objections were available in the working tree; verify the thread before
-claiming to answer specific commenters.
+**Author disclosure:** I maintain BESA. This draft responds to the actual
+[original discussion](https://www.reddit.com/r/mcp/comments/1wr2okk/i_built_an_exactaction_gate_for_consequential_mcp/).
+It reports repository tests, not new customer feedback or independent
+third-party validation. Do not publish without checking the community's
+current rules and reproducing the commands below from the intended commit.
 
-## What changed
+## Draft
 
-The reproducible receiver proof now includes a Python/OpenSSL verifier for a
-bounded evidence profile. It validates authority, multi-hop delegation,
-attenuation, audience, executor, exact request and policy binding, validity,
-trust anchors, revocation snapshot, and evidence links. The released SDK remains
-the execution-edge enforcement point; the Python verifier is historical audit
-only and cannot authorize execution.
+Thanks for the concrete objections. The current main branch has a reproducible
+receiver proof and an isolated commercial-verifier reference. Here is what the
+implementation does and does not address:
 
-There is also an experimental tenant verification API reference. Its tenant
-trust roots are configured by the verifier operator, API tokens are stored as
-hashes, PostgreSQL usage claims are idempotent and monthly-limited, and Stripe
-webhooks use signed sandbox events. An optional transactional usage outbox
-delivers sandbox meter events with bounded retries and stable identifiers. It
-still requires operator tenant provisioning and trust configuration; no real
-Stripe sandbox, invoice reconciliation, or public service has been verified.
+- **Remove write credentials from the agent:** agreed where the workflow can
+  use a separate human-held or brokered write credential. That is simpler and
+  can eliminate the agent's write path entirely. BESA is only relevant when a
+  workflow still needs a write-capable identity and the resource-side executor
+  can enforce a narrower, per-action grant. BESA does not make an alternate
+  unprotected credential or route safe.
+- **A wrapper only sees routed calls:** agreed. The protected handler in the
+  demo rejects missing/mismatched admission, but the guarantee ends at that
+  integration boundary. Operators must remove or separately protect direct
+  backend routes and credentials. This is not process sandboxing or network
+  isolation.
+- **TTL and one-shot nonce, especially across runtimes:** admission binds
+  expiry and nonce; the repository also tests atomic PostgreSQL replay
+  enforcement for executors that share that backend. The local receiver demo
+  uses process-local replay state, and the commercial verifier is historical
+  verification only: it does not consume replay state. Independent executors
+  need a common atomic replay store if the desired guarantee spans them. A
+  nonce by itself is not global single-use enforcement.
+- **Who issues the grant?** A trusted external authority/policy service decides
+  whether to issue an ALLOW; BESA binds and verifies its signed decision. The
+  signature shows that the configured issuer made the statement. It does not
+  prove the issuer's policy was correct or that an upstream identity claim was
+  valid unless that issuer verified it.
+- **Which actions are consequential, and when should a human be called?** The
+  reference binds the operation/resource/arguments supplied by the integration
+  and applies configured policy. It does not discover consequential tools or
+  provide a human escalation/approval workflow. Those classifications and
+  approvals remain with the operator's policy and authority systems.
+- **Does a separate protocol add value over IAM or a gateway?** Not where the
+  native system already blocks the action and supplies evidence acceptable to
+  the receiver. The testable BESA hypothesis is narrower: a different receiver
+  can verify portable signed admission and linked execution evidence against
+  its own trust anchors, without the issuer's private key or executor logs.
+  Whether that reduces assurance cost enough to justify another integration is
+  unvalidated.
 
-## Comparison worth testing
+The current reference includes an independent Python/OpenSSL verifier for a
+bounded profile. It checks trust anchors, multi-hop delegation and attenuation,
+issuer linkage, audience, executor, exact request/policy binding, time,
+revocation snapshot, and linked evidence. It is an independent implementation
+for that profile, not a general-purpose verifier, production service, or
+external audit.
 
-Native IAM decides whether a principal can call a resource. MCP authorization
-and a gateway can authenticate and enforce per-call policy, including tool
-arguments when configured. BESA does not replace those controls. Its distinct
-testable question is whether a separate receiver can validate a portable
-signed decision and linked execution statement against its own trust roots,
-without access to the issuer's private key or executor logs.
+The commercial verifier sample adds tenant-selected trust configuration,
+hashed API-key lookup, machine-readable historical verification, PostgreSQL
+usage idempotency/quota, and optional Stripe test-mode subscription/metering
+references. It requires operator-created tenant rows and trust roots. Stripe
+calls are mocked in tests; no real sandbox subscription, meter processing,
+invoice reconciliation, public endpoint, or customer onboarding has been
+verified. It cannot authorize execution or establish a real-world effect.
 
-The receiver proof demonstrates that technical workflow locally. It is not
-evidence that a separate company accepts BESA evidence or that BESA is required
-when a gateway already meets the receiver's assurance requirements.
+## Reproduce and evaluate
 
-## Falsifiable evaluation
+From a clean checkout of the reviewed commit:
 
-Ask an infrastructure engineer to install the public package in a clean
-environment, run a native-gateway baseline and the BESA receiver flow, mutate
-the action, replay the artifact, and verify offline. Record setup time, code
-changes, systems operated, failures, and whether the receiver accepts the
-portable evidence. The hypothesis fails if the native path produces equivalent
-receiver-verifiable evidence at lower integration and operational cost, or if
-the receiver does not value independent verification enough to adopt it.
+```sh
+npm ci
+npm run commercial:evaluate
+npm run test:commercial-verifier
+npm run test:receiver-audit
+```
 
-Do not post this draft until the original thread is identified, community rules
-are checked, and every claim is reproduced from the exact published package.
+For the commercial evaluation, expect a valid two-hop ALLOW and linked
+execution evidence, rejection of modified arguments and a tenant with the wrong
+trust anchor, and idempotent duplicate accounting. The report must keep
+`authorizedNow` and `externalEffectVerified` false. The receiver audit uses a
+separate Python/OpenSSL implementation and checks positive and mutation cases.
+Python 3 and OpenSSL 3.x are required for that last command. No network service,
+payment, or customer secret is used by these evaluation commands.
+
+Ask an evaluator to compare the native gateway/IAM path with the BESA receiver
+path and report: clean setup time; files/configuration changed; runtime
+components operated; whether the receiver independently trusts and verifies
+the evidence; whether native controls already satisfy that requirement; and
+which setup step blocked completion. Track separately: evaluation completed,
+interest, willingness to integrate, identified budget owner, and willingness
+to pay. A clone/download or successful local run is not a user, integration,
+or commercial validation.
+
+The hypothesis is falsified for that workflow if native controls produce
+equivalent receiver-verifiable evidence with lower total integration/operating
+cost, or if the receiver has no requirement/value for independently portable
+evidence. This draft is not published; no external evaluation has yet been
+recorded.

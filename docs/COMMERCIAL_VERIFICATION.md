@@ -55,10 +55,90 @@ against its own roots, not an exclusive ability to authorize an action. If the
 receiver gets equivalent independent evidence from its existing gateway at
 lower operating cost, the hosted-verification feature should be dropped.
 
-An earlier Reddit draft is present, but no original Reddit discussion link or
-comments were found in this checkout. `docs/launch/COMMERCIAL_VERIFIER_FOLLOWUP.md`
-addresses only documented technical concerns and is not published. Do not
-claim to respond to an unidentified thread.
+The original [Reddit discussion](https://www.reddit.com/r/mcp/comments/1wr2okk/i_built_an_exactaction_gate_for_consequential_mcp/)
+contains several substantive objections. The unpublished
+`docs/launch/COMMERCIAL_VERIFIER_FOLLOWUP.md` answers those comments against
+the current implementation. In short: removing write credentials from an
+agent is preferable when the workflow allows it; a BESA wrapper protects only
+the execution path that actually enforces it; a nonce is not global replay
+protection without shared atomic state; and a signed decision proves the
+trusted issuer made that decision, not that its policy was correct. One comment
+also asks how consequential actions are classified and when a human should be
+called: this reference does not classify actions or provide a human-approval
+workflow. The draft is not published and does not claim that commenters
+endorsed BESA or that these objections have been resolved for their systems.
+
+## Independent evaluation protocol
+
+Use a clean checkout and keep the evaluator's trust configuration under the
+evaluator's control. The local commercial evaluation generates temporary
+signing keys and timestamps; compare its machine-readable assertions, not a
+byte-for-byte output transcript:
+
+```sh
+git clone https://github.com/dorigjo/besa.git
+cd besa
+npm ci
+npm run commercial:evaluate
+npm run test:commercial-verifier
+npm run test:receiver-audit
+```
+
+The evaluation builds the local fixture producer, installs the commercial
+reference package's locked dependencies, then verifies evidence using the exact
+published `@dorigjo/besa@1.4.0` dependency. It needs no Docker, database, Stripe
+account, or cloud credentials, and no network connection during evaluation
+beyond dependency installation. Record the checked-out commit, Node/npm
+versions, setup time, command exit codes, and JSON result. Expected checks
+include `validEvidence.valid: true`, two delegation hops,
+`modifiedRequest.valid: false`, `tenantIsolation.valid: false`, an idempotent
+duplicate request, `authorizedNow: false`, and
+`externalEffectVerified: false`. The receiver audit additionally uses the
+separate Python/OpenSSL implementation. This is a local clean-checkout result,
+not an external operator, customer, production integration, or third-party
+security review.
+
+For a falsifiable comparison, run the same proposed operation through the
+operator's native IAM/gateway control first, then through the BESA receiver
+path. Record whether the native path can already emit portable evidence that
+the receiver can verify offline, and compare setup time, changed files,
+operated components, denial behavior, replay state, and receiver acceptance.
+Treat interest, willingness to integrate, budget-owner confirmation, and
+willingness to pay as four separate outcomes. The hypothesis fails if native
+controls produce equivalent independently verifiable evidence at lower
+integration and operating cost, or if the receiver does not value independent
+verification enough to accept it.
+
+## Minimum secure paid-pilot gates
+
+The current example is not ready to accept paid customers. Before a pilot that
+handles customer data or payments, the operator must at minimum:
+
+- Provision tenants and public trust anchors through an authenticated,
+  reviewed control path; verify issuer/key ownership out of band and support
+  rotation/revocation. Evidence senders must not choose tenant trust.
+- Put the API behind TLS and network protections; use managed secrets, rotate
+  API credentials, apply a distributed abuse/rate limit, and test tenant
+  isolation under concurrent requests.
+- Operate PostgreSQL with least-privilege credentials, encrypted backups,
+  restore testing, migration/rollback procedures, retention limits, and
+  capacity/availability monitoring. The sample ledger grows with volume.
+- Define the pilot's data scope, retention, support/incident process, quota,
+  service boundary, and customer acceptance criteria. The verifier performs
+  historical evidence verification; it does not authorize current execution,
+  consume executor replay state, or confirm external effects.
+- Exercise Stripe in test mode end-to-end: create a sandbox customer and
+  subscription, validate signed webhook delivery and duplicate/out-of-order
+  events, confirm entitlement changes, send meter events, reconcile async meter
+  errors and invoice inclusion, then test cancellation/payment failure. Current
+  tests use mocks and synthetic signatures; the outbox does not prove invoice
+  accuracy. Never use live keys or charges for this validation.
+- Exercise idempotency, quota exhaustion, backend outage, restore, alerting,
+  and cancellation in the pilot environment before enabling paid verification.
+
+No live Stripe sandbox account has been tested by this repository, and no
+paid-pilot operational controls above are claimed as implemented merely
+because the reference code has unit or PostgreSQL tests.
 
 ## Unit-economics model
 
