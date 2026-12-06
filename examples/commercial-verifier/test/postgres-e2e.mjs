@@ -129,6 +129,21 @@ try {
   assert.equal((await pool.query("SELECT matched_event_count FROM public.besa_stripe_meter_error_reports WHERE event_id=$1",
     [meterReport.eventId])).rows[0].matched_event_count, 1);
 
+  const secondReserved = results.findIndex((result, index) => result === "recorded" && index !== firstReserved);
+  const concurrentReport = { ...meterReport, eventId: "evt_meter_report_race1",
+    eventIdentifiers: [String(secondReserved + 1).padStart(64, "0")] };
+  const concurrentReports = await Promise.all([
+    store.recordStripeMeterErrorReport(concurrentReport),
+    secondStore.recordStripeMeterErrorReport(concurrentReport),
+  ]);
+  assert.deepEqual([...concurrentReports].sort(), ["duplicate", "recorded"],
+    "concurrent delivery of one Stripe report is recorded and correlated exactly once");
+  assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_stripe_meter_error_reports WHERE event_id=$1",
+    [concurrentReport.eventId])).rows[0].count, 1);
+  assert.equal((await pool.query("SELECT status FROM public.besa_stripe_meter_outbox WHERE event_identifier=$1",
+    [concurrentReport.eventIdentifiers[0]])).rows[0].status, "rejected",
+  "the unique report claim and outbox reconciliation commit atomically under concurrent delivery");
+
   const reportLease = "shared-test-lease";
   await pool.query("UPDATE public.besa_commercial_tenants SET meter_lease_token=$2,meter_lease_until=$3 WHERE tenant_id=ANY($1::text[])",
     [["tenant:integration", "tenant:other"], reportLease, new Date(at.getTime() + 60_000).toISOString()]);
