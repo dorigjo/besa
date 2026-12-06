@@ -79,8 +79,10 @@ admission (51.01/81.81/128.03). A separate warmed sequential run measured
 one process on one machine; it is not concurrent HTTP, hosted throughput, or
 an SLA. Re-run `npm run benchmark` for an environment-specific measurement.
 
-The calculator rounds the measured p50 up to a millisecond and applies AWS
-Lambda request and x86 GB-second list prices. The local synchronous CPU
+The calculator defaults to the recorded 2.10627 ms p50, rounds it up to a
+millisecond, and applies AWS Lambda request and x86 GB-second list prices. If a
+new benchmark run produces a different p50, pass it in `BESA_VERIFY_MS`. The
+local synchronous CPU
 benchmark does not measure HTTP latency or hosted service costs. Values are
 compute-and-request-only. They omit major service costs, including PostgreSQL,
 network/API gateway, cold starts, security operations, Stripe fees, and human
