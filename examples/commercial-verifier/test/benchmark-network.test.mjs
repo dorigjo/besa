@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import test from "node:test";
-import { benchmarkEndpoint, createBenchmarkServerEnvironment, fetchBenchmarkTarget,
+import { benchmarkEndpoint, benchmarkMetricsEndpoint, createBenchmarkServerEnvironment, fetchBenchmarkTarget,
   validateBenchmarkEndpoint } from "../src/benchmark-network.mjs";
 
 test("benchmark target accepts only a canonical IPv4 loopback endpoint", () => {
@@ -16,6 +16,13 @@ test("benchmark target accepts only a canonical IPv4 loopback endpoint", () => {
     "http://user:pass@127.0.0.1:43127/v1/verify/pre-execution",
     "https://127.0.0.1:43127/v1/verify/pre-execution"]) {
     assert.throws(() => validateBenchmarkEndpoint(value), TypeError, value);
+  }
+});
+
+test("benchmark metrics endpoint is a fixed loopback path and rejects invalid ports", () => {
+  assert.equal(benchmarkMetricsEndpoint(43127), "http://127.0.0.1:43127/__benchmark/metrics");
+  for (const port of [0, -1, 65_536, 1.5, Number.NaN]) {
+    assert.throws(() => benchmarkMetricsEndpoint(port), TypeError);
   }
 });
 

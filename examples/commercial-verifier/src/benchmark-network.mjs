@@ -7,6 +7,20 @@ export function benchmarkEndpoint(port) {
   return `http://127.0.0.1:${port}${VERIFY_PATH}`;
 }
 
+export function benchmarkMetricsEndpoint(port) {
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
+    throw new TypeError("benchmark port must be an assigned TCP port");
+  }
+  return `http://127.0.0.1:${port}/__benchmark/metrics`;
+}
+
+export async function fetchBenchmarkMetrics(port, apiKey) {
+  const url = new URL(benchmarkMetricsEndpoint(port));
+  const response = await fetch(url, { headers: { authorization: `Bearer ${apiKey}` }, redirect: "error" });
+  if (!response.ok) throw new Error(`benchmark metrics unavailable (${response.status})`);
+  return response.json();
+}
+
 export function validateBenchmarkEndpoint(value) {
   if (typeof value !== "string") throw new TypeError("benchmark target must be a URL string");
   const url = new URL(value);

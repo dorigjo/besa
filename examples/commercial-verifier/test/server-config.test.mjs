@@ -42,6 +42,11 @@ test("ephemeral listener ports are restricted to explicit static-tenant benchmar
   assert.throws(() => loadCommercialVerifierConfig({ ...benchmark, BESA_BENCHMARK_MODE: "" }), /configure/);
   assert.throws(() => loadCommercialVerifierConfig({ ...benchmark, BESA_BENCHMARK_MODE: "true" }), /configure/);
   assert.throws(() => loadCommercialVerifierConfig({ ...benchmark, PORT: "8788" }), /configure/);
+  for (const DATABASE_URL of ["postgres://besa:test@localhost:54321/besa_benchmark",
+    "postgres://besa:test@db.example/besa_benchmark", "postgres://besa:test@127.0.0.1:54321/besa",
+    "postgres://besa:test@127.0.0.1:54321/besa_benchmark?sslmode=require"]) {
+    assert.throws(() => loadCommercialVerifierConfig({ ...benchmark, DATABASE_URL }), /configure/);
+  }
   assert.throws(() => loadCommercialVerifierConfig({ ...benchmark, BESA_OIDC_ISSUER: account.BESA_OIDC_ISSUER,
     BESA_OIDC_CLIENT_ID: account.BESA_OIDC_CLIENT_ID, BESA_OIDC_CLIENT_SECRET: account.BESA_OIDC_CLIENT_SECRET,
     BESA_OIDC_REDIRECT_URI: account.BESA_OIDC_REDIRECT_URI, BESA_PUBLIC_ORIGIN: account.BESA_PUBLIC_ORIGIN }), /configure/);

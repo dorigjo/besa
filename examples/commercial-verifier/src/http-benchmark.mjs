@@ -9,18 +9,27 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Pool } from "pg";
 import { tenantApiKeyHash } from "./engine.mjs";
 import { createBenchmarkFixture } from "./benchmark-fixture.mjs";
-import { benchmarkEndpoint, createBenchmarkServerEnvironment, fetchBenchmarkTarget } from "./benchmark-network.mjs";
+import { benchmarkEndpoint, createBenchmarkServerEnvironment, fetchBenchmarkMetrics,
+  fetchBenchmarkTarget } from "./benchmark-network.mjs";
 import { COMMERCIAL_SCHEMA_SQL } from "./postgres-usage-store.mjs";
 
 const root = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 const exampleRoot = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const image = "postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73";
-const count = Number(process.env.BESA_HTTP_BENCH_SAMPLES ?? 40);
-const concurrency = Number(process.env.BESA_HTTP_BENCH_CONCURRENCY ?? 8);
-if (!Number.isSafeInteger(count) || count < 10 || count > 50 ||
-    !Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 20 ||
-    count * 2 + 11 > 120) {
-  throw new TypeError("benchmark bounds exceed the sample limits or local API rate limit");
+const count = Number(process.env.BESA_HTTP_BENCH_SAMPLES ?? 150);
+const repeats = Number(process.env.BESA_HTTP_BENCH_REPEATS ?? 3);
+const warmupRequests = 20;
+const concurrencyLevels = [1, 2, 4, 8, 16, 32, 64];
+const tenantPoolSize = 64;
+const scenarios = [
+  { tenantMode: "same-tenant", metered: false },
+  { tenantMode: "independent-tenants", metered: false },
+  { tenantMode: "same-tenant", metered: true },
+  { tenantMode: "independent-tenants", metered: true },
+];
+if (!Number.isSafeInteger(count) || count < 100 || count > 1_000 ||
+    !Number.isSafeInteger(repeats) || repeats < 2 || repeats > 5) {
+  throw new TypeError("benchmark requires 100-1000 requests and 2-5 repeats per workload");
 }
 
 const run = (command, args, options = {}) => {
@@ -53,44 +62,63 @@ function percentile(values, p) {
   return Number(sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)].toFixed(3));
 }
 
-async function measureSequential(url, token, body, label) {
+async function measureWorkload(url, body, tenantEntries, workers, total, keyPrefix) {
   const latencies = [];
-  const start = performance.now();
-  for (let i = 0; i < count; i++) {
-    const before = performance.now();
-    await responseFor(url, token, body, `http-bench-${label}-seq-${String(i).padStart(3, "0")}`);
-    latencies.push(performance.now() - before);
-  }
-  return summarize(label, latencies, performance.now() - start, 1);
-}
-
-async function measureConcurrent(url, token, body) {
-  const latencies = [];
+  let errors = 0;
+  const failureCodes = {};
   let next = 0;
   const start = performance.now();
-  await Promise.all(Array.from({ length: concurrency }, async () => {
-    while (next < count) {
+  await Promise.all(Array.from({ length: Math.min(workers, total) }, async () => {
+    while (next < total) {
       const index = next++;
+      const tenant = tenantEntries[index % tenantEntries.length];
       const before = performance.now();
-      await responseFor(url, token, body, `http-bench-concurrent-${String(index).padStart(3, "0")}`);
+      try {
+        await responseFor(url, tenant.apiKey, body, `${keyPrefix}-${String(index).padStart(5, "0")}`);
+      } catch (error) {
+        errors++;
+        const responseError = /verification HTTP (\d+): ([A-Z0-9_]+)/.exec(error.message ?? "");
+        const code = responseError ? `HTTP_${responseError[1]}_${responseError[2]}`
+          : error?.name === "TimeoutError" ? "REQUEST_TIMEOUT" : "REQUEST_FAILED";
+        failureCodes[code] = (failureCodes[code] ?? 0) + 1;
+      }
       latencies.push(performance.now() - before);
     }
   }));
-  return summarize("concurrent", latencies, performance.now() - start, concurrency);
-}
-
-function summarize(mode, latencies, elapsedMs, workers) {
-  return { mode, requests: latencies.length, workers,
-    durationMs: Number(elapsedMs.toFixed(3)), requestsPerSecond: Number((latencies.length * 1000 / elapsedMs).toFixed(2)),
+  const durationMs = performance.now() - start;
+  const successfulRequests = total - errors;
+  return { requests: total, successfulRequests, errors, failureCodes, workers,
+    durationMs: Number(durationMs.toFixed(3)),
+    requestsPerSecond: Number((total * 1000 / durationMs).toFixed(2)),
+    successfulPerSecond: Number((successfulRequests * 1000 / durationMs).toFixed(2)),
     latencyMs: { p50: percentile(latencies, 0.50), p95: percentile(latencies, 0.95),
       p99: percentile(latencies, 0.99), max: Number(Math.max(...latencies).toFixed(3)) } };
+}
+
+function parseDockerStats(containerId) {
+  const stats = JSON.parse(run("docker", ["stats", "--no-stream", "--format", "{{json .}}", containerId]));
+  return { cpuPercent: stats.CPUPerc, memoryUsage: stats.MemUsage, memoryPercent: stats.MemPerc,
+    blockIo: stats.BlockIO, pids: Number(stats.PIDs) };
+}
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+async function databaseActivity() {
+  const result = await pool.query(`SELECT
+    count(*) FILTER (WHERE application_name='besa-benchmark-server')::int AS connections,
+    count(*) FILTER (WHERE application_name='besa-benchmark-server' AND state='active')::int AS active,
+    count(*) FILTER (WHERE application_name='besa-benchmark-server' AND wait_event_type='Lock')::int AS lock_waits,
+    count(*) FILTER (WHERE application_name='besa-benchmark-server' AND state='idle in transaction')::int AS idle_transactions
+    FROM pg_stat_activity WHERE datname=current_database()`);
+  return result.rows[0];
 }
 
 const work = mkdtempSync(join(tmpdir(), "besa-commercial-http-bench-"));
 const containerName = `besa-commercial-http-${process.pid}-${randomBytes(4).toString("hex")}`;
 const databasePassword = randomBytes(24).toString("base64url");
-const apiKey = randomBytes(32).toString("base64url");
-const tenantId = "http-benchmark-tenant";
 let containerId;
 let pool;
 let server;
@@ -102,9 +130,19 @@ try {
     execution: { result: fixture.result, evidence: fixture.evidence } });
   const tenantsPath = join(work, "tenants.json");
   const postgresEnvPath = join(work, "postgres.env");
-  const monthlyLimit = count * 2 + 11;
-  writeFileSync(tenantsPath, JSON.stringify([{ id: tenantId, apiKeySha256: tenantApiKeyHash(apiKey),
-    monthlyLimit, verification: trust }]), { flag: "wx", mode: 0o600 });
+  const tenants = [];
+  for (const scenario of scenarios) {
+    const scenarioName = `${scenario.tenantMode}-${scenario.metered ? "metered" : "unmetered"}`;
+    const size = scenario.tenantMode === "same-tenant" ? 1 : tenantPoolSize;
+    for (let index = 0; index < size; index++) {
+      const scenarioApiKey = randomBytes(32).toString("base64url");
+      tenants.push({ id: `http-bench-${scenarioName}-${index}`, apiKey: scenarioApiKey,
+        apiKeySha256: tenantApiKeyHash(scenarioApiKey), monthlyLimit: 1_000_000, verification: trust,
+        metered: scenario.metered });
+    }
+  }
+  writeFileSync(tenantsPath, JSON.stringify(tenants.map(({ metered, ...tenant }) => tenant)),
+    { flag: "wx", mode: 0o600 });
 
   writeFileSync(postgresEnvPath, `POSTGRES_USER=besa\nPOSTGRES_PASSWORD=${databasePassword}\nPOSTGRES_DB=besa_benchmark\n`,
     { flag: "wx", mode: 0o600 });
@@ -115,7 +153,8 @@ try {
   const databasePort = Number(publishedPort[1]);
   assert.ok(Number.isSafeInteger(databasePort) && databasePort > 0 && databasePort <= 65_535);
   pool = new Pool({ connectionString: `postgres://besa:${databasePassword}@127.0.0.1:${databasePort}/besa_benchmark`,
-    max: 20, connectionTimeoutMillis: 1_000, statement_timeout: 5_000 });
+    max: 20, connectionTimeoutMillis: 1_000, statement_timeout: 5_000,
+    application_name: "besa-benchmark-driver" });
   let ready = false;
   for (let i = 0; i < 60 && !ready; i++) {
     try { await pool.query("SELECT 1"); ready = true; }
@@ -123,8 +162,17 @@ try {
   }
   assert.equal(ready, true, "ephemeral PostgreSQL did not become ready");
   await pool.query(COMMERCIAL_SCHEMA_SQL);
-  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id,entitlement_status,monthly_limit) VALUES ($1,'active',$2)",
-    [tenantId, monthlyLimit]);
+  const values = [];
+  const rows = tenants.map((tenant, index) => {
+    const offset = index * 4;
+    values.push(tenant.id, tenant.monthlyLimit,
+      tenant.metered ? `cus_bench${index}` : null,
+      tenant.metered ? "besa_benchmark_verification" : null);
+    return `($${offset + 1},'active',$${offset + 2},$${offset + 3},$${offset + 4})`;
+  });
+  await pool.query(`INSERT INTO public.besa_commercial_tenants
+    (tenant_id,entitlement_status,monthly_limit,stripe_customer_id,stripe_meter_event_name)
+    VALUES ${rows.join(",")}`, values);
 
   server = spawn(process.execPath, [join(exampleRoot, "src/server.mjs")], {
     cwd: exampleRoot,
@@ -146,31 +194,126 @@ try {
     else await delay(50);
   }
   assert.ok(endpoint, "commercial verifier did not bind its ephemeral IPv4 loopback port");
-  await responseFor(endpoint, apiKey, verifierBody, "http-bench-readiness-0001");
-
-  const warmup = 10;
-  for (let i = 0; i < warmup; i++) {
-    await responseFor(endpoint, apiKey, verifierBody, `http-bench-warmup-${String(i).padStart(3, "0")}`);
+  await responseFor(endpoint, tenants[0].apiKey, verifierBody, "http-bench-readiness-0001");
+  const dbSamples = [];
+  const results = [];
+  for (let scenarioIndex = 0; scenarioIndex < scenarios.length; scenarioIndex++) {
+    const scenario = scenarios[scenarioIndex];
+    const scenarioName = `${scenario.tenantMode}-${scenario.metered ? "metered" : "unmetered"}`;
+    const group = tenants.filter((tenant) => tenant.id.startsWith(`http-bench-${scenarioName}-`));
+    for (const workers of concurrencyLevels) {
+      for (let repeat = 0; repeat < repeats; repeat++) {
+        const label = `${scenarioName}-w${workers}-r${repeat}`;
+        const warmupTenants = scenario.tenantMode === "same-tenant" ? group.slice(0, 1) : group;
+        const warmup = await measureWorkload(endpoint, verifierBody, warmupTenants, workers, warmupRequests,
+          `http-bench-warm-${label}`);
+        if (warmup.errors) throw new Error(`benchmark warm-up failed: ${JSON.stringify({ label, failureCodes: warmup.failureCodes })}`);
+        const apiKeyForMetrics = group[0].apiKey;
+        await fetchBenchmarkMetrics(Number(new URL(endpoint).port), apiKeyForMetrics);
+        const dbBefore = await databaseActivity();
+        let dbSampleCount = 0;
+        let dbMaxActive = 0;
+        let dbMaxLockWaits = 0;
+        let dbMaxIdleTransactions = 0;
+        let dbSumActive = 0;
+        let sampling = true;
+        let samplerBusy = false;
+        let samplingError;
+        const sampler = setInterval(async () => {
+          if (!sampling || samplerBusy) return;
+          samplerBusy = true;
+          try {
+            const activity = await databaseActivity();
+            dbSampleCount++;
+            dbMaxActive = Math.max(dbMaxActive, activity.active);
+            dbMaxLockWaits = Math.max(dbMaxLockWaits, activity.lock_waits);
+            dbMaxIdleTransactions = Math.max(dbMaxIdleTransactions, activity.idle_transactions);
+            dbSumActive += activity.active;
+          } catch { samplingError = true; }
+          finally { samplerBusy = false; }
+        }, 100);
+        const measurement = await measureWorkload(endpoint, verifierBody, group, workers, count,
+          `http-bench-${label}`);
+        sampling = false;
+        clearInterval(sampler);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        if (samplingError) throw new Error("PostgreSQL activity sampling failed");
+        const dbAfter = await databaseActivity();
+        const appMetrics = await fetchBenchmarkMetrics(Number(new URL(endpoint).port), apiKeyForMetrics);
+        const containerMetrics = parseDockerStats(containerId);
+        results.push({ scenario: scenarioName, repeat: repeat + 1, ...measurement,
+          node: appMetrics.node, nodeObservations: appMetrics.observations,
+          pool: appMetrics.pool, database: { activityBefore: dbBefore, activityAfter: dbAfter,
+            samples: dbSampleCount, averageActiveConnections: dbSampleCount
+              ? Number((dbSumActive / dbSampleCount).toFixed(2)) : 0,
+            maxActiveConnections: dbMaxActive, maxLockWaits: dbMaxLockWaits,
+            maxIdleTransactions: dbMaxIdleTransactions, container: containerMetrics } });
+        dbSamples.push(dbSampleCount);
+        process.stderr.write(`${JSON.stringify({ event: "benchmark-run", scenario: scenarioName,
+          workers, repeat: repeat + 1, errors: measurement.errors })}\n`);
+      }
+    }
   }
-  const sequential = await measureSequential(endpoint, apiKey, verifierBody, "sequential");
-  const parallel = await measureConcurrent(endpoint, apiKey, verifierBody);
+  const summaries = [];
+  const phases = ["db.pool_acquire", "db.reserve.transaction", "db.reserve.tenant_lock",
+    "db.reserve.counter_lock", "db.reserve.outbox_insert", "db.reserve.commit",
+    "crypto.admission_verification", "crypto.execution_evidence_verification"];
+  for (const scenario of scenarios) {
+    const scenarioName = `${scenario.tenantMode}-${scenario.metered ? "metered" : "unmetered"}`;
+    for (const workers of concurrencyLevels) {
+      const group = results.filter((result) => result.scenario === scenarioName && result.workers === workers);
+      const failureCodes = {};
+      for (const runResult of group) {
+        for (const [code, amount] of Object.entries(runResult.failureCodes)) {
+          failureCodes[code] = (failureCodes[code] ?? 0) + amount;
+        }
+      }
+      const phaseP95Ms = Object.fromEntries(phases.map((name) => [name,
+        Number(median(group.map((runResult) => runResult.nodeObservations[name]?.p95Ms ?? 0)).toFixed(3))]));
+      summaries.push({ scenario: scenarioName, workers, repeats: group.length,
+        medianRequestsPerSecond: Number(median(group.map((result) => result.requestsPerSecond)).toFixed(2)),
+        medianSuccessfulPerSecond: Number(median(group.map((result) => result.successfulPerSecond)).toFixed(2)),
+        medianP50Ms: Number(median(group.map((result) => result.latencyMs.p50)).toFixed(3)),
+        medianP95Ms: Number(median(group.map((result) => result.latencyMs.p95)).toFixed(3)),
+        medianP99Ms: Number(median(group.map((result) => result.latencyMs.p99)).toFixed(3)),
+        totalErrors: group.reduce((sum, result) => sum + result.errors, 0), failureCodes,
+        repeatSamples: group.map((result) => ({ requestsPerSecond: result.requestsPerSecond,
+          p95Ms: result.latencyMs.p95, errors: result.errors })),
+        nodeMedian: { cpuUserMs: Number(median(group.map((result) => result.node.cpuUserMs)).toFixed(3)),
+          cpuSystemMs: Number(median(group.map((result) => result.node.cpuSystemMs)).toFixed(3)),
+          rssBytes: median(group.map((result) => result.node.rssBytes)),
+          heapUsedBytes: median(group.map((result) => result.node.heapUsedBytes)),
+          eventLoopP95Ms: Number(median(group.map((result) => result.node.eventLoopDelay.p95Ms)).toFixed(3)) },
+        phaseP95Ms,
+        database: { maxActiveConnections: Math.max(...group.map((result) => result.database.maxActiveConnections)),
+          maxLockWaits: Math.max(...group.map((result) => result.database.maxLockWaits)),
+          maxIdleTransactions: Math.max(...group.map((result) => result.database.maxIdleTransactions)),
+          medianAverageActiveConnections: Number(median(group.map((result) => result.database.averageActiveConnections)).toFixed(2)),
+          containerSamples: group.map((result) => result.database.container) } });
+    }
+  }
   process.stdout.write(`${JSON.stringify({
-    format: "besa-commercial-http-benchmark-v1",
+    format: "besa-commercial-http-benchmark-v2",
     mode: "local-loopback-http-with-ephemeral-postgresql",
     evidence: "synthetic-two-hop-allow-with-linked-execution-evidence",
     applicationExternalServicesUsed: false,
     paymentAttempted: false,
-    samplesPerMode: count,
-    warmupRequests: warmup,
+    samplesPerRun: count,
+    repeatedRunsPerScenario: repeats,
+    warmupRequestsPerRun: warmupRequests,
+    concurrencyLevels,
+    scenarios: scenarios.map(({ tenantMode, metered }) => ({ tenantMode, metered })),
+    databaseSamplingIntervalMs: 100,
     host: { node: process.version, platform: process.platform, arch: process.arch,
       logicalCpuCount: cpus().length, cpuModel: cpus()[0]?.model ?? "unknown" },
-    database: { image, rowsBeforeMeasurements: 0 },
-    results: [sequential, parallel],
+    database: { image, serverPoolMax: 10, sampledWorkloadCount: dbSamples.length },
+    summaries,
+    ...(process.env.BESA_HTTP_BENCH_VERBOSE === "1" ? { runs: results } : {}),
     limitations: ["Loopback plaintext HTTP; no production TLS proxy, auth provider, or remote network",
       "Ephemeral local PostgreSQL; no managed database cost or storage growth measured",
       "No hosted cloud cost, billing fee, monitoring, backup, abuse, or support cost measured",
       "Only successful verification path measured; malformed and negative requests are not load-tested",
-      "Small bounded sample; results are a local smoke benchmark, not service capacity or an SLA"],
+      "Local synthetic workload on one Windows host; not production capacity, SLA, or margin evidence"],
   })}\n`);
 } finally {
   if (server && server.exitCode === null) {

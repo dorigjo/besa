@@ -2,6 +2,14 @@ function configured(value) {
   return typeof value === "string" && value.length > 0;
 }
 
+function localBenchmarkDatabase(value) {
+  try {
+    const url = new URL(value);
+    return ["postgres:", "postgresql:"].includes(url.protocol) && url.hostname === "127.0.0.1" &&
+      url.pathname === "/besa_benchmark" && !url.search && !url.hash;
+  } catch { return false; }
+}
+
 function httpsOrigin(value, label) {
   const url = new URL(value);
   if (url.protocol !== "https:" || url.pathname !== "/" || url.search || url.hash ||
@@ -28,7 +36,7 @@ export function loadCommercialVerifierConfig(env = process.env) {
   const databaseUrl = env.DATABASE_URL;
   const benchmarkMode = env.BESA_BENCHMARK_MODE === "1";
   if ((configured(env.BESA_BENCHMARK_MODE) && !benchmarkMode) ||
-      (benchmarkMode && (!configured(tenantsPath) || accountMode)) ||
+      (benchmarkMode && (!configured(tenantsPath) || accountMode || !localBenchmarkDatabase(databaseUrl))) ||
       !Number.isSafeInteger(port) || (benchmarkMode ? port !== 0 : port < 1) || port > 65_535 || !configured(databaseUrl) ||
       (!configured(tenantsPath) && !accountMode) || (configured(tenantsPath) && accountMode) ||
       (!accountMode && !billingConfigured) || (billingSettings.some(configured) && !billingConfigured)) {

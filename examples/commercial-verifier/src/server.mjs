@@ -1,5 +1,6 @@
 import http from "node:http";
 import { readFileSync } from "node:fs";
+import { performance, monitorEventLoopDelay } from "node:perf_hooks";
 import { Pool } from "pg";
 import Stripe from "stripe";
 import { parseArtifactJson } from "@dorigjo/besa";
@@ -10,17 +11,23 @@ import { createOidcAccountAuth } from "./oidc-account-auth.mjs";
 import { createTenantControlPlane } from "./tenant-control.mjs";
 import { createAccountRoutes } from "./account-routes.mjs";
 import { loadCommercialVerifierConfig } from "./server-config.mjs";
+import { createBenchmarkMetrics } from "./benchmark-metrics.mjs";
 
 const MAX_BODY_BYTES = 1_048_576;
 const config = loadCommercialVerifierConfig();
 const { port, tenantsPath, accountMode, databaseUrl, oidc, billingConfigured, billingOrigin, priceIds } = config;
+const benchmarkMetrics = config.benchmarkMode ? createBenchmarkMetrics() : undefined;
+const eventLoopDelay = config.benchmarkMode ? monitorEventLoopDelay({ resolution: 20 }) : undefined;
+if (eventLoopDelay) eventLoopDelay.enable();
+let lastCpuUsage = process.cpuUsage();
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
 const tenants = tenantsPath ? parseArtifactJson(readFileSync(tenantsPath)) : [];
 const pool = new Pool({ connectionString: databaseUrl, max: 10, idleTimeoutMillis: 10_000,
+  application_name: config.benchmarkMode ? "besa-benchmark-server" : "besa-commercial-verifier",
   connectionTimeoutMillis: 3_000, statement_timeout: 5_000 });
-const store = new PostgresCommercialStore(pool);
+const store = new PostgresCommercialStore(pool, { benchmarkMetrics });
 function apiToken(authorization) {
   return /^Bearer ([A-Za-z0-9._~-]{32,512})$/.exec(authorization ?? "")?.[1];
 }
@@ -36,7 +43,7 @@ async function resolveTenant(authorization) {
 const oidcAuth = accountMode ? await createOidcAccountAuth({ ...oidc, store }) : undefined;
 const accountRoutes = accountMode ? createAccountRoutes({ oidc: oidcAuth,
   control: createTenantControlPlane({ store }), store, publicOrigin: oidc.publicOrigin }) : undefined;
-const engine = createVerificationEngine({ tenants, usageStore: store,
+const engine = createVerificationEngine({ tenants, usageStore: store, benchmarkMetrics,
   resolveTenant: accountMode ? resolveTenant : undefined });
 const stripe = billingConfigured ? new Stripe(stripeKey) : undefined;
 const billing = stripe ? createStripeSandbox({ stripe, secretKey: stripeKey, webhookSecret, store }) : undefined;
@@ -50,7 +57,7 @@ function rateAllowed(key) {
     rateWindows.set(key, { start: now, count: 1 });
     return true;
   }
-  if (window.count >= 120) return false;
+  if (window.count >= (config.benchmarkMode ? 100_000 : 120)) return false;
   window.count += 1;
   return true;
 }
@@ -86,7 +93,34 @@ function readBody(req) {
 }
 
 const server = http.createServer(async (req, res) => {
+  const requestStarted = benchmarkMetrics ? performance.now() : 0;
+  if (benchmarkMetrics) res.once("finish", () => {
+    benchmarkMetrics.observe("http.response", performance.now() - requestStarted);
+  });
   const pathname = (req.url ?? "").split("?", 1)[0];
+  if (config.benchmarkMode && req.method === "GET" && req.url === "/__benchmark/metrics") {
+    if (!authenticateTenant(req.headers.authorization, tenants)) {
+      req.resume(); send(res, 401, { valid: false, reasonCode: "API_KEY_INVALID" }); return;
+    }
+    const cpu = process.cpuUsage(lastCpuUsage);
+    lastCpuUsage = process.cpuUsage();
+    const memory = process.memoryUsage();
+    const eventLoop = eventLoopDelay ? {
+      meanMs: Number((eventLoopDelay.mean / 1e6).toFixed(3)),
+      p95Ms: Number((eventLoopDelay.percentile(95) / 1e6).toFixed(3)),
+      maxMs: Number((eventLoopDelay.max / 1e6).toFixed(3)),
+    } : undefined;
+    eventLoopDelay?.reset();
+    send(res, 200, {
+      format: "besa-commercial-benchmark-metrics-v1",
+      node: { cpuUserMs: Number((cpu.user / 1000).toFixed(3)),
+        cpuSystemMs: Number((cpu.system / 1000).toFixed(3)), rssBytes: memory.rss,
+        heapUsedBytes: memory.heapUsed, eventLoopDelay: eventLoop },
+      pool: { max: pool.options.max, total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount },
+      observations: benchmarkMetrics.snapshotAndReset(),
+    });
+    return;
+  }
   if (accountMode && /^\/v1\/(account|tenants)(\/|$)/.test(pathname)) {
     const clientKey = req.socket.remoteAddress ?? "unknown";
     if (!rateAllowed(clientKey)) {

@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { performance } from "node:perf_hooks";
 import {
   canonicalize,
   hashPreExecutionReceipt,
@@ -73,13 +74,16 @@ function requestEnvelope(body) {
     Object.hasOwn(execution, "evidence");
 }
 
-export function createVerificationEngine({ tenants, usageStore, resolveTenant, clock = () => new Date() }) {
+export function createVerificationEngine({ tenants, usageStore, resolveTenant, clock = () => new Date(), benchmarkMetrics }) {
   if (resolveTenant !== undefined && typeof resolveTenant !== "function") {
     throw new TypeError("resolveTenant must be a function");
   }
   const configuredTenants = resolveTenant ? [] : validateTenants(tenants);
   if (!usageStore || typeof usageStore.reserve !== "function") {
     throw new TypeError("usageStore.reserve is required");
+  }
+  if (benchmarkMetrics !== undefined && typeof benchmarkMetrics.observe !== "function") {
+    throw new TypeError("benchmark metric observer is invalid");
   }
 
   return Object.freeze({
@@ -116,6 +120,7 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, c
 
       let reservation;
       try {
+        const reservationStarted = benchmarkMetrics ? performance.now() : 0;
         reservation = await usageStore.reserve({
           tenantId: tenant.id,
           idempotencyKey,
@@ -124,6 +129,7 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, c
           monthlyLimit: tenant.monthlyLimit,
           at: clock(),
         });
+        if (benchmarkMetrics) benchmarkMetrics.observe("app.usage_reservation", performance.now() - reservationStarted);
       } catch {
         return { status: 503, body: { valid: false, reasonCode: "USAGE_STORE_UNAVAILABLE" } };
       }
@@ -142,6 +148,7 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, c
 
       const checkedAt = clock();
       try {
+        const admissionStarted = benchmarkMetrics ? performance.now() : 0;
         const verification = verifyPreExecutionAdmission(
           body.receipt,
           body.input,
@@ -149,6 +156,7 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, c
           checkedAt,
           "audit",
         );
+        if (benchmarkMetrics) benchmarkMetrics.observe("crypto.admission_verification", performance.now() - admissionStarted);
         const admissionValid = verification.valid;
         let executionEvidence = { valid: false, reasonCode: "EXECUTION_EVIDENCE_NOT_SUPPLIED" };
         if (body.execution !== undefined) {
@@ -163,6 +171,7 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, c
               evidence?.recorderPublicKeyId !== trust.recorderPublicKeyId) {
             executionEvidence.reasonCode = "EXECUTOR_OR_RECORDER_MISMATCH";
           } else {
+            const evidenceStarted = benchmarkMetrics ? performance.now() : 0;
             const evidenceResult = verifyActionEvidence(evidence, {
               action: body.input.request.action,
               capability: verification.receipt.capability,
@@ -170,6 +179,7 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, c
               receiptHash: hashPreExecutionReceipt(verification.receipt),
               trustStore: trust.executionTrustStore,
             }, checkedAt);
+            if (benchmarkMetrics) benchmarkMetrics.observe("crypto.execution_evidence_verification", performance.now() - evidenceStarted);
             executionEvidence = { valid: evidenceResult.valid, reasonCode: evidenceResult.reasonCode };
           }
         }

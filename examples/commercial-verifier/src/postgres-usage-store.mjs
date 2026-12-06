@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
+import { performance } from "node:perf_hooks";
 
 export const COMMERCIAL_SCHEMA_SQL = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
 
@@ -9,10 +10,22 @@ function monthStart(date) {
 
 export class PostgresCommercialStore {
   #pool;
+  #benchmarkMetrics;
 
-  constructor(pool) {
+  constructor(pool, { benchmarkMetrics } = {}) {
     if (!pool || typeof pool.connect !== "function") throw new TypeError("PostgreSQL pool required");
+    if (benchmarkMetrics !== undefined && typeof benchmarkMetrics.observe !== "function") {
+      throw new TypeError("benchmark metric observer is invalid");
+    }
     this.#pool = pool;
+    this.#benchmarkMetrics = benchmarkMetrics;
+  }
+
+  async #reserveQuery(client, name, sql, parameters) {
+    if (!this.#benchmarkMetrics) return client.query(sql, parameters);
+    const started = performance.now();
+    try { return await client.query(sql, parameters); }
+    finally { this.#benchmarkMetrics.observe(`db.reserve.${name}`, performance.now() - started); }
   }
 
   async createLoginTransaction({ stateHash, nonce, codeVerifier, expiresAt }) {
@@ -307,13 +320,18 @@ export class PostgresCommercialStore {
 
   async reserve({ tenantId, idempotencyKey, requestDigest, meterIdentifier, monthlyLimit, at }) {
     if (!(at instanceof Date) || !Number.isFinite(at.getTime())) throw new TypeError("invalid timestamp");
+    const transactionStarted = this.#benchmarkMetrics ? performance.now() : 0;
+    const connectStarted = this.#benchmarkMetrics ? performance.now() : 0;
     const client = await this.#pool.connect();
+    if (this.#benchmarkMetrics) {
+      this.#benchmarkMetrics.observe("db.pool_acquire", performance.now() - connectStarted);
+    }
     let open = false;
     let releaseError;
     try {
-      await client.query("BEGIN");
+      await this.#reserveQuery(client, "begin", "BEGIN");
       open = true;
-      const tenantResult = await client.query(
+      const tenantResult = await this.#reserveQuery(client, "tenant_lock",
         "SELECT entitlement_status, monthly_limit, stripe_customer_id, stripe_meter_event_name FROM public.besa_commercial_tenants WHERE tenant_id = $1 FOR UPDATE",
         [tenantId],
       );
@@ -329,12 +347,12 @@ export class PostgresCommercialStore {
         return "inactive";
       }
 
-      const existing = await client.query(
+      const existing = await this.#reserveQuery(client, "idempotency_lookup",
         "SELECT request_digest FROM public.besa_verification_usage WHERE tenant_id = $1 AND idempotency_key = $2",
         [tenantId, idempotencyKey],
       );
       if (existing.rows?.length) {
-        await client.query("COMMIT");
+        await this.#reserveQuery(client, "commit", "COMMIT");
         open = false;
         return existing.rows[0].request_digest === requestDigest ? "duplicate" : "conflict";
       }
@@ -345,48 +363,51 @@ export class PostgresCommercialStore {
       }
 
       const month = monthStart(at);
-      await client.query(
+      await this.#reserveQuery(client, "counter_initialize",
         "INSERT INTO public.besa_verification_usage_monthly (tenant_id, usage_month, used_count, updated_at) VALUES ($1, $2::date, 0, $3::timestamptz) ON CONFLICT (tenant_id, usage_month) DO NOTHING",
         [tenantId, month, at.toISOString()],
       );
-      const usage = await client.query(
+      const usage = await this.#reserveQuery(client, "counter_lock",
         "SELECT used_count FROM public.besa_verification_usage_monthly WHERE tenant_id = $1 AND usage_month = $2::date FOR UPDATE",
         [tenantId, month],
       );
       const cap = BigInt(tenant.monthly_limit ?? monthlyLimit);
       if (!usage.rows?.length) throw new Error("monthly usage counter missing after initialization");
       if (BigInt(usage.rows[0].used_count) >= cap) {
-        await client.query("COMMIT");
+        await this.#reserveQuery(client, "commit", "COMMIT");
         open = false;
         return "limit";
       }
 
-      await client.query(
+      await this.#reserveQuery(client, "usage_insert",
         "INSERT INTO public.besa_verification_usage (tenant_id, usage_month, idempotency_key, request_digest, created_at) VALUES ($1, $2::date, $3, $4, $5::timestamptz)",
         [tenantId, month, idempotencyKey, requestDigest, at.toISOString()],
       );
       if (tenant.stripe_meter_event_name) {
-        await client.query(
+        await this.#reserveQuery(client, "outbox_insert",
           "INSERT INTO public.besa_stripe_meter_outbox (event_identifier, tenant_id, stripe_customer_id, event_name, occurred_at, status, next_attempt_at, created_at) VALUES ($1, $2, $3, $4, clock_timestamp(), 'pending', clock_timestamp(), clock_timestamp())",
           [meterIdentifier, tenantId, tenant.stripe_customer_id, tenant.stripe_meter_event_name],
         );
       }
-      await client.query(
+      await this.#reserveQuery(client, "counter_update",
         "UPDATE public.besa_verification_usage_monthly SET used_count = used_count + 1, updated_at = $3::timestamptz WHERE tenant_id = $1 AND usage_month = $2::date",
         [tenantId, month, at.toISOString()],
       );
-      await client.query("COMMIT");
+      await this.#reserveQuery(client, "commit", "COMMIT");
       open = false;
       return "recorded";
     } catch (error) {
       releaseError = error instanceof Error ? error : new Error("usage transaction failed");
       if (open) {
-        try { await client.query("ROLLBACK"); }
+        try { await this.#reserveQuery(client, "rollback", "ROLLBACK"); }
         catch { releaseError = new Error("usage transaction rollback failed"); }
       }
       throw error;
     } finally {
       client.release(releaseError);
+      if (this.#benchmarkMetrics) {
+        this.#benchmarkMetrics.observe("db.reserve.transaction", performance.now() - transactionStarted);
+      }
     }
   }
 

@@ -47,17 +47,27 @@ npm run benchmark:http --prefix examples/commercial-verifier
 ```
 
 The benchmark starts the pinned PostgreSQL image and the real reference HTTP
-server on loopback, uses synthetic proof data and temporary keys, runs at most
-50 requests per mode, and removes its temporary database, server and proof
-files. The server binds an OS-assigned `127.0.0.1` port; the client accepts only
-the canonical loopback verification URL and rejects redirects. The child gets
-an allowlisted environment, and database credentials use a mode-restricted
-temporary Docker env file. It reports observed p50/p95/p99 latency and
-throughput for that host.
+server on loopback, uses in-memory synthetic proof data and disposable keys,
+and removes its temporary database and files. By default it runs 150 requests
+per trial with 20 warm-up requests, three repeats, concurrency 1/2/4/8/16/32/64,
+same-tenant and 64-independent-tenant workloads, and metered/unmetered paths.
+Each workload reports p50/p95/p99 latency, throughput, bounded application
+CPU/RSS/event-loop and SQL-phase timings, pool wait, sampled PostgreSQL active
+and lock-wait counts, and Docker database resource snapshots. Set
+`BESA_HTTP_BENCH_SAMPLES` to 100-1000 and
+`BESA_HTTP_BENCH_REPEATS` to 2-5 to adjust the bounded workload. The server
+binds an OS-assigned `127.0.0.1` port; the client accepts only canonical
+loopback targets and rejects redirects. A benchmark-only metrics route is
+available only in explicit static-tenant benchmark mode and requires a
+disposable benchmark API key. The child gets an allowlisted environment, and
+database credentials use a temporary Docker env file created with mode 0600
+(the host operating system's ACL semantics still apply).
 It does not measure hosted infrastructure cost, production capacity, TLS proxy
 overhead, Stripe, external services or service-level objectives; Docker may
 need to obtain the pinned image if it is not already present locally. The
-benchmark is diagnostic evidence, not an economic or production claim.
+database activity sampler is periodic and may miss brief lock waits. The
+benchmark is local diagnostic evidence, not an economic, production capacity,
+or SLA claim.
 
 The API binds only to `127.0.0.1`. Before starting it, provision a PostgreSQL
 database with `schema.sql`, create each tenant row using a migration/admin
