@@ -47,3 +47,26 @@ or when BESA explicitly raises its supported n8n/Node minimum and the complete
 Node 20/22/24 build, lint, package, and integration matrix passes. Until then,
 keep the exposure classified as development/CI risk and avoid unreviewed
 major overrides.
+
+## Registry Recheck: 2026-12-06
+
+The audit was rerun on the current lockfile using `NODE_OPTIONS=--use-system-ca`
+so npm could validate the registry certificate against the host trust store.
+`npm audit --json` returned the same seven dependency-path entries, three
+underlying advisories (the two minimatch advisories and the Zod advisory), and
+0 critical findings. `npm audit --omit=dev --json` returned 0 findings.
+
+Registry metadata confirms that published
+`@n8n/eslint-plugin-community-nodes` versions 0.40.1, 0.41.0, 0.42.0 and
+1.5.0 all pin `@typescript-eslint/typescript-estree@8.70.0`; those releases do
+not resolve the minimatch findings. npm's proposed 0.32.0 downgrade permits a
+patched parser, but is a major downgrade and its recommended lint-rule set is
+weaker than the current upstream configuration. It was tested in isolation and
+not accepted as a security fix.
+
+The current registry `n8n-workflow@3.4.2` depends on
+`@n8n/expression-runtime@1.4.2`, which still pins `zod@3.25.76`. The audit's
+suggested `n8n-workflow@1.75.1` remediation is a major downgrade from the
+supported 2.x integration baseline. Neither path is a compatible Zod fix.
+Revisit only when n8n publishes a supported dependency graph using patched
+parser/Zod versions without dropping the community-node lint protections.
