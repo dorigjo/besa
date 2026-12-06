@@ -2,7 +2,7 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-06",
   "repository": "dorigjo/besa",
-  "mainCommit": "42f354e80f769cc86e2ffb41f75f2b795cd20371",
+  "mainCommit": "cc019ea4c7111600f64eff2c40f9e79d6dd5463f",
   "package": {
     "sourceVersion": "1.4.0",
     "publishedVersion": "1.4.0",
@@ -27,7 +27,7 @@
         "scripts/credential-isolation.test.mjs",
         "PR #63",
         "PR #64",
-        "GitHub container CI on main commit 42f354e80f769cc86e2ffb41f75f2b795cd20371"
+        "GitHub container CI on merge commit 42f354e80f769cc86e2ffb41f75f2b795cd20371"
       ],
       "limitations": [
         "Synthetic local resource only",
@@ -103,11 +103,35 @@
       "npm run test:receiver-audit",
       "npm run demo:credential-isolation"
     ],
-    "latestMainCi": "PASS",
-    "latestMainManifestGate": "PASS",
-    "latestMainCodeQL": "PASS",
+    "latestMainCi": "PASS on cc019ea4c7111600f64eff2c40f9e79d6dd5463f",
+    "latestMainManifestGate": "PASS on cc019ea4c7111600f64eff2c40f9e79d6dd5463f",
+    "latestMainCodeQL": "PASS on cc019ea4c7111600f64eff2c40f9e79d6dd5463f",
     "pagesDeployment": "SKIPPED; no production deployment performed",
     "realStripeSandbox": "NOT RUN",
-    "externalOperatorReproduction": "PENDING"
+    "externalOperatorReproduction": "PENDING",
+    "latestObservedBenchmark": {
+      "runtime": "Node.js 24.22.2",
+      "platform": "Windows x64; Intel Core i3-1005G1",
+      "samples": 250,
+      "warmupSamples": 100,
+      "operationsPerSample": 10,
+      "fullActionVerificationMicroseconds": {
+        "p50": 2211.52,
+        "p95": 3974.31,
+        "p99": 7085.83
+      },
+      "sequentialSingleProcessOpsPerSecond": 383.89,
+      "limitations": [
+        "Core-operation benchmark only; not HTTP, PostgreSQL, concurrent hosted throughput, or service capacity",
+        "Infrastructure cost and gross margin remain unmeasured"
+      ]
+    },
+    "latestAudits": {
+      "rootProduction": 0,
+      "n8nProduction": 0,
+      "n8nDevelopmentAggregateEntries": 7,
+      "n8nDevelopmentUnderlyingAdvisories": 3,
+      "n8nDevelopmentRemediation": "unresolved; current suggested upgrades are incompatible major changes"
+    }
   }
 }
