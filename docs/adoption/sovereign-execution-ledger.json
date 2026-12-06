@@ -2,7 +2,7 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-06",
   "repository": "dorigjo/besa",
-  "mainCommit": "491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
+  "mainCommit": "dc8521d781558c89345aef4dd73ee0f7c3f75560",
   "package": {
     "sourceVersion": "1.4.0",
     "publishedVersion": "1.4.0",
@@ -87,6 +87,35 @@
         "OIDC account-management and proof-of-possession trust-enrollment path is merged, but no real provider has been configured",
         "OIDC identity proves control of an issuer/subject, not legal organization ownership; trust-key legitimacy still requires out-of-band verification",
         "Historical verification does not authorize current execution or consume replay state"
+      ]
+    },
+    {
+      "id": "stripe-meter-error-reconciliation",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "PR #74, head dc44241e6fad3274a48136e5cab41587bf81a8ca, merged as b620b0c76a975a2664849f607e4be92067dff4ff",
+        "Optional Stripe Thin Event webhook verifies signatures with the Stripe SDK and binds fetched event identity to the signed notification",
+        "PostgreSQL persists deduplicated report and correlates only validated sampled identifiers transactionally",
+        "Commercial verifier tests: 40/40; PostgreSQL E2E passed; CodeQL, CI Node 20/22/24, n8n matrix, Container smoke, and Manifest Gate passed on PR head",
+        "Root and commercial verifier production npm audits: 0 findings"
+      ],
+      "limitations": [
+        "No Stripe sandbox account event was executed; synthetic SDK/webhook tests only",
+        "Stripe report samples are not a complete per-event invoice ledger or settlement evidence",
+        "Live billing, deployment and publication were not performed"
+      ]
+    },
+    {
+      "id": "stripe-meter-report-concurrent-idempotency",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "PR #75, test-only commit fb62ea1c9aba4ae02a131985fa5ee734a19ab1a9, merged as dc8521d781558c89345aef4dd73ee0f7c3f75560",
+        "PostgreSQL E2E uses two independent store instances to deliver the same meter report concurrently; asserts one recorded result, one duplicate result, one report row, and one outbox reconciliation",
+        "PR #75 exact-head CodeQL, CI Node 20/22/24, n8n 20/22/24, commercial-verifier 20/22/24, container smoke and Manifest Gate passed"
+      ],
+      "limitations": [
+        "Post-merge CI, CodeQL, and Manifest Gate on dc8521d781558c89345aef4dd73ee0f7c3f75560 all completed successfully",
+        "Concurrency result proves database idempotency for the tested PostgreSQL configuration, not end-to-end Stripe delivery or invoice settlement"
       ]
     },
     {
@@ -209,9 +238,9 @@
       "realOidcProvider": "NOT RUN; synthetic signed provider validation passed with openid-client",
       "realStripeSandbox": "NOT RUN"
     },
-    "latestMainCi": "PASS on merge commit 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8: Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container smoke",
-    "latestMainManifestGate": "PASS on merge commit 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
-    "latestMainCodeQL": "PASS on merge commit 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
+    "latestMainCi": "PR #75 exact head fb62ea1c9aba4ae02a131985fa5ee734a19ab1a9 passed Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24 and container smoke; post-merge CI run 47710777862 passed on dc8521d781558c89345aef4dd73ee0f7c3f75560",
+    "latestMainManifestGate": "PR #75 exact-head gate passed; post-merge gate on dc8521d781558c89345aef4dd73ee0f7c3f75560 passed",
+    "latestMainCodeQL": "PR #75 exact-head CodeQL passed; post-merge CodeQL run 47710777887 passed on dc8521d781558c89345aef4dd73ee0f7c3f75560",
     "latestPullRequestChecks": "PR #72 head 3d48203894fad092e08d7a2cdde554e7a4ec0a3e passed required CI matrix, CodeQL, Manifest Gate and Pages build; merged as 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8; post-merge CI, CodeQL and Manifest Gate passed; Pages deploy skipped",
     "pagesDeployment": "SKIPPED; no production deployment performed",
     "credentialIsolationContainer": "CI PASS on PR #68 and post-merge main; local rerun unavailable because Docker Desktop Linux engine was not running",
@@ -259,6 +288,25 @@
         "GHSA-c859-jr93-m5j4 (minimatch; n8n development dependency)"
       ],
       "npmAuditTls": "npm audit required NODE_OPTIONS=--use-system-ca in this Windows environment; TLS verification was not disabled"
+    },
+    "securitySettingsObserved": {
+      "dependabotSecurityUpdates": "enabled",
+      "secretScanning": "enabled",
+      "pushProtection": "enabled",
+      "openCodeScanningAlerts": 0,
+      "openSecretScanningAlerts": 0,
+      "mainRequiredChecks": [
+        "Node 20",
+        "Node 22",
+        "Node 24",
+        "n8n community node / Node 20",
+        "n8n community node / Node 22",
+        "n8n community node / Node 24",
+        "Container smoke test",
+        "Verify manifest and policy",
+        "Analyze JavaScript and TypeScript"
+      ],
+      "observedAt": "2026-12-06"
     }
   }
 }
