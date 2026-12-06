@@ -38,6 +38,23 @@ npm run test:commercial-verifier
 npm run test:commercial-verifier:postgres
 ```
 
+For a bounded local HTTP-path measurement, install this example's dependencies,
+ensure Docker is available, then run:
+
+```sh
+npm ci --prefix examples/commercial-verifier
+npm run benchmark:http --prefix examples/commercial-verifier
+```
+
+The benchmark starts the pinned PostgreSQL image and the real reference HTTP
+server on loopback, uses synthetic proof data and temporary keys, runs at most
+50 requests per mode, and removes its temporary database, server and proof
+files. It reports observed p50/p95/p99 latency and throughput for that host.
+It does not measure hosted infrastructure cost, production capacity, TLS proxy
+overhead, Stripe, external services or service-level objectives; Docker may
+need to obtain the pinned image if it is not already present locally. The
+benchmark is diagnostic evidence, not an economic or production claim.
+
 The API binds only to `127.0.0.1`. Before starting it, provision a PostgreSQL
 database with `schema.sql`, create each tenant row using a migration/admin
 credential, and provide a separate JSON config whose `apiKeySha256` values are
