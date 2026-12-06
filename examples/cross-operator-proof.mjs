@@ -195,7 +195,7 @@ function verifyBundle(bundle, trust) {
   };
 }
 
-function demo(keep) {
+function demo(keep, emitArtifacts = false) {
   const workspace = mkdtempSync(join(tmpdir(), "besa-cross-operator-"));
   let complete = false;
   try {
@@ -213,19 +213,21 @@ function demo(keep) {
       delegationTrustStore: pin(principalKey),
     };
     const trustPath = join(workspace, "verifier-trust.json");
-    writeJson(trustPath, {
+    const verifierTrust = {
       ...trust, executorId, recorderPublicKeyId: publicKeyId(recorderKey.publicKeyDer),
       executionTrustStore: addTrustAnchor(trust.trustStore, recorderKey.publicKeyDer, at),
-    });
+    };
+    writeJson(trustPath, verifierTrust);
     runOperator(["issuer", workspace], {
       trust, issuerKey, normalizerKey, principalKey, agentPublicKey: generateKeyPair().publicKeyDer,
       brokerKey,
     });
     const observations = parseArtifactJson(runOperator(["executor", workspace], { trust, recorderKey }));
     const proofPath = join(workspace, "proof-bundle.json");
-    writeJson(proofPath, {
+    const proofBundle = {
       format, admission: readJson(join(workspace, "admission.json")), execution: readJson(join(workspace, "execution.json")),
-    });
+    };
+    writeJson(proofPath, proofBundle);
     const report = parseArtifactJson(runOperator(["verify", proofPath, trustPath]));
     assert.equal(report.executionEvidenceValid, true);
     assert.equal(report.delegationBound, true);
@@ -233,6 +235,7 @@ function demo(keep) {
     complete = true;
     process.stdout.write(`${JSON.stringify({
       ...report, ...observations, privateKeysProvided: false, networkUsed: false,
+      ...(emitArtifacts ? { proofBundle, verifierTrust } : {}),
       ...(keep ? { proofBundle: proofPath, verifierTrust: trustPath } : {}),
     })}\n`);
   } finally {
@@ -252,5 +255,6 @@ else if (role === "verify") {
     process.stdout.write(asJson({ executionEvidenceValid: false, executionEvidenceReason: "INVALID_PROOF_INPUT" }));
     process.exitCode = 1;
   }
-} else if (role === undefined || role === "--keep") demo(role === "--keep");
-else throw new TypeError("expected --keep or verify <bundle> <trust>");
+} else if (role === undefined || role === "--keep" || role === "--emit-artifacts") {
+  demo(role === "--keep", role === "--emit-artifacts");
+} else throw new TypeError("expected --keep, --emit-artifacts, or verify <bundle> <trust>");

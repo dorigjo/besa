@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { Pool } from "pg";
 import { parseArtifactJson } from "@dorigjo/besa";
 import { tenantApiKeyHash } from "./engine.mjs";
+import { benchmarkEndpoint, createBenchmarkServerEnvironment, fetchBenchmarkTarget } from "./benchmark-network.mjs";
 import { COMMERCIAL_SCHEMA_SQL } from "./postgres-usage-store.mjs";
 
 const root = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
@@ -31,20 +32,8 @@ const run = (command, args, options = {}) => {
   return result.stdout.trim();
 };
 
-async function unusedPort() {
-  const net = await import("node:net");
-  const server = net.createServer();
-  await new Promise((resolveListen, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolveListen);
-  });
-  const { port } = server.address();
-  await new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
-  return port;
-}
-
 async function responseFor(url, authorization, body, idempotencyKey) {
-  const response = await fetch(url, {
+  const response = await fetchBenchmarkTarget(url, {
     method: "POST",
     headers: { authorization: `Bearer ${authorization}`, "content-type": "application/json",
       "idempotency-key": idempotencyKey },
@@ -108,23 +97,29 @@ let server;
 let proofWorkspace;
 let serverOutput = "";
 try {
-  const proofOutput = run(process.execPath, [join(root, "examples/cross-operator-proof.mjs"), "--keep"]);
-  const proof = parseArtifactJson(proofOutput);
-  proofWorkspace = dirname(proof.proofBundle);
-  const bundle = parseArtifactJson(readFileSync(proof.proofBundle));
-  const trust = parseArtifactJson(readFileSync(proof.verifierTrust));
+  const proofEnv = { TEMP: work, TMP: work, TMPDIR: work,
+    ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) };
+  const proof = parseArtifactJson(run(process.execPath,
+    [join(root, "examples/cross-operator-proof.mjs"), "--emit-artifacts"], { env: proofEnv }));
+  const bundle = proof.proofBundle;
+  const trust = proof.verifierTrust;
   const request = bundle.admission.input;
   const verifierBody = JSON.stringify({ input: request, receipt: bundle.admission.receipt,
     execution: bundle.execution });
   const tenantsPath = join(work, "tenants.json");
+  const postgresEnvPath = join(work, "postgres.env");
   const monthlyLimit = count * 2 + 11;
   writeFileSync(tenantsPath, JSON.stringify([{ id: tenantId, apiKeySha256: tenantApiKeyHash(apiKey),
     monthlyLimit, verification: trust }]), { flag: "wx", mode: 0o600 });
 
+  writeFileSync(postgresEnvPath, `POSTGRES_USER=besa\nPOSTGRES_PASSWORD=${databasePassword}\nPOSTGRES_DB=besa_benchmark\n`,
+    { flag: "wx", mode: 0o600 });
   containerId = run("docker", ["run", "--detach", "--rm", "--name", containerName,
-    "--env", "POSTGRES_USER=besa", `--env=POSTGRES_PASSWORD=${databasePassword}`,
-    "--env", "POSTGRES_DB=besa_benchmark", "--publish", "127.0.0.1::5432", image]);
-  const databasePort = Number(run("docker", ["port", containerId, "5432/tcp"]).split(":").at(-1));
+    "--env-file", postgresEnvPath, "--publish", "127.0.0.1::5432", image]);
+  const publishedPort = /^127\.0\.0\.1:(\d+)$/m.exec(run("docker", ["port", containerId, "5432/tcp"]));
+  assert.ok(publishedPort, "Docker must publish PostgreSQL only on IPv4 loopback");
+  const databasePort = Number(publishedPort[1]);
+  assert.ok(Number.isSafeInteger(databasePort) && databasePort > 0 && databasePort <= 65_535);
   pool = new Pool({ connectionString: `postgres://besa:${databasePassword}@127.0.0.1:${databasePort}/besa_benchmark`,
     max: 20, connectionTimeoutMillis: 1_000, statement_timeout: 5_000 });
   let ready = false;
@@ -137,13 +132,11 @@ try {
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id,entitlement_status,monthly_limit) VALUES ($1,'active',$2)",
     [tenantId, monthlyLimit]);
 
-  const port = await unusedPort();
-  const baseUrl = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, [join(exampleRoot, "src/server.mjs")], {
     cwd: exampleRoot,
-    env: { ...process.env, PORT: String(port), DATABASE_URL: `postgres://besa:${databasePassword}@127.0.0.1:${databasePort}/besa_benchmark`,
-      BESA_TENANTS_PATH: tenantsPath, STRIPE_SECRET_KEY: "sk_test_local_benchmark_only",
-      STRIPE_WEBHOOK_SECRET: "whsec_local_benchmark_only", BESA_BILLING_RETURN_ORIGIN: "https://billing.example.test" },
+    env: createBenchmarkServerEnvironment({ port: 0,
+      databaseUrl: `postgres://besa:${databasePassword}@127.0.0.1:${databasePort}/besa_benchmark`,
+      tenantsPath, systemRoot: process.env.SystemRoot }),
     stdio: ["ignore", "pipe", "pipe"],
   });
   server.stdout.setEncoding("utf8");
@@ -151,19 +144,15 @@ try {
   server.stdout.on("data", (value) => { serverOutput = `${serverOutput}${value}`.slice(-4096); });
   server.stderr.on("data", (value) => { serverOutput = `${serverOutput}${value}`.slice(-4096); });
 
-  const endpoint = `${baseUrl}/v1/verify/pre-execution`;
-  let started = false;
-  for (let i = 0; i < 100 && !started; i++) {
+  let endpoint;
+  for (let i = 0; i < 100 && !endpoint; i++) {
     if (server.exitCode !== null) throw new Error(`commercial verifier exited during startup (${server.exitCode})`);
-    try {
-      await responseFor(endpoint, apiKey, verifierBody, "http-bench-readiness-0001");
-      started = true;
-    } catch (error) {
-      if (String(error.message).startsWith("verification HTTP ") || String(error.message).startsWith("verification denied:")) throw error;
-      await delay(100);
-    }
+    const port = /commercial verifier listening on 127\.0\.0\.1:(\d+)/.exec(serverOutput);
+    if (port) endpoint = benchmarkEndpoint(Number(port[1]));
+    else await delay(50);
   }
-  assert.equal(started, true, `commercial verifier did not start: ${serverOutput.slice(-1000)}`);
+  assert.ok(endpoint, "commercial verifier did not bind its ephemeral IPv4 loopback port");
+  await responseFor(endpoint, apiKey, verifierBody, "http-bench-readiness-0001");
 
   const warmup = 10;
   for (let i = 0; i < warmup; i++) {
@@ -197,5 +186,4 @@ try {
   await pool?.end().catch(() => undefined);
   if (containerId) spawnSync("docker", ["rm", "--force", containerId], { stdio: "ignore", timeout: 30_000 });
   rmSync(work, { recursive: true, force: true });
-  if (proofWorkspace) rmSync(proofWorkspace, { recursive: true, force: true });
 }

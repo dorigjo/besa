@@ -26,7 +26,10 @@ export function loadCommercialVerifierConfig(env = process.env) {
   const tenantsPath = env.BESA_TENANTS_PATH;
   const port = Number(env.PORT ?? 8788);
   const databaseUrl = env.DATABASE_URL;
-  if (!Number.isSafeInteger(port) || port < 1 || port > 65_535 || !configured(databaseUrl) ||
+  const benchmarkMode = env.BESA_BENCHMARK_MODE === "1";
+  if ((configured(env.BESA_BENCHMARK_MODE) && !benchmarkMode) ||
+      (benchmarkMode && (!configured(tenantsPath) || accountMode)) ||
+      !Number.isSafeInteger(port) || (benchmarkMode ? port !== 0 : port < 1) || port > 65_535 || !configured(databaseUrl) ||
       (!configured(tenantsPath) && !accountMode) || (configured(tenantsPath) && accountMode) ||
       (!accountMode && !billingConfigured) || (billingSettings.some(configured) && !billingConfigured)) {
     throw new TypeError("configure BESA_TENANTS_PATH or complete OIDC account mode, DATABASE_URL, and either no Stripe settings or a complete sandbox configuration");
@@ -45,7 +48,7 @@ export function loadCommercialVerifierConfig(env = process.env) {
   }
 
   return Object.freeze({ port, tenantsPath, accountMode, databaseUrl, oidc: Object.freeze(oidc),
-    billingConfigured, billingOrigin,
+    billingConfigured, billingOrigin, benchmarkMode,
     priceIds: Object.freeze({ production: env.STRIPE_PRICE_PRODUCTION,
       business: env.STRIPE_PRICE_BUSINESS, infrastructure: env.STRIPE_PRICE_INFRASTRUCTURE }) });
 }

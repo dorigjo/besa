@@ -181,7 +181,10 @@ const server = http.createServer(async (req, res) => {
 server.requestTimeout = 10_000;
 server.headersTimeout = 5_000;
 server.keepAliveTimeout = 5_000;
-server.listen(port, "127.0.0.1", () => process.stdout.write(`commercial verifier listening on 127.0.0.1:${port}\n`));
+server.listen(port, "127.0.0.1", () => {
+  const address = server.address();
+  process.stdout.write(`commercial verifier listening on 127.0.0.1:${address.port}\n`);
+});
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => server.close(async () => { await pool.end(); process.exit(0); }));

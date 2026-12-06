@@ -49,7 +49,11 @@ npm run benchmark:http --prefix examples/commercial-verifier
 The benchmark starts the pinned PostgreSQL image and the real reference HTTP
 server on loopback, uses synthetic proof data and temporary keys, runs at most
 50 requests per mode, and removes its temporary database, server and proof
-files. It reports observed p50/p95/p99 latency and throughput for that host.
+files. The server binds an OS-assigned `127.0.0.1` port; the client accepts only
+the canonical loopback verification URL and rejects redirects. The child gets
+an allowlisted environment, and database credentials use a mode-restricted
+temporary Docker env file. It reports observed p50/p95/p99 latency and
+throughput for that host.
 It does not measure hosted infrastructure cost, production capacity, TLS proxy
 overhead, Stripe, external services or service-level objectives; Docker may
 need to obtain the pinned image if it is not already present locally. The
