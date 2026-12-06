@@ -2,7 +2,7 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-06",
   "repository": "dorigjo/besa",
-  "mainCommit": "11470845d3072189997c9ec3c812b8bef7fd7c35",
+  "mainCommit": "1924bfa550834c58eff584853505ea03d88ffa97",
   "package": {
     "sourceVersion": "1.4.0",
     "publishedVersion": "1.4.0",
@@ -15,9 +15,17 @@
       "status": "IMPLEMENTED_AND_VERIFIED",
       "evidence": [
         "docs/COMMERCIAL_VERIFICATION.md",
-        "docs/launch/COMMERCIAL_VERIFIER_FOLLOWUP.md"
+        "docs/launch/COMMERCIAL_VERIFIER_FOLLOWUP.md",
+        "PR #68, merged as 1924bfa550834c58eff584853505ea03d88ffa97",
+        "npm run commercial:evaluate",
+        "npm run test:receiver-audit",
+        "npm run demo:credential-isolation"
       ],
-      "limitations": ["Follow-up is an unpublished draft", "No commenters are counted as adopters"]
+      "limitations": [
+        "Follow-up is an unpublished draft",
+        "No commenters are counted as adopters",
+        "Independent external reproduction and native-control comparison remain pending"
+      ]
     },
     {
       "id": "deterministic-action-classification",
@@ -26,7 +34,8 @@
         "src/action-classification.ts",
         "src/tests/action-classification.test.ts",
         "docs/RUNTIME_ADMISSION.md",
-        "candidate test run: 377 unit tests and 58 conformance vectors passed"
+        "main merge commit dec36226fdd540a4a79a8c98236e69b2f23c7144",
+        "377 unit tests and 58 conformance vectors passed on the merged source"
       ],
       "limitations": [
         "Unreleased source API; not included in published 1.4.0",
@@ -113,17 +122,21 @@
   "validation": {
     "rootUnitTests": "370 passed",
     "conformance": "58 passed",
+    "latestMainUnitTests": "377 passed on merge commit dec36226fdd540a4a79a8c98236e69b2f23c7144; post-merge CI passed on 1924bfa550834c58eff584853505ea03d88ffa97",
     "cleanCheckout": [
       "npm ci",
       "npm run commercial:evaluate",
+      "npm run test:commercial-verifier",
       "npm run test:receiver-audit",
-      "npm run demo:credential-isolation"
+      "npm run demo:credential-isolation",
+      "npm run test:docs"
     ],
-    "latestMainCi": "NOT_OBSERVED on merge commit 11470845d3072189997c9ec3c812b8bef7fd7c35",
-    "latestMainManifestGate": "NOT_OBSERVED on merge commit 11470845d3072189997c9ec3c812b8bef7fd7c35",
-    "latestMainCodeQL": "NOT_OBSERVED on merge commit 11470845d3072189997c9ec3c812b8bef7fd7c35",
-    "latestPullRequestChecks": "PR #66 head 0067e234425e33c55317502b8378625f99b3be03 passed Node 20/22/24, container, n8n, commercial verifier, Manifest Gate, CodeQL and Pages build; Pages deploy skipped",
+    "latestMainCi": "PASS on merge commit 1924bfa550834c58eff584853505ea03d88ffa97: Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container smoke",
+    "latestMainManifestGate": "PASS on merge commit 1924bfa550834c58eff584853505ea03d88ffa97",
+    "latestMainCodeQL": "PASS on merge commit 1924bfa550834c58eff584853505ea03d88ffa97",
+    "latestPullRequestChecks": "PR #68 head 3d167883b6da75b3cd72691e0c4fd85228c218a0 passed all required checks; post-merge checks passed on 1924bfa550834c58eff584853505ea03d88ffa97; Pages deploy skipped",
     "pagesDeployment": "SKIPPED; no production deployment performed",
+    "credentialIsolationContainer": "CI PASS on PR #68 and post-merge main; local rerun unavailable because Docker Desktop Linux engine was not running",
     "realStripeSandbox": "NOT RUN",
     "externalOperatorReproduction": "PENDING",
     "latestObservedBenchmark": {
@@ -145,10 +158,16 @@
     },
     "latestAudits": {
       "rootProduction": 0,
+      "commercialVerifierProduction": 0,
       "n8nProduction": 0,
       "n8nDevelopmentAggregateEntries": 7,
       "n8nDevelopmentUnderlyingAdvisories": 3,
-      "n8nDevelopmentRemediation": "unresolved; current suggested upgrades are incompatible major changes"
+      "n8nDevelopmentRemediation": "unresolved; current suggested upgrades are incompatible major changes",
+      "openDependabotAlerts": [
+        "GHSA-g3hv-75wg-m249 (minimatch; n8n development dependency)",
+        "GHSA-c859-jr93-m5j4 (minimatch; n8n development dependency)"
+      ],
+      "npmAuditTls": "npm audit required NODE_OPTIONS=--use-system-ca in this Windows environment; TLS verification was not disabled"
     }
   }
 }
