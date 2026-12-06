@@ -16,6 +16,20 @@ CREATE TABLE IF NOT EXISTS public.besa_verification_usage (
   PRIMARY KEY (tenant_id, idempotency_key)
 );
 
+CREATE TABLE IF NOT EXISTS public.besa_verification_usage_monthly (
+  tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id),
+  usage_month date NOT NULL,
+  used_count bigint NOT NULL CHECK (used_count >= 0),
+  updated_at timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, usage_month)
+);
+
+INSERT INTO public.besa_verification_usage_monthly (tenant_id, usage_month, used_count, updated_at)
+SELECT tenant_id, usage_month, count(*)::bigint, max(created_at)
+FROM public.besa_verification_usage
+GROUP BY tenant_id, usage_month
+ON CONFLICT (tenant_id, usage_month) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS public.besa_stripe_events (
   event_id text PRIMARY KEY,
   tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id),

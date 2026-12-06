@@ -100,7 +100,11 @@ state nor proves a real-world external effect. The executor must continue to
 enforce admission independently.
 
 The Postgres usage ledger is serialized by locking the provisioned tenant row.
-It deduplicates idempotency keys and enforces a monthly maximum across service
-instances. It does not emit usage-based billing events to Stripe; account
-invoices from configured subscription Prices require sandbox validation. This
-is a technical prototype, not a financial ledger or billing accuracy claim.
+It uses a transactionally updated per-tenant/month counter for quota checks,
+backfills that counter from historical ledger rows when the schema is applied,
+and deduplicates idempotency keys across service instances. The append-only
+usage rows still grow with volume and need a reviewed retention/partitioning
+policy before high-volume production. It does not emit usage-based billing
+events to Stripe; account invoices from configured subscription Prices require
+sandbox validation. This is a technical prototype, not a financial ledger or
+billing accuracy claim.

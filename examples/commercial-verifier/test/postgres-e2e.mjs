@@ -34,6 +34,12 @@ try {
   assert.equal(ready, true, "ephemeral PostgreSQL did not become ready");
   await pool.query(COMMERCIAL_SCHEMA_SQL);
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit) VALUES ($1,'active',2)", ["tenant:integration"]);
+  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit) VALUES ($1,'active',1)", ["tenant:other"]);
+  await pool.query("INSERT INTO public.besa_verification_usage (tenant_id, usage_month, idempotency_key, request_digest, created_at) VALUES ($1,$2::date,$3,$4,$5::timestamptz)",
+    ["tenant:integration", "2026-11-01", "legacy-usage-entry-01", "b".repeat(64), "2026-11-15T00:00:00.000Z"]);
+  await pool.query(COMMERCIAL_SCHEMA_SQL);
+  assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
+    ["tenant:integration", "2026-11-01"])).rows[0].count, 1, "schema migration backfills existing usage");
   const store = new PostgresCommercialStore(pool);
   const at = new Date("2026-12-06T10:00:00.000Z");
   const candidates = Array.from({ length: 12 }, (_, index) => store.reserve({
@@ -43,6 +49,9 @@ try {
   const results = await Promise.all(candidates);
   assert.equal(results.filter((result) => result === "recorded").length, 2);
   assert.equal(results.filter((result) => result === "limit").length, 10);
+  await pool.query(COMMERCIAL_SCHEMA_SQL);
+  assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
+    ["tenant:integration", "2026-12-01"])).rows[0].count, 2, "reapplying schema does not double-count");
   const firstReserved = results.findIndex((result) => result === "recorded");
   const reservedKey = `integration-request-${String(firstReserved).padStart(4, "0")}`;
   const reservedDigest = String(firstReserved).padStart(64, "0");
@@ -52,6 +61,14 @@ try {
     requestDigest: "f".repeat(64), monthlyLimit: 99, at }), "conflict");
   assert.equal(await store.reserve({ tenantId: "tenant:missing", idempotencyKey: "integration-request-0099",
     requestDigest: "9".repeat(64), monthlyLimit: 99, at }), "inactive");
+  assert.equal(await store.reserve({ tenantId: "tenant:integration", idempotencyKey: "next-month-request-01",
+    requestDigest: "a".repeat(64), monthlyLimit: 99, at: new Date("2027-01-01T00:00:00.000Z") }), "recorded");
+  assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
+    ["tenant:integration", "2027-01-01"])).rows[0].count, 1);
+  assert.equal(await store.reserve({ tenantId: "tenant:other", idempotencyKey: reservedKey,
+    requestDigest: reservedDigest, monthlyLimit: 99, at }), "recorded");
+  assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
+    ["tenant:other", "2026-12-01"])).rows[0].count, 1);
 
   assert.equal(await store.applyEntitlementEvent({ eventId: "evt-cancel-1", eventType: "customer.subscription.deleted",
     tenantId: "tenant:integration", customerId: "cus_besa_test", created: 20, status: "canceled", at }), "applied");
@@ -62,10 +79,12 @@ try {
   assert.equal(await store.applyEntitlementEvent({ eventId: "evt-tie-active", eventType: "customer.subscription.updated",
     tenantId: "tenant:integration", customerId: "cus_besa_test", created: 20, status: "active", at }), "indeterminate");
   assert.equal(await store.stripeCustomerForTenant("tenant:integration"), undefined);
-  assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE tenant_id=$1",
-    ["tenant:integration"])).rows[0].count, 2);
+  assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE tenant_id=$1 AND usage_month=$2::date",
+    ["tenant:integration", "2026-12-01"])).rows[0].count, 2);
+  assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
+    ["tenant:integration", "2026-12-01"])).rows[0].count, 2);
   process.stdout.write(JSON.stringify({ image, concurrentRequests: 12, reservations: 2,
-    monthlyLimitFailClosed: true, idempotency: "deduplicated", cancellation: "applied",
+    monthlyLimitFailClosed: true, idempotency: "tenant-scoped", aggregateCounter: "transactional-with-legacy-backfill", cancellation: "applied",
     staleEvent: "ignored", ambiguousTimestamp: "indeterminate-fail-closed" }) + "\n");
 } finally {
   if (pool) await pool.end().catch(() => undefined);
