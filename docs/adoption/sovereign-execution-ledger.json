@@ -1,8 +1,8 @@
 {
   "ledgerVersion": 1,
-  "recordedAt": "2026-12-06",
+  "recordedAt": "2026-12-07",
   "repository": "dorigjo/besa",
-  "mainCommit": "dc8521d781558c89345aef4dd73ee0f7c3f75560",
+  "mainCommit": "94cd84471ec2e05bf01194719500448966aa8b63",
   "package": {
     "sourceVersion": "1.4.0",
     "publishedVersion": "1.4.0",
@@ -134,6 +134,22 @@
       ]
     },
     {
+      "id": "benchmark-request-isolation-and-tenant-throttling",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "PR #77 head 32953572c09be216d2b8d2b32f50e3a61c22c8c5; merged as 94cd84471ec2e05bf01194719500448966aa8b63",
+        "Authenticated tenant requests use atomic PostgreSQL per-tenant throttling; store failures fail closed",
+        "Benchmark mode cannot raise request limits; it is restricted to test configuration and uses local child-process metrics IPC",
+        "Temporary benchmark tenant config excludes plaintext disposable API keys",
+        "Regression tests cover loopback-only requests, redirect rejection, fixed limits, tenant isolation, concurrent PostgreSQL claims and fail-closed errors",
+        "Post-merge CI, CodeQL and Manifest Gate passed on 94cd84471ec2e05bf01194719500448966aa8b63"
+      ],
+      "limitations": [
+        "Process-local limits for unauthenticated routes are not a distributed edge rate limiter",
+        "Benchmark results are local synthetic measurements and do not establish hosted capacity, SLA or unit economics"
+      ]
+    },
+    {
       "id": "one-command-independent-evaluation",
       "status": "IMPLEMENTED_AND_VERIFIED",
       "evidence": [
@@ -191,15 +207,25 @@
     {
       "id": "n8n-development-dependency-audit",
       "status": "IMPLEMENTED_PARTIAL",
-      "evidence": ["Fresh npm audit on PR #72 source: 7 aggregate entries in development dependencies; root and commercial verifier production audits each reported 0"],
+      "evidence": [
+        "Clean npm ci and npm audit on Main 94cd844: 7 aggregate n8n development findings across 3 underlying advisories; root production audit has 0 findings",
+        "Locked path: @n8n/eslint-plugin-community-nodes@1.5.0 -> @typescript-eslint/typescript-estree@8.70.0 -> minimatch@10.2.6",
+        "Locked workflow path: n8n-workflow@2.50.5 -> @n8n/expression-runtime@0.41.4 -> zod@3.25.76",
+        "Tested @n8n/eslint-plugin-community-nodes@0.32.0 with non-forced npm audit fix: clean install, lint, 33 tests and pack check passed, but the plugin exports 10 fewer rules than 1.5.0; candidate was rejected and not committed",
+        "Current clean Main n8n checks: npm ci passed; lint had 0 errors and 2 warnings; test passed 33/33; pack:check passed"
+      ],
       "underlyingAdvisories": 3,
-      "limitations": ["Two open moderate Dependabot alerts are minimatch in the n8n development toolchain; Zod 3.x is pinned by current n8n dependency compatibility and the advisory has no fixed 3.x version; no safe compatible remediation was established"]
+      "limitations": [
+        "Two open moderate Dependabot alerts remain for minimatch; the safe compatible fix is blocked by exact transitive pins in the current n8n lint plugin",
+        "The Zod advisory affects the locked Zod 3 version; the current n8n workflow/expression-runtime releases still pin Zod 3, while the advisory patch is in Zod 4. No safe compatible remediation was established",
+        "The n8n audit findings are development/toolchain dependencies; development scope does not by itself prove lack of CI or build-time exposure"
+      ]
     }
   ],
   "validation": {
     "rootUnitTests": "377/377 plus 5/5 subprocess/credential-isolation/evaluation tests passed locally on PR #72 head 3d48203894fad092e08d7a2cdde554e7a4ec0a3e; post-merge CI passed on 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
     "conformance": "58 passed",
-    "latestMainUnitTests": "377/377 plus 5/5 passed on PR #72 head; post-merge CI passed on 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
+    "latestMainUnitTests": "PR #77 local candidate run: 377 core tests and 5 subprocess tests passed; post-merge CI run 47715772368 succeeded on Main 94cd84471ec2e05bf01194719500448966aa8b63",
     "cleanCheckout": [
       "npm ci",
       "npm run adoption:evaluate"
@@ -238,10 +264,10 @@
       "realOidcProvider": "NOT RUN; synthetic signed provider validation passed with openid-client",
       "realStripeSandbox": "NOT RUN"
     },
-    "latestMainCi": "PR #75 exact head fb62ea1c9aba4ae02a131985fa5ee734a19ab1a9 passed Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24 and container smoke; post-merge CI run 47710777862 passed on dc8521d781558c89345aef4dd73ee0f7c3f75560",
-    "latestMainManifestGate": "PR #75 exact-head gate passed; post-merge gate on dc8521d781558c89345aef4dd73ee0f7c3f75560 passed",
-    "latestMainCodeQL": "PR #75 exact-head CodeQL passed; post-merge CodeQL run 47710777887 passed on dc8521d781558c89345aef4dd73ee0f7c3f75560",
-    "latestPullRequestChecks": "PR #72 head 3d48203894fad092e08d7a2cdde554e7a4ec0a3e passed required CI matrix, CodeQL, Manifest Gate and Pages build; merged as 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8; post-merge CI, CodeQL and Manifest Gate passed; Pages deploy skipped",
+    "latestMainCi": "Post-merge CI run 47715772368 succeeded on exact Main commit 94cd84471ec2e05bf01194719500448966aa8b63; Node 20/22/24, n8n 20/22/24, commercial verifier, container, gateway and PostgreSQL replay steps passed where configured",
+    "latestMainManifestGate": "Post-merge Manifest Gate run 47715772312 succeeded on exact Main commit 94cd84471ec2e05bf01194719500448966aa8b63",
+    "latestMainCodeQL": "Post-merge CodeQL run 47715772373 succeeded on exact Main commit 94cd84471ec2e05bf01194719500448966aa8b63; no open CodeQL alerts observed",
+    "latestPullRequestChecks": "PR #77 head 32953572c09be216d2b8d2b32f50e3a61c22c8c5 merged as 94cd84471ec2e05bf01194719500448966aa8; post-merge CI, CodeQL and Manifest Gate succeeded; Pages deployment was not run",
     "pagesDeployment": "SKIPPED; no production deployment performed",
     "credentialIsolationContainer": "CI PASS on PR #68 and post-merge main; local rerun unavailable because Docker Desktop Linux engine was not running",
     "realStripeSandbox": "NOT RUN",
@@ -264,11 +290,12 @@
       ]
     },
     "latestHttpPostgresBenchmark": {
-      "commit": "3d48203894fad092e08d7a2cdde554e7a4ec0a3e",
-      "profile": "pool-tuning",
+      "commit": "32953572c09be216d2b8d2b32f50e3a61c22c8c5",
+      "profile": "full-and-pool-tuning",
       "samplesPerRun": 100,
       "repeatsPerWorkload": 2,
-      "workloads": 12,
+      "fullProfileRuns": 56,
+      "poolTuningRuns": 12,
       "errors": 0,
       "maximumWorkers": 64,
       "limitations": [
@@ -282,7 +309,7 @@
       "n8nProduction": 0,
       "n8nDevelopmentAggregateEntries": 7,
       "n8nDevelopmentUnderlyingAdvisories": 3,
-      "n8nDevelopmentRemediation": "unresolved; current suggested upgrades are incompatible major changes",
+      "n8nDevelopmentRemediation": "unresolved; minimatch fix requires compatible upstream lint-plugin dependency updates; zod has no patched v3 and n8n workflow still pins zod 3; tested plugin downgrade to 0.32.0 removes 10 lint rules and was rejected",
       "openDependabotAlerts": [
         "GHSA-g3hv-75wg-m249 (minimatch; n8n development dependency)",
         "GHSA-c859-jr93-m5j4 (minimatch; n8n development dependency)"
@@ -306,7 +333,7 @@
         "Verify manifest and policy",
         "Analyze JavaScript and TypeScript"
       ],
-      "observedAt": "2026-12-06"
+      "observedAt": "2026-12-07"
     }
   }
 }
