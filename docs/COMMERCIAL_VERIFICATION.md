@@ -66,9 +66,14 @@ npm run benchmark
 node scripts/commercial-economics.mjs
 ```
 
-The calculator uses the current reference benchmark p50 as an editable default,
-rounds duration up to a millisecond and applies AWS Lambda request and x86
-GB-second list prices. Values are compute-and-request-only. They omit all
+The calculator uses the last recorded full-action verification p50 as an
+editable default, rounds duration up to a millisecond and applies AWS Lambda
+request and x86 GB-second list prices. The 2026-12-06 run on Node.js 24.22.2,
+Windows x64, Intel Core i3-1005G1, measured p50 2,194.53 microseconds
+(2.19453 ms), p95 3,851.28 microseconds, and p99 4,197.36 microseconds over
+250 samples after 100 warmups. This local synchronous CPU benchmark is not an
+HTTP throughput, hosted latency, or service-cost measurement. Values are
+compute-and-request-only. They omit all
 major service costs including Postgres, network/API gateway, cold starts,
 security operations, Stripe fees and human support; they cannot establish 95%
 gross margin. Set `BESA_VERIFY_MS`, `BESA_LAMBDA_MEMORY_MB`,

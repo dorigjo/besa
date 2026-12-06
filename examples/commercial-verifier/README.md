@@ -12,10 +12,27 @@ Stripe sandbox with a webhook endpoint secret and configured sandbox Prices.
 No live Stripe key is accepted. Tests use synthetic signatures and a pinned
 PostgreSQL container; they do not call Stripe or charge a payment method.
 
+For an evaluation that needs no Docker, database, Stripe account, or secrets,
+run this from the BESA repository root:
+
 ```sh
-npm ci --ignore-scripts
-npm test
-npm run test:postgres
+npm run commercial:evaluate
+```
+
+It clean-installs this example's pinned dependencies, generates temporary
+test-only keys, verifies an admission and linked execution evidence with the
+published BESA 1.4.0 SDK, and prints a small JSON report. This package's
+published proof fixture does not include a delegation chain; multi-hop
+delegation verification remains covered separately by the repository's
+source-level tests. The evaluation also checks modified-request rejection,
+tenant trust isolation, and usage idempotency. Temporary evidence and keys
+are deleted before exit. The result is a local fixture-backed evaluation, not
+an external operator or a live service; `authorizedNow` and
+`externalEffectVerified` remain false.
+
+```sh
+npm run test:commercial-verifier
+npm run test:commercial-verifier:postgres
 ```
 
 The API binds only to `127.0.0.1`. Before starting it, provision a PostgreSQL
