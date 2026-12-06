@@ -23,7 +23,7 @@
     "test:receiver-audit": "npm run build && node scripts/receiver-audit-e2e.mjs",
     "test:commercial-verifier": "npm run build && npm ci --ignore-scripts --prefix examples/commercial-verifier && npm test --prefix examples/commercial-verifier",
     "test:commercial-verifier:postgres": "npm run test:postgres --prefix examples/commercial-verifier",
-    "commercial:evaluate": "npm ci --ignore-scripts --prefix examples/commercial-verifier && npm run evaluate --prefix examples/commercial-verifier",
+    "commercial:evaluate": "npm run build && npm ci --ignore-scripts --prefix examples/commercial-verifier && npm run evaluate --prefix examples/commercial-verifier",
     "benchmark": "npm run build && node dist/benchmark.js",
     "commercial:economics": "node scripts/commercial-economics.mjs",
     "traction": "node scripts/traction-report.mjs",

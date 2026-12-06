@@ -19,12 +19,11 @@ run this from the BESA repository root:
 npm run commercial:evaluate
 ```
 
-It clean-installs this example's pinned dependencies, generates temporary
-test-only keys, verifies an admission and linked execution evidence with the
-published BESA 1.4.0 SDK, and prints a small JSON report. This package's
-published proof fixture does not include a delegation chain; multi-hop
-delegation verification remains covered separately by the repository's
-source-level tests. The evaluation also checks modified-request rejection,
+It builds the local proof producer, clean-installs this example's pinned
+dependencies, and generates temporary test-only keys. The commercial verifier
+then verifies a two-hop delegated admission plus linked execution evidence
+using the published BESA 1.4.0 SDK. The JSON report states the delegation-hop
+count. The evaluation also checks modified-request rejection,
 tenant trust isolation, and usage idempotency. Temporary evidence and keys
 are deleted before exit. The result is a local fixture-backed evaluation, not
 an external operator or a live service; `authorizedNow` and
