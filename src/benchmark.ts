@@ -31,6 +31,15 @@ function readIterations(): number {
   return iterations;
 }
 
+function readThroughputOperations(): number {
+  const raw = process.env.BESA_BENCHMARK_THROUGHPUT_OPERATIONS ?? "2000";
+  const operations = Number(raw);
+  if (!Number.isSafeInteger(operations) || operations < 100 || operations > 100_000) {
+    throw new Error("BESA_BENCHMARK_THROUGHPUT_OPERATIONS must be an integer from 100 to 100000");
+  }
+  return operations;
+}
+
 function percentile(values: number[], percentileValue: number): number {
   const index = Math.min(
     values.length - 1,
@@ -158,6 +167,33 @@ const evidence = createActionEvidence(
   issuer,
 );
 
+function verifyFullAction(): void {
+  verifyActionDelegation([delegation], action, trustStore, AT);
+  verifyActionCapability(capability, action, trustStore, AT);
+  verifyActionEvidence(
+    evidence,
+    { action, capability, result, trustStore, receiptHash: null },
+    AT,
+  );
+}
+
+function measureThroughput(operationCount: number, operation: () => void): {
+  operationCount: number;
+  elapsedMs: number;
+  operationsPerSecond: number;
+} {
+  for (let index = 0; index < WARMUP_ITERATIONS; index += 1) operation();
+  const startedAt = process.hrtime.bigint();
+  for (let index = 0; index < operationCount; index += 1) operation();
+  const elapsedNs = Number(process.hrtime.bigint() - startedAt);
+  const elapsedMs = elapsedNs / 1_000_000;
+  return {
+    operationCount,
+    elapsedMs: Number(elapsedMs.toFixed(3)),
+    operationsPerSecond: Number((operationCount / (elapsedNs / 1_000_000_000)).toFixed(2)),
+  };
+}
+
 const iterations = readIterations();
 const results = [
   measure("canonicalize", iterations, () => {
@@ -172,16 +208,9 @@ const results = [
   measure("admitAction", iterations, () => {
     admitAction(action, policy, AT);
   }),
-  measure("fullActionVerification", iterations, () => {
-    verifyActionDelegation([delegation], action, trustStore, AT);
-    verifyActionCapability(capability, action, trustStore, AT);
-    verifyActionEvidence(
-      evidence,
-      { action, capability, result, trustStore, receiptHash: null },
-      AT,
-    );
-  }),
+  measure("fullActionVerification", iterations, verifyFullAction),
 ];
+const throughput = measureThroughput(readThroughputOperations(), verifyFullAction);
 
 console.log(
   JSON.stringify(
@@ -194,8 +223,9 @@ console.log(
       warmupIterations: WARMUP_ITERATIONS,
       operationsPerSample: OPERATIONS_PER_SAMPLE,
       methodology:
-        "Synchronous operations are warmed, then timed with process.hrtime.bigint in batches of ten; results are microseconds per operation.",
+        "Synchronous operations are warmed, then timed with process.hrtime.bigint in batches of ten; latency results are microseconds per operation. Throughput is a separate single-process sequential run and excludes HTTP, persistence, replay state, and concurrent requests.",
       results,
+      fullActionVerificationThroughput: throughput,
     },
     null,
     2,
