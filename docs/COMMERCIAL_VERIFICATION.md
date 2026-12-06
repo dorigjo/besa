@@ -15,9 +15,11 @@ authority, executor-context, audience, policy and validity checks. It reports
 machine-readable results and never returns `authorizedNow: true`.
 
 PostgreSQL transactions serialize usage under a tenant row lock, enforce a
-monthly limit, deduplicate a tenant-scoped idempotency key, and reject a changed
-request digest under the same key. Stripe sandbox Checkout and customer portal
-sessions use server-side Price IDs and test-mode credentials. Signed webhook
+monthly limit using a transactional per-tenant/month counter, deduplicate a
+tenant-scoped idempotency key, and reject a changed request digest under the
+same key. The schema backfills monthly counters from the existing usage ledger
+and leaves that ledger as the idempotency/audit record. Stripe sandbox Checkout
+and customer portal sessions use server-side Price IDs and test-mode credentials. Signed webhook
 events are deduplicated and update entitlements only when their event time is
 newer; equal-time conflicting states become `indeterminate`, which denies
 verification. Cancellation and payment failure revoke the active entitlement.
@@ -66,22 +68,30 @@ npm run benchmark
 node scripts/commercial-economics.mjs
 ```
 
-The calculator uses the last recorded full-action verification p50 as an
-editable default, rounds duration up to a millisecond and applies AWS Lambda
-request and x86 GB-second list prices. The 2026-12-06 run on Node.js 24.22.2,
-Windows x64, Intel Core i3-1005G1, measured p50 2,194.53 microseconds
-(2.19453 ms), p95 3,851.28 microseconds, and p99 4,197.36 microseconds over
-250 samples after 100 warmups. This local synchronous CPU benchmark is not an
-HTTP throughput, hosted latency, or service-cost measurement. Values are
-compute-and-request-only. They omit all
-major service costs including Postgres, network/API gateway, cold starts,
-security operations, Stripe fees and human support; they cannot establish 95%
-gross margin. Set `BESA_VERIFY_MS`, `BESA_LAMBDA_MEMORY_MB`,
-`BESA_LAMBDA_GB_SECOND_USD`, and `BESA_LAMBDA_REQUEST_PER_MILLION_USD` to run a
-different transparent scenario. The per-request COGS allowances in the output
-show the maximum cost under a 5% COGS target at the
-illustrative $499, $2,499 and $9,999 monthly prices, before actual fixed and
-variable service expenses are known.
+The recorded local run used Node.js 24.22.2, Windows x64, Intel Core i3-1005G1,
+1,000 samples after 100 warmups: full-action verification p50 2,230.48
+microseconds, p95 4,328.85 microseconds, p99 6,335.52 microseconds. The
+calculator's default duration uses the measured p50 and rounds up to 3 billed
+milliseconds. Re-run `npm run benchmark` for an environment-specific value.
+
+The calculator rounds the measured p50 up to a millisecond and applies AWS
+Lambda request and x86 GB-second list prices. This local synchronous CPU
+benchmark is not an HTTP throughput, hosted latency, or service-cost
+measurement. Values are compute-and-request-only. They omit major service costs
+including PostgreSQL, network/API gateway, cold starts, security operations,
+Stripe fees, and human support; they cannot establish 95% gross margin. Set
+`BESA_VERIFY_MS`, `BESA_LAMBDA_MEMORY_MB`, `BESA_LAMBDA_GB_SECOND_USD`, and
+`BESA_LAMBDA_REQUEST_PER_MILLION_USD` to run a different transparent scenario.
+The per-request COGS allowances in the output show the maximum cost under a 5%
+COGS target at the illustrative $499, $2,499, and $9,999 monthly prices, before
+actual fixed and variable service expenses are known.
+
+At that input, estimated compute-plus-request cost is $0.000206 per 1,000,
+$0.020625 per 100,000, $0.20625 per 1 million, and $20.625001 per 100 million
+monthly verifications. These are arithmetic scenario outputs, not measured
+service COGS; they omit PostgreSQL, network/API gateway, cold starts, logging,
+monitoring, billing fees, support, and taxes. The 100-million figure is
+especially not evidence that the reference service sustains that volume.
 
 The 2026-12-06 list-price inputs are from [AWS Lambda Pricing](https://aws.amazon.com/lambda/pricing/)
 and [AWS Lambda 1ms billing granularity](https://aws.amazon.com/about-aws/whats-new/2020/12/aws-lambda-changes-duration-billing-granularity-from-100ms-to-1ms/).

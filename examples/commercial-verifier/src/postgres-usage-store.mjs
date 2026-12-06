@@ -48,12 +48,18 @@ export class PostgresCommercialStore {
         return existing.rows[0].request_digest === requestDigest ? "duplicate" : "conflict";
       }
 
+      const month = monthStart(at);
+      await client.query(
+        "INSERT INTO public.besa_verification_usage_monthly (tenant_id, usage_month, used_count, updated_at) VALUES ($1, $2::date, 0, $3::timestamptz) ON CONFLICT (tenant_id, usage_month) DO NOTHING",
+        [tenantId, month, at.toISOString()],
+      );
       const usage = await client.query(
-        "SELECT count(*)::bigint AS count FROM public.besa_verification_usage WHERE tenant_id = $1 AND usage_month = $2::date",
-        [tenantId, monthStart(at)],
+        "SELECT used_count FROM public.besa_verification_usage_monthly WHERE tenant_id = $1 AND usage_month = $2::date FOR UPDATE",
+        [tenantId, month],
       );
       const cap = BigInt(tenant.monthly_limit ?? monthlyLimit);
-      if (BigInt(usage.rows?.[0]?.count ?? 0) >= cap) {
+      if (!usage.rows?.length) throw new Error("monthly usage counter missing after initialization");
+      if (BigInt(usage.rows[0].used_count) >= cap) {
         await client.query("COMMIT");
         open = false;
         return "limit";
@@ -61,7 +67,11 @@ export class PostgresCommercialStore {
 
       await client.query(
         "INSERT INTO public.besa_verification_usage (tenant_id, usage_month, idempotency_key, request_digest, created_at) VALUES ($1, $2::date, $3, $4, $5::timestamptz)",
-        [tenantId, monthStart(at), idempotencyKey, requestDigest, at.toISOString()],
+        [tenantId, month, idempotencyKey, requestDigest, at.toISOString()],
+      );
+      await client.query(
+        "UPDATE public.besa_verification_usage_monthly SET used_count = used_count + 1, updated_at = $3::timestamptz WHERE tenant_id = $1 AND usage_month = $2::date",
+        [tenantId, month, at.toISOString()],
       );
       await client.query("COMMIT");
       open = false;
