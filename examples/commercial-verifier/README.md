@@ -13,9 +13,12 @@ No live Stripe key is accepted. Tests use synthetic signatures and a pinned
 PostgreSQL container; they do not call Stripe or charge a payment method.
 
 For an evaluation that needs no Docker, database, Stripe account, or secrets,
-run this from the BESA repository root:
+install the repository dependencies once, then run this from the BESA
+repository root. The command builds the local proof producer and installs the
+commercial example's pinned dependencies:
 
 ```sh
+npm ci
 npm run commercial:evaluate
 ```
 
