@@ -41,11 +41,15 @@ test("legacy operator mode still requires complete Stripe sandbox settings", () 
 
 test("ephemeral listener ports are restricted to explicit static-tenant benchmark mode", () => {
   const benchmark = {
+    NODE_ENV: "test",
     PORT: "0", BESA_BENCHMARK_MODE: "1", DATABASE_URL: "postgres://besa:test@127.0.0.1:54321/besa_benchmark",
     BESA_TENANTS_PATH: "tenants.json", STRIPE_SECRET_KEY: "sk_test_only",
     STRIPE_WEBHOOK_SECRET: "whsec_test_only", BESA_BILLING_RETURN_ORIGIN: "https://billing.example.test",
   };
   assert.equal(loadCommercialVerifierConfig(benchmark).benchmarkMode, true);
+  assert.throws(() => loadCommercialVerifierConfig({ ...benchmark, NODE_ENV: "production" }), /configure/);
+  const { NODE_ENV: _ignored, ...benchmarkWithoutNodeEnv } = benchmark;
+  assert.throws(() => loadCommercialVerifierConfig(benchmarkWithoutNodeEnv), /configure/);
   assert.equal(loadCommercialVerifierConfig(benchmark).benchmarkPoolMax, 10);
   assert.equal(loadCommercialVerifierConfig({ ...benchmark, BESA_BENCHMARK_POOL_MAX: "20" }).benchmarkPoolMax, 20);
   for (const BESA_BENCHMARK_POOL_MAX of ["0", "65", "1.5", "invalid"]) {

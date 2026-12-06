@@ -39,10 +39,11 @@ billing routes fail closed as not configured. Its
 optional Stripe meter-event outbox is written transactionally with usage
 reservations and delivered by a bounded, one-shot sandbox-only worker using
 stable identifiers. PostgreSQL tests cover transactional enqueue, concurrent
-worker leases, and retries; tests do not contact Stripe. No real Stripe sandbox
-account has been exercised, and the sample does not reconcile asynchronous
-meter-processing errors or prove invoice inclusion. The monthly quota remains
-a hard limit. No production service, customer tenant or payment was created.
+worker leases, retries, and signed asynchronous meter-error report handling;
+tests do not contact Stripe. No real Stripe sandbox account has been exercised,
+and sampled error reports do not prove complete invoice inclusion or settlement.
+The monthly quota remains a hard limit. No production service, customer tenant
+or payment was created.
 
 OIDC account mode uses one-time state, PKCE, nonce, short `max_age`, a
 browser-bound Secure/HttpOnly state cookie, same-origin CSRF checks, hashed
@@ -52,12 +53,16 @@ provider. The workspace-control audit table rejects ordinary update/delete/
 truncate statements, but database owners can change triggers or schema; this
 is not an externally immutable or cryptographically signed audit log.
 
-The API binds only to loopback and has a process-local per-address abuse
-limit. That limiter is not distributed. Public deployment would require an
-operator's TLS, network protection, durable database, secret management,
-monitoring, restore drills, and a distributed rate limit. OIDC provider trust,
-organizational verification, root-key legitimacy, and cross-replica
-session/rate-limit operations remain deployment responsibilities. Tenant
+The API binds only to loopback. Authenticated verification requests use an
+atomic PostgreSQL tenant bucket (120 requests per database-clock UTC minute by
+default), shared across replicas and fail-closed on store errors. The
+unauthenticated and OIDC account-route source-address limiter remains
+process-local; public deployments still need a trusted edge limiter for those
+routes, especially behind a proxy. Deployment also requires operator TLS,
+network protection, durable database, secret management, monitoring, and
+restore drills. OIDC provider trust, organizational verification, root-key
+legitimacy, and cross-replica session controls remain deployment
+responsibilities. Tenant
 configuration rotation and revocation are owner-controlled operations in the
 reference account path, and deployment responsibilities in static mode. This
 work does not alter action replay semantics: evidence verification is historical and does
@@ -160,8 +165,10 @@ handles customer data or payments, the operator must at minimum:
   reviewed control path; verify issuer/key ownership out of band and support
   rotation/revocation. Evidence senders must not choose tenant trust.
 - Put the API behind TLS and network protections; use managed secrets, rotate
-  API credentials, apply a distributed abuse/rate limit, and test tenant
-  isolation under concurrent requests.
+  API credentials, add a trusted edge rate limit for unauthenticated and OIDC
+  account routes, and test tenant isolation under concurrent requests. The
+  reference PostgreSQL tenant limiter applies only to authenticated verifier
+  API requests.
 - Operate PostgreSQL with least-privilege credentials, encrypted backups,
   restore testing, migration/rollback procedures, retention limits, and
   capacity/availability monitoring. The sample ledger grows with volume.

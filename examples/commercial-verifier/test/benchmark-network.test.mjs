@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import test from "node:test";
 import { benchmarkEndpoint, createBenchmarkServerEnvironment, fetchBenchmarkTarget,
-  validateBenchmarkEndpoint } from "../src/benchmark-network.mjs";
+  serializeBenchmarkTenants, validateBenchmarkEndpoint } from "../src/benchmark-network.mjs";
 
 test("benchmark target accepts only a canonical IPv4 loopback endpoint", () => {
   const target = benchmarkEndpoint(43127);
@@ -56,7 +56,7 @@ test("benchmark server gets only synthetic allowlisted settings and a local data
   const env = createBenchmarkServerEnvironment({ port: 0,
     databaseUrl: "postgres://besa:synthetic@127.0.0.1:54321/besa_benchmark",
     tenantsPath: "C:/temporary/tenants.json", systemRoot: "C:/Windows" });
-  assert.deepEqual(Object.keys(env).sort(), ["BESA_BENCHMARK_MODE", "BESA_BILLING_RETURN_ORIGIN",
+  assert.deepEqual(Object.keys(env).sort(), ["BESA_BENCHMARK_MODE", "BESA_BILLING_RETURN_ORIGIN", "NODE_ENV",
     "BESA_BENCHMARK_POOL_MAX", "BESA_TENANTS_PATH", "DATABASE_URL", "PORT", "STRIPE_SECRET_KEY",
     "STRIPE_WEBHOOK_SECRET", "SystemRoot"].sort());
   assert.equal(env.STRIPE_SECRET_KEY, "sk_test_benchmark_only");
@@ -73,4 +73,17 @@ test("benchmark server gets only synthetic allowlisted settings and a local data
   assert.throws(() => createBenchmarkServerEnvironment({ port: 0,
     databaseUrl: "postgres://u:p@127.0.0.1:54321/besa_benchmark",
     tenantsPath: "C:/temporary/tenants.json", poolMax: 65 }), TypeError);
+});
+
+test("benchmark tenant files contain hashes but never the disposable bearer keys", () => {
+  const key = "benchmark_0123456789abcdefghijklmnopqrstuv";
+  const serialized = serializeBenchmarkTenants([{ id: "http-bench-demo", apiKey: key,
+    apiKeySha256: "a".repeat(64), monthlyLimit: 100, verification: { synthetic: true }, metered: false }]);
+  const [tenant] = JSON.parse(serialized);
+  assert.equal(tenant.apiKey, undefined);
+  assert.equal(tenant.metered, undefined);
+  assert.equal(tenant.apiKeySha256, "a".repeat(64));
+  assert.equal(serialized.includes(key), false);
+  assert.throws(() => serializeBenchmarkTenants([{ id: "bad", apiKey: "real-ish", apiKeySha256: "a".repeat(64) }]),
+    /benchmark tenant configuration is invalid/);
 });

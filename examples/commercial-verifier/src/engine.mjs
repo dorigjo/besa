@@ -74,9 +74,13 @@ function requestEnvelope(body) {
     Object.hasOwn(execution, "evidence");
 }
 
-export function createVerificationEngine({ tenants, usageStore, resolveTenant, clock = () => new Date(), benchmarkMetrics }) {
+export function createVerificationEngine({ tenants, usageStore, resolveTenant, tenantRateLimiter,
+  clock = () => new Date(), benchmarkMetrics }) {
   if (resolveTenant !== undefined && typeof resolveTenant !== "function") {
     throw new TypeError("resolveTenant must be a function");
+  }
+  if (tenantRateLimiter !== undefined && typeof tenantRateLimiter !== "function") {
+    throw new TypeError("tenantRateLimiter must be a function");
   }
   const configuredTenants = resolveTenant ? [] : validateTenants(tenants);
   if (!usageStore || typeof usageStore.reserve !== "function") {
@@ -97,6 +101,15 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, c
         return { status: 503, body: { valid: false, reasonCode: "API_KEY_STORE_UNAVAILABLE" } };
       }
       if (!tenant) return { status: 401, body: { valid: false, reasonCode: "API_KEY_INVALID" } };
+      if (tenantRateLimiter) {
+        let allowed;
+        try { allowed = await tenantRateLimiter({ tenantId: tenant.id }); }
+        catch { return { status: 503, body: { valid: false, reasonCode: "TENANT_RATE_LIMIT_STORE_UNAVAILABLE" } }; }
+        if (typeof allowed !== "boolean") {
+          return { status: 503, body: { valid: false, reasonCode: "TENANT_RATE_LIMIT_STATE_INVALID" } };
+        }
+        if (!allowed) return { status: 429, body: { valid: false, reasonCode: "TENANT_RATE_LIMITED" } };
+      }
       if (!IDEMPOTENCY_KEY.test(idempotencyKey ?? "")) {
         return { status: 400, body: { valid: false, reasonCode: "IDEMPOTENCY_KEY_INVALID" } };
       }

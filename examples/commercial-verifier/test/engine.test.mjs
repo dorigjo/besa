@@ -173,3 +173,35 @@ test("bad token, invalid idempotency key and ambiguous JSON fail before metering
   assert.equal(duplicateJson.body.reasonCode, "JSON_INVALID");
   assert.equal(store.counts.size, 0);
 });
+
+test("tenant rate limiting is authenticated, fail-closed, and precedes parsing and metering", async () => {
+  const store = new MemoryUsageStore();
+  const tenants = [{ id: "tenant-rate", apiKeySha256: tenantApiKeyHash(apiKey),
+    monthlyLimit: 10, verification: {} }];
+  const claims = [];
+  const engine = createVerificationEngine({ tenants, usageStore: store,
+    tenantRateLimiter: async ({ tenantId }) => { claims.push(tenantId); return false; } });
+  const limited = await engine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "rate-limit-request-01", rawBody: Buffer.from("not json") });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.body.reasonCode, "TENANT_RATE_LIMITED");
+  assert.deepEqual(claims, ["tenant-rate"]);
+  assert.equal(store.reservations.length, 0, "limited requests must stop before JSON parsing and billing reservation");
+
+  const unauthorized = await engine.verify({ authorization: "Bearer wrong",
+    idempotencyKey: "rate-limit-request-02", rawBody: Buffer.from("not json") });
+  assert.equal(unauthorized.status, 401);
+  assert.deepEqual(claims, ["tenant-rate"], "invalid credentials do not claim a tenant bucket");
+
+  for (const [limiter, code] of [
+    [async () => { throw new Error("database details must not escape"); }, "TENANT_RATE_LIMIT_STORE_UNAVAILABLE"],
+    [async () => undefined, "TENANT_RATE_LIMIT_STATE_INVALID"],
+  ]) {
+    const failing = createVerificationEngine({ tenants, usageStore: store, tenantRateLimiter: limiter });
+    const result = await failing.verify({ authorization: `Bearer ${apiKey}`,
+      idempotencyKey: "rate-limit-request-03", rawBody: Buffer.from("not json") });
+    assert.equal(result.status, 503);
+    assert.equal(result.body.reasonCode, code);
+  }
+  assert.equal(store.reservations.length, 0, "limiter failures fail closed before usage reservation");
+});

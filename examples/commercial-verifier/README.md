@@ -50,13 +50,19 @@ npm run benchmark:http --prefix examples/commercial-verifier
 
 The benchmark starts the pinned PostgreSQL image and the real reference HTTP
 server on loopback, uses in-memory synthetic proof data and disposable keys,
-and removes its temporary database and files. By default it runs 150 requests
+and removes its temporary database and files. By default it runs 100 requests
 per trial with 20 warm-up requests, three repeats, concurrency 1/2/4/8/16/32/64,
 same-tenant and 64-independent-tenant workloads, and metered/unmetered paths.
+Each measured run uses a fresh loopback child process and still enforces the
+normal per-client and per-tenant request caps; benchmark mode cannot raise those
+limits. The mode is accepted only with `NODE_ENV=test`, an ephemeral listener
+port and a database pinned to IPv4 loopback. The temporary server tenant file
+contains allowlisted verification data and API-key hashes only; disposable
+bearer keys remain in benchmark-process memory.
 Each workload reports p50/p95/p99 latency, throughput, bounded application
 CPU/RSS/event-loop and SQL-phase timings, pool wait, sampled PostgreSQL active
 and lock-wait counts, and Docker database resource snapshots. Set
-`BESA_HTTP_BENCH_SAMPLES` to 100-1000 and
+`BESA_HTTP_BENCH_SAMPLES` to 50-100 and
 `BESA_HTTP_BENCH_REPEATS` to 2-5 to adjust the bounded workload. Set
 `BESA_HTTP_BENCH_POOL_SIZE` to 1-64 to compare benchmark-only PostgreSQL pool
 sizes; the normal service pool remains fixed at 10. The server
@@ -181,15 +187,25 @@ blocks verification). Subscription cancellation and payment-failure events
 remove the active entitlement. A later trusted subscription update is needed
 to restore it.
 
+Authenticated verification requests also claim one of 120 requests per tenant
+per database-clock UTC minute in PostgreSQL before JSON parsing, metering, or
+cryptographic verification. This shared tenant bucket applies across service
+replicas and fails closed if PostgreSQL is unavailable. The limit is a
+reference default, not a plan entitlement or a substitute for edge DDoS
+controls. Unauthenticated requests and account/OIDC routes still use the
+process-local source-address limiter; deployments behind a proxy need a
+trusted edge limiter because the service does not trust forwarded client-IP
+headers.
+
 The OIDC account path is a self-hosted reference implementation, not a
 production-ready public signup service. It has no email verification beyond
 the configured OIDC provider's claims, organization verification, invite or
 multi-member administration, external identity-proofing, automated key
 provenance checks, migration runner, hosted deployment, production monitoring,
-distributed rate limiter, or account recovery workflow. The process-local
-rate limit is not effective across replicas. Trust ownership and legal
-organization authority remain operator responsibilities. The monthly quota
-remains a hard cap. The audit table rejects normal update/delete/truncate
+or account recovery workflow. Its IP-based account and unauthenticated-request
+limit is process-local and not effective across replicas. Trust ownership and
+legal organization authority remain operator responsibilities. The monthly
+quota remains a hard cap. The audit table rejects normal update/delete/truncate
 operations, but a database owner or superuser can alter the schema or disable
 triggers; it is not cryptographic or externally immutable evidence.
 
