@@ -2,7 +2,7 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-06",
   "repository": "dorigjo/besa",
-  "mainCommit": "6da940872dfe5cd0cb55fc0b7168939ae5ea5871",
+  "mainCommit": "491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
   "package": {
     "sourceVersion": "1.4.0",
     "publishedVersion": "1.4.0",
@@ -75,12 +75,33 @@
     {
       "id": "commercial-reference-evaluation",
       "status": "IMPLEMENTED_AND_VERIFIED",
-      "evidence": ["npm run commercial:evaluate", "examples/commercial-verifier/README.md"],
+      "evidence": [
+        "npm run commercial:evaluate",
+        "examples/commercial-verifier/README.md",
+        "PR #72 merged as 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
+        "Commercial verifier tests: 36/36",
+        "Pinned PostgreSQL HTTP benchmark: 12 pool-tuning runs, 100 requests/run, 2 repeats, zero errors"
+      ],
       "limitations": [
         "Fixture-backed local evaluation, not a hosted service",
-        "OIDC account-management and proof-of-possession trust-enrollment reference path is available only in the unmerged candidate worktree",
+        "OIDC account-management and proof-of-possession trust-enrollment path is merged, but no real provider has been configured",
         "OIDC identity proves control of an issuer/subject, not legal organization ownership; trust-key legitimacy still requires out-of-band verification",
         "Historical verification does not authorize current execution or consume replay state"
+      ]
+    },
+    {
+      "id": "benchmark-codeql-remediation",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "PR #72; commit 3d48203894fad092e08d7a2cdde554e7a4ec0a3e; merge 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
+        "CodeQL exact-head run 47705538959 passed; post-merge CodeQL run 47705893722 passed",
+        "Benchmark metrics HTTP route removed; local child stdin/stdout IPC used instead",
+        "Loopback-only HTTP target and redirect rejection tests passed",
+        "Benchmark probe confirmed /__benchmark/metrics returns 404"
+      ],
+      "limitations": [
+        "Benchmark fixture uses synthetic proof material and disposable keys only",
+        "Metrics IPC is local to the benchmark parent/child process; benchmark mode is not a production isolation or sandbox guarantee"
       ]
     },
     {
@@ -141,15 +162,15 @@
     {
       "id": "n8n-development-dependency-audit",
       "status": "IMPLEMENTED_PARTIAL",
-      "evidence": ["npm audit reports 7 aggregate entries in dev dependencies; npm audit --omit=dev reports 0"],
+      "evidence": ["Fresh npm audit on PR #72 source: 7 aggregate entries in development dependencies; root and commercial verifier production audits each reported 0"],
       "underlyingAdvisories": 3,
-      "limitations": ["Findings are in the development toolchain; compatible remediation is not established"]
+      "limitations": ["Two open moderate Dependabot alerts are minimatch in the n8n development toolchain; Zod 3.x is pinned by current n8n dependency compatibility and the advisory has no fixed 3.x version; no safe compatible remediation was established"]
     }
   ],
   "validation": {
-    "rootUnitTests": "377 passed on PR #70 final head; post-merge CI passed on main",
+    "rootUnitTests": "377/377 plus 5/5 subprocess/credential-isolation/evaluation tests passed locally on PR #72 head 3d48203894fad092e08d7a2cdde554e7a4ec0a3e; post-merge CI passed on 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
     "conformance": "58 passed",
-    "latestMainUnitTests": "377 passed on PR #70 final head fee309f29078ec9e1863fdf3f7fafaae77abecb2; post-merge CI passed on 821d170e926715d3fb4d0d64c9fae740575d8ee7",
+    "latestMainUnitTests": "377/377 plus 5/5 passed on PR #72 head; post-merge CI passed on 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
     "cleanCheckout": [
       "npm ci",
       "npm run adoption:evaluate"
@@ -188,10 +209,10 @@
       "realOidcProvider": "NOT RUN; synthetic signed provider validation passed with openid-client",
       "realStripeSandbox": "NOT RUN"
     },
-    "latestMainCi": "PASS on merge commit 821d170e926715d3fb4d0d64c9fae740575d8ee7: Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container smoke",
-    "latestMainManifestGate": "PASS on merge commit 821d170e926715d3fb4d0d64c9fae740575d8ee7",
-    "latestMainCodeQL": "PASS on merge commit 821d170e926715d3fb4d0d64c9fae740575d8ee7",
-    "latestPullRequestChecks": "PR #70 final head fee309f29078ec9e1863fdf3f7fafaae77abecb2 passed CI, Manifest Gate, and CodeQL; merged as 821d170e926715d3fb4d0d64c9fae740575d8ee7; post-merge CI, Manifest Gate, and CodeQL passed; Pages deploy skipped",
+    "latestMainCi": "PASS on merge commit 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8: Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container smoke",
+    "latestMainManifestGate": "PASS on merge commit 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
+    "latestMainCodeQL": "PASS on merge commit 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
+    "latestPullRequestChecks": "PR #72 head 3d48203894fad092e08d7a2cdde554e7a4ec0a3e passed required CI matrix, CodeQL, Manifest Gate and Pages build; merged as 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8; post-merge CI, CodeQL and Manifest Gate passed; Pages deploy skipped",
     "pagesDeployment": "SKIPPED; no production deployment performed",
     "credentialIsolationContainer": "CI PASS on PR #68 and post-merge main; local rerun unavailable because Docker Desktop Linux engine was not running",
     "realStripeSandbox": "NOT RUN",
@@ -211,6 +232,19 @@
       "limitations": [
         "Core-operation benchmark only; not HTTP, PostgreSQL, concurrent hosted throughput, or service capacity",
         "Infrastructure cost and gross margin remain unmeasured"
+      ]
+    },
+    "latestHttpPostgresBenchmark": {
+      "commit": "3d48203894fad092e08d7a2cdde554e7a4ec0a3e",
+      "profile": "pool-tuning",
+      "samplesPerRun": 100,
+      "repeatsPerWorkload": 2,
+      "workloads": 12,
+      "errors": 0,
+      "maximumWorkers": 64,
+      "limitations": [
+        "Single local Windows host and ephemeral pinned PostgreSQL container",
+        "No hosted capacity, production SLA, service cost, or gross margin established"
       ]
     },
     "latestAudits": {
