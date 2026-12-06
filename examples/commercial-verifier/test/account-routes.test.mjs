@@ -7,7 +7,8 @@ const origin = "https://verifier.example.test";
 const sessionToken = "s".repeat(43);
 const csrfToken = "c".repeat(43);
 
-function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAccountToken(csrfToken) } = {}) {
+function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAccountToken(csrfToken),
+  revokeSession = async () => true } = {}) {
   const calls = [];
   const session = { issuer: "https://issuer.example.test/", subject: "verified-subject",
     authTime, csrfHash };
@@ -15,7 +16,7 @@ function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAcco
     async beginLogin() { return new URL("https://issuer.example.test/login?state=state_value_abcdefghijklmnopqrstuvwxyz0123456789"); },
     async completeLogin() { return { sessionToken, csrfToken }; },
     async resolveSession(value) { return value === sessionToken ? session : undefined; },
-    async revokeSession() { return true; },
+    revokeSession,
   };
   const control = {
     async createTenant(account, body) { calls.push({ operation: "createTenant", account, body }); return { id: "tenant:new" }; },
@@ -71,6 +72,17 @@ test("account control routes require same-origin CSRF and recent verified login"
   assert.equal(staleResponse.status, 401);
   assert.equal(staleResponse.body.reasonCode, "ACCOUNT_REAUTHENTICATION_REQUIRED");
   assert.equal(stale.calls.length, 0);
+});
+
+test("logout reports session-store failure instead of claiming server-side revocation", async () => {
+  const f = harness({ revokeSession: async () => { throw new Error("synthetic store outage"); } });
+  const response = f.response();
+  const request = f.request("/v1/account/logout", {});
+  await f.route(request, response, { send: f.send, readBody: f.readBody });
+  assert.equal(response.status, 503);
+  assert.equal(response.body.reasonCode, "ACCOUNT_SESSION_REVOCATION_UNAVAILABLE");
+  assert.match(response.headers["set-cookie"].join(";"), /besa_session=; Path=\/; Max-Age=0/);
+  assert.match(response.headers["set-cookie"].join(";"), /besa_csrf=; Path=\/; Max-Age=0/);
 });
 
 test("tenant mutation receives only the issuer and subject from the resolved OIDC session", async () => {

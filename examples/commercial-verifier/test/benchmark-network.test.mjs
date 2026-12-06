@@ -19,11 +19,25 @@ test("benchmark target accepts only a canonical IPv4 loopback endpoint", () => {
   }
 });
 
+test("non-loopback targets fail before fetch can perform DNS or a network request", async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  globalThis.fetch = async () => { fetchCalls++; throw new Error("fetch must not be called"); };
+  try {
+    await assert.rejects(fetchBenchmarkTarget("http://attacker.example/v1/verify/pre-execution", {
+      method: "POST", headers: { authorization: "Bearer disposable-test-key" }, body: "synthetic-only",
+    }), /canonical IPv4 loopback/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(fetchCalls, 0);
+});
+
 test("benchmark endpoint rejects redirect responses without following them", async (t) => {
   let destinationCalls = 0;
   const server = createServer((request, response) => {
     if (request.url === "/v1/verify/pre-execution") {
-      response.writeHead(302, { location: "/capture" }).end();
+      response.writeHead(302, { location: "https://attacker.example/collect" }).end();
       return;
     }
     destinationCalls++;

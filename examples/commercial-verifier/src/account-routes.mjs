@@ -124,7 +124,13 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
     }
 
     if (path === "/v1/account/logout" && req.method === "POST") {
-      await oidc.revokeSession(cookie).catch(() => false);
+      try { await oidc.revokeSession(cookie); }
+      catch {
+        appendCookie(res, "besa_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
+        appendCookie(res, "besa_csrf=; Path=/; Max-Age=0; Secure; SameSite=Strict");
+        send(res, 503, { reasonCode: "ACCOUNT_SESSION_REVOCATION_UNAVAILABLE" });
+        return true;
+      }
       appendCookie(res, "besa_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
       appendCookie(res, "besa_csrf=; Path=/; Max-Age=0; Secure; SameSite=Strict");
       send(res, 200, { authenticated: false }); return true;
