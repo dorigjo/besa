@@ -16,7 +16,7 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node dist/tests/run.js && node --test scripts/bounded-process.test.mjs scripts/credential-isolation.test.mjs",
+    "test": "npm run build && node dist/tests/run.js && node --test scripts/bounded-process.test.mjs scripts/credential-isolation.test.mjs scripts/external-evaluation.test.mjs",
     "conformance": "npm run build && node --test dist/tests/golden.test.js dist/tests/conformance-v11.test.js dist/tests/conformance-v12.test.js dist/tests/json-boundary.test.js",
     "demo": "npm run build && node dist/demo.js",
     "demo:receiver": "npm run build && node examples/cross-operator-proof.mjs",
@@ -26,6 +26,7 @@
     "test:commercial-verifier": "npm run build && npm ci --ignore-scripts --prefix examples/commercial-verifier && npm test --prefix examples/commercial-verifier",
     "test:commercial-verifier:postgres": "npm run test:postgres --prefix examples/commercial-verifier",
     "commercial:evaluate": "npm run build && npm ci --ignore-scripts --prefix examples/commercial-verifier && npm run evaluate --prefix examples/commercial-verifier",
+    "adoption:evaluate": "node scripts/external-evaluation.mjs",
     "benchmark": "npm run build && node dist/benchmark.js",
     "commercial:economics": "node scripts/commercial-economics.mjs",
     "traction": "node scripts/traction-report.mjs",
