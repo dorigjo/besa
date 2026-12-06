@@ -71,16 +71,16 @@ node scripts/commercial-economics.mjs
 
 The recorded local run used Node.js 24.22.2, Windows x64, Intel Core i3-1005G1,
 250 samples after 100 warmups, with ten operations per sample: full-action
-verification p50 2,106.27 microseconds, p95 3,850.98 microseconds, p99
-4,797.42 microseconds. Other operations in that run were canonicalization
-(9.22/15.79/37.38 microseconds p50/p95/p99), action-envelope hashing
-(24.04/57.08/76.26), capability verification (320.74/474.17/653.66), and
-admission (51.01/81.81/128.03). A separate warmed sequential run measured
-2,000 full verifications in 4,651.513 ms, or 429.97 operations/second. This is
+verification p50 1,813.63 microseconds, p95 3,849.89 microseconds, p99
+4,376.75 microseconds. Other operations in that run were canonicalization
+(6.14/15.11/41.07 microseconds p50/p95/p99), action-envelope hashing
+(27.24/68.65/83.97), capability verification (327.13/528.58/724.71), and
+admission (60.10/113.94/177.75). A separate warmed sequential run measured
+2,000 full verifications in 4,442.99 ms, or 450.15 operations/second. This is
 one process on one machine; it is not concurrent HTTP, hosted throughput, or
 an SLA. Re-run `npm run benchmark` for an environment-specific measurement.
 
-The calculator defaults to the recorded 2.10627 ms p50, rounds it up to a
+The calculator defaults to the recorded 1.81363 ms p50, rounds it up to a
 millisecond, and applies AWS Lambda request and x86 GB-second list prices. If a
 new benchmark run produces a different p50, pass it in `BESA_VERIFY_MS`. The
 local synchronous CPU
@@ -94,9 +94,9 @@ The per-request COGS allowances in the output show the maximum cost under a 5%
 COGS target at the illustrative $499, $2,499, and $9,999 monthly prices, before
 actual fixed and variable service expenses are known.
 
-At the refreshed 2.10627 ms input (3 billed milliseconds), estimated
-compute-plus-request cost is $0.000206 per 1,000, $0.020625 per 100,000,
-$0.20625 per 1 million, and $20.625001 per 100 million monthly verifications.
+At the refreshed 1.81363 ms input (2 billed milliseconds), estimated
+compute-plus-request cost is $0.000204 per 1,000, $0.020417 per 100,000,
+$0.204167 per 1 million, and $20.416667 per 100 million monthly verifications.
 These are arithmetic scenario outputs, not measured service COGS; they omit
 PostgreSQL, network/API gateway, cold starts, logging, monitoring, billing
 fees, support, and taxes.
