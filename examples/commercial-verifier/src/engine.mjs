@@ -18,6 +18,15 @@ function tokenDigest(value) {
   return createHash("sha256").update(value, "utf8").digest();
 }
 
+function meterIdentifier(tenantId, idempotencyKey) {
+  return createHash("sha256")
+    .update("besa:commercial-meter-event:v1\0", "utf8")
+    .update(tenantId, "utf8")
+    .update("\0", "utf8")
+    .update(idempotencyKey, "utf8")
+    .digest("hex");
+}
+
 function validateTenants(tenants) {
   if (!Array.isArray(tenants) || tenants.length < 1 || tenants.length > 10_000) {
     throw new TypeError("tenant configuration must contain 1-10000 entries");
@@ -101,6 +110,7 @@ export function createVerificationEngine({ tenants, usageStore, clock = () => ne
           tenantId: tenant.id,
           idempotencyKey,
           requestDigest,
+          meterIdentifier: meterIdentifier(tenant.id, idempotencyKey),
           monthlyLimit: tenant.monthlyLimit,
           at: clock(),
         });

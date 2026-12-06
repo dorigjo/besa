@@ -38,7 +38,9 @@ function proofFixture() {
 class MemoryUsageStore {
   counts = new Map();
   idempotency = new Map();
+  reservations = [];
   async reserve(input) {
+    this.reservations.push(input);
     const key = `${input.tenantId}:${input.idempotencyKey}`;
     const previous = this.idempotency.get(key);
     if (previous) return previous === input.requestDigest ? "duplicate" : "conflict";
@@ -74,10 +76,12 @@ test("tenant API verifies real multi-hop evidence and meters idempotently", asyn
   assert.equal(allowed.body.checks.policyAndDelegation, "verified");
   assert.equal(allowed.body.checks.executionEvidence, "verified");
   assert.equal(allowed.body.externalEffectVerified, false);
+  assert.match(usageStore.reservations[0].meterIdentifier, /^[a-f0-9]{64}$/);
 
   const duplicate = await engine.verify({ authorization: `Bearer ${apiKey}`,
     idempotencyKey: "verify-request-000001", rawBody });
   assert.equal(duplicate.body.usage.idempotent, true);
+  assert.equal(usageStore.reservations[0].meterIdentifier, usageStore.reservations[1].meterIdentifier);
   assert.equal(usageStore.counts.get("tenant-a"), 1);
 
   const changed = structuredClone(completeBody);
