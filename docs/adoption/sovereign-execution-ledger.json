@@ -172,19 +172,20 @@
     "candidateWorktreeEvaluation": {
       "baseCommit": "6da940872dfe5cd0cb55fc0b7168939ae5ea5871",
       "branch": "codex/oidc-tenant-enrollment",
-      "committed": false,
+      "commit": "d3dc2c699b479706abb6ae17e56069d0994a7b54",
+      "committed": true,
       "rootUnitTests": "377 passed on base commit; candidate adds only commercial reference changes",
       "commercialVerifierTests": "29 passed",
       "commercialPostgresE2E": "PASS; ownership isolation, one-time OIDC state consumption, API-key revocation, atomic proof-of-possession enrollment, trust revocation, and update/delete/truncate guards",
       "productionDependencyAudit": "0 findings for commercial verifier dependencies",
       "adoptionEvaluation": {
         "status": "passed",
-        "baseCommit": "6da940872dfe5cd0cb55fc0b7168939ae5ea5871",
-        "workingTreeClean": false,
+        "commit": "d3dc2c699b479706abb6ae17e56069d0994a7b54",
+        "workingTreeClean": true,
         "externalOperatorVerified": false,
         "customerOrRevenueVerified": false
       },
-      "realOidcProvider": "NOT RUN",
+      "realOidcProvider": "NOT RUN; synthetic signed provider validation passed with openid-client",
       "realStripeSandbox": "NOT RUN"
     },
     "latestMainCi": "PASS on merge commit 821d170e926715d3fb4d0d64c9fae740575d8ee7: Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container smoke",
