@@ -27,13 +27,14 @@ verification. Cancellation and payment failure revoke the active entitlement.
 ## Still missing for a commercial service
 
 The sample requires operator-created tenant rows and configured trust roots.
-It has no verified public tenant signup or automated trust enrollment. It has
-not been run against a real Stripe sandbox account; tests use synthetic
-Stripe-signed fixture events only. It does not emit usage-based billing meter
-events to Stripe, reconcile account state from Stripe, run migrations, provide
-availability monitoring/backups, or operate as a BESA-hosted service. The
-monthly quota is a hard limit, not a usage invoice. No production service,
-customer tenant or payment was created.
+It has no verified public tenant signup or automated trust enrollment. Its
+optional Stripe meter-event outbox is written transactionally with usage
+reservations and delivered by a bounded, one-shot sandbox-only worker using
+stable identifiers. PostgreSQL tests cover transactional enqueue, concurrent
+worker leases, and retries; tests do not contact Stripe. No real Stripe sandbox
+account has been exercised, and the sample does not reconcile asynchronous
+meter-processing errors or prove invoice inclusion. The monthly quota remains
+a hard limit. No production service, customer tenant or payment was created.
 
 The API binds only to loopback and has a process-local per-address abuse
 limit. That limiter is not distributed. Public deployment would require an

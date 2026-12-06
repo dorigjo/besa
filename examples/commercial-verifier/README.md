@@ -84,10 +84,49 @@ to restore it.
 
 The operator must bootstrap tenant rows and install/rotate tenant trust config.
 There is no unauthenticated public signup, email verification, automated
-tenant trust enrollment, automated Stripe usage-event export, production
-monitoring, database migration runner, or hosted deployment. Do not describe
-these gaps as self-service onboarding or production billing. The current
-usage limit is a hard monthly cap; it is not itself a Stripe usage invoice.
+tenant trust enrollment, production monitoring, database migration runner, or
+hosted deployment. Do not describe these gaps as self-service onboarding or a
+production billing system. The monthly quota remains a hard cap.
+
+## Optional Stripe metering reference
+
+The PostgreSQL usage reservation can also write one Stripe meter event to a
+transactional outbox when an operator explicitly sets both
+`stripe_customer_id` and `stripe_meter_event_name` on that tenant row. The
+configured Stripe subscription Price must already be linked to that meter in
+the Stripe sandbox. The verifier request cannot choose the customer, meter,
+event name, or quantity. Each accepted usage reservation produces quantity
+`1`; because reservation precedes cryptographic verification, authenticated,
+well-formed requests are billable attempts even when their supplied evidence
+is invalid.
+
+The one-shot sender requires a sandbox key and claims at most 20 jobs per run.
+It sends jobs concurrently only across separately leased tenants:
+
+```sh
+DATABASE_URL='postgres://...' \
+STRIPE_SECRET_KEY='sk_test_...' \
+BESA_METER_EVENT_BATCH_SIZE=10 \
+npm run flush:meter-events --prefix examples/commercial-verifier
+```
+
+Run it from the repository root after applying `schema.sql`. Schedule it with
+an operator-controlled job runner; this example does not start a background
+worker. The database lease serializes delivery per tenant/customer across
+workers. Every retry preserves the event identifier and Stripe idempotency
+key. Transient errors back off; permanent 4xx responses are rejected, while
+conflicts and exhausted/old retries become `ambiguous` and require operator
+reconciliation. Automatic retries stop before Stripe's documented minimum
+24-hour identifier-deduplication window expires. A sent row means Stripe
+accepted the API request, not that asynchronous meter processing included it
+on an invoice. Stripe documents asynchronous processing and possible later
+meter errors; this sample does not yet reconcile those error notifications.
+See [Stripe meter events](https://docs.stripe.com/api/billing/meter-event/create)
+and [usage recording](https://docs.stripe.com/billing/subscriptions/usage-based/recording-usage-api).
+
+The local mock and PostgreSQL tests do not contact Stripe. No Stripe sandbox
+account has been exercised, and this outbox does not make the example a
+financial ledger, production billing system, or verified invoice pipeline.
 
 ## Security boundary
 

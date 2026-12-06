@@ -18,9 +18,10 @@ only and cannot authorize execution.
 There is also an experimental tenant verification API reference. Its tenant
 trust roots are configured by the verifier operator, API tokens are stored as
 hashes, PostgreSQL usage claims are idempotent and monthly-limited, and Stripe
-webhooks use signed sandbox events. It still requires operator tenant
-provisioning and trust configuration, and it has no automated Stripe usage
-event export or publicly operated service.
+webhooks use signed sandbox events. An optional transactional usage outbox
+delivers sandbox meter events with bounded retries and stable identifiers. It
+still requires operator tenant provisioning and trust configuration; no real
+Stripe sandbox, invoice reconciliation, or public service has been verified.
 
 ## Comparison worth testing
 
