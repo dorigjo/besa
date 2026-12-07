@@ -124,7 +124,7 @@ operator, customer, production integration, or third-party security review.
 
 The evaluation builds the local fixture producer, installs the commercial
 reference package's locked dependencies, then verifies evidence using the exact
-published `@dorigjo/besa@1.4.0` dependency. It needs no Docker, database, Stripe
+published `@dorigjo/besa@1.6.0` dependency. It needs no Docker, database, Stripe
 account, or cloud credentials, and no network connection during evaluation
 beyond dependency installation. Record the checked-out commit, Node/npm
 versions, setup time, command exit codes, and JSON result. Expected checks
