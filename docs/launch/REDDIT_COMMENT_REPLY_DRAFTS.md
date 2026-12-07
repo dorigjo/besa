@@ -9,12 +9,13 @@ signed-in UI before posting.
 
 ## Publication Access Status
 
-The current environment has a generic in-app browser but no Reddit-specific
-connector or MCP integration, and no logged-in Reddit browser session. The
-plugin catalog returned no Reddit connector; it listed a general browser
-automation integration, but that integration is not connected and is not a
-Reddit-authorized publishing method. No Reddit OAuth app, approved API access,
-or publishing credentials are configured. No reply has been published.
+The current environment has a supported in-app browser and browser-control
+integration, but no Reddit-specific connector or MCP integration. The target
+thread is currently signed out (Reddit shows its sign-in and registration
+controls). No Reddit OAuth integration, approved API access, or publishing
+credentials are configured. The browser-control capability is not a
+Reddit-registered app or an approved Reddit publishing integration, so it is
+not used to submit comments automatically. No reply has been published.
 
 Correction for this review: the web tool opened Reddit's public `.json` URL
 once while checking thread visibility. This was unauthenticated and was not an
@@ -41,24 +42,27 @@ Official references:
 - [Devvit user actions](https://developers.reddit.com/docs/capabilities/server/userActions)
 - [Reddit Data API Terms](https://redditinc.com/policies/data-api-terms)
 
-For immediate publication, the supported route available without a Reddit app
-is manual use of Reddit's own UI: the account owner opens
-https://www.reddit.com/login/, signs in, opens the target thread, reviews the
-current comment context and subreddit rules, and individually clicks submit
-for each chosen reply. The minimum authorization is the owner's own sign-in
-and explicit submission of every comment; no password, OTP, OAuth secret, or
-token should be sent in chat.
+For immediate publication without an approved Reddit app, the available route
+is manual use of Reddit's own UI by the account owner: open
+https://www.reddit.com/login/, sign in directly with Reddit, open the target
+thread, review the live comment context and subreddit rules, then paste/edit
+and submit each chosen reply yourself. Browser sign-in alone is not enough to
+authorize automated submissions. No password, OTP, OAuth secret, or token
+should be sent in chat. The current CUA environment can expose a browser for
+the owner's manual use, but it does not provide a Reddit-specific write
+integration.
 
-The official developer alternative is Devvit: start at
+The official programmatic alternative is an approved Devvit app: start at
 https://developers.reddit.com/new, create and connect a developer account,
 build an app with the `SUBMIT_COMMENT` `asUser` permission, and put each
-comment behind its own explicit user action. Submit the app with `npx devvit
-publish` for review and install it only where permitted. Reddit requires
-explicit user action for comments made as a user; this is not an autonomous
-posting mechanism and is disproportionate for these five replies. The legacy
-Data API is not available here: no approved OAuth app/access is configured,
-Reddit says new public API requests stopped October 31, 2026, and commercial
-API use requires separate written approval.
+comment behind its own explicit user action. Publish the app for Reddit review
+and install it only where permitted. Reddit's docs say `runAs: 'USER'` needs
+the `SUBMIT_COMMENT` permission and explicit user action; the app must be
+approved for user actions to work for general users. This is not a way to
+silently automate these five replies and is disproportionate for this task.
+The legacy Data API is not configured here: there is no approved OAuth
+integration, and Reddit says new public API requests stopped October 31, 2026.
+Commercial API use requires separate written approval.
 
 Release status checked on 2026-12-07 with `npm view @dorigjo/besa@latest`:
 the latest public package is `1.6.0`; there is no verified public BESA V2
