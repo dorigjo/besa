@@ -15,8 +15,8 @@ advisories:
 
 | Advisory | Locked path | Scope | Assessment |
 | --- | --- | --- | --- |
-| [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) | n8n ESLint plugin -> `@typescript-eslint/typescript-estree@8.70.0` -> `minimatch@10.2.6` | Development | Affected. The only published patched line reported by the advisory is minimatch 11. That release is ESM; the locked TypeScript-ESTree package is CommonJS and declares support back to Node 20.9, while unflagged `require(esm)` support is only available from Node 20.19. A blanket override can break supported lint/test environments. Do not apply without a compatible upstream package and verified Node matrix. |
-| [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4) | Same nested `minimatch@10.2.6` path | Development | Affected. The advisory's patched version is 11.0.8; the same module-format and declared-runtime constraint applies. |
+| [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) | n8n ESLint plugin -> `@typescript-eslint/typescript-estree@8.70.0` -> `minimatch@10.2.6` | Development | `10.2.6` is in the advisory range; its documented amplification requires `optimizationLevel >= 2`. The current parser call supplies only `{ dot: true }`, whose minimatch default is level 1. See the 2026-12-07 reachability test below. A compatible upstream graph is still preferred over an unreviewed override. |
+| [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4) | Same nested `minimatch@10.2.6` path | Development | `10.2.6` is in the advisory range. This advisory concerns incorrect `minimatch.escape()` output; the current TypeScript-ESTree/parser path does not call `escape()`. See the 2026-12-07 reachability test below. |
 | [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5) | `n8n-workflow@2.50.5` -> `@n8n/expression-runtime@0.41.4` -> `zod@3.25.76` | Development | The current npm advisory range flags this version. The available fix is Zod 4.6.6+, while the n8n dependency path pins Zod 3.25.76. Forcing Zod 4 across that boundary is an unsupported major replacement; await a compatible upstream n8n dependency update or validate a supported n8n release. |
 
 The remaining npm audit entries are aggregate findings on
@@ -38,7 +38,8 @@ attacker-controlled patterns reaching the affected optimization path.
 `npm ci --include=dev` completed successfully. `npm audit --omit=dev` is the
 relevant package-runtime check. Keep these findings visible; do not dismiss,
 override, or describe the n8n development tree as vulnerability-free. Recheck
-only when an upstream package, supported Node floor, or lockfile changes.
+when an upstream package, supported Node floor, lint configuration, or
+lockfile changes.
 
 ## Resolution Gate
 
@@ -70,3 +71,45 @@ suggested `n8n-workflow@1.75.1` remediation is a major downgrade from the
 supported 2.x integration baseline. Neither path is a compatible Zod fix.
 Revisit only when n8n publishes a supported dependency graph using patched
 parser/Zod versions without dropping the community-node lint protections.
+
+## Runtime Reachability Recheck: 2026-12-07
+
+On current `main` commit `5577baaeb7b9266e0fd63d6228075fd7dc102a26`,
+`npm ci --include=dev --ignore-scripts` succeeded. A fresh
+`npm audit --json` reported 7 aggregate package entries (0 critical, 4 high,
+3 moderate) covering the same three advisory identities; `npm audit
+--omit=dev --json` reported 0. The dependency path remains the one listed
+above.
+
+Source inspection found that the nested parser imports `minimatch` from
+`useProgramFromProjectService.js` and calls it only from
+`filePathMatchedBy(...allowDefaultProject)`, with `{ dot: true }`. The
+effective ESLint configuration for `nodes/Besa/Besa.node.ts` has empty
+`parserOptions` and does not enable `projectService`. A runtime wrapper around
+that exact nested matcher observed **0 calls** during `ESLint.lintFiles(["."])`;
+the run had 0 errors and the same 2 existing warnings. The ordinary lint path
+therefore did not exercise the affected matcher. The parser does not call
+`minimatch.escape()`. The advisories remain in the installed development tree,
+so this is a scoped reachability result, not a dismissal or a claim that every
+future lint configuration is safe.
+
+The compiled community-node package externalizes `n8n-workflow`; its pack
+contains 9 runtime/documentation files and no Zod or minimatch dependency.
+`npm test` passed 33/33 and `npm run pack:check` passed on the unchanged main
+lockfile. This describes the BESA package surface, not the security of an
+operator's installed n8n host.
+
+An isolated candidate overrode the plugin's `@typescript-eslint` parser and
+utils from 8.70.0 to 8.74.0. `npm ci` and `npm ls` resolved that graph without
+minimatch 10, using the already-used minimatch 11.0.10. The candidate's lint
+run failed on the existing
+`@n8n/community-nodes/no-overrides-field` rule. No tests were weakened; the
+candidate was discarded, and no package files changed. The rule is not
+bypassed. npm metadata still reports plugin 1.5.0 as latest stable, pinning
+8.70.0; versions 0.42.0 and 1.4.1 have the same pins.
+
+Registry recheck also confirmed `n8n-workflow@2.50.6` still pins
+`@n8n/expression-runtime@0.41.5` -> `zod@3.25.76`; current `n8n-workflow@3.4.2`
+uses expression-runtime 1.4.2, which also pins Zod 3.25.76. Neither provides
+a compatible remediation for the Zod advisory. The remaining alerts stay
+visible; no incompatible override or major n8n migration was accepted.
