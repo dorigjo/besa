@@ -53,10 +53,23 @@ policy when the executor wrapper is created, applies it before requesting an
 admission, and rechecks it immediately before the protected callback. A result
 other than `ALLOW` fails closed; `DENY` and `REQUIRE_APPROVAL` do not call the
 admission provider or protected handler. Configure this policy in trusted
-receiver code, never from agent input. This local gate does not change the v1
-receipt schema and is not independently attested by that receipt. The receiver
-must retain and version its classification policy as part of its own trust and
-audit configuration. `REQUIRE_APPROVAL` still needs an external approval flow
+receiver code, never from agent input. This local gate does not change the V1
+receipt schema. When configured, the request must include
+`context.besaClassificationPolicy` with exactly `{ version: 1, policyId,
+policyHash }`. `policyHash` is returned by `hashActionClassificationPolicy`:
+SHA-256 over canonical policy JSON in the
+`besa:action-classification-policy:v1` domain. The existing V1 request digest
+covers this context, so a signed admission receipt binds the reference. The
+receiver also compares it with its snapshotted policy and independently
+reclassifies the action before execution. A missing or mismatched reference
+fails before the admission provider is called.
+
+The policy contents are not embedded in the receipt. An independent verifier
+needs the original request and receiver-trusted policy to validate the digest
+and reproduce the classification. The receipt does not prove that the issuer
+authored or enforced the receiver's policy. The receiver must retain and
+version its policy as part of its own trust and audit configuration.
+`REQUIRE_APPROVAL` still needs an external approval flow
 that produces trusted authority/evidence and a newly evaluated action.
 
 ```ts
@@ -99,6 +112,11 @@ must never replace verified Besa admission. No vendor adapter is implied.
 - `audience`: the exact protected service identifier.
 - `policy: { id, version, hash }`: a caller-pinned policy reference.
 - `requestedAt`: a canonical UTC timestamp no later than admission.
+
+When a receiver configures `classificationPolicy`, `context` must also contain
+the exact `besaClassificationPolicy` binding documented above. This receiver
+requirement is conditional; ordinary V1 requests and their frozen vectors do
+not acquire a new required field.
 
 The action's `requestHash` must equal `hashRequest(parameters)` and its required
 `contextHash` must equal `hashRequest(context)`. Each declared action constraint

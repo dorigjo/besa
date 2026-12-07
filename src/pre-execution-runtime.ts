@@ -4,7 +4,7 @@ import {
   type PreExecutionAdmissionReceiptV1, type PreExecutionVerificationConfig,
 } from "./pre-execution.js";
 import {
-  classifyAction, validateActionClassificationPolicy,
+  classifyAction, hashActionClassificationPolicy, validateActionClassificationPolicy,
   type ActionClassificationPolicyV1,
 } from "./action-classification.js";
 import {
@@ -43,6 +43,16 @@ function time(clock: () => Date): Date {
   return new Date(at);
 }
 
+function classificationPolicyBound(input: PreExecutionAdmissionInput, policy: ActionClassificationPolicyV1): boolean {
+  const binding = input.request.context.besaClassificationPolicy;
+  if (!binding || typeof binding !== "object" || Array.isArray(binding)) return false;
+  const keys = Object.keys(binding);
+  return keys.length === 3 && keys.every((key) =>
+      key === "version" || key === "policyId" || key === "policyHash") &&
+    binding.version === 1 && binding.policyId === policy.policyId &&
+    binding.policyHash === hashActionClassificationPolicy(policy);
+}
+
 export function withPreExecutionAdmission<TResult>(
   config: PreExecutionRuntimeConfig,
   execute: (input: PreExecutionAdmissionInput) => TResult | Promise<TResult>,
@@ -76,6 +86,9 @@ export function withPreExecutionAdmission<TResult>(
       const check = validatePreExecutionRequest(input.request);
       if (!check.ok) throw new TypeError(check.reasonCode);
       if (classificationPolicy) {
+        if (!classificationPolicyBound(input, classificationPolicy)) {
+          throw new BesaAdmissionError("CLASSIFICATION_POLICY_BINDING_MISMATCH");
+        }
         const result = classifyAction(input.request.action, classificationPolicy, time(clock));
         if (result.classification !== "ALLOW") throw new BesaAdmissionError(result.reasonCode);
       }
@@ -112,6 +125,9 @@ export function withPreExecutionAdmission<TResult>(
       // Recheck local classification immediately before protected execution.
       const finalAt = time(clock);
       if (classificationPolicy) {
+        if (!classificationPolicyBound(input, classificationPolicy)) {
+          throw new BesaAdmissionError("CLASSIFICATION_POLICY_BINDING_MISMATCH", receipt);
+        }
         const classification = classifyAction(input.request.action, classificationPolicy, finalAt);
         if (classification.classification !== "ALLOW") {
           throw new BesaAdmissionError(classification.reasonCode, receipt);

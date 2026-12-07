@@ -1,4 +1,4 @@
-import { canonicalize } from "./crypto.js";
+import { canonicalize, sha256Hex } from "./crypto.js";
 import { checkActionEnvelope, type ActionEnvelopeV1, type JsonObject } from "./action.js";
 import type { Decision, RiskLevel } from "./types.js";
 import { ACTION_POLICY_REASON, admitAction, type ActionPolicyDecision, type ActionPolicyV1 } from "./action-policy.js";
@@ -117,6 +117,12 @@ function copyActionClassificationPolicy(value: unknown): ActionClassificationPol
 
 export function validateActionClassificationPolicy(value: unknown): value is ActionClassificationPolicyV1 {
   return copyActionClassificationPolicy(value) !== undefined;
+}
+
+export function hashActionClassificationPolicy(value: unknown): string {
+  const policy = copyActionClassificationPolicy(value);
+  if (!policy) throw new TypeError(ACTION_CLASSIFICATION_REASON.POLICY_INVALID);
+  return sha256Hex(`besa:action-classification-policy:v1\0${canonicalize(policy)}`);
 }
 
 function matches(rule: ActionClassificationRuleV1, action: ActionEnvelopeV1): boolean {

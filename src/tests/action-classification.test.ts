@@ -5,6 +5,7 @@ import {
   ACTION_CLASSIFICATION_REASON,
   authorizeClassifiedAction,
   classifyAction,
+  hashActionClassificationPolicy,
   validateActionClassificationPolicy,
   type ActionClassificationPolicyV1,
 } from "../action-classification.js";
@@ -71,6 +72,15 @@ test("classification requires approval for a matching consequential action witho
   assert.equal(result.classification, "REQUIRE_APPROVAL");
   assert.equal(result.reasonCode, ACTION_CLASSIFICATION_REASON.REQUIRE_APPROVAL);
   assert.match(result.detail, /does not authorize execution/);
+});
+
+test("classification policy digest is deterministic and changes with policy semantics", () => {
+  const original = policy([rule("refund-review", "REQUIRE_APPROVAL")]);
+  const equivalent = JSON.parse(JSON.stringify(original)) as ActionClassificationPolicyV1;
+  const changed = policy([rule("refund-review", "DENY")]);
+  assert.equal(hashActionClassificationPolicy(original), hashActionClassificationPolicy(equivalent));
+  assert.notEqual(hashActionClassificationPolicy(original), hashActionClassificationPolicy(changed));
+  assert.throws(() => hashActionClassificationPolicy({ ...original, defaultOutcome: "ALLOW" }));
 });
 
 test("classified authorization requires both classification ALLOW and existing policy ALLOW", () => {

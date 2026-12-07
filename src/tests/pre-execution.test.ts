@@ -4,7 +4,8 @@ import { createHash, createPublicKey, verify as verifySignature } from "node:cry
 import {
   addTrustAnchor, admitAction, admitPreExecution, applyKeyRotation, BesaAdmissionError, canonicalize,
   createDelegation, createExternalAuthority, createKeyRotation, emptyTrustStore, generateKeyPair,
-  hashActionPolicy, hashAuthorityAssertion, hashDelegation, hashPreExecutionReceipt, hashRequest,
+  hashActionClassificationPolicy, hashActionPolicy, hashAuthorityAssertion, hashDelegation,
+  hashPreExecutionReceipt, hashPreExecutionRequest, hashRequest,
   InMemoryReplayStore, normalizeAccessTokenAuthority, normalizeDelegationAuthority,
   normalizeWorkloadAuthority, publicKeyId, revokeTrustAnchor, signatureMessage,
   signWithKeyPair, validateExternalAuthority, validatePreExecutionReceipt,
@@ -96,6 +97,20 @@ function classificationPolicy(outcome: "ALLOW" | "DENY" | "REQUIRE_APPROVAL"):
   };
 }
 
+function bindClassification(
+  input: PreExecutionAdmissionInput,
+  policy: ActionClassificationPolicyV1,
+): PreExecutionAdmissionInput {
+  const bound = copy(input);
+  bound.request.context.besaClassificationPolicy = {
+    version: 1,
+    policyId: policy.policyId,
+    policyHash: hashActionClassificationPolicy(policy),
+  };
+  bound.request.action.contextHash = hashRequest(bound.request.context);
+  return bound;
+}
+
 test("admission is signed and persisted before execution; independent evidence verifies", async () => {
   const f = fixture();
   let calls = 0;
@@ -125,18 +140,20 @@ test("admission is signed and persisted before execution; independent evidence v
 
 test("receiver classification rejects approval-required actions before admission or execution", async () => {
   const f = fixture();
+  const classification = classificationPolicy("REQUIRE_APPROVAL");
+  const input = bindClassification(f.input, classification);
   let admissionCalls = 0;
   let handlerCalls = 0;
   const run = withPreExecutionAdmission({
     ...f.runtime,
-    classificationPolicy: classificationPolicy("REQUIRE_APPROVAL"),
+    classificationPolicy: classification,
     resolveAdmission(input) {
       admissionCalls++;
       return admitPreExecution(input, f.admissionConfig, NOW);
     },
   }, () => { handlerCalls++; return {}; });
 
-  await assert.rejects(run(f.input), (error: unknown) =>
+  await assert.rejects(run(input), (error: unknown) =>
     error instanceof BesaAdmissionError &&
     error.reasonCode === "ACTION_CLASSIFIED_APPROVAL_REQUIRED");
   assert.equal(admissionCalls, 0);
@@ -146,13 +163,15 @@ test("receiver classification rejects approval-required actions before admission
 
 test("receiver classification rejects explicit DENY before admission or execution", async () => {
   const f = fixture();
+  const classification = classificationPolicy("DENY");
+  const input = bindClassification(f.input, classification);
   let handlerCalls = 0;
   const run = withPreExecutionAdmission({
     ...f.runtime,
-    classificationPolicy: classificationPolicy("DENY"),
+    classificationPolicy: classification,
   }, () => { handlerCalls++; return {}; });
 
-  await assert.rejects(run(f.input), (error: unknown) =>
+  await assert.rejects(run(input), (error: unknown) =>
     error instanceof BesaAdmissionError && error.reasonCode === "ACTION_CLASSIFIED_DENY");
   assert.equal(handlerCalls, 0);
   assert.equal(f.receipts.length, 0);
@@ -161,6 +180,7 @@ test("receiver classification rejects explicit DENY before admission or executio
 test("receiver classification snapshots policy and allows only matching configured actions", async () => {
   const f = fixture();
   const configured = classificationPolicy("ALLOW");
+  const input = bindClassification(f.input, configured);
   let releaseAdmission!: () => void;
   let admissionStarted!: () => void;
   const admissionGate = new Promise<void>((resolve) => { releaseAdmission = resolve; });
@@ -176,7 +196,7 @@ test("receiver classification snapshots policy and allows only matching configur
     },
   }, (input) => { handlerCalls++; return input.request.parameters; });
 
-  const execution = run(f.input);
+  const execution = run(input);
   await started;
   configured.rules[0]!.outcome = "DENY";
   releaseAdmission();
@@ -185,27 +205,77 @@ test("receiver classification snapshots policy and allows only matching configur
   assert.equal(handlerCalls, 1);
   assert.equal(result.receipt.artifactVersion, 1);
   assert.equal(Object.hasOwn(result.receipt, "classificationPolicyHash"), false);
-  assert.deepEqual(result.result, f.input.request.parameters);
+  assert.equal(result.receipt.requestDigest, hashPreExecutionRequest(input.request));
+  assert.deepEqual(result.result, input.request.parameters);
+});
+
+test("signed admission request binds the receiver classification policy reference", async () => {
+  const f = fixture();
+  const policy = classificationPolicy("ALLOW");
+  const input = bindClassification(f.input, policy);
+  const run = withPreExecutionAdmission({
+    ...f.runtime,
+    classificationPolicy: policy,
+  }, () => ({ ok: true }));
+  const result = await run(input);
+  const substituted = copy(input);
+  substituted.request.context.besaClassificationPolicy = {
+    version: 1,
+    policyId: policy.policyId,
+    policyHash: "b".repeat(64),
+  };
+  substituted.request.action.contextHash = hashRequest(substituted.request.context);
+
+  assert.equal(verifyPreExecutionAdmission(result.receipt, input, f.admissionConfig, NOW).authorized, true);
+  assert.equal(verifyPreExecutionAdmission(result.receipt, substituted, f.admissionConfig, NOW).valid, false);
 });
 
 test("receiver classification rejects non-matching actions before requesting an admission", async () => {
   const f = fixture();
+  const policy = classificationPolicy("ALLOW");
+  const input = bindClassification(f.input, policy);
   let admissionCalls = 0;
   let handlerCalls = 0;
   const run = withPreExecutionAdmission({
     ...f.runtime,
-    classificationPolicy: classificationPolicy("ALLOW"),
+    classificationPolicy: policy,
     resolveAdmission(input) {
       admissionCalls++;
       return admitPreExecution(input, f.admissionConfig, NOW);
     },
   }, () => { handlerCalls++; return {}; });
 
-  const modified = copy(f.input);
+  const modified = copy(input);
   modified.request.action.resource = "environment:production";
   modified.request.action.requestHash = hashRequest(modified.request.parameters);
   await assert.rejects(run(modified), (error: unknown) =>
     error instanceof BesaAdmissionError && error.reasonCode === "ACTION_CLASSIFIED_DENY");
+  assert.equal(admissionCalls, 0);
+  assert.equal(handlerCalls, 0);
+});
+
+test("receiver classification rejects missing or substituted policy bindings before admission", async () => {
+  const f = fixture();
+  const policy = classificationPolicy("ALLOW");
+  let admissionCalls = 0;
+  let handlerCalls = 0;
+  const run = withPreExecutionAdmission({
+    ...f.runtime,
+    classificationPolicy: policy,
+    resolveAdmission(input) {
+      admissionCalls++;
+      return admitPreExecution(input, f.admissionConfig, NOW);
+    },
+  }, () => { handlerCalls++; return {}; });
+
+  for (const input of [f.input, bindClassification(f.input, {
+    ...policy,
+    policyId: "classification:attacker-policy",
+  })]) {
+    await assert.rejects(run(input), (error: unknown) =>
+      error instanceof BesaAdmissionError &&
+      error.reasonCode === "CLASSIFICATION_POLICY_BINDING_MISMATCH");
+  }
   assert.equal(admissionCalls, 0);
   assert.equal(handlerCalls, 0);
 });

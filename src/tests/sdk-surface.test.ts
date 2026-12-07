@@ -58,6 +58,7 @@ const FROZEN_SDK_SURFACE = [
   "generateKeyPair",
   "getCount",
   "hashActionCapability",
+  "hashActionClassificationPolicy",
   "hashActionConstraints",
   "hashActionEnvelope",
   "hashActionEvidence",
