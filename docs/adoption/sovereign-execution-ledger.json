@@ -2,7 +2,7 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-07",
   "repository": "dorigjo/besa",
-  "mainCommit": "7d80a826263f2fe08249eb8089697559d169f9eb",
+  "mainCommit": "d449d4ad0a1b67ec201b61123cb22454b3296926",
   "package": {
     "sourceVersion": "1.6.0",
     "publishedVersion": "1.6.0",
@@ -338,7 +338,13 @@
     }
   },
   "latestReconciliation": {
-    "mainCommit": "7d80a826263f2fe08249eb8089697559d169f9eb",
+    "mainCommit": "d449d4ad0a1b67ec201b61123cb22454b3296926",
+    "pullRequest95": {
+      "head": "befaa5459bfe4330d2b277758af75a4617080ea1",
+      "mergeCommit": "d449d4ad0a1b67ec201b61123cb22454b3296926",
+      "url": "https://github.com/dorigjo/besa/pull/95",
+      "summary": "Correct rendered Reddit comment inventory and add five individually tailored, unpublished technical reply drafts"
+    },
     "pullRequest89": {
       "head": "22a94c6fac039ab3f0f5acbc6ebd82fba0251f63",
       "mergeCommit": "7d80a826263f2fe08249eb8089697559d169f9eb",
@@ -365,11 +371,11 @@
       "publicConsumerInstall": "passed in workflow 47777089285"
     },
     "currentVerification": {
-      "observedAt": "2026-12-07T08:51:41Z",
-      "mainCommit": "7d80a826263f2fe08249eb8089697559d169f9eb",
-      "postMergeCi": "passed; workflow 47783820062",
-      "postMergeCodeQL": "passed; workflow 47783820185",
-      "postMergeManifestGate": "passed; workflow 47783820041",
+      "observedAt": "2026-12-07T10:31:00Z",
+      "mainCommit": "d449d4ad0a1b67ec201b61123cb22454b3296926",
+      "postMergeCi": "passed; workflow 47800908890",
+      "postMergeCodeQL": "passed; workflow 47800909242",
+      "postMergeManifestGate": "passed; workflow 47800908752",
       "commercialVerifierTests": "44 passed; 0 failed",
       "commercialEvaluation": {
         "sdk": "@dorigjo/besa@1.6.0",
@@ -384,6 +390,9 @@
       "conformance": "58 passed",
       "redditRepliesPublished": 0,
       "redditVisibleCommentObjects": 6,
+      "redditPageCommentCount": 10,
+      "redditSubstantiveVisibleComments": 5,
+      "redditReplyDraftsMergedInPR95": true,
       "externalOperatorReproduction": "pending",
       "customersOrRevenueVerified": false,
       "openDependabotAlerts": [
@@ -397,21 +406,21 @@
       "substantiveTechnicalComments": 5,
       "accessAssessment": {
         "redditConnector": "not available in the connected tool/plugin inventory",
-        "browserAutomation": "blocked by the current Windows browser URL policy; no bypass attempted",
+        "browserAutomation": "supported general in-app browser opened the public thread; Reddit showed signed-out state and no authorized account session was available",
         "oauthApi": "not configured; no approved OAuth client or credentials available",
         "redditPolicy": "explicit Reddit approval required before API data access; commercial API use requires separate written approval",
-        "replyEndpointScope": "submit",
+        "replyEndpointScope": "manual submit through Reddit UI or a reviewed Devvit user action; no autonomous authorized path configured",
         "currentOfficialPolicy": "The Responsible Builder Policy requires explicit approval before any Reddit Data API access; commercial API use requires explicit written approval. Current tool inventory has no Reddit publisher, and no authorized logged-in browser write session is available.",
-        "manualAction": "Account owner must request API access and commercial-use approval through Reddit's official request form; after approval, follow Reddit's current app-registration process and authorize only required OAuth scopes. Do not send tokens or client secrets in chat.",
+        "manualAction": "For these replies, the account owner must sign in through Reddit's official UI, inspect the current thread/rules, and submit each selected response individually. Do not send passwords, OTPs, OAuth secrets, or tokens in chat.",
         "apiAccessRequest": "https://support.reddithelp.com/hc/en-us/requests/new?tf_42139884615700=api_request_type_developer_clone&ticket_form_id=14868593862164",
         "commercialApprovalRequest": "https://support.reddithelp.com/hc/en-us/requests/new?tf_42139884615700=api_request_type_enterprise_clone&ticket_form_id=14868593862164"
       },
-      "limitation": "No Reddit replies were published. The six returned comment objects and four unavailable of the reported ten are historical snapshot counts, not freshly rechecked under the current API-approval requirement. The account owner can post manually through Reddit's own UI; this environment has no authorized browser write path."
+      "limitation": "No Reddit replies were published. Current signed-out page rendering showed six comment entries (five substantive and one unrelated) while its count control showed ten. The remaining four were not visible in the rendered comment tree and are not represented in the drafts. The user must submit through an authenticated account UI; no authorized write session or approved API app is available to this environment."
     },
     "openSecurityAlerts": [
       "#72 GHSA-c859-jr93-m5j4 minimatch, development-only via @n8n/eslint-plugin-community-nodes@1.5.0 -> @typescript-eslint/typescript-estree@8.70.0 -> minimatch@10.2.6",
       "#69 GHSA-g3hv-75wg-m249 minimatch, development-only via the same dependency path"
     ],
-    "remediationAssessment": "Root and n8n production audits report zero findings. A tested override to TypeScript-ESLint 8.74.0 removed both minimatch advisories but violates the n8n community-node lint rule no-overrides-field. Downgrading the current n8n community lint plugin would remove newer rules; no safe compatible upstream release was available, so neither workaround was retained."
+    "remediationAssessment": "The two open minimatch findings remain in the n8n development lockfile. A tested TypeScript-ESLint 8.74.0 override did not update the exact nested parser lock entry: npm ci retained typescript-estree 8.70.0 with minimatch 10.2.6 and reported the override as invalid. The candidate is not a remediation and was not committed. Downgrading the n8n community lint plugin would remove newer rules; no safe compatible upstream fix has been established. Root and n8n production audits were previously reported at zero findings; development/build/CI exposure remains and the OMEGA criteria are not complete."
   }
 }
