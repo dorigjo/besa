@@ -127,6 +127,18 @@ test("host caller identity and executor binding cannot be supplied by a receipt"
   } finally { f.cleanup(); }
 });
 
+test("agentgateway authentication alone cannot bypass Besa admission", async () => {
+  const f = fixture();
+  try {
+    let calls = 0;
+    const gatewayAuthenticatedCaller = { ...f.caller };
+    const run = withBesaExecutor(f.config, () => { calls++; return {}; });
+    await assert.rejects(run(f.input, undefined, gatewayAuthenticatedCaller));
+    assert.equal(calls, 0);
+    assert.equal(f.receipts.length, 0);
+  } finally { f.cleanup(); }
+});
+
 test("executor receipt/storage/revocation failures remain fail closed", async () => {
   for (const failure of ["receipt-storage", "replay-storage", "revocation"] as const) {
     const f = fixture();

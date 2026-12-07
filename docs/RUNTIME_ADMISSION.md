@@ -309,6 +309,46 @@ the strict replay default, provision durable receipt storage, authenticate the C
 job and protect the output/state directories. Hard-link and fsync guarantees
 depend on the deployed filesystem. The example is not a multi-host publisher.
 
+### Cloudflare private refund Airlock
+
+[`examples/cloudflare-private-refund-airlock.ts`](../examples/cloudflare-private-refund-airlock.ts)
+shows the executor-side boundary for a private refund service. Cloudflare Access
+or another trusted edge supplies authenticated network context; the application
+maps that context to `AuthenticatedExecutorCaller`. The caller identity must not
+come from request JSON, headers forwarded from an untrusted client, or the
+receipt. `withBesaExecutor` then binds the caller, tenant, exact refund payload,
+policy, audience and executor before the refund handler receives a command.
+
+The example's `CloudflareAtomicReplayStore` accepts a narrow atomic `claim()`
+client. In a Workers deployment that client can call one Durable Object instance
+selected by the replay security domain. Its implementation must atomically
+create-or-reject each key and retain spent claims through their authorization
+window. A Cloudflare KV read followed by a write is not an atomic claim and must
+not be used to promise single-use execution. RPC failure, malformed response or
+storage failure returns `REPLAY_STORE_UNAVAILABLE` and blocks the handler.
+
+The repository test `src/tests/private-refund-airlock.test.ts` is a local
+execution-boundary proof with ephemeral keys and no Cloudflare connection. It
+proves a EUR 4,800 refund can execute once with an exact special admission, while
+the EUR 200 policy returns a signed DENY and invokes the refund handler zero
+times. It also covers payload, identity, delegation, tenant, signer, expiry and
+replay failures, plus independent receipt and execution-evidence verification.
+
+This does not prove a Cloudflare deployment, a payment processor mutation or the
+absence of an alternate unprotected refund route. An admission receipt proves a
+signed authorization decision. `ActionEvidenceV1` separately proves what the
+configured recorder signed about the supplied result; it is not independent
+observation of the payment rail. Evidence append happens after the handler and
+cannot undo a completed refund if retention fails.
+
+For an optional real-environment validation, deploy the private endpoint behind
+Access, derive caller identity only from verified Access/workload context, route
+all refund writes through the wrapper, bind one Durable Object namespace for
+atomic replay claims, and use durable admission/evidence sinks. Then repeat the
+positive, DENY, tamper and concurrent replay cases while measuring the payment
+adapter invocation count. Until that procedure is executed, Cloudflare E2E is
+`UNVERIFIED`.
+
 ## Migration
 
 - Existing v1.0 and v1.1 signed bytes, signature domains, vectors and verification

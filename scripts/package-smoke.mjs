@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runBoundedProcess } from "./bounded-process.mjs";
+import { pathToFileURL } from "node:url";
 
 process.env.BESA_KEY_PASSPHRASE ??= randomBytes(32).toString("base64url");
 
@@ -178,13 +179,29 @@ try {
   }
   const publisher = join(installRoot, "protected-artifact-publisher.ts");
   copyFileSync(join(installedExamples, "protected-artifact-publisher.ts"), publisher);
+  const refundAirlock = join(installRoot, "cloudflare-private-refund-airlock.ts");
+  copyFileSync(join(installedExamples, "cloudflare-private-refund-airlock.ts"), refundAirlock);
   run("installed SDK TypeScript definitions", process.execPath,
     [join(repositoryRoot, "node_modules/typescript/bin/tsc"), "--noEmit", "--strict",
       "--skipLibCheck", "--target", "ES2022", "--module", "NodeNext", "--moduleResolution", "NodeNext",
-      "--typeRoots", join(repositoryRoot, "node_modules/@types"), publisher], installRoot);
+      "--typeRoots", join(repositoryRoot, "node_modules/@types"), publisher, refundAirlock], installRoot);
   if (process.allowedNodeEnvironmentFlags.has("--experimental-strip-types")) {
     run("installed protected artifact publisher", process.execPath,
       ["--experimental-strip-types", publisher, join(installRoot, "protected-artifacts")], installRoot);
+    const refundModule = pathToFileURL(refundAirlock).href;
+    const replayProof = `import { CloudflareAtomicReplayStore, createPrivateRefundExecutor } from ${JSON.stringify(refundModule)};
+      if (typeof createPrivateRefundExecutor !== 'function') process.exit(1);
+      const spent = new Set();
+      const store = new CloudflareAtomicReplayStore({ async claim({key}) {
+        if (spent.has(key)) return 'replay'; spent.add(key); return 'consumed';
+      }});
+      const expiry = new Date(Date.now() + 60000).toISOString();
+      if ((await store.consume('claim', expiry)).status !== 'consumed') process.exit(1);
+      if ((await store.consume('claim', expiry)).status !== 'replay') process.exit(1);
+      const failed = new CloudflareAtomicReplayStore({ async claim() { throw new Error('down'); } });
+      if ((await failed.consume('claim-2', expiry)).status !== 'unavailable') process.exit(1);`;
+    run("installed Cloudflare replay adapter", process.execPath,
+      ["--experimental-strip-types", "--input-type=module", "--eval", replayProof], installRoot);
   }
   for (const relativePath of [
     "Dockerfile",
