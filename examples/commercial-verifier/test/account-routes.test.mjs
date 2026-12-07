@@ -40,7 +40,7 @@ function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAcco
     url: path,
     headers: {
       origin,
-      cookie: `besa_session=${sessionToken}; besa_csrf=${csrfToken}`,
+      cookie: `__Host-besa_session=${sessionToken}; __Host-besa_csrf=${csrfToken}`,
       "x-csrf-token": csrfToken,
       ...extras.headers,
     },
@@ -81,8 +81,8 @@ test("logout reports session-store failure instead of claiming server-side revoc
   await f.route(request, response, { send: f.send, readBody: f.readBody });
   assert.equal(response.status, 503);
   assert.equal(response.body.reasonCode, "ACCOUNT_SESSION_REVOCATION_UNAVAILABLE");
-  assert.match(response.headers["set-cookie"].join(";"), /besa_session=; Path=\/; Max-Age=0/);
-  assert.match(response.headers["set-cookie"].join(";"), /besa_csrf=; Path=\/; Max-Age=0/);
+  assert.match(response.headers["set-cookie"].join(";"), /__Host-besa_session=; Path=\/; Max-Age=0/);
+  assert.match(response.headers["set-cookie"].join(";"), /__Host-besa_csrf=; Path=\/; Max-Age=0/);
 });
 
 test("tenant mutation receives only the issuer and subject from the resolved OIDC session", async () => {
@@ -108,17 +108,42 @@ test("OIDC login state is bound to the initiating browser and cleared after call
   await f.route({ method: "GET", url: "/v1/account/login", headers: {} }, start,
     { send: f.send, readBody: f.readBody });
   assert.equal(start.status, 302);
-  assert.match(start.headers["set-cookie"].join(";"), /besa_login_state=state_value_abcdefghijklmnopqrstuvwxyz0123456789/);
+  const loginCookie = start.headers["set-cookie"].find((value) => value.startsWith("__Host-besa_login_state="));
+  assert.match(loginCookie, /__Host-besa_login_state=state_value_abcdefghijklmnopqrstuvwxyz0123456789/);
+  assert.match(loginCookie, /Path=\/;/);
+  assert.match(loginCookie, /HttpOnly/);
+  assert.match(loginCookie, /Secure/);
+  assert.doesNotMatch(loginCookie, /Domain=/i);
   const callback = f.response();
   await f.route({ method: "GET", url: "/v1/account/callback?code=code&state=state_value_abcdefghijklmnopqrstuvwxyz0123456789",
-    headers: { cookie: "besa_login_state=state_value_abcdefghijklmnopqrstuvwxyz0123456789" } }, callback,
+    headers: { cookie: "__Host-besa_login_state=state_value_abcdefghijklmnopqrstuvwxyz0123456789" } }, callback,
   { send: f.send, readBody: f.readBody });
   assert.equal(callback.status, 303);
-  assert.match(callback.headers["set-cookie"].join(";"), /besa_login_state=; Path=\/v1\/account\/callback; Max-Age=0/);
+  assert.match(callback.headers["set-cookie"].join(";"), /__Host-besa_login_state=; Path=\/; Max-Age=0/);
+  const sessionCookie = callback.headers["set-cookie"].find((value) => value.startsWith("__Host-besa_session="));
+  assert.match(sessionCookie, /Path=\/;/);
+  assert.match(sessionCookie, /HttpOnly/);
+  assert.match(sessionCookie, /Secure/);
+  assert.doesNotMatch(sessionCookie, /Domain=/i);
+  const csrfCookie = callback.headers["set-cookie"].find((value) => value.startsWith("__Host-besa_csrf="));
+  assert.match(csrfCookie, /Path=\/;/);
+  assert.match(csrfCookie, /Secure/);
+  assert.doesNotMatch(csrfCookie, /Domain=/i);
 
   const forged = f.response();
   await f.route({ method: "GET", url: "/v1/account/callback?code=code&state=attacker-state",
-    headers: { cookie: "besa_login_state=other-browser-state" } }, forged,
+    headers: { cookie: "__Host-besa_login_state=other-browser-state" } }, forged,
   { send: f.send, readBody: f.readBody });
   assert.equal(forged.status, 401);
+});
+
+test("account routes ignore legacy unprefixed cookies that a sibling subdomain could inject", async () => {
+  const f = harness();
+  const response = f.response();
+  const request = f.request("/v1/tenants", {
+    name: "Pilot", policy: {}, audience: "https://receiver.example.test",
+  }, { headers: { cookie: `besa_session=${sessionToken}; besa_csrf=${csrfToken}` } });
+  await f.route(request, response, { send: f.send, readBody: f.readBody });
+  assert.equal(response.status, 401);
+  assert.equal(f.calls.length, 0);
 });
