@@ -17,14 +17,16 @@ mkdir -p "$work/pack" "$work/consumer"
 npm pack --pack-destination "$work/pack"
 cd "$work/consumer"
 npm init -y
-npm install "$work/pack/dorigjo-besa-1.4.0.tgz"
+npm install "$work/pack/dorigjo-besa-1.6.0.tgz"
 node node_modules/@dorigjo/besa/examples/cross-operator-proof.mjs
 ```
 
 Replace the tarball path with the exact file emitted by `npm pack` on your
 platform. This flow uses the package contents rather than repository-local
 imports. To evaluate the published release instead, install
-`@dorigjo/besa@1.4.0` and run the same packaged example.
+`@dorigjo/besa@1.6.0` and run the same packaged example. The example is
+included in the published 1.6.0 package; use the exact tarball filename
+reported by `npm pack` if the package version changes.
 
 The command starts three separate local Node processes and exchanges bounded
 JSON artifacts through a fresh temporary directory:
