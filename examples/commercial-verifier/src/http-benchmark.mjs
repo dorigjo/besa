@@ -9,7 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Pool } from "pg";
 import { tenantApiKeyHash } from "./engine.mjs";
 import { createBenchmarkFixture } from "./benchmark-fixture.mjs";
-import { benchmarkEndpoint, createBenchmarkServerEnvironment,
+import { benchmarkEndpoint, benchmarkMetricsEndpoint, createBenchmarkServerEnvironment,
   fetchBenchmarkTarget, serializeBenchmarkTenants } from "./benchmark-network.mjs";
 import { COMMERCIAL_SCHEMA_SQL } from "./postgres-usage-store.mjs";
 
@@ -217,7 +217,7 @@ try {
     (tenant_id,entitlement_status,monthly_limit,stripe_customer_id,stripe_meter_event_name)
     VALUES ${rows.join(",")}`, values);
 
-  async function startVerifierServer() {
+  async function startVerifierServer({ verifyHttpBoundary = false } = {}) {
     serverOutput = "";
     serverStdoutBuffer = "";
     server = spawn(process.execPath, [join(exampleRoot, "src/server.mjs")], {
@@ -241,10 +241,23 @@ try {
       else await delay(50);
     }
     assert.ok(endpoint, "commercial verifier did not bind its ephemeral IPv4 loopback port");
-    const metricsRouteProbe = await fetch(`http://127.0.0.1:${new URL(endpoint).port}/__benchmark/metrics`, {
-      redirect: "error", signal: AbortSignal.timeout(2_000),
-    });
-    assert.equal(metricsRouteProbe.status, 404, "benchmark metrics must not be exposed over HTTP");
+    if (verifyHttpBoundary) {
+      const unauthenticatedProbe = await fetchBenchmarkTarget(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": "benchmark-unauthenticated-probe" },
+        body: verifierBody,
+        signal: AbortSignal.timeout(2_000),
+      });
+      assert.equal(unauthenticatedProbe.status, 401,
+        "benchmark mode must preserve API-key authentication on the verification route");
+      assert.equal((await unauthenticatedProbe.json()).reasonCode, "API_KEY_INVALID");
+
+      const metricsRouteProbe = await fetchBenchmarkTarget(
+        benchmarkMetricsEndpoint(Number(new URL(endpoint).port)), {
+          method: "GET", signal: AbortSignal.timeout(2_000),
+        });
+      assert.equal(metricsRouteProbe.status, 404, "benchmark metrics must not be exposed over HTTP");
+    }
     return endpoint;
   }
 
@@ -254,6 +267,8 @@ try {
     await Promise.race([new Promise((resolve) => server.once("close", resolve)), delay(5_000)]);
     server = undefined;
   }
+  await startVerifierServer({ verifyHttpBoundary: true });
+  await stopVerifierServer();
   const dbSamples = [];
   const results = [];
   for (let scenarioIndex = 0; scenarioIndex < scenarios.length; scenarioIndex++) {

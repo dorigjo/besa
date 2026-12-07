@@ -2,17 +2,19 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import test from "node:test";
-import { benchmarkEndpoint, createBenchmarkServerEnvironment, fetchBenchmarkTarget,
+import { benchmarkEndpoint, benchmarkMetricsEndpoint, createBenchmarkServerEnvironment, fetchBenchmarkTarget,
   serializeBenchmarkTenants, validateBenchmarkEndpoint } from "../src/benchmark-network.mjs";
 
 test("benchmark target accepts only a canonical IPv4 loopback endpoint", () => {
   const target = benchmarkEndpoint(43127);
   assert.equal(validateBenchmarkEndpoint(target).hostname, "127.0.0.1");
+  assert.equal(validateBenchmarkEndpoint(benchmarkMetricsEndpoint(43127)).pathname, "/__benchmark/metrics");
   for (const value of ["http://example.com:43127/v1/verify/pre-execution",
     "http://localhost:43127/v1/verify/pre-execution",
     "http://[::1]:43127/v1/verify/pre-execution",
     "http://127.1:43127/v1/verify/pre-execution",
     "http://127.0.0.1:43127/other",
+    "http://127.0.0.1:43127/__benchmark/metrics/extra",
     "http://user:pass@127.0.0.1:43127/v1/verify/pre-execution",
     "https://127.0.0.1:43127/v1/verify/pre-execution"]) {
     assert.throws(() => validateBenchmarkEndpoint(value), TypeError, value);
