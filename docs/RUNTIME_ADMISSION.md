@@ -47,6 +47,18 @@ authority/evidence before a newly evaluated action can be admitted; a boolean
 or caller-supplied flag is not approval evidence. These new classification
 policies are not embedded in or retroactively added to v1 signed receipts.
 
+For receiver-side enforcement, `PreExecutionRuntimeConfig` can additionally
+take a trusted `classificationPolicy`. The runtime snapshots and validates this
+policy when the executor wrapper is created, applies it before requesting an
+admission, and rechecks it immediately before the protected callback. A result
+other than `ALLOW` fails closed; `DENY` and `REQUIRE_APPROVAL` do not call the
+admission provider or protected handler. Configure this policy in trusted
+receiver code, never from agent input. This local gate does not change the v1
+receipt schema and is not independently attested by that receipt. The receiver
+must retain and version its classification policy as part of its own trust and
+audit configuration. `REQUIRE_APPROVAL` still needs an external approval flow
+that produces trusted authority/evidence and a newly evaluated action.
+
 ```ts
 const classified = authorizeClassifiedAction(
   action,

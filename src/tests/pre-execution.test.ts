@@ -10,7 +10,8 @@ import {
   signWithKeyPair, validateExternalAuthority, validatePreExecutionReceipt,
   verifyActionDelegation, verifyActionEvidence, verifyExternalAuthority, verifyPreExecutionAdmission,
   withBesaMcp, withPreExecutionAdmission,
-  type ActionPolicyV1, type ExternalAuthorityClaimsV1, type ExternalAuthorityV1,
+  type ActionClassificationPolicyV1, type ActionPolicyV1,
+  type ExternalAuthorityClaimsV1, type ExternalAuthorityV1,
   type PreExecutionAdmissionConfig, type PreExecutionAdmissionInput,
   type PreExecutionAdmissionReceiptV1, type PreExecutionRuntimeConfig,
   type ReplayStore, type RuntimeEvidenceRecordV1, type VerifiedAccessTokenClaims,
@@ -75,6 +76,26 @@ function fixture() {
     signAuthority, receipts, records };
 }
 
+function classificationPolicy(outcome: "ALLOW" | "DENY" | "REQUIRE_APPROVAL"):
+  ActionClassificationPolicyV1 {
+  return {
+    version: 1,
+    policyId: "classification:release-v1",
+    defaultOutcome: "DENY",
+    rules: [{
+      ruleId: "release-staging",
+      tools: ["deployment.release"],
+      operations: ["deploy"],
+      resources: ["environment:staging"],
+      allowedScopes: ["deployment:write"],
+      maxRisk: "high",
+      exactConstraints: { environment: "staging" },
+      maximumConstraints: {},
+      outcome,
+    }],
+  };
+}
+
 test("admission is signed and persisted before execution; independent evidence verifies", async () => {
   const f = fixture();
   let calls = 0;
@@ -100,6 +121,101 @@ test("admission is signed and persisted before execution; independent evidence v
   assert.equal(verifyPreExecutionAdmission(result.receipt, f.input, f.admissionConfig, later).authorized, false);
   assert.equal(verifyPreExecutionAdmission(result.receipt, f.input, f.admissionConfig, later, "audit").valid, true);
   assert.equal(verifyPreExecutionAdmission(result.receipt, f.input, f.admissionConfig, later, "audit").authorized, false);
+});
+
+test("receiver classification rejects approval-required actions before admission or execution", async () => {
+  const f = fixture();
+  let admissionCalls = 0;
+  let handlerCalls = 0;
+  const run = withPreExecutionAdmission({
+    ...f.runtime,
+    classificationPolicy: classificationPolicy("REQUIRE_APPROVAL"),
+    resolveAdmission(input) {
+      admissionCalls++;
+      return admitPreExecution(input, f.admissionConfig, NOW);
+    },
+  }, () => { handlerCalls++; return {}; });
+
+  await assert.rejects(run(f.input), (error: unknown) =>
+    error instanceof BesaAdmissionError &&
+    error.reasonCode === "ACTION_CLASSIFIED_APPROVAL_REQUIRED");
+  assert.equal(admissionCalls, 0);
+  assert.equal(handlerCalls, 0);
+  assert.equal(f.receipts.length, 0);
+});
+
+test("receiver classification rejects explicit DENY before admission or execution", async () => {
+  const f = fixture();
+  let handlerCalls = 0;
+  const run = withPreExecutionAdmission({
+    ...f.runtime,
+    classificationPolicy: classificationPolicy("DENY"),
+  }, () => { handlerCalls++; return {}; });
+
+  await assert.rejects(run(f.input), (error: unknown) =>
+    error instanceof BesaAdmissionError && error.reasonCode === "ACTION_CLASSIFIED_DENY");
+  assert.equal(handlerCalls, 0);
+  assert.equal(f.receipts.length, 0);
+});
+
+test("receiver classification snapshots policy and allows only matching configured actions", async () => {
+  const f = fixture();
+  const configured = classificationPolicy("ALLOW");
+  let releaseAdmission!: () => void;
+  let admissionStarted!: () => void;
+  const admissionGate = new Promise<void>((resolve) => { releaseAdmission = resolve; });
+  const started = new Promise<void>((resolve) => { admissionStarted = resolve; });
+  let handlerCalls = 0;
+  const run = withPreExecutionAdmission({
+    ...f.runtime,
+    classificationPolicy: configured,
+    async resolveAdmission(input) {
+      admissionStarted();
+      await admissionGate;
+      return admitPreExecution(input, f.admissionConfig, NOW);
+    },
+  }, (input) => { handlerCalls++; return input.request.parameters; });
+
+  const execution = run(f.input);
+  await started;
+  configured.rules[0]!.outcome = "DENY";
+  releaseAdmission();
+  const result = await execution;
+
+  assert.equal(handlerCalls, 1);
+  assert.equal(result.receipt.artifactVersion, 1);
+  assert.equal(Object.hasOwn(result.receipt, "classificationPolicyHash"), false);
+  assert.deepEqual(result.result, f.input.request.parameters);
+});
+
+test("receiver classification rejects non-matching actions before requesting an admission", async () => {
+  const f = fixture();
+  let admissionCalls = 0;
+  let handlerCalls = 0;
+  const run = withPreExecutionAdmission({
+    ...f.runtime,
+    classificationPolicy: classificationPolicy("ALLOW"),
+    resolveAdmission(input) {
+      admissionCalls++;
+      return admitPreExecution(input, f.admissionConfig, NOW);
+    },
+  }, () => { handlerCalls++; return {}; });
+
+  const modified = copy(f.input);
+  modified.request.action.resource = "environment:production";
+  modified.request.action.requestHash = hashRequest(modified.request.parameters);
+  await assert.rejects(run(modified), (error: unknown) =>
+    error instanceof BesaAdmissionError && error.reasonCode === "ACTION_CLASSIFIED_DENY");
+  assert.equal(admissionCalls, 0);
+  assert.equal(handlerCalls, 0);
+});
+
+test("receiver classification configuration must be valid at wrapper construction", () => {
+  const f = fixture();
+  assert.throws(() => withPreExecutionAdmission({
+    ...f.runtime,
+    classificationPolicy: { version: 1, policyId: "allow-all", defaultOutcome: "ALLOW", rules: [] },
+  } as unknown as PreExecutionRuntimeConfig, () => undefined), /classification policy is invalid/);
 });
 
 const attacks: Array<[string, string, (f: ReturnType<typeof fixture>) => void]> = [

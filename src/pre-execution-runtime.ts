@@ -4,6 +4,10 @@ import {
   type PreExecutionAdmissionReceiptV1, type PreExecutionVerificationConfig,
 } from "./pre-execution.js";
 import {
+  classifyAction, validateActionClassificationPolicy,
+  type ActionClassificationPolicyV1,
+} from "./action-classification.js";
+import {
   BesaRuntimeError, withBesa, type BesaExecutionResult, type BesaRuntimeConfig,
 } from "./runtime.js";
 import { snapshotJson } from "./snapshot.js";
@@ -15,6 +19,7 @@ export interface AdmissionReceiptSink {
 export interface PreExecutionRuntimeConfig extends PreExecutionVerificationConfig,
   Omit<BesaRuntimeConfig, "capability" | "replayRequirement" | "receiptHash" |
     "delegationChain" | "requireDelegation" | "delegationTrustStore"> {
+  classificationPolicy?: ActionClassificationPolicyV1;
   resolveAdmission(input: PreExecutionAdmissionInput):
     PreExecutionAdmissionReceiptV1 | Promise<PreExecutionAdmissionReceiptV1>;
   admissionSink: AdmissionReceiptSink;
@@ -48,6 +53,12 @@ export function withPreExecutionAdmission<TResult>(
       !config.admissionSink || typeof config.admissionSink.append !== "function" ||
       typeof execute !== "function") throw new TypeError("invalid pre-execution runtime config");
   hashActionPolicy(config.policy);
+  const classificationPolicy = config.classificationPolicy === undefined
+    ? undefined : snapshotJson(config.classificationPolicy);
+  if (classificationPolicy !== undefined &&
+      !validateActionClassificationPolicy(classificationPolicy)) {
+    throw new TypeError("classification policy is invalid");
+  }
   const clock = config.clock ?? (() => new Date());
   if (typeof clock !== "function") throw new TypeError("clock must be a function");
   if (config.replayStore?.mode !== "enforced") {
@@ -64,7 +75,12 @@ export function withPreExecutionAdmission<TResult>(
       }
       const check = validatePreExecutionRequest(input.request);
       if (!check.ok) throw new TypeError(check.reasonCode);
-    } catch {
+      if (classificationPolicy) {
+        const result = classifyAction(input.request.action, classificationPolicy, time(clock));
+        if (result.classification !== "ALLOW") throw new BesaAdmissionError(result.reasonCode);
+      }
+    } catch (error) {
+      if (error instanceof BesaAdmissionError) throw error;
       throw new BesaAdmissionError("SCHEMA_PRE_EXECUTION_REQUEST_INVALID");
     }
 
@@ -93,8 +109,15 @@ export function withPreExecutionAdmission<TResult>(
       delegationTrustStore: config.delegationTrustStore ?? config.authorityTrustStore,
       requireDelegation: config.policy.delegationRequired,
     }, () => {
-      // No await separates the last authority/policy check from invoking execute.
-      const final = verifyPreExecutionAdmission(receipt, input, config, time(clock));
+      // Recheck local classification immediately before protected execution.
+      const finalAt = time(clock);
+      if (classificationPolicy) {
+        const classification = classifyAction(input.request.action, classificationPolicy, finalAt);
+        if (classification.classification !== "ALLOW") {
+          throw new BesaAdmissionError(classification.reasonCode, receipt);
+        }
+      }
+      const final = verifyPreExecutionAdmission(receipt, input, config, finalAt);
       if (!final.valid || !final.authorized) {
         throw new BesaAdmissionError(final.reasonCode, receipt);
       }
