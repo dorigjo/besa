@@ -47,6 +47,17 @@
       "commercialSignals": "None verified."
     },
     {
+      "name": "r/agenticAI",
+      "status": "RESEARCHED",
+      "audience": "Sidebar showed 3.9K members; the community stats widget labeled this 'Agent Bosses'. Volatile estimate.",
+      "sourceUrl": "https://www.reddit.com/r/agenticAI/",
+      "publishedUrl": null,
+      "rules": "Relevant content required; be civil; limit self-promotion; no selling; show your work; project showcases are limited to Sundays.",
+      "contentAngle": "A focused reply on where to place the authorization boundary when agents receive consequential write tools; distinguish workflow autonomy from receiver enforcement.",
+      "statusReason": "No post attempted. The current top discussion is 26 days old; the community limits promotion and a showcase post is Sunday-only. Reassess the weekly format and current rules before posting.",
+      "commercialSignals": "None verified."
+    },
+    {
       "name": "r/ChatGPTCoding",
       "status": "ELIGIBLE",
       "audience": "51K weekly visitors and 872 weekly contributions displayed in the current thread sidebar; volatile estimate.",
