@@ -2,10 +2,10 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-07",
   "repository": "dorigjo/besa",
-  "mainCommit": "884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
+  "mainCommit": "064904eb012bf6fc261bee7937f831816de9c083",
   "package": {
-    "sourceVersion": "1.5.0",
-    "publishedVersion": "1.5.0",
+    "sourceVersion": "1.6.0",
+    "publishedVersion": "1.6.0",
     "publicationRechecked": true,
     "republishAuthorized": false
   },
@@ -40,7 +40,7 @@
         "377 unit tests and 58 conformance vectors passed on the merged source"
       ],
       "limitations": [
-        "Unreleased source API; not included in published 1.4.0",
+        "Included in published 1.6.0; the V1 receipt schema does not embed the classification policy, so independent reproduction still requires the original request and receiver policy",
         "REQUIRE_APPROVAL never authorizes or collects approval",
         "Classification policy is not embedded in or independently verified from V1 receipts",
         "Commercial verifier reference does not configure tenant classification policies"
@@ -338,7 +338,13 @@
     }
   },
   "latestReconciliation": {
-    "mainCommit": "884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
+    "mainCommit": "064904eb012bf6fc261bee7937f831816de9c083",
+    "pullRequest87": {
+      "head": "6e1cdfde43241f5c2ae12ba2ede853d0efafe21b",
+      "mergeCommit": "064904eb012bf6fc261bee7937f831816de9c083",
+      "url": "https://github.com/dorigjo/besa/pull/87",
+      "summary": "Pin the commercial verifier evaluation to the published SDK 1.6.0 and match its report and documentation"
+    },
     "pullRequest82": {
       "head": "2d24c43140dbdfc6c4bb634de335f1979de2e632",
       "mergeCommit": "884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
@@ -346,15 +352,53 @@
       "summary": "Pin the external commercial-verifier example to published SDK 1.5.0; bind credential-boundary proof service to 127.0.0.1 and assert the bind address"
     },
     "publishedPackage": {
-      "version": "1.5.0",
-      "latestDistTag": "1.5.0",
-      "integrity": "sha512-I2Nc5FGeOQAIbMUU9xoZBZVCpkM6Sgr1XpIFfv4rYqetnyXMVPiMeCOXHqCXPHVw/4kxD0FK+YD3SD52ZjpCWA=="
+      "version": "1.6.0",
+      "latestDistTag": "1.6.0",
+      "integrity": "sha512-t1nLthpesZjbIXYXgxs4QOxXW+lp2FBpUKWCm+S1m9wsmdMgmiidLMuoAZKuckIuXB5YDihDOJJYDnRV2PknlA==",
+      "npmAttestation": "verified",
+      "publicConsumerInstall": "passed in workflow 47777089285"
+    },
+    "currentVerification": {
+      "observedAt": "2026-12-07T08:30:42Z",
+      "mainCommit": "064904eb012bf6fc261bee7937f831816de9c083",
+      "postMergeCi": "passed; workflow 47780225883",
+      "postMergeCodeQL": "passed; workflow 47780225775",
+      "postMergeManifestGate": "passed; workflow 47780225757",
+      "commercialVerifierTests": "44 passed; 0 failed",
+      "commercialEvaluation": {
+        "sdk": "@dorigjo/besa@1.6.0",
+        "twoHopDelegation": "verified",
+        "modifiedRequest": "rejected",
+        "crossTenantTrust": "rejected",
+        "idempotency": "verified",
+        "authorizedNow": false,
+        "externalEffectVerified": false
+      },
+      "rootUnitAndScriptTests": "385 core + 5 script tests passed",
+      "conformance": "58 passed",
+      "redditRepliesPublished": 0,
+      "redditVisibleCommentObjects": 6,
+      "externalOperatorReproduction": "pending",
+      "customersOrRevenueVerified": false,
+      "openDependabotAlerts": [
+        "#69 GHSA-g3hv-75wg-m249 (minimatch; n8n development dependency)",
+        "#72 GHSA-c859-jr93-m5j4 (minimatch; n8n development dependency)"
+      ]
     },
     "redditCommunication": {
       "commentsPublished": 0,
       "accessibleCommentObjects": 6,
       "substantiveTechnicalComments": 5,
-      "limitation": "No Reddit-writing integration is connected; native browser writes are blocked by this Windows environment's URL policy. Four of the post's reported ten comments were not returned by the accessible public listing."
+      "accessAssessment": {
+        "redditConnector": "not available in the connected tool/plugin inventory",
+        "browserAutomation": "blocked by the current Windows browser URL policy; no bypass attempted",
+        "oauthApi": "not configured; no approved OAuth client or credentials available",
+        "redditPolicy": "explicit Reddit approval required before API data access; commercial API use requires separate written approval",
+        "replyEndpointScope": "submit",
+        "apiAccessRequest": "https://support.reddithelp.com/hc/en-us/requests/new?tf_42139884615700=api_request_type_developer_clone&ticket_form_id=14868593862164",
+        "commercialApprovalRequest": "https://support.reddithelp.com/hc/en-us/requests/new?tf_42139884615700=api_request_type_enterprise_clone&ticket_form_id=14868593862164"
+      },
+      "limitation": "No Reddit replies were published. Four of the post's reported ten comments were not returned by the accessible public listing. Native UI publication remains available to the account owner directly, but this environment has no authorized browser write path."
     },
     "openSecurityAlerts": [
       "#72 GHSA-c859-jr93-m5j4 minimatch, development-only via @n8n/eslint-plugin-community-nodes@1.5.0 -> @typescript-eslint/typescript-estree@8.70.0 -> minimatch@10.2.6",
