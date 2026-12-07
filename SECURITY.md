@@ -2,8 +2,10 @@
 
 ## Supported release
 
-The supported source line is `1.3.x`; v1.2/v1.1 artifact verification remains supported.
-Check the npm registry for publication status rather than inferring it from source.
+The supported release line is the latest qualified stable version published to
+the npm registry. Check npm for publication status; a source branch or Git tag
+alone does not establish that a version is available to consumers. Historical
+v1.2/v1.1 artifact verification remains supported.
 
 Besa v1.1 is additive. The frozen v1.0 signed formats (`SignedManifest`,
 `Receipt`, `KeyRotation`, and `AdmissionAttestation`), their canonicalization,

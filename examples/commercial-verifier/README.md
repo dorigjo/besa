@@ -285,7 +285,8 @@ It uses a transactionally updated per-tenant/month counter for quota checks,
 backfills that counter from historical ledger rows when the schema is applied,
 and deduplicates idempotency keys across service instances. The append-only
 usage rows still grow with volume and need a reviewed retention/partitioning
-policy before high-volume production. It does not emit usage-based billing
-events to Stripe; account invoices from configured subscription Prices require
-sandbox validation. This is a technical prototype, not a financial ledger or
-billing accuracy claim.
+policy before high-volume production. The optional outbox described above can
+submit usage meter events, but no real Stripe sandbox delivery, invoice
+inclusion, or payment settlement has been verified. Configured subscription
+Prices and their invoice behavior also require sandbox validation. This is a
+technical prototype, not a financial ledger or billing accuracy claim.

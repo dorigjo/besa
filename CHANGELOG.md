@@ -4,13 +4,24 @@ All notable changes to this project are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.5.0] - 2026-12-07
 
 ### Added
 
 * Additive deterministic action classification for explicit operator rules,
   including `REQUIRE_APPROVAL`; it cannot authorize execution, and the
   existing action policy and pre-execution admission remain mandatory.
+
+### Security
+
+* Unknown classification outcomes fail closed. Classification and execution
+  authorization remain separate checks; `REQUIRE_APPROVAL` is not approval
+  evidence and cannot invoke a protected handler.
+
+### Documentation
+
+* State the supported release line by reference to the qualified npm release,
+  avoiding stale source-version claims and distinguishing tags from publication.
 
 ## [1.4.0] - 2026-12-04
 
