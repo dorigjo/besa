@@ -10,8 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 * Allow protected pre-execution runtimes to enforce a snapshotted,
   receiver-configured action classification policy before admission and again
-  immediately before the protected callback. This is a local execution gate;
-  v1 receipts and their signed semantics are unchanged.
+  immediately before the protected callback. When enabled, require its
+  domain-separated policy digest in the signed request context. V1 receipt
+  schema, signature domain, and historical signed bytes are unchanged; an
+  independent verifier still needs the original request and receiver policy.
 
 ## [1.5.0] - 2026-12-07
 
