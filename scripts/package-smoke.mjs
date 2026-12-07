@@ -17,6 +17,8 @@ process.env.BESA_KEY_PASSPHRASE ??= randomBytes(32).toString("base64url");
 
 const repositoryRoot = resolve(".");
 const expectedVersion = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8")).version;
+const [expectedMajor, expectedMinor] = expectedVersion.split(".").map(Number);
+const expectsActionClassification = expectedMajor > 1 || (expectedMajor === 1 && expectedMinor >= 5);
 const registryVersion = process.env.BESA_REGISTRY_VERSION;
 if (registryVersion && registryVersion !== expectedVersion) {
   throw new Error("registry smoke version must match the release source");
@@ -132,7 +134,9 @@ try {
         "typeof b.parseArtifactJson !== 'function' || " +
         "typeof b.normalizeAccessTokenAuthority !== 'function' || " +
         "typeof b.normalizeWorkloadAuthority !== 'function' || " +
-        "typeof b.verifyActionCapability !== 'function') process.exit(1); " +
+        "typeof b.verifyActionCapability !== 'function' || " +
+        (expectsActionClassification ? "typeof b.classifyAction !== 'function' || " : "") +
+        "false) process.exit(1); " +
         "let rejected=false; try { b.parseArtifactJson('{\"a\":1,\"a\":2}'); } " +
         "catch { rejected=true; } if (!rejected) process.exit(1);",
     ],
