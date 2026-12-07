@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-07
+
 ### Added
 
 * Allow protected pre-execution runtimes to enforce a snapshotted,
@@ -14,6 +16,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   domain-separated policy digest in the signed request context. V1 receipt
   schema, signature domain, and historical signed bytes are unchanged; an
   independent verifier still needs the original request and receiver policy.
+
+### Security
+
+* Classification policies configured at the protected receiver are checked
+  before requesting admission and rechecked immediately before execution.
+  Missing, substituted, or non-allowing policy bindings fail closed without
+  invoking the protected callback.
 
 ## [1.5.0] - 2026-12-07
 
