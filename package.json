@@ -1,6 +1,6 @@
 {
   "name": "@dorigjo/besa",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Cryptographic admission and evidence for consequential AI-agent actions.",
   "type": "module",
   "main": "./dist/sdk.js",
