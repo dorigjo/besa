@@ -1,11 +1,11 @@
 # Reddit Comment Reply Drafts
 
-Status: UNPUBLISHED / INTERNAL DRAFT. On 2026-12-07, the rendered public thread
-was reviewed. It exposed six comment entries: five substantive BESA-related
-comments and one unrelated benchmarking comment. A prior unauthenticated JSON
-snapshot reported a different aggregate count; that count is historical and
-does not establish which comments are currently visible. Recheck the live
-thread and subreddit rules in the account owner's signed-in UI before posting.
+Status: UNPUBLISHED / INTERNAL DRAFT. On 2026-12-07, the signed-out rendered
+thread showed a count of ten and six visible comment entries: five substantive
+BESA-related comments and one unrelated benchmarking comment. Four comments
+were not visible in the rendered tree, so these drafts do not claim to cover
+them. Recheck the live thread and subreddit rules in the account owner's
+signed-in UI before posting.
 
 ## Publication Access Status
 
