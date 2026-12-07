@@ -2,7 +2,7 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-07",
   "repository": "dorigjo/besa",
-  "mainCommit": "064904eb012bf6fc261bee7937f831816de9c083",
+  "mainCommit": "7d80a826263f2fe08249eb8089697559d169f9eb",
   "package": {
     "sourceVersion": "1.6.0",
     "publishedVersion": "1.6.0",
@@ -338,7 +338,13 @@
     }
   },
   "latestReconciliation": {
-    "mainCommit": "064904eb012bf6fc261bee7937f831816de9c083",
+    "mainCommit": "7d80a826263f2fe08249eb8089697559d169f9eb",
+    "pullRequest89": {
+      "head": "22a94c6fac039ab3f0f5acbc6ebd82fba0251f63",
+      "mergeCommit": "7d80a826263f2fe08249eb8089697559d169f9eb",
+      "url": "https://github.com/dorigjo/besa/pull/89",
+      "summary": "Use host-prefixed Secure cookies for OIDC state, account sessions, and CSRF tokens; reject legacy cookie names to prevent sibling-subdomain cookie shadowing"
+    },
     "pullRequest87": {
       "head": "6e1cdfde43241f5c2ae12ba2ede853d0efafe21b",
       "mergeCommit": "064904eb012bf6fc261bee7937f831816de9c083",
@@ -359,11 +365,11 @@
       "publicConsumerInstall": "passed in workflow 47777089285"
     },
     "currentVerification": {
-      "observedAt": "2026-12-07T08:30:42Z",
-      "mainCommit": "064904eb012bf6fc261bee7937f831816de9c083",
-      "postMergeCi": "passed; workflow 47780225883",
-      "postMergeCodeQL": "passed; workflow 47780225775",
-      "postMergeManifestGate": "passed; workflow 47780225757",
+      "observedAt": "2026-12-07T08:51:41Z",
+      "mainCommit": "7d80a826263f2fe08249eb8089697559d169f9eb",
+      "postMergeCi": "passed; workflow 47783820062",
+      "postMergeCodeQL": "passed; workflow 47783820185",
+      "postMergeManifestGate": "passed; workflow 47783820041",
       "commercialVerifierTests": "44 passed; 0 failed",
       "commercialEvaluation": {
         "sdk": "@dorigjo/besa@1.6.0",
@@ -395,10 +401,12 @@
         "oauthApi": "not configured; no approved OAuth client or credentials available",
         "redditPolicy": "explicit Reddit approval required before API data access; commercial API use requires separate written approval",
         "replyEndpointScope": "submit",
+        "currentOfficialPolicy": "The Responsible Builder Policy requires explicit approval before any Reddit Data API access; commercial API use requires explicit written approval. Current tool inventory has no Reddit publisher, and no authorized logged-in browser write session is available.",
+        "manualAction": "Account owner must request API access and commercial-use approval through Reddit's official request form; after approval, follow Reddit's current app-registration process and authorize only required OAuth scopes. Do not send tokens or client secrets in chat.",
         "apiAccessRequest": "https://support.reddithelp.com/hc/en-us/requests/new?tf_42139884615700=api_request_type_developer_clone&ticket_form_id=14868593862164",
         "commercialApprovalRequest": "https://support.reddithelp.com/hc/en-us/requests/new?tf_42139884615700=api_request_type_enterprise_clone&ticket_form_id=14868593862164"
       },
-      "limitation": "No Reddit replies were published. Four of the post's reported ten comments were not returned by the accessible public listing. Native UI publication remains available to the account owner directly, but this environment has no authorized browser write path."
+      "limitation": "No Reddit replies were published. The six returned comment objects and four unavailable of the reported ten are historical snapshot counts, not freshly rechecked under the current API-approval requirement. The account owner can post manually through Reddit's own UI; this environment has no authorized browser write path."
     },
     "openSecurityAlerts": [
       "#72 GHSA-c859-jr93-m5j4 minimatch, development-only via @n8n/eslint-plugin-community-nodes@1.5.0 -> @typescript-eslint/typescript-estree@8.70.0 -> minimatch@10.2.6",
