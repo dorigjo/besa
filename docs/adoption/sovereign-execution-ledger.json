@@ -2,11 +2,11 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-07",
   "repository": "dorigjo/besa",
-  "mainCommit": "94cd84471ec2e05bf01194719500448966aa8b63",
+  "mainCommit": "884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
   "package": {
-    "sourceVersion": "1.4.0",
-    "publishedVersion": "1.4.0",
-    "publicationRechecked": false,
+    "sourceVersion": "1.5.0",
+    "publishedVersion": "1.5.0",
+    "publicationRechecked": true,
     "republishAuthorized": false
   },
   "workstreams": [
@@ -225,23 +225,24 @@
   "validation": {
     "rootUnitTests": "377/377 plus 5/5 subprocess/credential-isolation/evaluation tests passed locally on PR #72 head 3d48203894fad092e08d7a2cdde554e7a4ec0a3e; post-merge CI passed on 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
     "conformance": "58 passed",
-    "latestMainUnitTests": "PR #77 local candidate run: 377 core tests and 5 subprocess tests passed; post-merge CI run 47715772368 succeeded on Main 94cd84471ec2e05bf01194719500448966aa8b63",
+    "latestMainUnitTests": "PR #82 local candidate commit 2d24c43140dbdfc6c4bb634de335f1979de2e632: 377 root tests plus 5 script tests passed; post-merge CI run 47764848804 succeeded on Main 884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
     "cleanCheckout": [
       "npm ci",
       "npm run adoption:evaluate"
     ],
     "latestAdoptionEvaluation": {
-      "commit": "821d170e926715d3fb4d0d64c9fae740575d8ee7",
+      "commit": "884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
       "status": "passed",
-      "workingTreeClean": true,
+      "workingTreeClean": false,
       "runtime": "Node.js v24.22.2 on win32-x64",
       "steps": [
-        "commercial:evaluate",
-        "test:commercial-verifier (12/12)",
+        "commercial:evaluate (local fixture-backed; admission and execution evidence valid; no external effect verified)",
+        "test:commercial-verifier (44/44)",
         "test:receiver-audit",
         "demo:credential-isolation",
         "test:docs"
       ],
+      "durationMs": 86627,
       "externalOperatorVerified": false,
       "customerOrRevenueVerified": false
     },
@@ -264,10 +265,10 @@
       "realOidcProvider": "NOT RUN; synthetic signed provider validation passed with openid-client",
       "realStripeSandbox": "NOT RUN"
     },
-    "latestMainCi": "Post-merge CI run 47715772368 succeeded on exact Main commit 94cd84471ec2e05bf01194719500448966aa8b63; Node 20/22/24, n8n 20/22/24, commercial verifier, container, gateway and PostgreSQL replay steps passed where configured",
-    "latestMainManifestGate": "Post-merge Manifest Gate run 47715772312 succeeded on exact Main commit 94cd84471ec2e05bf01194719500448966aa8b63",
-    "latestMainCodeQL": "Post-merge CodeQL run 47715772373 succeeded on exact Main commit 94cd84471ec2e05bf01194719500448966aa8b63; no open CodeQL alerts observed",
-    "latestPullRequestChecks": "PR #77 head 32953572c09be216d2b8d2b32f50e3a61c22c8c5 merged as 94cd84471ec2e05bf01194719500448966aa8; post-merge CI, CodeQL and Manifest Gate succeeded; Pages deployment was not run",
+    "latestMainCi": "Post-merge CI run 47764848804 succeeded on exact Main commit 884a3feb17f17a92e54ef90910c6fc5ec5e1646a; Node 20/22/24, n8n 20/22/24, commercial verifier, container, gateway and PostgreSQL replay steps passed where configured",
+    "latestMainManifestGate": "Post-merge Manifest Gate run 47764848873 succeeded on exact Main commit 884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
+    "latestMainCodeQL": "Post-merge CodeQL run 47764848850 succeeded on exact Main commit 884a3feb17f17a92e54ef90910c6fc5ec5e1646a; no open CodeQL alerts observed",
+    "latestPullRequestChecks": "PR #82 head 2d24c43140dbdfc6c4bb634de335f1979de2e632 merged as 884a3feb17f17a92e54ef90910c6fc5ec5e1646a; exact-head Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container, CodeQL and Manifest Gate passed",
     "pagesDeployment": "SKIPPED; no production deployment performed",
     "credentialIsolationContainer": "CI PASS on PR #68 and post-merge main; local rerun unavailable because Docker Desktop Linux engine was not running",
     "realStripeSandbox": "NOT RUN",
@@ -335,5 +336,30 @@
       ],
       "observedAt": "2026-12-07"
     }
+  },
+  "latestReconciliation": {
+    "mainCommit": "884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
+    "pullRequest82": {
+      "head": "2d24c43140dbdfc6c4bb634de335f1979de2e632",
+      "mergeCommit": "884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
+      "url": "https://github.com/dorigjo/besa/pull/82",
+      "summary": "Pin the external commercial-verifier example to published SDK 1.5.0; bind credential-boundary proof service to 127.0.0.1 and assert the bind address"
+    },
+    "publishedPackage": {
+      "version": "1.5.0",
+      "latestDistTag": "1.5.0",
+      "integrity": "sha512-I2Nc5FGeOQAIbMUU9xoZBZVCpkM6Sgr1XpIFfv4rYqetnyXMVPiMeCOXHqCXPHVw/4kxD0FK+YD3SD52ZjpCWA=="
+    },
+    "redditCommunication": {
+      "commentsPublished": 0,
+      "accessibleCommentObjects": 6,
+      "substantiveTechnicalComments": 5,
+      "limitation": "No Reddit-writing integration is connected; native browser writes are blocked by this Windows environment's URL policy. Four of the post's reported ten comments were not returned by the accessible public listing."
+    },
+    "openSecurityAlerts": [
+      "#72 GHSA-c859-jr93-m5j4 minimatch, development-only via @n8n/eslint-plugin-community-nodes@1.5.0 -> @typescript-eslint/typescript-estree@8.70.0 -> minimatch@10.2.6",
+      "#69 GHSA-g3hv-75wg-m249 minimatch, development-only via the same dependency path"
+    ],
+    "remediationAssessment": "Root and n8n production audits report zero findings. A tested override to TypeScript-ESLint 8.74.0 removed both minimatch advisories but violates the n8n community-node lint rule no-overrides-field. Downgrading the current n8n community lint plugin would remove newer rules; no safe compatible upstream release was available, so neither workaround was retained."
   }
 }
