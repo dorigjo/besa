@@ -31,7 +31,7 @@ function appendCookie(res, value) {
 }
 
 function csrfMatches(req, session) {
-  const cookie = cookies(req.headers.cookie).besa_csrf;
+  const cookie = cookies(req.headers.cookie)["__Host-besa_csrf"];
   const header = req.headers["x-csrf-token"];
   if (typeof cookie !== "string" || typeof header !== "string" || cookie !== header) return false;
   let actual;
@@ -42,7 +42,7 @@ function csrfMatches(req, session) {
 
 function oidcStateMatches(url, header) {
   const states = url.searchParams.getAll("state");
-  const cookieState = cookies(header).besa_login_state;
+  const cookieState = cookies(header)["__Host-besa_login_state"];
   if (states.length !== 1 || !cookieState ||
       !/^[A-Za-z0-9._~-]{32,512}$/.test(states[0]) ||
       !/^[A-Za-z0-9._~-]{32,512}$/.test(cookieState) || states[0].length !== cookieState.length) {
@@ -66,7 +66,7 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
         const login = await oidc.beginLogin();
         const state = new URL(login).searchParams.get("state");
         if (!state || !/^[A-Za-z0-9_-]{32,512}$/.test(state)) throw new Error("OIDC_STATE_INVALID");
-        appendCookie(res, `besa_login_state=${state}; Path=/v1/account/callback; Max-Age=300; HttpOnly; Secure; SameSite=Lax`);
+        appendCookie(res, `__Host-besa_login_state=${state}; Path=/; Max-Age=300; HttpOnly; Secure; SameSite=Lax`);
         res.writeHead(302, { location: login.href, "cache-control": "no-store",
           "referrer-policy": "no-referrer" });
         res.end();
@@ -79,14 +79,14 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
           throw new Error("OIDC_BROWSER_STATE_MISMATCH");
         }
         const result = await oidc.completeLogin(new URL(`${path}${url.search}`, origin).href);
-        appendCookie(res, `besa_session=${result.sessionToken}; Path=/; Max-Age=28800; HttpOnly; Secure; SameSite=Lax`);
-        appendCookie(res, `besa_csrf=${result.csrfToken}; Path=/; Max-Age=28800; Secure; SameSite=Strict`);
-        appendCookie(res, "besa_login_state=; Path=/v1/account/callback; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
+        appendCookie(res, `__Host-besa_session=${result.sessionToken}; Path=/; Max-Age=28800; HttpOnly; Secure; SameSite=Lax`);
+        appendCookie(res, `__Host-besa_csrf=${result.csrfToken}; Path=/; Max-Age=28800; Secure; SameSite=Strict`);
+        appendCookie(res, "__Host-besa_login_state=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
         res.writeHead(303, { location: `${origin}/v1/account/session`, "cache-control": "no-store",
           "referrer-policy": "no-referrer" });
         res.end();
       } catch {
-        appendCookie(res, "besa_login_state=; Path=/v1/account/callback; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
+        appendCookie(res, "__Host-besa_login_state=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
         send(res, 401, { reasonCode: "OIDC_LOGIN_REJECTED" });
       }
       return true;
@@ -98,7 +98,7 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
     const needsSession = path === "/v1/account/session" || path === "/v1/account/logout" ||
       path === "/v1/tenants" || /^\/v1\/tenants\/[^/]+\/(api-keys|trust-challenges|audit|trust-anchors)(\/|$)/.test(path);
     if (!needsSession) return false;
-    const cookie = cookies(req.headers.cookie).besa_session;
+    const cookie = cookies(req.headers.cookie)["__Host-besa_session"];
     const session = await oidc.resolveSession(cookie).catch(() => undefined);
     if (path === "/v1/account/session" && req.method === "GET") {
       if (!session) { send(res, 200, { authenticated: false, tenants: [] }); return true; }
@@ -126,13 +126,13 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
     if (path === "/v1/account/logout" && req.method === "POST") {
       try { await oidc.revokeSession(cookie); }
       catch {
-        appendCookie(res, "besa_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
-        appendCookie(res, "besa_csrf=; Path=/; Max-Age=0; Secure; SameSite=Strict");
+        appendCookie(res, "__Host-besa_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
+        appendCookie(res, "__Host-besa_csrf=; Path=/; Max-Age=0; Secure; SameSite=Strict");
         send(res, 503, { reasonCode: "ACCOUNT_SESSION_REVOCATION_UNAVAILABLE" });
         return true;
       }
-      appendCookie(res, "besa_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
-      appendCookie(res, "besa_csrf=; Path=/; Max-Age=0; Secure; SameSite=Strict");
+      appendCookie(res, "__Host-besa_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
+      appendCookie(res, "__Host-besa_csrf=; Path=/; Max-Age=0; Secure; SameSite=Strict");
       send(res, 200, { authenticated: false }); return true;
     }
     if (path === "/v1/tenants" && req.method === "POST") {

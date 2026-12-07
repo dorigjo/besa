@@ -153,8 +153,12 @@ Account route contract:
 | `GET /v1/tenants/{id}/audit` | Read workspace control events | Owner session |
 
 Unsafe JSON routes require `Content-Type: application/json`. Browser mutations
-must send the `besa_csrf` cookie value as `X-CSRF-Token`; the server compares
+must send the `__Host-besa_csrf` cookie value as `X-CSRF-Token`; the server compares
 the token to its stored hash and requires the exact configured HTTPS `Origin`.
+Session, CSRF, and OIDC state cookies use the `__Host-` prefix with `Secure` and
+`Path=/` and omit `Domain`, preventing sibling subdomains from setting same-name
+cookies in supporting browsers. Existing browser sessions must authenticate
+again after upgrading this reference service.
 Trust-challenge creation accepts `{ "purpose": "authority",
 "publicKey": "<base64 Ed25519 SPKI>" }`. The owner must sign the returned
 `signingMessage` bytes (base64url-decoded) with the matching private key, then
