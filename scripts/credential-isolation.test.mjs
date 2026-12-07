@@ -15,6 +15,7 @@ test("credential isolation comparison keeps privileged writes behind exact-actio
   });
   const result = JSON.parse(output);
   assert.equal(result.format, "besa-credential-boundary-proof-v1");
+  assert.equal(result.resourceBindAddress, "127.0.0.1");
   assert.deepEqual(result.broadCredential, { directWriteStatus: 200, writes: 1 });
   assert.deepEqual(result.restrictedCredential, {
     permittedReadStatus: 200, directWriteStatus: 403, writes: 0,

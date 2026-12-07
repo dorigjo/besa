@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { timingSafeEqual } from "node:crypto";
 import { execFile, execFileSync } from "node:child_process";
-import { isIP } from "node:net";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -19,15 +18,9 @@ import {
 } from "@dorigjo/besa";
 
 const MAX_BODY_BYTES = 4_096;
+const CREDENTIAL_PROOF_IMAGE = "node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5";
 const writeCalls = [];
 const dockerAgentMode = process.argv.includes("--docker-agent");
-
-function dockerBridgeGateway() {
-  const gateway = execFileSync("docker", ["network", "inspect", "bridge", "--format",
-    "{{(index .IPAM.Config 0).Gateway}}"], { encoding: "utf8", timeout: 5_000 }).trim();
-  if (isIP(gateway) !== 4) throw new Error("Docker bridge gateway is unavailable");
-  return gateway;
-}
 
 function send(response, status, body) {
   const raw = JSON.stringify(body);
@@ -74,7 +67,7 @@ async function spawnAgent(url, mode, token) {
       "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m", "--cap-drop=ALL",
       "--security-opt=no-new-privileges", "--pids-limit=32", "--memory=64m",
       "--cpus=0.5", "--env", `BESA_RESOURCE_URL=${url}`,
-      "--entrypoint", "node", process.env.BESA_CREDENTIAL_PROOF_IMAGE ?? "besa:ci", "-e", source], {
+      "--entrypoint", "node", CREDENTIAL_PROOF_IMAGE, "-e", source], {
       cwd: process.cwd(), encoding: "utf8", timeout: 15_000, maxBuffer: 8_192,
     });
     return JSON.parse(stdout);
@@ -117,7 +110,7 @@ async function agentMain() {
 
 async function main() {
   if (process.argv[2] === "agent") return agentMain();
-  const bindHost = dockerAgentMode ? dockerBridgeGateway() : "127.0.0.1";
+  const bindHost = "127.0.0.1";
 
   const resourceCredential = "synthetic-resource-write-credential";
   const broadCredential = "synthetic-agent-broad-write-credential";
@@ -295,6 +288,7 @@ async function main() {
     process.stdout.write(`${JSON.stringify({
       format: "besa-credential-boundary-proof-v1",
       mode: "local-synthetic-loopback",
+      resourceBindAddress: bindHost,
       broadCredential: { directWriteStatus: broadAgent.directWriteStatus, writes: 1 },
       restrictedCredential: { permittedReadStatus: restrictedAgent.permittedReadStatus,
         directWriteStatus: restrictedAgent.directWriteStatus, writes: 0 },

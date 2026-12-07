@@ -84,7 +84,7 @@ try {
 
   const report = {
     format: "besa-commercial-evaluation-v1",
-    sdk: "@dorigjo/besa@1.4.0",
+    sdk: "@dorigjo/besa@1.5.0",
     mode: "local-fixture-backed",
     externalServicesUsed: false,
     validEvidence: {

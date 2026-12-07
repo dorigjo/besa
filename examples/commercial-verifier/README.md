@@ -1,7 +1,7 @@
 # Commercial Verifier Reference
 
 This isolated example explores tenant-scoped verification and usage accounting
-using the released `@dorigjo/besa@1.4.0` SDK. It is not a managed BESA service,
+using the released `@dorigjo/besa@1.5.0` SDK. It is not a managed BESA service,
 production billing system, SLA, or customer onboarding product. The core SDK
 and offline verification remain usable without this package.
 
@@ -28,7 +28,7 @@ npm run commercial:evaluate
 It builds the local proof producer, clean-installs this example's pinned
 dependencies, and generates temporary test-only keys. The commercial verifier
 then verifies a two-hop delegated admission plus linked execution evidence
-using the published BESA 1.4.0 SDK. The JSON report states the delegation-hop
+using the published BESA 1.5.0 SDK. The JSON report states the delegation-hop
 count. The evaluation also checks modified-request rejection,
 tenant trust isolation, and usage idempotency. Temporary evidence and keys
 are deleted before exit. The result is a local fixture-backed evaluation, not
