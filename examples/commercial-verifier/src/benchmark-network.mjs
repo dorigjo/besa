@@ -1,4 +1,5 @@
 const VERIFY_PATH = "/v1/verify/pre-execution";
+const METRICS_PATH = "/__benchmark/metrics";
 
 export function benchmarkEndpoint(port) {
   if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
@@ -7,12 +8,20 @@ export function benchmarkEndpoint(port) {
   return `http://127.0.0.1:${port}${VERIFY_PATH}`;
 }
 
+export function benchmarkMetricsEndpoint(port) {
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
+    throw new TypeError("benchmark port must be an assigned TCP port");
+  }
+  return `http://127.0.0.1:${port}${METRICS_PATH}`;
+}
+
 export function validateBenchmarkEndpoint(value) {
   if (typeof value !== "string") throw new TypeError("benchmark target must be a URL string");
   const url = new URL(value);
   if (url.href !== value || url.protocol !== "http:" || url.hostname !== "127.0.0.1" ||
-      !url.port || url.pathname !== VERIFY_PATH || url.search || url.hash || url.username || url.password) {
-    throw new TypeError("benchmark target must be the canonical IPv4 loopback verification endpoint");
+      !url.port || ![VERIFY_PATH, METRICS_PATH].includes(url.pathname) ||
+      url.search || url.hash || url.username || url.password) {
+    throw new TypeError("benchmark target must be a canonical IPv4 loopback benchmark endpoint");
   }
   return url;
 }
