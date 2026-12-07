@@ -1,10 +1,41 @@
 # Reddit Comment Reply Drafts
 
-Status: UNPUBLISHED. These are drafts for the five substantive technical
-comment themes recorded in the existing objection matrix. The earlier comment
-snapshot also included one unrelated benchmarking tip. Comments have not been
-re-fetched because current Reddit policy requires explicit Data API approval.
-Check the current thread and community rules before any manual publication.
+Status: UNPUBLISHED. A read-only review of the public thread in the logged-out
+Reddit website was performed on 2026-12-07. The page reported 10 comments, while
+the available browser view rendered six comment blocks: five substantive
+technical themes and one unrelated benchmarking tip. The other four were not
+available in that page view and are not represented as reviewed here. Recheck
+the thread and community rules before publication.
+
+## Publication Access Status
+
+The current environment has a generic in-app browser but no Reddit-specific
+connector or MCP integration; the browser is logged out. No Reddit OAuth app,
+approved API access, or publishing credentials are configured. No reply has
+been published. No browser automation, scraping, session-cookie access, or
+unapproved API request was used.
+
+Reddit's Responsible Builder Policy requires explicit approval before API
+access to Reddit data and applies to apps including AI agents. Reddit's
+October 8, 2026 changelog says new requests for public API access stopped on
+October 31, 2026; existing public apps and bots are moving to Devvit, with
+access removals beginning January 12, 2027 and remaining public API access
+ending in March 2027. Devvit supports `submitComment` as the user, but its
+policy requires an explicit user action and app approval; it is not an
+autonomous posting path. Commercial API use additionally requires Reddit's
+express written approval.
+
+Official references:
+
+- [Responsible Builder Policy](https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy)
+- [October 8, 2026 Reddit changelog](https://support.reddithelp.com/hc/en-us/articles/54353370049684-Changelog-October-8-2026)
+- [Devvit user actions](https://developers.reddit.com/docs/capabilities/server/userActions)
+- [Reddit Data API Terms](https://redditinc.com/policies/data-api-terms)
+
+For immediate publication, the minimum compliant route is for the account
+owner to sign into the official Reddit website, review each draft against the
+current thread and community rules, and manually submit each reply. Do not send
+account credentials, OAuth secrets, or tokens in chat.
 
 Release status checked on 2026-12-07 with `npm view @dorigjo/besa@latest`:
 the latest public package is `1.6.0`; there is no verified public BESA V2
