@@ -1,11 +1,11 @@
 # Reddit Comment Reply Drafts
 
-Status: UNPUBLISHED / INTERNAL DRAFT. On 2026-12-07, an unauthenticated public
-JSON response reported `num_comments: 10` and returned six comment objects in
-that response: five substantive BESA comments and one unrelated benchmarking
-tip. This was not an authorized or complete thread review. Four comments were
-not returned. Recheck only through an authorized, signed-in user workflow
-before considering any response.
+Status: UNPUBLISHED / INTERNAL DRAFT. On 2026-12-07, the rendered public thread
+was reviewed. It exposed six comment entries: five substantive BESA-related
+comments and one unrelated benchmarking comment. A prior unauthenticated JSON
+snapshot reported a different aggregate count; that count is historical and
+does not establish which comments are currently visible. Recheck the live
+thread and subreddit rules in the account owner's signed-in UI before posting.
 
 ## Publication Access Status
 
@@ -64,28 +64,84 @@ Release status checked on 2026-12-07 with `npm view @dorigjo/besa@latest`:
 the latest public package is `1.6.0`; there is no verified public BESA V2
 release. Do not describe repository-only examples as npm SDK features.
 
-## Reply Preparation
+## Individually Tailored Reply Drafts
 
-Five comments in the incomplete snapshot raised BESA-relevant themes:
+These are drafts only. They describe the published `@dorigjo/besa@1.6.0`
+surface and the local reference examples as they exist; they do not claim a
+public V2 release, production deployment, external adoption, or independent
+customer verification. The author should recheck the comment context and edit
+as needed before manually submitting.
 
-1. Prefer removing write credentials from the agent when that is enough; BESA
-   is only relevant for conditional authority that must remain available.
-2. A protocol gate cannot protect calls that bypass its executor; the operator
-   must enforce exclusive resource reachability and isolate privileged keys.
-3. Consequential-action classification is receiver-owned and deterministic;
-   `REQUIRE_APPROVAL` does not itself provide a human workflow.
-4. TTL does not prevent replay; shared atomic state is required for distributed
-   single-use admission, and this is not exactly-once external execution.
-5. A signature identifies what a trusted issuer signed, not whether its policy
-   or upstream identity assertion was correct.
+### QuanTradin — Remove authority when possible
 
-These are not a complete thread review or customer-validation evidence. The
-account owner should inspect the live thread in the signed-in UI and prepare
-individual replies only after verifying the current comments.
+> I agree with the least-authority point. If an agent never needs a privileged
+> write, removing that authority from its credentials is simpler and stronger
+> than adding a grant protocol; BESA should not be used to re-create a
+> capability the agent does not need. The narrower case is when the same
+> authenticated principal must sometimes perform a write, but only for a
+> specific operation/resource/parameter set. BESA's executor wrapper checks
+> the exact request and receiver policy before calling the protected callback;
+> the receiver still owns trust configuration and must keep privileged
+> credentials outside the agent. The local credential-isolation example
+> compares broad credentials, restricted credentials, and conditional
+> admission with synthetic data. It is not a claim that the protocol replaces
+> credential isolation. [Evaluation and limits](https://github.com/dorigjo/besa/blob/main/docs/COMMERCIAL_VERIFICATION.md).
 
-The sixth returned item was unrelated language-model benchmarking advice; it
-was not treated as a BESA objection. Four of the page's reported ten comments
-were not returned, so no conclusions are drawn about them.
+### Plastic-Risk-6309 — Calls outside the gate
+
+> Agreed: a handler wrapper cannot stop an alternate path that bypasses it.
+> BESA's guarantee applies only when the resource is reachable exclusively
+> through the protected executor and its credentials are unavailable to the
+> agent. The reference credential-boundary demo tests a local synthetic
+> resource, including restricted agent access; the container variant is a
+> bounded example, not a general host/process sandbox. Operators still need
+> OS/container/network controls and must close alternate routes. If direct
+> access remains possible, the BESA gate is not an enforcement boundary for
+> that path. [Runtime boundary](https://github.com/dorigjo/besa/blob/main/docs/RUNTIME_ADMISSION.md#executor-side-receipt-enforcement).
+
+### rahul_watertech — Consequential-action classification
+
+> In the published SDK, classification is an explicit receiver/operator policy
+> over tool, operation, resource, risk/scope and parameter constraints; it is
+> deterministic and does not ask an LLM to make the final authorization
+> decision. Unmatched actions default to DENY, and overlapping rules use the
+> most restrictive result. `REQUIRE_APPROVAL` does not itself call a human or
+> authorize execution: an external approval system must provide trusted
+> evidence, after which the action is evaluated again. The classification
+> policy is receiver-owned and is not embedded in the v1 receipt, so an
+> independent verifier needs the request and trusted policy. [Admission
+> contract](https://github.com/dorigjo/besa/blob/main/docs/RUNTIME_ADMISSION.md#deterministic-action-classification).
+
+### verstands — Shared grants across runtimes
+
+> I agree that a local library may be enough for one runtime. The case for a
+> portable artifact is when a separate receiver needs to check the same
+> principal/action/policy binding without relying on the issuer's private logs.
+> In 1.6.0, the receiver verifies the signed admission against its own trust
+> material and exact request; the reference package also demonstrates a
+> separate Python/OpenSSL verification path. Distributed one-use execution
+> requires shared atomic replay state at the executor; a nonce or short TTL
+> alone does not provide global replay protection. Offline historical
+> verification does not check current revocation or consume replay state, and
+> signed execution evidence is a recorder statement, not proof of an external
+> side effect. [Reproducible evaluation](https://github.com/dorigjo/besa/blob/main/docs/COMMERCIAL_VERIFICATION.md#independent-evaluation-protocol).
+
+### Ok_Explorer7384 — Who issues grants and why trust them?
+
+> The issuer can be an automated policy service; requiring a human to sign
+> every grant is not the design premise. But a valid signature only proves
+> which key signed the decision. It does not prove that the issuer had proper
+> authority or evaluated sound policy. The receiver must configure trusted
+> issuer/authority roots, bind audience, executor, principal, policy digest,
+> exact action and validity, and independently verify the delegation chain.
+> Trust enrollment and upstream identity validation remain operator
+> responsibilities; the commercial reference account flow's OIDC login proves
+> control of an issuer/subject, not legal organization ownership. [Trust
+> boundaries](https://github.com/dorigjo/besa/blob/main/docs/TRUST_CONTRACT.md).
+
+The sixth visible entry was unrelated model-benchmarking advice and does not
+call for a BESA response. No claim is made that the rendered page exhausts all
+comments Reddit may expose to a signed-in account.
 
 ## Publishing Checklist
 
