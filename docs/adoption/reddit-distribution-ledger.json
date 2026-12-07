@@ -1,0 +1,200 @@
+{
+  "updatedAt": "2026-12-07",
+  "repository": "https://github.com/dorigjo/besa",
+  "publicPackage": {
+    "name": "@dorigjo/besa",
+    "version": "1.6.0",
+    "verifiedSource": "npm dist-tag latest"
+  },
+  "policy": {
+    "oneCommunityAtATime": true,
+    "noDuplicatePosts": true,
+    "noClaimsOfAdoptionOrRevenueWithoutEvidence": true,
+    "selfPromotionDisclosureRequired": true
+  },
+  "knownEarlierPublications": [
+    {
+      "community": "r/mcp",
+      "count": 5,
+      "status": "PUBLISHED",
+      "evidence": "Previously reported by the account owner; individual permalinks were not revalidated in this run.",
+      "action": "Do not duplicate."
+    }
+  ],
+  "communities": [
+    {
+      "name": "r/AI_Agents",
+      "status": "PUBLICLY VERIFIED",
+      "audience": "Sidebar reported about 260K agents and 11K active agents during inspection; estimate only.",
+      "sourceUrl": "https://www.reddit.com/r/AI_Agents/comments/1xtn3pe/weekly_thread_project_display/",
+      "publishedUrl": "https://www.reddit.com/r/AI_Agents/comments/1xtn3pe/comment/19ts32chcvhqb/",
+      "rules": "Project Display thread; sidebar says respectful, no spam, and limit self-promotion.",
+      "contentAngle": "Receiver-side action and argument binding for MCP write tools.",
+      "publishedTitle": null,
+      "publishedContent": "Disclosure: I maintain BESA; an AI assistant helped edit this, and I stand behind the technical claims.\n\nFor an agent with an MCP write tool, the pattern I’m testing is receiver-side: authenticate the caller, then bind admission to the exact action and arguments, tool/receiver, principal and delegation, policy, expiry, and nonce before the protected handler. Changed parameters or a replay must be rejected at that boundary.\n\nThe public BESA package is 1.6.0 (MIT, TypeScript). The repository has a local demonstration; I’m not claiming a CrewAI adapter, customer use, or independent external deployment. A portable receipt can be verified offline, but it does not prove an external side effect occurred. If narrow credentials or gateway policy already provide the needed boundary, use those instead.\n\nRepo: https://github.com/dorigjo/besa | npm: https://www.npmjs.com/package/@dorigjo/besa\n\nFor teams using agent frameworks, where do you enforce resource/argument-level limits today?",
+      "commercialSignals": "None verified."
+    },
+    {
+      "name": "r/crewai",
+      "status": "PUBLICLY VERIFIED",
+      "audience": "Sidebar showed 421 weekly visitors and 33 weekly contributions at inspection; volatile estimate.",
+      "sourceUrl": "https://www.reddit.com/r/crewai/",
+      "publishedUrl": "https://www.reddit.com/r/crewai/comments/1yfdbii/how_are_you_constraining_a_crewai_tool_call_after/",
+      "rules": "High-quality promotion, no spam, no crossposts. Post explicitly says no CrewAI integration or customer claim.",
+      "contentAngle": "Question about operation/resource/argument-level policy after agent authentication.",
+      "publishedTitle": "How are you constraining a CrewAI tool call after the agent is authenticated?",
+      "publishedContent": "Disclosure: I maintain BESA. I used an AI assistant to help edit this post; I’m responsible for the technical claims. This is a technical question, not a claim that BESA is a CrewAI integration or that customers use it.\n\nI’ve been testing a narrow boundary: permission to call a tool is not necessarily permission for this exact call. For example, an authenticated agent may have access to a refund tool, while the receiving service limits a particular request to one customer and amount. The check has to happen at the receiver immediately before the handler, against the actual arguments.\n\nThe current public BESA package is 1.6.0. It is an MIT-licensed TypeScript library for exact-action admission, delegation, and signed evidence; the repository includes a local mock deny/allow demonstration. It does not replace IAM or MCP authentication, and it cannot stop a direct route around the enforcing receiver. If separating read-only and write credentials removes the risk entirely, that’s the simpler control. A portable receipt matters only if another operator needs to verify the decision; a signature does not establish that the policy was good or that an external side effect completed.\n\nI have not tested a CrewAI-specific adapter and am not claiming production adoption. For people running CrewAI tools through MCP: do you bind policy at the tool level, or at operation/resource/argument level? What integration point would make this check least awkward?\n\nRepo: https://github.com/dorigjo/besa\nPackage: https://www.npmjs.com/package/@dorigjo/besa",
+      "commercialSignals": "None verified."
+    },
+    {
+      "name": "r/ChatGPTCoding",
+      "status": "ELIGIBLE",
+      "audience": "51K weekly visitors and 872 weekly contributions displayed in the current thread sidebar; volatile estimate.",
+      "sourceUrl": "https://www.reddit.com/r/ChatGPTCoding/comments/1yexj8q/weekly_self_promotion_thread/",
+      "publishedUrl": null,
+      "rules": "Current pinned weekly self-promotion thread requires project context, model/tools used, audience, requested feedback, and affiliation disclosure. Projects outside the thread may be removed; no AI slop.",
+      "contentAngle": "How AI-assisted implementation can test execution-edge authorization without trusting model instructions.",
+      "draftTitle": null,
+      "draftContent": "Disclosure: I maintain BESA; Codex helped with development and editing, and I’m responsible for the claims. BESA itself is model-provider independent and does not make model calls.\n\nWhat I built: an MIT TypeScript library for exact-action admission and signed evidence at the protected receiver. The use case is a coding or workflow agent with a write-capable tool: broad tool access is not necessarily authorization for this resource and these arguments. The receiver verifies the action binding before invoking the handler. This does not replace IAM/MCP authentication, and it cannot protect an alternate path that bypasses the enforcing receiver.\n\nThe published package is @dorigjo/besa 1.6.0. A reproducible local evaluation is `npm ci && npm run adoption:evaluate`; it uses local synthetic fixtures. It is not evidence of an external integration or customer adoption. A signed execution statement also does not prove an external effect occurred.\n\nI’d value feedback from people building coding agents: where is the narrowest place in your stack to enforce an exact write operation and argument set, and what would make this boundary too expensive to integrate?\n\nRepo: https://github.com/dorigjo/besa | npm: https://www.npmjs.com/package/@dorigjo/besa",
+      "statusReason": "Not posted in the current sequence: two other BESA community contributions were just published; avoid burst cross-promotion.",
+      "commercialSignals": "None verified."
+    },
+    {
+      "name": "r/ClaudeCode",
+      "status": "NOT ELIGIBLE",
+      "audience": "Not displayed in the inspected thread sidebar.",
+      "sourceUrl": "https://www.reddit.com/r/ClaudeCode/comments/1yf0ytf/weekly_showcase_thread_what_are_you_building_with/",
+      "publishedUrl": null,
+      "rules": "Current pinned showcase says project drops belong in the weekly thread and asks what was built, how Claude Code was used, and what was learned.",
+      "contentAngle": null,
+      "statusReason": "No repository or other verified evidence was found for a specific Claude Code contribution; do not imply one."
+    },
+    {
+      "name": "r/LLMDevs",
+      "status": "BLOCKED",
+      "sourceUrl": "https://www.reddit.com/r/LLMDevs/",
+      "publishedUrl": null,
+      "rules": "A moderator clarification says free open-source sharing is allowed but commercial self-promotion is not.",
+      "statusReason": "BESA has a commercial product hypothesis; whether a strictly technical FOSS contribution is acceptable needs current moderator guidance."
+    },
+    {
+      "name": "r/AgentsOfAI",
+      "status": "BLOCKED",
+      "publishedUrl": null,
+      "statusReason": "Current rules and account eligibility have not been verified."
+    },
+    {
+      "name": "r/opensource",
+      "status": "BLOCKED",
+      "publishedUrl": null,
+      "statusReason": "Current rules were not readable from the public rules endpoint; no post attempted."
+    },
+    {
+      "name": "r/devops",
+      "status": "BLOCKED",
+      "sourceUrl": "https://www.reddit.com/r/devops/comments/1yex58p/weekly_self_promotion_thread/",
+      "publishedUrl": null,
+      "statusReason": "Current thread eligibility and posting requirements have not been verified."
+    },
+    {
+      "name": "r/node",
+      "status": "BLOCKED",
+      "publishedUrl": null,
+      "statusReason": "Current rules and a suitable active thread have not been verified."
+    },
+    {
+      "name": "r/javascript",
+      "status": "BLOCKED",
+      "publishedUrl": null,
+      "statusReason": "Current rules, account eligibility, and a distinct technical contribution have not been verified."
+    },
+    {
+      "name": "r/LocalLLM",
+      "status": "NOT ELIGIBLE",
+      "publishedUrl": null,
+      "statusReason": "BESA 1.6.0 is a TypeScript authorization library, not a local model/runtime; no specific local-LLM integration is verified."
+    },
+    {
+      "name": "r/automation",
+      "status": "BLOCKED",
+      "publishedUrl": null,
+      "statusReason": "Current rules and a suitably technical active discussion have not been verified."
+    },
+    {
+      "name": "r/ClaudeAI",
+      "status": "NOT ELIGIBLE",
+      "publishedUrl": null,
+      "statusReason": "No Claude-specific integration or verified Claude Code contribution is established."
+    },
+    {
+      "name": "r/OpenAI",
+      "status": "BLOCKED",
+      "publishedUrl": null,
+      "statusReason": "Current rules and promotional-thread requirements have not been verified."
+    },
+    {
+      "name": "r/cursor",
+      "status": "NOT ELIGIBLE",
+      "publishedUrl": null,
+      "statusReason": "No Cursor integration is verified; a generic promotion would be misleading."
+    },
+    {
+      "name": "r/webdev",
+      "status": "BLOCKED",
+      "publishedUrl": null,
+      "statusReason": "Current Showoff Saturday timing and rules have not been verified."
+    },
+    {
+      "name": "r/github",
+      "status": "BLOCKED",
+      "sourceUrl": "https://www.reddit.com/r/github/comments/1jy8rea/promote_your_projects_here_selfpromotion/",
+      "publishedUrl": null,
+      "statusReason": "Candidate megathread age, current activity, and rules have not been verified."
+    },
+    {
+      "name": "r/SideProject",
+      "status": "BLOCKED",
+      "publishedUrl": null,
+      "statusReason": "Current rules and contribution eligibility have not been verified."
+    },
+    {
+      "name": "r/startups",
+      "status": "BLOCKED",
+      "sourceUrl": "https://www.reddit.com/r/startups/comments/1x3dcp4/share_your_startup_quarterly_post/",
+      "publishedUrl": null,
+      "statusReason": "Current thread activity and rules have not been verified; commercial stage must be disclosed."
+    },
+    {
+      "name": "r/ChatGPTPro",
+      "status": "NOT ELIGIBLE",
+      "publishedUrl": null,
+      "statusReason": "No current technical fit or suitable sharing format has been established."
+    },
+    {
+      "name": "r/indiehackers",
+      "status": "BLOCKED",
+      "publishedUrl": null,
+      "statusReason": "Current rules and an appropriate technical/founder thread have not been verified."
+    },
+    {
+      "name": "r/ChatGPT",
+      "status": "BLOCKED",
+      "publishedUrl": null,
+      "statusReason": "No currently verified designated promotional thread or suitable technical context."
+    },
+    {
+      "name": "r/alphaandbetausers",
+      "status": "BLOCKED",
+      "publishedUrl": null,
+      "statusReason": "Current rules, account eligibility, and external evaluation prerequisites have not been verified."
+    }
+  ],
+  "commercialEvidence": {
+    "independentEvaluations": 0,
+    "integrationInterest": 0,
+    "explicitPilotInterest": 0,
+    "willingnessToPay": 0,
+    "revenueVerified": false,
+    "note": "Counts reflect evidence verified for this campaign record, not impressions or votes."
+  }
+}
