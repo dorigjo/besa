@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { runBoundedProcess } from "./bounded-process.mjs";
 import { pathToFileURL } from "node:url";
 
@@ -314,7 +314,11 @@ try {
     ["archive", "--format=tar", `--output=${v1Archive}`, UPGRADE_BASE_COMMIT],
     repositoryRoot,
   );
-  run("extract immutable Besa 1.0.1 source", "tar", ["-xf", v1Archive, "-C", v1Source], repositoryRoot);
+  // Tar implementations may parse a Windows drive colon in an absolute
+  // archive path as remote-host syntax. Relative POSIX paths are portable.
+  const portableTarPath = (path) => relative(repositoryRoot, path).replaceAll("\\", "/");
+  run("extract immutable Besa 1.0.1 source", "tar",
+    ["-xf", portableTarPath(v1Archive), "-C", portableTarPath(v1Source)], repositoryRoot);
   runNpm(
     "install v1 build dependencies",
     ["ci", "--ignore-scripts", "--no-audit", "--no-fund"],

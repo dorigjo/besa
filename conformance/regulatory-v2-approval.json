@@ -1,0 +1,621 @@
+{
+  "format": "besa-regulatory-evidence-v2",
+  "verificationTime": "2026-12-01T12:01:00.000Z",
+  "action": {
+    "artifactVersion": 1,
+    "principalId": "principal:operator",
+    "agentId": "agent:release",
+    "authority": "https://identity.example",
+    "tool": "deployment.release",
+    "operation": "deploy",
+    "resource": "environment:production",
+    "requestHash": "b35a2721bd235ea5c862a200baed55950dfb5baf5eea8d93111145d7890637bc",
+    "scopes": [
+      "deployment:write"
+    ],
+    "constraints": {
+      "target": "environment:production",
+      "commit": "synthetic-commit-01",
+      "changeRef": "change:fixture-01"
+    },
+    "expiresAt": "2026-12-01T12:10:00.000Z",
+    "nonce": "regulatory_vector_nonce_000001",
+    "riskClass": "high",
+    "contextHash": "2e01dee5f5ac93f33c9628dde4ba20dcaaacdad7e934287a108cb7b32a4476b5"
+  },
+  "request": {
+    "requestVersion": 1,
+    "action": {
+      "artifactVersion": 1,
+      "principalId": "principal:operator",
+      "agentId": "agent:release",
+      "authority": "https://identity.example",
+      "tool": "deployment.release",
+      "operation": "deploy",
+      "resource": "environment:production",
+      "requestHash": "b35a2721bd235ea5c862a200baed55950dfb5baf5eea8d93111145d7890637bc",
+      "scopes": [
+        "deployment:write"
+      ],
+      "constraints": {
+        "target": "environment:production",
+        "commit": "synthetic-commit-01",
+        "changeRef": "change:fixture-01"
+      },
+      "expiresAt": "2026-12-01T12:10:00.000Z",
+      "nonce": "regulatory_vector_nonce_000001",
+      "riskClass": "high",
+      "contextHash": "2e01dee5f5ac93f33c9628dde4ba20dcaaacdad7e934287a108cb7b32a4476b5"
+    },
+    "parameters": {
+      "target": "environment:production",
+      "commit": "synthetic-commit-01",
+      "changeRef": "change:fixture-01"
+    },
+    "context": {
+      "workflow": "regulatory-v2-conformance",
+      "besaRegulatoryV2": {
+        "version": 2,
+        "policyDigest": "2a8c2430e59e48b8ab81d506536aed8f157adcd23c0a77dd979434f72a5ec778"
+      }
+    },
+    "audience": "https://receiver.example/tools",
+    "policy": {
+      "id": "execution-policy-v1",
+      "version": 1,
+      "hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "requestedAt": "2026-12-01T11:59:30.000Z"
+  },
+  "policy": {
+    "version": 2,
+    "policyId": "fixture-dora-change-v1",
+    "effectiveFrom": "2025-01-17T00:00:00.000Z",
+    "expiresAt": null,
+    "profiles": [
+      {
+        "profileId": "dora-fixture",
+        "framework": "DORA",
+        "jurisdiction": "EU",
+        "entityCategory": "synthetic-financial-entity",
+        "controlIds": [
+          "DORA-2024-1774-ART17"
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "ruleId": "production-change",
+        "controlId": "DORA-2024-1774-ART17",
+        "tools": [
+          "deployment.release"
+        ],
+        "operations": [
+          "deploy"
+        ],
+        "resources": [
+          "environment:production"
+        ],
+        "outcome": "REQUIRE_APPROVAL",
+        "required": true,
+        "approvalRoles": [
+          "change-approver"
+        ],
+        "minApprovers": 1,
+        "separationFromAgent": true
+      }
+    ]
+  },
+  "catalog": [
+    {
+      "controlId": "DORA-2022-2554-ART9-2",
+      "framework": "DORA",
+      "regulationId": "EU 2022/2554",
+      "article": "9(2)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2022/2554/oj",
+      "sourceVersion": "OJ 2022/2554",
+      "appliesFrom": "2025-01-17T00:00:00.000Z",
+      "entityCategories": [
+        "financial-entity"
+      ],
+      "technicalMapping": "Bind a receiver-owned security policy decision to an exact protected action.",
+      "externalEvidence": [
+        "Entity scope and critical-function classification"
+      ],
+      "limitations": [
+        "DORA does not prescribe BESA or a cryptographic admission API."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "DORA-2024-1774-ART12",
+      "framework": "DORA",
+      "regulationId": "EU 2024/1774",
+      "article": "12(1)-(2)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2024/1774/oj",
+      "sourceVersion": "OJ 2024/1774",
+      "appliesFrom": "2025-01-17T00:00:00.000Z",
+      "entityCategories": [
+        "financial-entity"
+      ],
+      "technicalMapping": "Emit purpose-limited evidence suitable for a separately governed logging system.",
+      "externalEvidence": [
+        "Retention, clock source, tamper controls and incident process"
+      ],
+      "limitations": [
+        "A signed receipt alone does not satisfy logging, monitoring, retention or incident obligations."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "DORA-2024-1774-ART17",
+      "framework": "DORA",
+      "regulationId": "EU 2024/1774",
+      "article": "17(1)(a)-(h)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2024/1774/oj",
+      "sourceVersion": "OJ 2024/1774",
+      "appliesFrom": "2025-01-17T00:00:00.000Z",
+      "entityCategories": [
+        "financial-entity"
+      ],
+      "technicalMapping": "Bind a receiver-controlled change approval to the exact action and configured approver role; action parameters can carry a change reference, target and approved revision.",
+      "externalEvidence": [
+        "Change ticket validity, security testing, QA, fallback plan and emergency-change re-evaluation"
+      ],
+      "limitations": [
+        "BESA does not validate change-management systems, testing, rollback readiness or emergency procedures."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "DORA-2024-1774-ART20",
+      "framework": "DORA",
+      "regulationId": "EU 2024/1774",
+      "article": "20(1)-(2)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2024/1774/oj",
+      "sourceVersion": "OJ 2024/1774",
+      "appliesFrom": "2025-01-17T00:00:00.000Z",
+      "entityCategories": [
+        "financial-entity"
+      ],
+      "technicalMapping": "Bind a distinct configured principal and agent identity to the exact action, subject to receiver-owned issuer trust.",
+      "externalEvidence": [
+        "Unique account assignment, identity lifecycle, organizational ownership and identity-provider validation"
+      ],
+      "limitations": [
+        "A BESA key or signed claim does not itself establish a natural person's identity or an entity's lifecycle controls."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "DORA-2024-1774-ART21",
+      "framework": "DORA",
+      "regulationId": "EU 2024/1774",
+      "article": "21(a)-(h)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2024/1774/oj",
+      "sourceVersion": "OJ 2024/1774",
+      "appliesFrom": "2025-01-17T00:00:00.000Z",
+      "entityCategories": [
+        "financial-entity"
+      ],
+      "technicalMapping": "Apply configured least-privilege action scope, independent approval roles, audience binding and receiver-side replay protection.",
+      "externalEvidence": [
+        "Need-to-know/use assessment, account reviews, access withdrawal, authentication strength and emergency access process"
+      ],
+      "limitations": [
+        "The runtime decision does not implement periodic access reviews, account lifecycle or organizational access-control policies."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "PSD2-2015-2366-ART97-2",
+      "framework": "PSD2",
+      "regulationId": "EU 2015/2366",
+      "article": "97(2)",
+      "officialSource": "https://eur-lex.europa.eu/eli/dir/2015/2366/oj",
+      "sourceVersion": "consolidated text must be selected by operator",
+      "appliesFrom": "2018-09-14T00:00:00.000Z",
+      "entityCategories": [
+        "payment-service-provider"
+      ],
+      "technicalMapping": "Bind payment intent amount and payee digests to the exact resource action.",
+      "externalEvidence": [
+        "Payment-provider SCA evidence and applicable exemption decision"
+      ],
+      "limitations": [
+        "BESA signatures are not SCA and do not establish PSD2 applicability or exemption."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "PSD2-2018-389-ART5",
+      "framework": "PSD2",
+      "regulationId": "EU 2018/389",
+      "article": "5(1)-(2)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2018/389/oj",
+      "sourceVersion": "OJ 2018/389",
+      "appliesFrom": "2019-09-14T00:00:00.000Z",
+      "entityCategories": [
+        "payment-service-provider"
+      ],
+      "technicalMapping": "Bind trusted external dynamic-linking evidence to the amount and payee used by the protected action.",
+      "externalEvidence": [
+        "Payment-provider generated or verified SCA/dynamic-linking evidence"
+      ],
+      "limitations": [
+        "A locally created approval cannot substitute for provider SCA."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "AI-ACT-2024-1689-ART14-4-D",
+      "framework": "EU_AI_ACT",
+      "regulationId": "EU 2024/1689 as amended by EU 2026/1744",
+      "article": "14(4)(d)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2026/1744/oj",
+      "sourceVersion": "consolidated text 2026-07-27; scope-specific transition",
+      "appliesFrom": "2027-12-02T00:00:00.000Z",
+      "entityCategories": [
+        "high-risk-ai-deployer"
+      ],
+      "technicalMapping": "Support an operator-configured stop, override or reject gate before a consequential action.",
+      "externalEvidence": [
+        "AI system risk classification, deployer role and oversight procedure"
+      ],
+      "limitations": [
+        "Annex I systems have a later 2028-08-02 date; applicability is not inferred. A software approval event cannot establish meaningful human oversight or high-risk status."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "AI-ACT-2024-1689-ART26-1",
+      "framework": "EU_AI_ACT",
+      "regulationId": "EU 2024/1689 as amended by EU 2026/1744",
+      "article": "26(1)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2026/1744/oj",
+      "sourceVersion": "consolidated text 2026-07-27; scope-specific transition",
+      "appliesFrom": "2027-12-02T00:00:00.000Z",
+      "entityCategories": [
+        "high-risk-ai-deployer"
+      ],
+      "technicalMapping": "Bind an operator-controlled use policy to the exact action and evidence record.",
+      "externalEvidence": [
+        "Deployer identity, instructions for use and operational monitoring"
+      ],
+      "limitations": [
+        "Annex I systems have a later 2028-08-02 date; applicability is not inferred. Does not implement the deployer's wider operational obligations."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "NIS2-2022-2555-ART21-2-I",
+      "framework": "NIS2",
+      "regulationId": "EU 2022/2555",
+      "article": "21(2)(i)",
+      "officialSource": "https://eur-lex.europa.eu/eli/dir/2022/2555/oj",
+      "sourceVersion": "member-state implementation and entity scope must be reviewed",
+      "appliesFrom": "2024-10-18T00:00:00.000Z",
+      "entityCategories": [
+        "essential-entity",
+        "important-entity"
+      ],
+      "technicalMapping": "Apply configured access-control, asset and privileged-action constraints at the receiver.",
+      "externalEvidence": [
+        "Entity classification, national implementation and risk-management system"
+      ],
+      "limitations": [
+        "A runtime gate does not implement all NIS2 measures or incident reporting."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "NIS2-2024-2690-ART2",
+      "framework": "NIS2",
+      "regulationId": "EU 2024/2690",
+      "article": "2 and Annex",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg_impl/2024/2690/oj",
+      "sourceVersion": "OJ 2024/2690",
+      "appliesFrom": "2024-10-18T00:00:00.000Z",
+      "entityCategories": [
+        "Annex-I-covered-entity"
+      ],
+      "technicalMapping": "Support scoped, policy-bound access and traceable actions for covered entity types.",
+      "externalEvidence": [
+        "Covered service/provider category and applicability"
+      ],
+      "limitations": [
+        "This implementing regulation is limited to entity categories specified in its text."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "BSIG-2025-30",
+      "framework": "BSIG",
+      "regulationId": "BSIG (current German text)",
+      "article": "§ 30",
+      "officialSource": "https://www.gesetze-im-internet.de/bsig_2025/__30.html",
+      "sourceVersion": "official consolidated text amended 2026-11-30",
+      "appliesFrom": "2025-12-06T00:00:00.000Z",
+      "entityCategories": [
+        "BSIG-covered-entity"
+      ],
+      "technicalMapping": "Support operator-configured, least-privilege authorization for protected operations.",
+      "externalEvidence": [
+        "German entity scope, sector category and current statute version"
+      ],
+      "limitations": [
+        "BESA cannot determine statutory scope or satisfy organizational risk-management measures."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "BSIG-2025-38",
+      "framework": "BSIG",
+      "regulationId": "BSIG (current German text)",
+      "article": "§ 38",
+      "officialSource": "https://www.gesetze-im-internet.de/bsig_2025/__38.html",
+      "sourceVersion": "official consolidated text amended 2026-11-30",
+      "appliesFrom": "2025-12-06T00:00:00.000Z",
+      "entityCategories": [
+        "BSIG-covered-entity"
+      ],
+      "technicalMapping": "Support auditable management-controlled authorization boundaries.",
+      "externalEvidence": [
+        "Management accountability, entity scope and governance evidence"
+      ],
+      "limitations": [
+        "Cryptographic evidence does not establish management training or discharge statutory duties."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "GDPR-2016-679-ART5",
+      "framework": "GDPR",
+      "regulationId": "EU 2016/679",
+      "article": "5(1)(b),(c),(e)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "sourceVersion": "OJ 2016/679; applicability fact-specific",
+      "appliesFrom": "2018-05-25T00:00:00.000Z",
+      "entityCategories": [
+        "controller",
+        "processor"
+      ],
+      "technicalMapping": "Require receiver-bound purpose, data-resource and retention-policy references for configured personal-data actions.",
+      "externalEvidence": [
+        "Actual purposes, minimisation assessment, retention schedule and lawful processing context"
+      ],
+      "limitations": [
+        "References are not proof of lawfulness or compliance; hashes and pseudonymous references may remain personal data."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "GDPR-2016-679-ART6",
+      "framework": "GDPR",
+      "regulationId": "EU 2016/679",
+      "article": "6(1)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "sourceVersion": "OJ 2016/679; applicability fact-specific",
+      "appliesFrom": "2018-05-25T00:00:00.000Z",
+      "entityCategories": [
+        "controller",
+        "processor"
+      ],
+      "technicalMapping": "Bind a receiver-configured lawful-basis reference to the exact action context.",
+      "externalEvidence": [
+        "Controller's selected lawful basis and supporting facts"
+      ],
+      "limitations": [
+        "BESA does not determine or validate the lawful basis."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "GDPR-2016-679-ART9",
+      "framework": "GDPR",
+      "regulationId": "EU 2016/679",
+      "article": "9(1)-(2)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "sourceVersion": "OJ 2016/679; exception and applicability fact-specific",
+      "appliesFrom": "2018-05-25T00:00:00.000Z",
+      "entityCategories": [
+        "controller",
+        "processor"
+      ],
+      "technicalMapping": "Support explicit receiver policy for special-category data references and exact actions.",
+      "externalEvidence": [
+        "Special-category classification and applicable Article 9(2) condition"
+      ],
+      "limitations": [
+        "BESA does not infer a special-category condition or establish that processing is lawful."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "GDPR-2016-679-ART17",
+      "framework": "GDPR",
+      "regulationId": "EU 2016/679",
+      "article": "17(1)-(3)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "sourceVersion": "OJ 2016/679; right and exception fact-specific",
+      "appliesFrom": "2018-05-25T00:00:00.000Z",
+      "entityCategories": [
+        "controller",
+        "processor"
+      ],
+      "technicalMapping": "Bind configured deletion requests to an exact resource and action before protected execution.",
+      "externalEvidence": [
+        "Verified request, controller decision, applicable exception, downstream deletion and retention evidence"
+      ],
+      "limitations": [
+        "Admission is not proof of deletion; BESA does not decide the right or exceptions and cannot make evidence retention automatically lawful."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "GDPR-2016-679-ART22",
+      "framework": "GDPR",
+      "regulationId": "EU 2016/679",
+      "article": "22(1)-(4)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "sourceVersion": "OJ 2016/679; decision and exception fact-specific",
+      "appliesFrom": "2018-05-25T00:00:00.000Z",
+      "entityCategories": [
+        "controller",
+        "processor"
+      ],
+      "technicalMapping": "Permit receiver policy to require independent approval before a configured automated-decision action.",
+      "externalEvidence": [
+        "Whether Article 22 applies, exceptions, safeguards and meaningful human intervention"
+      ],
+      "limitations": [
+        "A signed approval does not establish meaningful human intervention or resolve Article 22 applicability."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "GDPR-2016-679-ART25",
+      "framework": "GDPR",
+      "regulationId": "EU 2016/679",
+      "article": "25(1)-(2)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "sourceVersion": "OJ 2016/679; applicability fact-specific",
+      "appliesFrom": "2018-05-25T00:00:00.000Z",
+      "entityCategories": [
+        "controller",
+        "processor"
+      ],
+      "technicalMapping": "Bind purpose, data-resource and minimal-scope policy references without putting raw personal data in receipts.",
+      "externalEvidence": [
+        "Controller purposes, lawful basis and processing context"
+      ],
+      "limitations": [
+        "Hashes may remain personal data; BESA cannot determine lawful basis."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "GDPR-2016-679-ART32",
+      "framework": "GDPR",
+      "regulationId": "EU 2016/679",
+      "article": "32(1)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+      "sourceVersion": "OJ 2016/679; risk-based application",
+      "appliesFrom": "2018-05-25T00:00:00.000Z",
+      "entityCategories": [
+        "controller",
+        "processor"
+      ],
+      "technicalMapping": "Support access restrictions and integrity-protected records around processing actions.",
+      "externalEvidence": [
+        "Risk assessment, security measures and operational controls"
+      ],
+      "limitations": [
+        "A receipt is not a complete security-of-processing measure."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    }
+  ],
+  "evidence": {
+    "artifactVersion": 2,
+    "evidenceId": "rge_00000000-0000-4000-8000-000000000002",
+    "requestDigest": "9402ce6d2d3bc554ad583c48ef1c9297ca5ed8852573dbdc06654435c7781fda",
+    "evaluation": {
+      "version": 2,
+      "policyId": "fixture-dora-change-v1",
+      "policyDigest": "2a8c2430e59e48b8ab81d506536aed8f157adcd23c0a77dd979434f72a5ec778",
+      "catalogDigest": "7cd4311364ba8d5094f36150818e44f95145af6013353c73ffe7db44c8e47e9b",
+      "actionDigest": "e2633850efe3a47dd607ed193d872f9199b8f3281de4d382ef4b0b987e6a17fc",
+      "evaluatedAt": "2026-12-01T11:59:30.000Z",
+      "outcome": "REQUIRE_APPROVAL",
+      "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
+      "profiles": [
+        "dora-fixture"
+      ],
+      "controls": [
+        {
+          "controlId": "DORA-2024-1774-ART17",
+          "ruleId": "production-change",
+          "outcome": "REQUIRE_APPROVAL",
+          "reasonCode": "REGULATORY_REQUIRE_APPROVAL",
+          "required": true,
+          "approvalRoles": [
+            "change-approver"
+          ],
+          "minApprovers": 1,
+          "separationFromAgent": true
+        }
+      ]
+    },
+    "outcome": "REQUIRE_APPROVAL",
+    "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
+    "approvalDigests": [
+      "f2b81ceab2b2d7877e7788f5eca6cf5f13916f1fd0ae2e7bb7d8be63d90a007c"
+    ],
+    "tenantId": "tenant:fixture",
+    "audience": "https://receiver.example/tools",
+    "executorId": "executor:deployment",
+    "issuedAt": "2026-12-01T12:00:00.000Z",
+    "validUntil": "2026-12-01T12:10:00.000Z",
+    "issuerId": "receiver:regulatory",
+    "issuerPublicKey": "MCowBQYDK2VwAyEAebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=",
+    "issuerPublicKeyId": "646d6be49d9f0048f94f67749eca35156eed4f7a7be18e4fc4a94bfd44e300b0",
+    "algorithm": "ed25519",
+    "signature": "4sZz/CQ/BM4VD9O02RwwktNeb9p7BlRpPfphWx0OSpdSht5zgG16PaMVU5jse0lrai/rGVOmyF0s8UjoD05qAg=="
+  },
+  "trustStore": {
+    "version": 1,
+    "keys": [
+      {
+        "publicKeyId": "646d6be49d9f0048f94f67749eca35156eed4f7a7be18e4fc4a94bfd44e300b0",
+        "publicKey": "MCowBQYDK2VwAyEAebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=",
+        "status": "active",
+        "addedAt": "2026-11-30T00:00:00.000Z"
+      },
+      {
+        "publicKeyId": "c4b2956e00f048ac8ac94746e6699cebebfdf682181a0011c8e3feea5ab7c091",
+        "publicKey": "MCowBQYDK2VwAyEA5/FioQvsVZr+oZXk3OhLaVaNXSywlj60RsBoXisX8vA=",
+        "status": "active",
+        "addedAt": "2026-11-30T00:00:00.000Z"
+      }
+    ]
+  },
+  "trustedApprovers": [
+    {
+      "publicKeyId": "c4b2956e00f048ac8ac94746e6699cebebfdf682181a0011c8e3feea5ab7c091",
+      "approverId": "person:change-reviewer",
+      "authorityReference": "org:change-control",
+      "roles": [
+        "change-approver"
+      ]
+    }
+  ],
+  "approvals": [
+    {
+      "artifactVersion": 2,
+      "approvalId": "apv_00000000-0000-4000-8000-000000000001",
+      "actionDigest": "e2633850efe3a47dd607ed193d872f9199b8f3281de4d382ef4b0b987e6a17fc",
+      "decision": "APPROVE",
+      "approverId": "person:change-reviewer",
+      "authorityReference": "org:change-control",
+      "role": "change-approver",
+      "tenantId": "tenant:fixture",
+      "audience": "https://receiver.example/tools",
+      "policyDigest": "2a8c2430e59e48b8ab81d506536aed8f157adcd23c0a77dd979434f72a5ec778",
+      "approvedAt": "2026-12-01T12:00:00.000Z",
+      "expiresAt": "2026-12-01T12:10:00.000Z",
+      "nonce": "approval_vector_nonce_000001",
+      "issuerPublicKey": "MCowBQYDK2VwAyEA5/FioQvsVZr+oZXk3OhLaVaNXSywlj60RsBoXisX8vA=",
+      "issuerPublicKeyId": "c4b2956e00f048ac8ac94746e6699cebebfdf682181a0011c8e3feea5ab7c091",
+      "algorithm": "ed25519",
+      "signature": "ow3vQgXtOoMjvh67u75l5+J9OYMJ8vNBQxikFlcTiXOd6pwSAgRsFEC1oI1VWd+gcbVQLUqEia6xSYkrkHPDBQ=="
+    }
+  ],
+  "expected": {
+    "tenantId": "tenant:fixture",
+    "audience": "https://receiver.example/tools",
+    "executorId": "executor:deployment",
+    "issuerId": "receiver:regulatory",
+    "issuerPublicKeyId": "646d6be49d9f0048f94f67749eca35156eed4f7a7be18e4fc4a94bfd44e300b0"
+  }
+}

@@ -38,6 +38,18 @@ This delivery does not provide complete framework packs or compliance automation
 
 Legal review, external evidence, organizational controls, production operation and customer acceptance remain separate requirements. Do not use this module as a conformity assessment or represent its outputs as proof of compliance.
 
+## Independent frozen vector
+
+`conformance/regulatory-v2-approval.json` is a synthetic, deterministic vector for a narrow evidence-verification profile. The standalone Python verifier recomputes policy composition and checks the signed evidence, receiver trust anchor, tenant, audience, executor, exact request/action binding, validity interval, catalog and policy digests, and approval signatures/roles/quorum. It reports `authorizedNow: false` by design: offline historical evidence verification is not a live admission decision. Its `legalComplianceVerified` and `externalEffectVerified` fields are also always false. This vector supports only the frozen JSON subset using integer numbers; it is not a general replacement for the TypeScript canonicalization implementation or proof of cross-implementation coverage for arbitrary inputs.
+
+The fixture signing keys are fixed test-only material in `scripts/generate-regulatory-v2-vector.mjs`; that generator is deliberately excluded from the npm package. Never reuse these keys. To verify the vector independently with Python and OpenSSL:
+
+```powershell
+npm run conformance
+```
+
+The conformance command checks that the fixture has not drifted, runs the existing V1 vectors, then runs the Python/OpenSSL positive and mutation tests. The shipped conformance files include the vector, verifier and its V1 OpenSSL helper; they do not include the test-key generator.
+
 ## Local API and tests
 
 The test suite includes a synthetic approval scenario and synthetic PSD2-shaped provider evidence, including tenant, provider, parameter, signature, missing-evidence, explicit non-applicability, invalid BESA admission and replay denials. It exercises receiver-side verification, not legal compliance, real SCA, a live payment provider or an actual transfer.
