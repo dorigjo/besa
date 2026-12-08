@@ -124,6 +124,19 @@ test("tenant creation forwards an optional receiver-owned classification policy"
   assert.deepEqual(f.calls[0].body.classificationPolicy, classificationPolicy);
 });
 
+test("tenant creation forwards an optional owner-controlled regulatory profile", async () => {
+  const f = harness();
+  const regulatory = { policy: { version: 2, policyId: "regulatory:test" },
+    issuerId: "regulatory:issuer", issuerPublicKeyId: "a".repeat(64),
+    executorId: "executor:test", trustedApprovers: [] };
+  const response = f.response();
+  await f.route(f.request("/v1/tenants", { name: "Regulated workspace", policy: {},
+    regulatory, audience: "https://receiver.example.test" }), response,
+  { send: f.send, readBody: f.readBody });
+  assert.equal(response.status, 201);
+  assert.deepEqual(f.calls[0].body.regulatory, regulatory);
+});
+
 test("cross-origin deployments cannot start account management over insecure origins", () => {
   assert.throws(() => createAccountRoutes({ oidc: {}, control: {}, store: {},
     publicOrigin: "http://verifier.example.test" }), /HTTPS origin/);

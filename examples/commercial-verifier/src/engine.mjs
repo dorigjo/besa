@@ -9,6 +9,10 @@ import {
   validateActionClassificationPolicy,
   verifyActionEvidence,
   verifyPreExecutionAdmission,
+  hashPreExecutionRequest,
+  validateRegulatoryPolicyBundleV2,
+  validateTrustStore,
+  verifyRegulatoryEvidenceV2,
 } from "@dorigjo/besa";
 
 const KEY_HASH = /^[a-f0-9]{64}$/;
@@ -42,13 +46,36 @@ function validateTenants(tenants) {
         !KEY_HASH.test(tenant.apiKeySha256) || ids.has(tenant.id) || hashes.has(tenant.apiKeySha256) ||
         !tenant.verification || !Number.isSafeInteger(tenant.monthlyLimit) || tenant.monthlyLimit < 1 ||
         (tenant.verification.classificationPolicy !== undefined &&
-          !validateActionClassificationPolicy(tenant.verification.classificationPolicy))) {
+          !validateActionClassificationPolicy(tenant.verification.classificationPolicy)) ||
+        (tenant.verification.regulatory !== undefined && !validRegulatoryVerifierConfig(tenant.verification.regulatory))) {
       throw new TypeError("tenant configuration is invalid");
     }
     ids.add(tenant.id);
     hashes.add(tenant.apiKeySha256);
   }
   return tenants;
+}
+
+function validRegulatoryVerifierConfig(config) {
+  return config !== null && typeof config === "object" && !Array.isArray(config) &&
+    Object.keys(config).length === 6 &&
+    Object.keys(config).every((key) => ["policy", "issuerId", "issuerPublicKeyId", "executorId", "trustedApprovers", "trustStore"].includes(key)) &&
+    validateRegulatoryPolicyBundleV2(config.policy) &&
+    typeof config.issuerId === "string" && /^[\x21-\x7e]{1,256}$/.test(config.issuerId) &&
+    KEY_HASH.test(config.issuerPublicKeyId) && typeof config.executorId === "string" &&
+    /^[\x21-\x7e]{1,256}$/.test(config.executorId) && Array.isArray(config.trustedApprovers) &&
+    config.trustedApprovers.length <= 128 && validateTrustStore(config.trustStore).ok &&
+    config.trustedApprovers.every((approver) => approver && typeof approver === "object" && !Array.isArray(approver) &&
+      Object.keys(approver).length === 4 && Object.keys(approver).every((key) =>
+        ["publicKeyId", "approverId", "authorityReference", "roles"].includes(key)) &&
+      KEY_HASH.test(approver.publicKeyId) && typeof approver.approverId === "string" &&
+      /^[\x21-\x7e]{1,256}$/.test(approver.approverId) && typeof approver.authorityReference === "string" &&
+      /^[\x21-\x7e]{1,256}$/.test(approver.authorityReference) && Array.isArray(approver.roles) &&
+      approver.roles.length > 0 && approver.roles.length <= 32 &&
+      approver.roles.every((role) => typeof role === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(role)) &&
+      new Set(approver.roles).size === approver.roles.length) &&
+    new Set(config.trustedApprovers.map((approver) => approver.publicKeyId)).size === config.trustedApprovers.length &&
+    new Set(config.trustedApprovers.map((approver) => approver.approverId)).size === config.trustedApprovers.length;
 }
 
 export function authenticateTenant(header, tenants) {
@@ -66,17 +93,20 @@ export function authenticateTenant(header, tenants) {
 
 function requestEnvelope(body) {
   if (!body || typeof body !== "object" || Array.isArray(body) ||
-      (Object.keys(body).length !== 2 && Object.keys(body).length !== 3) ||
+      (Object.keys(body).length < 2 || Object.keys(body).length > 4) ||
       !Object.hasOwn(body, "input") || !Object.hasOwn(body, "receipt") ||
-      Object.keys(body).some((key) => !["input", "receipt", "execution"].includes(key))) return false;
+      Object.keys(body).some((key) => !["input", "receipt", "execution", "regulatory"].includes(key))) return false;
   const input = body.input;
   if (input === null || typeof input !== "object" || Array.isArray(input) ||
       !Object.hasOwn(input, "request") || !Object.hasOwn(input, "authority")) return false;
-  if (body.execution === undefined) return true;
   const execution = body.execution;
-  return execution !== null && typeof execution === "object" && !Array.isArray(execution) &&
-    Object.keys(execution).length === 2 && Object.hasOwn(execution, "result") &&
-    Object.hasOwn(execution, "evidence");
+  if (execution !== undefined && (execution === null || typeof execution !== "object" || Array.isArray(execution) ||
+      Object.keys(execution).length !== 2 || !Object.hasOwn(execution, "result") || !Object.hasOwn(execution, "evidence"))) return false;
+  if (body.regulatory !== undefined && (body.regulatory === null || typeof body.regulatory !== "object" ||
+      Array.isArray(body.regulatory) || Object.keys(body.regulatory).length !== 2 ||
+      !Object.hasOwn(body.regulatory, "evidence") || !Object.hasOwn(body.regulatory, "approvals") ||
+      !Array.isArray(body.regulatory.approvals) || body.regulatory.approvals.length > 32)) return false;
+  return true;
 }
 
 export function createVerificationEngine({ tenants, usageStore, resolveTenant, tenantRateLimiter,
@@ -226,6 +256,35 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
             executionEvidence = { valid: evidenceResult.valid, reasonCode: evidenceResult.reasonCode };
           }
         }
+        const regulatoryBinding = body.input.request.context?.besaRegulatoryV2 !== undefined;
+        const regulatorySupplied = body.regulatory !== undefined;
+        let regulatoryEvidence = { valid: true, reasonCode: "REGULATORY_EVIDENCE_NOT_REQUIRED" };
+        if (regulatoryBinding || regulatorySupplied) {
+          const configured = tenant.verification.regulatory;
+          if (!regulatorySupplied) {
+            regulatoryEvidence = { valid: false, reasonCode: "REGULATORY_EVIDENCE_REQUIRED" };
+          } else if (!validRegulatoryVerifierConfig(configured) ||
+              typeof tenant.verification.audience !== "string") {
+            regulatoryEvidence = { valid: false, reasonCode: "REGULATORY_VERIFIER_NOT_CONFIGURED" };
+          } else {
+            const result = verifyRegulatoryEvidenceV2(body.regulatory.evidence, {
+              action: body.input.request.action,
+              requestDigest: hashPreExecutionRequest(body.input.request),
+              tenantId: tenant.id,
+              audience: tenant.verification.audience,
+              executorId: configured.executorId,
+              issuerId: configured.issuerId,
+              issuerPublicKeyId: configured.issuerPublicKeyId,
+              policy: configured.policy,
+              approvals: body.regulatory.approvals,
+              trustedApprovers: configured.trustedApprovers,
+            }, configured.trustStore, checkedAt, "verify");
+            regulatoryEvidence = { valid: result.valid, reasonCode: result.reasonCode,
+              ...(result.evidence ? { outcome: result.evidence.outcome,
+                policyDigest: result.evidence.evaluation.policyDigest,
+                controls: result.evidence.evaluation.controls } : {}) };
+          }
+        }
         return {
           status: 200,
           body: {
@@ -233,7 +292,7 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
             tenantId: tenant.id,
             verification: "historical",
             valid: verification.valid && classification.valid &&
-              (body.execution === undefined || executionEvidence.valid),
+              (body.execution === undefined || executionEvidence.valid) && regulatoryEvidence.valid,
             admissionValid,
             decision: verification.receipt?.decision ?? null,
             authorizedNow: false,
@@ -241,6 +300,8 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
               ? verification.reasonCode
               : !classification.valid
                 ? classification.reasonCode
+              : !regulatoryEvidence.valid
+                ? regulatoryEvidence.reasonCode
               : body.execution !== undefined && !executionEvidence.valid
                 ? executionEvidence.reasonCode : verification.reasonCode,
             checks: {
@@ -251,10 +312,13 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
               historicalValidity: verification.valid ? "verified" : "failed",
               executionEvidence: body.execution === undefined
                 ? "not-supplied" : executionEvidence.valid ? "verified" : executionEvidence.reasonCode,
+              regulatoryEvidence: regulatoryEvidence.reasonCode === "REGULATORY_EVIDENCE_NOT_REQUIRED"
+                ? "not-supplied" : regulatoryEvidence.valid ? "verified" : regulatoryEvidence.reasonCode,
               ...(classification.status === "not-configured"
                 ? {} : { classification: classification.status }),
             },
             externalEffectVerified: false,
+            ...(regulatoryEvidence.reasonCode === "REGULATORY_EVIDENCE_NOT_REQUIRED" ? {} : { regulatoryEvidence }),
             checkedAt: checkedAt.toISOString(),
             usage: { idempotent: reservation === "duplicate" },
           },

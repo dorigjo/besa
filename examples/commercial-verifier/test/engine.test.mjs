@@ -9,6 +9,8 @@ import { test } from "node:test";
 import {
   addTrustAnchor, admitPreExecution, createExternalAuthority, emptyTrustStore,
   generateKeyPair, hashActionClassificationPolicy, hashActionPolicy,
+  createRegulatoryEvidenceV2, evaluateRegulatoryPolicyV2, hashPreExecutionRequest,
+  publicKeyId, verifyRegulatoryEvidenceV2,
   hashAuthorityAssertion, hashRequest,
 } from "@dorigjo/besa";
 import { createVerificationEngine, tenantApiKeyHash } from "../src/engine.mjs";
@@ -226,6 +228,79 @@ test("tenant API verifies real multi-hop evidence and meters idempotently", asyn
     idempotencyKey: "verify-request-000001", rawBody: Buffer.from(JSON.stringify(changed)) });
   assert.equal(conflict.status, 409);
   assert.equal(conflict.body.reasonCode, "IDEMPOTENCY_CONFLICT");
+});
+
+test("commercial verifier checks regulatory evidence against tenant-owned trust and policy", async (t) => {
+  const fixture = proofFixture();
+  t.after(() => rmSync(fixture.directory, { recursive: true, force: true }));
+  const now = new Date(fixture.execution.evidence.recordedAt);
+  const issuer = generateKeyPair();
+  const issuerId = "regulatory:tenant-a";
+  const issuerKeyId = publicKeyId(issuer.publicKeyDer);
+  const policy = { version: 2, policyId: "regulatory:tenant-a", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "dora", framework: "DORA", jurisdiction: "EU",
+      entityCategory: "financial-entity", controlIds: ["DORA-2022-2554-ART9-2"] }],
+    rules: [{ ruleId: "release", controlId: "DORA-2022-2554-ART9-2",
+      tools: [fixture.body.input.request.action.tool], operations: [fixture.body.input.request.action.operation],
+      resources: [fixture.body.input.request.action.resource], outcome: "ALLOW", required: true,
+      approvalRoles: [], minApprovers: 0, separationFromAgent: false }] };
+  const evaluation = evaluateRegulatoryPolicyV2(fixture.body.input.request.action, policy, now);
+  const regulatoryEvidence = createRegulatoryEvidenceV2({
+    requestDigest: hashPreExecutionRequest(fixture.body.input.request), evaluation, tenantId: "tenant-a",
+    audience: fixture.verification.audience, executorId: fixture.verification.executorId,
+    issuedAt: now.toISOString(), validUntil: fixture.body.input.request.action.expiresAt, issuerId,
+  }, issuer);
+  const regulatory = { evidence: regulatoryEvidence, approvals: [] };
+  const verification = { ...fixture.verification, regulatory: { policy, issuerId,
+    issuerPublicKeyId: issuerKeyId, executorId: fixture.verification.executorId, trustedApprovers: [],
+    trustStore: addTrustAnchor(emptyTrustStore(), issuer.publicKeyDer,
+      new Date(now.getTime() - 60_000).toISOString()) } };
+  const engine = createVerificationEngine({ tenants: [{ id: "tenant-a", apiKeySha256: tenantApiKeyHash(apiKey),
+    monthlyLimit: 10, verification }], usageStore: new MemoryUsageStore(), clock: () => now });
+  const verify = (idempotencyKey, body) => engine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey, rawBody: Buffer.from(JSON.stringify(body)) });
+
+  const allowed = await verify("regulatory-evidence-0001", { ...fixture.body, regulatory });
+  assert.equal(allowed.body.valid, true);
+  assert.equal(allowed.body.authorizedNow, false);
+  assert.equal(allowed.body.checks.regulatoryEvidence, "verified");
+  assert.equal(allowed.body.regulatoryEvidence.outcome, "ALLOW");
+  assert.equal(allowed.body.regulatoryEvidence.controls[0].controlId, "DORA-2022-2554-ART9-2");
+
+  const changedAction = structuredClone(fixture.body);
+  changedAction.input.request.parameters.content = "changed after signing";
+  const changed = await verify("regulatory-evidence-0004", { ...changedAction, regulatory });
+  assert.equal(changed.body.valid, false);
+  assert.equal(changed.body.regulatoryEvidence.valid, false);
+  assert.equal(changed.body.regulatoryEvidence.reasonCode, "REGULATORY_EVIDENCE_BINDING_MISMATCH");
+
+  const otherTenantEvidence = createRegulatoryEvidenceV2({
+    requestDigest: hashPreExecutionRequest(fixture.body.input.request), evaluation, tenantId: "tenant-b",
+    audience: fixture.verification.audience, executorId: fixture.verification.executorId,
+    issuedAt: now.toISOString(), validUntil: fixture.body.input.request.action.expiresAt, issuerId,
+  }, issuer);
+  const substituted = await verify("regulatory-evidence-0002", { ...fixture.body,
+    regulatory: { evidence: otherTenantEvidence, approvals: [] } });
+  assert.equal(substituted.body.valid, false);
+  assert.equal(substituted.body.regulatoryEvidence.reasonCode, "REGULATORY_EVIDENCE_BINDING_MISMATCH");
+
+  const unconfigured = createVerificationEngine({ tenants: [{ id: "tenant-a",
+    apiKeySha256: tenantApiKeyHash(apiKey), monthlyLimit: 10, verification: fixture.verification }],
+    usageStore: new MemoryUsageStore(), clock: () => now });
+  const noTenantTrust = await unconfigured.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "regulatory-evidence-0003",
+    rawBody: Buffer.from(JSON.stringify({ ...fixture.body, regulatory })) });
+  assert.equal(noTenantTrust.body.valid, false);
+  assert.equal(noTenantTrust.body.regulatoryEvidence.reasonCode, "REGULATORY_VERIFIER_NOT_CONFIGURED");
+  const callerSuppliedPolicy = await verify("regulatory-evidence-0005", { ...fixture.body,
+    regulatory: { ...regulatory, policy } });
+  assert.equal(callerSuppliedPolicy.status, 400);
+  assert.equal(callerSuppliedPolicy.body.reasonCode, "SCHEMA_REQUEST_INVALID");
+  assert.equal(verifyRegulatoryEvidenceV2(regulatoryEvidence, { action: fixture.body.input.request.action,
+    requestDigest: hashPreExecutionRequest(fixture.body.input.request), tenantId: "tenant-a",
+    audience: fixture.verification.audience, executorId: fixture.verification.executorId,
+    issuerId, issuerPublicKeyId: issuerKeyId, policy, approvals: [], trustedApprovers: [] },
+    verification.regulatory.trustStore, now).valid, true);
 });
 
 test("commercial verifier re-evaluates tenant-bound classification and never validates a contradictory ALLOW", async (t) => {

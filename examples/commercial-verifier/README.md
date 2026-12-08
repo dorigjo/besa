@@ -1,9 +1,11 @@
 # Commercial Verifier Reference
 
 This isolated example explores tenant-scoped verification and usage accounting
-using the released `@dorigjo/besa@1.6.0` SDK. It is not a managed BESA service,
-production billing system, SLA, or customer onboarding product. The core SDK
-and offline verification remain usable without this package.
+using the SDK built from this repository checkout. The commercial verifier's
+regulatory-evidence path depends on V2 source APIs not present in the published
+`@dorigjo/besa@1.6.0` package. This is not a managed BESA service, production
+billing system, SLA, or customer onboarding product. Offline verification
+remains available without this example.
 
 ## Local setup
 
@@ -18,17 +20,17 @@ Tests use synthetic signatures and do not call Stripe or charge a payment method
 For an evaluation that needs no Docker, database, Stripe account, or secrets,
 install the repository dependencies once, then run this from the BESA
 repository root. The command builds the local proof producer and installs the
-commercial example's pinned dependencies:
+commercial example dependencies, including the local SDK link:
 
 ```sh
 npm ci
 npm run commercial:evaluate
 ```
 
-It builds the local proof producer, clean-installs this example's pinned
-dependencies, and generates temporary test-only keys. The commercial verifier
-then verifies a two-hop delegated admission plus linked execution evidence
-using the published BESA 1.6.0 SDK. The JSON report states the delegation-hop
+It builds the local proof producer, clean-installs this example's dependencies,
+and generates temporary test-only keys. The commercial verifier then verifies
+a two-hop delegated admission plus linked execution evidence using the checkout
+SDK. The JSON report states the delegation-hop
 count. The evaluation also checks modified-request rejection,
 tenant trust isolation, and usage idempotency. Temporary evidence and keys
 are deleted before exit. The result is a local fixture-backed evaluation, not
@@ -144,7 +146,7 @@ Account route contract:
 | `GET /v1/account/callback` | Complete the fixed OIDC callback | OIDC state cookie, issuer/audience/nonce/signature/expiry validation |
 | `GET /v1/account/session` | List the signed-in owner's workspaces | Secure session cookie |
 | `POST /v1/account/logout` | Revoke the current session | Session, exact `Origin`, CSRF cookie/header |
-| `POST /v1/tenants` | Create a workspace with policy, optional classification policy, and audience | Recent session, exact `Origin`, CSRF |
+| `POST /v1/tenants` | Create a workspace with policy, optional classification and regulatory profiles, and audience | Recent session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/api-keys` | Issue a one-time API secret | Recent owner session, exact `Origin`, CSRF |
 | `DELETE /v1/tenants/{id}/api-keys/{keyId}` | Revoke an API key | Recent owner session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/trust-challenges` | Create a short-lived issuer-key challenge | Recent owner session, exact `Origin`, CSRF |
@@ -175,14 +177,33 @@ only; it does not collect human approval, authorize current execution, or
 change the V1 receipt schema. Policy changes may make old classifications
 unverifiable unless the appropriate historical policy is retained.
 
+A workspace may also be created with a `regulatory` object containing a
+validated `policy` bundle, `issuerId`, `issuerPublicKeyId`, expected
+`executorId`, and owner-configured `trustedApprovers`. Its regulatory trust
+store starts empty. Enroll the issuer and any approval keys using the
+`regulatory` trust-challenge purpose; the public key ID must match the IDs in
+the profile. Enrollment proves possession of a key, not corporate identity or
+organizational authority. Those identity and role bindings remain the owner's
+responsibility. The profile, trust anchors and approver bindings are
+tenant-specific and are used as receiver-owned verification inputs.
+
 `POST /v1/verify/pre-execution` requires the tenant bearer key and an
-`Idempotency-Key`. Its body is exactly `{ "input": ..., "receipt": ... }`,
-optionally extended with `"execution": { "result": ..., "evidence": ... }`.
+`Idempotency-Key`. Its body is `{ "input": ..., "receipt": ... }`,
+optionally extended with `"execution": { "result": ..., "evidence": ... }`
+and/or `"regulatory": { "evidence": ..., "approvals": [...] }`.
 When execution evidence is supplied, the operator must configure the expected
 executor, recorder key ID, and execution trust store; the service verifies the
 evidence link against the signed admission. The response verifies a historical
 decision using the SDK's full admission verifier. It always reports
 `authorizedNow: false`; it never grants execution.
+When regulatory evidence is supplied, the verifier uses only the authenticated
+tenant's stored policy, issuer, executor, approval bindings and regulatory
+trust anchors. It checks the signed policy evaluation, exact action/request,
+tenant, audience, issuer, executor, approval quorum, and validity against the
+configured historical policy. A request carrying the `besaRegulatoryV2`
+context binding is invalid if its regulatory evidence is omitted. Results
+include per-control decisions and do not determine legal applicability,
+current authorization, regulatory compliance, or external effects.
 Authenticated verification attempts are metered transactionally, including
 invalid signed evidence, while malformed JSON is rejected before usage is
 reserved. Reusing an idempotency key with the same body does not double-count;

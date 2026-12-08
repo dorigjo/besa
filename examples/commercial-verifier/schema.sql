@@ -159,7 +159,7 @@ CREATE INDEX IF NOT EXISTS besa_tenant_api_keys_active_idx
 CREATE TABLE IF NOT EXISTS public.besa_trust_enrollment_challenges (
   challenge_id text PRIMARY KEY,
   tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id),
-  purpose text NOT NULL CHECK (purpose IN ('admission', 'authority', 'delegation', 'execution')),
+  purpose text NOT NULL CHECK (purpose IN ('admission', 'authority', 'delegation', 'execution', 'regulatory')),
   public_key_id text NOT NULL CHECK (public_key_id ~ '^[a-f0-9]{64}$'),
   public_key text NOT NULL,
   challenge text NOT NULL,
@@ -169,6 +169,21 @@ CREATE TABLE IF NOT EXISTS public.besa_trust_enrollment_challenges (
   expires_at timestamptz NOT NULL,
   created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
+
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'besa_trust_enrollment_challenges_purpose_check'
+      AND conrelid = 'public.besa_trust_enrollment_challenges'::regclass
+      AND pg_get_constraintdef(oid) NOT LIKE '%regulatory%') THEN
+    ALTER TABLE public.besa_trust_enrollment_challenges
+      DROP CONSTRAINT besa_trust_enrollment_challenges_purpose_check;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'besa_trust_enrollment_challenges_purpose_check'
+      AND conrelid = 'public.besa_trust_enrollment_challenges'::regclass) THEN
+    ALTER TABLE public.besa_trust_enrollment_challenges
+      ADD CONSTRAINT besa_trust_enrollment_challenges_purpose_check
+      CHECK (purpose IN ('admission', 'authority', 'delegation', 'execution', 'regulatory'));
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS besa_trust_enrollment_challenges_expiry_idx
   ON public.besa_trust_enrollment_challenges (tenant_id, expires_at);

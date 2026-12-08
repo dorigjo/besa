@@ -252,8 +252,9 @@ export class PostgresCommercialStore {
 
   async activateTrustEnrollment({ challengeId, tenantId, issuer, subject, payloadDigest,
     anchor, at = new Date() }) {
-    const purposeStores = { admission: "trustStore", authority: "authorityTrustStore",
-      delegation: "delegationTrustStore", execution: "executionTrustStore" };
+    const purposeStores = { admission: ["trustStore"], authority: ["authorityTrustStore"],
+      delegation: ["delegationTrustStore"], execution: ["executionTrustStore"],
+      regulatory: ["regulatory", "trustStore"] };
     const client = await this.#pool.connect();
     let open = false;
     try {
@@ -272,12 +273,15 @@ export class PostgresCommercialStore {
       );
       const config = tenant.rows?.[0]?.verification_config;
       if (!config) { await client.query("ROLLBACK"); open = false; return false; }
-      const field = purposeStores[challenge.rows[0].purpose];
-      const trustStore = config[field] ?? { version: 1, keys: [] };
+      const path = purposeStores[challenge.rows[0].purpose];
+      const [field, nested] = path;
+      if (nested && !config[field]) { await client.query("ROLLBACK"); open = false; return false; }
+      const trustStore = nested ? config[field][nested] ?? { version: 1, keys: [] } : config[field] ?? { version: 1, keys: [] };
       if (trustStore.keys.some((key) => key.publicKeyId === anchor.publicKeyId) || trustStore.keys.length >= 128) {
         await client.query("ROLLBACK"); open = false; return false;
       }
-      config[field] = { version: 1, keys: [...trustStore.keys, anchor] };
+      if (nested) config[field][nested] = { version: 1, keys: [...trustStore.keys, anchor] };
+      else config[field] = { version: 1, keys: [...trustStore.keys, anchor] };
       await client.query(
         "UPDATE public.besa_commercial_tenants SET verification_config=$2::jsonb WHERE tenant_id=$1",
         [tenantId, JSON.stringify(config)],
@@ -295,10 +299,12 @@ export class PostgresCommercialStore {
   }
 
   async revokeTrustAnchor({ tenantId, issuer, subject, purpose, keyId, at = new Date() }) {
-    const purposeStores = { admission: "trustStore", authority: "authorityTrustStore",
-      delegation: "delegationTrustStore", execution: "executionTrustStore" };
-    const field = purposeStores[purpose];
-    if (!field) return false;
+    const purposeStores = { admission: ["trustStore"], authority: ["authorityTrustStore"],
+      delegation: ["delegationTrustStore"], execution: ["executionTrustStore"],
+      regulatory: ["regulatory", "trustStore"] };
+    const path = purposeStores[purpose];
+    if (!path) return false;
+    const [field, nested] = path;
     const client = await this.#pool.connect();
     let open = false;
     try {
@@ -308,9 +314,12 @@ export class PostgresCommercialStore {
         [tenantId, issuer, subject],
       );
       const config = result.rows?.[0]?.verification_config;
-      if (!config || !config[field]) { await client.query("ROLLBACK"); open = false; return false; }
+      if (!config || !config[field] || nested && !config[field][nested]) {
+        await client.query("ROLLBACK"); open = false; return false;
+      }
       let changed = false;
-      const keys = config[field].keys.map((key) => {
+      const trustStore = nested ? config[field][nested] : config[field];
+      const keys = trustStore.keys.map((key) => {
         if (key.publicKeyId !== keyId || key.status !== "active") return key;
         changed = true;
         return { ...key, status: "revoked", revokedAt: at.toISOString() };
@@ -318,7 +327,8 @@ export class PostgresCommercialStore {
       if (!changed) {
         await client.query("ROLLBACK"); open = false; return false;
       }
-      config[field] = { version: 1, keys };
+      if (nested) config[field][nested] = { version: 1, keys };
+      else config[field] = { version: 1, keys };
       await client.query("UPDATE public.besa_commercial_tenants SET verification_config=$2::jsonb WHERE tenant_id=$1",
         [tenantId, JSON.stringify(config)]);
       await client.query(

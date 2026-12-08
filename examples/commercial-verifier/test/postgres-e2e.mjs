@@ -227,6 +227,18 @@ try {
         outcome: "ALLOW",
       }],
     },
+    executorId: "executor:regulatory-test",
+    regulatory: {
+      policy: { version: 2, policyId: "regulatory:postgres-test", effectiveFrom: at.toISOString(),
+        expiresAt: null, profiles: [{ profileId: "dora", framework: "DORA", jurisdiction: "EU",
+          entityCategory: "financial-entity", controlIds: ["DORA-2022-2554-ART9-2"] }],
+        rules: [{ ruleId: "control", controlId: "DORA-2022-2554-ART9-2", tools: ["demo.write"],
+          operations: ["write"], resources: ["resource:demo"], outcome: "ALLOW", required: true,
+          approvalRoles: [], minApprovers: 0, separationFromAgent: false }] },
+      issuerId: "regulatory:postgres-test", issuerPublicKeyId: "0".repeat(64), trustedApprovers: [],
+      executorId: "executor:regulatory-test",
+      trustStore: { version: 1, keys: [] },
+    },
   };
   const owned = await store.createOwnedTenant({ name: "Owner workspace", ...account,
     verification: verificationConfig, at });
@@ -292,6 +304,29 @@ try {
   const revokedTrust = (await pool.query("SELECT verification_config FROM public.besa_commercial_tenants WHERE tenant_id=$1",
     [owned.id])).rows[0].verification_config;
   assert.equal(revokedTrust.authorityTrustStore.keys[0].status, "revoked");
+  const regulatoryKey = generateKeyPair();
+  const regulatoryKeyId = publicKeyId(regulatoryKey.publicKeyDer);
+  const regulatoryChallenge = { version: 1, challengeId: randomBytes(16).toString("hex"),
+    tenantId: owned.id, purpose: "regulatory", publicKeyId: regulatoryKeyId,
+    publicKey: regulatoryKey.publicKeyDer, challenge: randomBytes(32).toString("base64url"),
+    expiresAt: new Date(at.getTime() + 60_000).toISOString() };
+  const regulatoryChallengeDigest = createHash("sha256").update(canonicalize(regulatoryChallenge)).digest("hex");
+  assert.equal(await store.createTrustEnrollmentChallenge({ challengeId: regulatoryChallenge.challengeId,
+    tenantId: owned.id, ...account, purpose: "regulatory", publicKeyId: regulatoryKeyId,
+    publicKey: regulatoryKey.publicKeyDer, challenge: regulatoryChallenge.challenge,
+    payloadDigest: regulatoryChallengeDigest, expiresAt: regulatoryChallenge.expiresAt, at }), true);
+  assert.equal(await store.activateTrustEnrollment({ challengeId: regulatoryChallenge.challengeId,
+    tenantId: owned.id, ...account, payloadDigest: regulatoryChallengeDigest,
+    anchor: { publicKeyId: regulatoryKeyId, publicKey: regulatoryKey.publicKeyDer,
+      status: "active", addedAt: at.toISOString() }, at }), true);
+  const enrolledRegulatory = (await pool.query("SELECT verification_config FROM public.besa_commercial_tenants WHERE tenant_id=$1",
+    [owned.id])).rows[0].verification_config;
+  assert.equal(enrolledRegulatory.regulatory.trustStore.keys[0].publicKeyId, regulatoryKeyId);
+  assert.equal(await store.revokeTrustAnchor({ tenantId: owned.id, ...account, purpose: "regulatory",
+    keyId: regulatoryKeyId, at }), true);
+  const revokedRegulatory = (await pool.query("SELECT verification_config FROM public.besa_commercial_tenants WHERE tenant_id=$1",
+    [owned.id])).rows[0].verification_config;
+  assert.equal(revokedRegulatory.regulatory.trustStore.keys[0].status, "revoked");
   assert.ok((await store.listTenantControlAudit({ tenantId: owned.id, ...account })).length >= 5);
   const auditRows = await store.listTenantControlAudit({ tenantId: owned.id, ...account });
   const auditEventId = auditRows[0].eventId;

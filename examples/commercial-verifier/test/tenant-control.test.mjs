@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { generateKeyPair, signWithKeyPair } from "@dorigjo/besa";
+import { generateKeyPair, publicKeyId, signWithKeyPair } from "@dorigjo/besa";
 import { createTenantControlPlane } from "../src/tenant-control.mjs";
 
 const owner = { issuer: "https://identity.example.test/", subject: "owner-1" };
@@ -81,6 +81,10 @@ class MemoryControlStore {
     this.challenges.delete(input.challengeId);
     this.anchors.push({ tenantId: input.tenantId, issuer: input.issuer, subject: input.subject,
       anchor: input.anchor, purpose: row.purpose });
+    if (row.purpose === "regulatory") {
+      const tenant = this.tenants.find((item) => item.id === input.tenantId);
+      tenant.verification.regulatory.trustStore.keys.push(input.anchor);
+    }
     return true;
   }
   async revokeTrustAnchor(input) {
@@ -124,6 +128,38 @@ test("tenant-owned classification policy is validated and persisted with receive
     classificationPolicy: { ...classificationPolicy, defaultOutcome: "ALLOW" },
     audience: "https://receiver.example.test",
   }), /TENANT_CLASSIFICATION_POLICY_INVALID/);
+});
+
+test("tenant-owned regulatory policy starts with an empty receiver trust anchor set", async () => {
+  const store = new MemoryControlStore();
+  const control = createTenantControlPlane({ store });
+  const issuer = generateKeyPair();
+  const regulatory = {
+    policy: { version: 2, policyId: "regulatory:pilot", effectiveFrom: "2026-01-01T00:00:00.000Z",
+      expiresAt: null, profiles: [{ profileId: "dora", framework: "DORA", jurisdiction: "EU",
+        entityCategory: "financial-entity", controlIds: ["DORA-2022-2554-ART9-2"] }],
+      rules: [{ ruleId: "release", controlId: "DORA-2022-2554-ART9-2", tools: ["deployment.release"],
+        operations: ["deploy"], resources: ["environment:staging"], outcome: "ALLOW", required: true,
+        approvalRoles: [], minApprovers: 0, separationFromAgent: false }] },
+    issuerId: "regulatory:tenant", issuerPublicKeyId: publicKeyId(issuer.publicKeyDer),
+    executorId: "executor:regulatory", trustedApprovers: [],
+  };
+  const tenant = await control.createTenant(owner, { name: "Regulated pilot", policy,
+    regulatory, audience: "https://receiver.example.test", executorId: "executor:receiver",
+    recorderPublicKeyId: "b".repeat(64) });
+  assert.equal(tenant.id, "tenant:1");
+  assert.deepEqual(store.tenants[0].verification.regulatory.policy, regulatory.policy);
+  assert.deepEqual(store.tenants[0].verification.regulatory.trustStore, { version: 1, keys: [] });
+  const challenge = await control.createTrustChallenge(owner, tenant.id, {
+    purpose: "regulatory", publicKey: issuer.publicKeyDer,
+  });
+  const proof = signWithKeyPair(Buffer.from(challenge.signingMessage, "base64url"), issuer).toString("base64url");
+  assert.equal(await control.confirmTrustChallenge(owner, tenant.id, challenge.payload.challengeId, proof), true);
+  assert.equal(store.tenants[0].verification.regulatory.trustStore.keys[0].publicKeyId,
+    regulatory.issuerPublicKeyId);
+  await assert.rejects(() => control.createTenant(owner, { name: "Bad regulatory", policy,
+    regulatory: { ...regulatory, policy: { ...regulatory.policy, policyId: "" } },
+    audience: "https://receiver.example.test" }), /TENANT_REGULATORY_CONFIGURATION_INVALID/);
 });
 
 test("API-key secret is returned once and management remains tenant-owner scoped", async () => {
