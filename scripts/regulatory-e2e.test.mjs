@@ -24,7 +24,11 @@ test("five framework reference profiles classify deterministically and retain ex
   assert.ok(result.classifications.every((item) => item.outcome === "REQUIRE_APPROVAL"));
   assert.ok(result.executions.every((item) => item.missingApprovalRejected && item.modifiedParametersRejected &&
     item.replayRejected && item.protectedHandlerCalls === 1 && item.offlineEvidenceValid &&
+    Object.keys(item.frameworkMutationsRejected).length > 0 &&
+    Object.values(item.frameworkMutationsRejected).every(Boolean) &&
     item.legalApplicabilityVerified === false && item.externalEffectVerified === false));
+  assert.deepEqual(Object.keys(result.executions.find((item) => item.framework === "PSD2").frameworkMutationsRejected),
+    ["amountMinor", "payeeIdentityDigest"]);
   assert.equal(result.executions.find((item) => item.framework === "PSD2")?.missingPaymentEvidenceRejected, true);
   assert.ok(result.classifications.some((item) => item.controlIds.includes("BSIG-2025-38")));
   assert.ok(result.limitations.length >= 4);

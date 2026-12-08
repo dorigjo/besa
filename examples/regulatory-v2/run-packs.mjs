@@ -32,7 +32,9 @@ const packs = [
     framework: "DORA", jurisdiction: "EU", entityCategory: "operator-configured-example",
     profiles: [{ profileId: "dora-reference", framework: "DORA", controlIds: ["DORA-2024-1774-ART17"] }],
     tool: "deployment.release", operation: "deploy", resource: "environment:production",
-    parameters: { commit: "synthetic-commit-01", changeRef: "change:synthetic-01" }, scope: "deployment:write",
+    parameters: { commit: "synthetic-commit-01", changeRef: "change:synthetic-01" },
+    mutations: [{ name: "approvedCommit", key: "commit", value: "synthetic-commit-02" }],
+    scope: "deployment:write",
   },
   {
     framework: "PSD2", jurisdiction: "EU", entityCategory: "operator-configured-example",
@@ -41,7 +43,12 @@ const packs = [
     tool: "payment.transfer", operation: "transfer", resource: "payment:synthetic-01",
     parameters: { paymentIntentId: "payment:synthetic-01", payerReferenceDigest: "a".repeat(64),
       payeeIdentityDigest: "b".repeat(64), amountMinor: 1250, currency: "EUR", providerId: "psp:synthetic",
-      authorizationReference: "auth:synthetic-01" }, scope: "payment:write",
+      authorizationReference: "auth:synthetic-01" },
+    mutations: [
+      { name: "amountMinor", key: "amountMinor", value: 1251 },
+      { name: "payeeIdentityDigest", key: "payeeIdentityDigest", value: "c".repeat(64) },
+    ],
+    scope: "payment:write",
   },
   {
     framework: "EU_AI_ACT", jurisdiction: "EU", entityCategory: "operator-configured-example",
@@ -49,6 +56,7 @@ const packs = [
       controlIds: ["AI-ACT-2024-1689-ART14-4-D", "AI-ACT-2024-1689-ART26-1"] }],
     tool: "decision.apply", operation: "automated-decision", resource: "case:synthetic-01",
     parameters: { caseReference: "case:synthetic-01", oversightPolicyReference: "oversight:synthetic" },
+    mutations: [{ name: "oversightPolicyReference", key: "oversightPolicyReference", value: "oversight:other" }],
     scope: "decision:write",
   },
   {
@@ -59,6 +67,7 @@ const packs = [
     ],
     tool: "network.policy", operation: "modify", resource: "network:synthetic-segment",
     parameters: { segment: "network:synthetic-segment", changeRef: "change:synthetic-network" },
+    mutations: [{ name: "networkSegment", key: "segment", value: "network:other-segment" }],
     scope: "network:write",
   },
   {
@@ -66,6 +75,9 @@ const packs = [
     profiles: [{ profileId: "gdpr-reference", framework: "GDPR", controlIds: ["GDPR-2016-679-ART25"] }],
     tool: "data.export", operation: "export", resource: "dataset:synthetic-01",
     parameters: { dataset: "dataset:synthetic-01", purposeReference: "purpose:synthetic" },
+    mutations: [{ name: "purposeReference", key: "besaGdprContextV2", update: (context) => ({
+      ...context, purposeReference: "purpose:other",
+    }) }],
     scope: "personal-data:export",
   },
 ];
@@ -280,6 +292,16 @@ async function runPack(pack) {
     await execute({ ...input, request: { ...input.request,
       parameters: { ...input.request.parameters, [Object.keys(input.request.parameters)[0]]: "tampered" } } });
   } catch { modifiedParametersRejected = true; }
+  const frameworkMutationsRejected = {};
+  for (const mutation of pack.mutations ?? []) {
+    const original = input.request.parameters[mutation.key];
+    const changed = mutation.update ? mutation.update(structuredClone(original)) : mutation.value;
+    try {
+      await execute({ ...input, request: { ...input.request,
+        parameters: { ...input.request.parameters, [mutation.key]: changed } } });
+      frameworkMutationsRejected[mutation.name] = false;
+    } catch { frameworkMutationsRejected[mutation.name] = true; }
+  }
   let missingPaymentEvidenceRejected = null;
   if (provider) {
     missingPaymentEvidenceRejected = false;
@@ -308,6 +330,7 @@ async function runPack(pack) {
     controlIds: evaluation.controls.map((control) => control.controlId),
     missingApprovalRejected,
     modifiedParametersRejected,
+    frameworkMutationsRejected,
     missingPaymentEvidenceRejected,
     replayRejected,
     protectedHandlerCalls,
@@ -317,6 +340,7 @@ async function runPack(pack) {
     externalEffectVerified: false,
   };
   if (!missingApprovalRejected || !modifiedParametersRejected || (provider && !missingPaymentEvidenceRejected) ||
+      Object.values(frameworkMutationsRejected).some((rejected) => !rejected) ||
       !replayRejected || protectedHandlerCalls !== 1 || !offline.valid) {
     throw new Error(`REGULATORY_ADMISSION_REFERENCE_FAILED:${pack.framework}`);
   }
