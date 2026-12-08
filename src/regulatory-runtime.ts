@@ -5,6 +5,7 @@ import { hashPreExecutionRequest, type PreExecutionAdmissionInput } from "./pre-
 import { BesaAdmissionError, withPreExecutionAdmission, type PreExecutionRuntimeConfig } from "./pre-execution-runtime.js";
 import {
   hashRegulatoryPolicyBundleV2,
+  evaluateRegulatoryPolicyV2,
   verifyRegulatoryEvidenceV2,
   validateRegulatoryPolicyBundleV2,
   type HumanApprovalV2, type RegulatoryEvidenceV2, type RegulatoryPolicyBundleV2,
@@ -117,6 +118,12 @@ function assertRegulatory(input: RegulatoryPreExecutionInput, config: Regulatory
     trustedApprovers: config.trustedApprovers,
   }, config.regulatoryTrustStore, at, "admit");
   if (!verified.valid || !verified.evidence) throw new BesaAdmissionError(verified.reasonCode);
+  const currentEvaluation = evaluateRegulatoryPolicyV2(input.request.action, config.regulatoryPolicy, at);
+  if (currentEvaluation.outcome === "DENY" || currentEvaluation.outcome === "INDETERMINATE" ||
+      currentEvaluation.outcome !== verified.evidence.evaluation.outcome ||
+      canonicalize(currentEvaluation.controls) !== canonicalize(verified.evidence.evaluation.controls)) {
+    throw new BesaAdmissionError("REGULATORY_CURRENT_POLICY_STATE_MISMATCH");
+  }
 }
 
 export function withRegulatoryPreExecutionAdmission<TResult>(

@@ -459,6 +459,44 @@ test("receiver-owned regulatory applicability is time-bounded and never authoriz
   assert.equal(validateRegulatoryPolicyBundleV2(malformed), false);
 });
 
+test("regulatory runtime rechecks applicability at the protected execution boundary", async () => {
+  const f = fixture();
+  const regulatoryPolicy = {
+    version: 2 as const, policyId: "time-bounded-applicability", effectiveFrom: BEFORE, expiresAt: null,
+    profiles: [{ profileId: "dora-scope", framework: "DORA" as const, jurisdiction: "EU",
+      entityCategory: "financial-entity", controlIds: ["DORA-2022-2554-ART9-2"],
+      applicability: { determination: "APPLICABLE" as const, assessedAt: BEFORE,
+        validFrom: BEFORE, validUntil: "2026-10-03T12:00:01.000Z",
+        assessmentReference: "scope-review:synthetic", evidenceReferences: ["scope-evidence:synthetic"] } }],
+    rules: [{ ruleId: "dora-allow", controlId: "DORA-2022-2554-ART9-2",
+      tools: ["deployment.release"], operations: ["deploy"], resources: ["environment:staging"],
+      outcome: "ALLOW" as const, required: true, approvalRoles: [], minApprovers: 0, separationFromAgent: false }],
+  };
+  let now = new Date(NOW);
+  const config = { ...f.runtime, regulatoryPolicy, regulatoryTrustStore: f.admissionConfig.trustStore,
+    regulatoryTenantId: "tenant:one", regulatoryIssuerId: "regulatory:receiver",
+    regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), trustedApprovers: [],
+    clock: () => new Date(now),
+    resolveAdmission: (input: PreExecutionAdmissionInput) => {
+      now = new Date("2026-10-03T12:00:02.000Z");
+      return admitPreExecution(input, f.admissionConfig, NOW);
+    } };
+  const bound = bindRegulatoryPolicyToRequest(f.input, config);
+  const evaluation = evaluateRegulatoryPolicyV2(bound.request.action, regulatoryPolicy, NOW);
+  assert.equal(evaluation.outcome, "ALLOW");
+  const regulatoryEvidence = createRegulatoryEvidenceV2({
+    requestDigest: hashPreExecutionRequest(bound.request), evaluation, tenantId: "tenant:one",
+    audience: f.claims.audience, executorId: f.runtime.executorId, issuedAt: NOW.toISOString(),
+    validUntil: EXPIRY, issuerId: "regulatory:receiver",
+  }, f.issuer);
+  let handlerCalls = 0;
+  const run = withRegulatoryPreExecutionAdmission(config, () => { handlerCalls++; });
+  await assert.rejects(run({ ...bound, regulatoryEvidence, approvals: [] }),
+    (error: unknown) => error instanceof BesaAdmissionError &&
+      error.reasonCode === "REGULATORY_CURRENT_POLICY_STATE_MISMATCH");
+  assert.equal(handlerCalls, 0);
+});
+
 test("PSD2 provider evidence binds exact payment parameters, receiver, tenant and trusted provider", () => {
   const f = fixture();
   const provider = generateKeyPair();
