@@ -143,6 +143,9 @@ try {
         "typeof b.verifyPaymentAuthorizationV2 !== 'function' || " +
         "typeof b.bindPaymentAuthorizationToRequest !== 'function' || " +
         "typeof b.hashPrivacyResourceReferenceV2 !== 'function' || " +
+        "typeof b.hashPrivacyReferencePolicyV2 !== 'function' || " +
+        "typeof b.matchesPrivacyReferencePolicyV2 !== 'function' || " +
+        "typeof b.validatePrivacyReferencePolicyV2 !== 'function' || " +
         "typeof b.validatePrivacyActionContextV2 !== 'function' || " +
         (expectsActionClassification ? "typeof b.classifyAction !== 'function' || " : "") +
         "false) process.exit(1); " +
