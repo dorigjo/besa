@@ -179,9 +179,14 @@ try {
     [regulatoryPackExample], installRoot).stdout;
   const regulatoryPackReport = JSON.parse(regulatoryPackOutput);
   if (regulatoryPackReport.legalApplicabilityVerified !== false ||
+      regulatoryPackReport.externalEffectVerified !== false ||
       JSON.stringify(regulatoryPackReport.classifications?.map((item) => item.framework)) !==
-        JSON.stringify(["DORA", "PSD2", "EU_AI_ACT", "NIS2", "GDPR"]) ||
-      regulatoryPackReport.admissionAndOfflineVerification?.protectedHandlerCalls !== 1) {
+        JSON.stringify(["DORA", "PSD2", "EU_AI_ACT", "NIS2_BSIG", "GDPR"]) ||
+      !Array.isArray(regulatoryPackReport.executions) || regulatoryPackReport.executions.length !== 5 ||
+      regulatoryPackReport.executions.some((item) => item.protectedHandlerCalls !== 1 ||
+        item.offlineEvidenceValid !== true || item.legalApplicabilityVerified !== false ||
+        item.externalEffectVerified !== false) ||
+      regulatoryPackReport.executions.find((item) => item.framework === "PSD2")?.missingPaymentEvidenceRejected !== true) {
     throw new Error("installed regulatory reference packs returned an invalid report");
   }
   const agentgatewayExample = join(installedExamples, "agentgateway-v1-7-mcp.ts");

@@ -18,10 +18,14 @@ test("five framework reference profiles classify deterministically and retain ex
   const result = await runRegulatoryReferencePacks();
   assert.equal(result.synthetic, true);
   assert.equal(result.legalApplicabilityVerified, false);
+  assert.equal(result.externalEffectVerified, false);
   assert.deepEqual(result.classifications.map((item) => item.framework),
-    ["DORA", "PSD2", "EU_AI_ACT", "NIS2", "GDPR"]);
+    ["DORA", "PSD2", "EU_AI_ACT", "NIS2_BSIG", "GDPR"]);
   assert.ok(result.classifications.every((item) => item.outcome === "REQUIRE_APPROVAL"));
-  assert.ok(result.classifications.some((item) => item.profiles.includes("bsig-reference")));
-  assert.equal(result.admissionAndOfflineVerification.protectedHandlerCalls, 1);
+  assert.ok(result.executions.every((item) => item.missingApprovalRejected && item.modifiedParametersRejected &&
+    item.replayRejected && item.protectedHandlerCalls === 1 && item.offlineEvidenceValid &&
+    item.legalApplicabilityVerified === false && item.externalEffectVerified === false));
+  assert.equal(result.executions.find((item) => item.framework === "PSD2")?.missingPaymentEvidenceRejected, true);
+  assert.ok(result.classifications.some((item) => item.controlIds.includes("BSIG-2025-38")));
   assert.ok(result.limitations.length >= 4);
 });
