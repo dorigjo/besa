@@ -469,22 +469,22 @@
       "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
     },
     {
-      "controlId": "NIS2-2024-2690-ART2",
+      "controlId": "NIS2-2024-2690-ANNEX-11-12",
       "framework": "NIS2",
       "regulationId": "EU 2024/2690",
-      "article": "2 and Annex",
+      "article": "Annex 11.1-11.2 and 12.1",
       "officialSource": "https://eur-lex.europa.eu/eli/reg_impl/2024/2690/oj",
-      "sourceVersion": "OJ 2024/2690",
-      "appliesFrom": "2024-10-18T00:00:00.000Z",
+      "sourceVersion": "OJ 2024/2690; entered into force 2024-11-07",
+      "appliesFrom": "2024-11-07T00:00:00.000Z",
       "entityCategories": [
-        "Annex-I-covered-entity"
+        "2024-2690-relevant-entity"
       ],
-      "technicalMapping": "Support scoped, policy-bound access and traceable actions for covered entity types.",
+      "technicalMapping": "Support receiver-configured logical access policy and asset-classification references for the entity types covered by this implementing regulation.",
       "externalEvidence": [
-        "Covered service/provider category and applicability"
+        "Covered service/provider category, NIS2 entity scope and asset classification"
       ],
       "limitations": [
-        "This implementing regulation is limited to entity categories specified in its text."
+        "This implementing regulation applies only to its specified relevant entity types; it does not cover every NIS2 entity or implement organizational access reviews, account lifecycle, authentication strength or physical controls."
       ],
       "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
     },
@@ -684,7 +684,7 @@
       "version": 2,
       "policyId": "fixture-dora-change-v1",
       "policyDigest": "2a8c2430e59e48b8ab81d506536aed8f157adcd23c0a77dd979434f72a5ec778",
-      "catalogDigest": "f5a1aaaef862d993e4abc253759352d223657469bbe2c8b66566da986a5c070d",
+      "catalogDigest": "fab2ca140c7a21e6a0f4ed37273b4f5a7122501276e5416983efd95536fc21dd",
       "actionDigest": "e2633850efe3a47dd607ed193d872f9199b8f3281de4d382ef4b0b987e6a17fc",
       "evaluatedAt": "2026-12-01T11:59:30.000Z",
       "outcome": "REQUIRE_APPROVAL",
@@ -721,7 +721,7 @@
     "issuerPublicKey": "MCowBQYDK2VwAyEAebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=",
     "issuerPublicKeyId": "646d6be49d9f0048f94f67749eca35156eed4f7a7be18e4fc4a94bfd44e300b0",
     "algorithm": "ed25519",
-    "signature": "CIbH6+Q6vS1OgTqya08WSES5Cc762vInfxHKgASPPuN3peVKYvzNrswD89SmmivhpbmotGB26S6wSfGFxv+9CA=="
+    "signature": "nNbyq2zLPYncclr0wnlbmuHvakH75hogT7PSfhf8Tg7UZLrPJWHr2jRvTbp3MRRpE4FpfgFvCdCAO6YmFTXrBw=="
   },
   "trustStore": {
     "version": 1,

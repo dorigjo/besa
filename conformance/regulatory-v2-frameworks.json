@@ -473,22 +473,22 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
-          "controlId": "NIS2-2024-2690-ART2",
+          "controlId": "NIS2-2024-2690-ANNEX-11-12",
           "framework": "NIS2",
           "regulationId": "EU 2024/2690",
-          "article": "2 and Annex",
+          "article": "Annex 11.1-11.2 and 12.1",
           "officialSource": "https://eur-lex.europa.eu/eli/reg_impl/2024/2690/oj",
-          "sourceVersion": "OJ 2024/2690",
-          "appliesFrom": "2024-10-18T00:00:00.000Z",
+          "sourceVersion": "OJ 2024/2690; entered into force 2024-11-07",
+          "appliesFrom": "2024-11-07T00:00:00.000Z",
           "entityCategories": [
-            "Annex-I-covered-entity"
+            "2024-2690-relevant-entity"
           ],
-          "technicalMapping": "Support scoped, policy-bound access and traceable actions for covered entity types.",
+          "technicalMapping": "Support receiver-configured logical access policy and asset-classification references for the entity types covered by this implementing regulation.",
           "externalEvidence": [
-            "Covered service/provider category and applicability"
+            "Covered service/provider category, NIS2 entity scope and asset classification"
           ],
           "limitations": [
-            "This implementing regulation is limited to entity categories specified in its text."
+            "This implementing regulation applies only to its specified relevant entity types; it does not cover every NIS2 entity or implement organizational access reviews, account lifecycle, authentication strength or physical controls."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -688,7 +688,7 @@
           "version": 2,
           "policyId": "regulatory-dora-fixture-v1",
           "policyDigest": "83261486f399bd12fd25f55a632392159ae118fa43ddf531814b34a251bfcbe4",
-          "catalogDigest": "f5a1aaaef862d993e4abc253759352d223657469bbe2c8b66566da986a5c070d",
+          "catalogDigest": "fab2ca140c7a21e6a0f4ed37273b4f5a7122501276e5416983efd95536fc21dd",
           "actionDigest": "bb19c1e6bcd05c039b3f903d6bda0fdb4555b1b3b22cb4e144c884b7db089312",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -725,7 +725,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "IfMjlKZr5iymTueYVoyYxyPE8tws5iag7OKU1qXSggr6208z4tBOGweT3iKwru/GDlwY3+oiabwy9GzsPFOsAw=="
+        "signature": "wRiuU0tLQEJ0Aulq3sSmzRAWTEubV+GuaAoT16j4AdMiDbT9N8UIgJKb3WkuUGbku3mpFn+8jAyiDzLkkwVPBA=="
       },
       "trustStore": {
         "version": 1,
@@ -1279,22 +1279,22 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
-          "controlId": "NIS2-2024-2690-ART2",
+          "controlId": "NIS2-2024-2690-ANNEX-11-12",
           "framework": "NIS2",
           "regulationId": "EU 2024/2690",
-          "article": "2 and Annex",
+          "article": "Annex 11.1-11.2 and 12.1",
           "officialSource": "https://eur-lex.europa.eu/eli/reg_impl/2024/2690/oj",
-          "sourceVersion": "OJ 2024/2690",
-          "appliesFrom": "2024-10-18T00:00:00.000Z",
+          "sourceVersion": "OJ 2024/2690; entered into force 2024-11-07",
+          "appliesFrom": "2024-11-07T00:00:00.000Z",
           "entityCategories": [
-            "Annex-I-covered-entity"
+            "2024-2690-relevant-entity"
           ],
-          "technicalMapping": "Support scoped, policy-bound access and traceable actions for covered entity types.",
+          "technicalMapping": "Support receiver-configured logical access policy and asset-classification references for the entity types covered by this implementing regulation.",
           "externalEvidence": [
-            "Covered service/provider category and applicability"
+            "Covered service/provider category, NIS2 entity scope and asset classification"
           ],
           "limitations": [
-            "This implementing regulation is limited to entity categories specified in its text."
+            "This implementing regulation applies only to its specified relevant entity types; it does not cover every NIS2 entity or implement organizational access reviews, account lifecycle, authentication strength or physical controls."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -1494,7 +1494,7 @@
           "version": 2,
           "policyId": "regulatory-psd2-fixture-v1",
           "policyDigest": "07f9b97e4ef45a5a9eea3749c673497b014925afba4e749124dc52a3a8d2cff7",
-          "catalogDigest": "f5a1aaaef862d993e4abc253759352d223657469bbe2c8b66566da986a5c070d",
+          "catalogDigest": "fab2ca140c7a21e6a0f4ed37273b4f5a7122501276e5416983efd95536fc21dd",
           "actionDigest": "0cf5b70c585827e3367f0d3eb853f42d55c1399fb314d3792016796c7b2f0d4f",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -1543,7 +1543,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "uP1ETQ4Zty+uPw22IsjFD9GSWIh8IT9NDCFyz28u0jEQxM9BJqgbPLljD1q9rOzWrNsMkoeqqOlaa7ZaSkikBw=="
+        "signature": "hkrPXSm4bA4Y3WWUD0r9vwyE/aLLlQbwtR3csHDsrIdDHqwfu0IVi7opk4yLmM23wI9r8CMN5Cfqohdi8EMJAQ=="
       },
       "trustStore": {
         "version": 1,
@@ -2091,22 +2091,22 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
-          "controlId": "NIS2-2024-2690-ART2",
+          "controlId": "NIS2-2024-2690-ANNEX-11-12",
           "framework": "NIS2",
           "regulationId": "EU 2024/2690",
-          "article": "2 and Annex",
+          "article": "Annex 11.1-11.2 and 12.1",
           "officialSource": "https://eur-lex.europa.eu/eli/reg_impl/2024/2690/oj",
-          "sourceVersion": "OJ 2024/2690",
-          "appliesFrom": "2024-10-18T00:00:00.000Z",
+          "sourceVersion": "OJ 2024/2690; entered into force 2024-11-07",
+          "appliesFrom": "2024-11-07T00:00:00.000Z",
           "entityCategories": [
-            "Annex-I-covered-entity"
+            "2024-2690-relevant-entity"
           ],
-          "technicalMapping": "Support scoped, policy-bound access and traceable actions for covered entity types.",
+          "technicalMapping": "Support receiver-configured logical access policy and asset-classification references for the entity types covered by this implementing regulation.",
           "externalEvidence": [
-            "Covered service/provider category and applicability"
+            "Covered service/provider category, NIS2 entity scope and asset classification"
           ],
           "limitations": [
-            "This implementing regulation is limited to entity categories specified in its text."
+            "This implementing regulation applies only to its specified relevant entity types; it does not cover every NIS2 entity or implement organizational access reviews, account lifecycle, authentication strength or physical controls."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -2306,7 +2306,7 @@
           "version": 2,
           "policyId": "regulatory-eu_ai_act-fixture-v1",
           "policyDigest": "4f1f35f19ce40c7675376312fe9b1fc625d36862e978e91f6c93faa0253956e9",
-          "catalogDigest": "f5a1aaaef862d993e4abc253759352d223657469bbe2c8b66566da986a5c070d",
+          "catalogDigest": "fab2ca140c7a21e6a0f4ed37273b4f5a7122501276e5416983efd95536fc21dd",
           "actionDigest": "af36f9ed052eac68357128e62ca99fc49915318e1ad3ea36b977a0ade30bf75b",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -2355,7 +2355,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "JUOtT8BlWDSxfkRxXQ90XpVBSmxYl/2sJDWI4/RuqeePWf361/ItM9GVCq11mL/6iEOaahv0R3eQ8gkrP5GGDA=="
+        "signature": "MQHec5i0y7L0jIFs4iX2SCBvJdtZZryHmC3K6kkFHz05z5TBf4teZdFQ2sgFgbqGJhPjIhyZ+IcmCuN8667oBw=="
       },
       "trustStore": {
         "version": 1,
@@ -2932,22 +2932,22 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
-          "controlId": "NIS2-2024-2690-ART2",
+          "controlId": "NIS2-2024-2690-ANNEX-11-12",
           "framework": "NIS2",
           "regulationId": "EU 2024/2690",
-          "article": "2 and Annex",
+          "article": "Annex 11.1-11.2 and 12.1",
           "officialSource": "https://eur-lex.europa.eu/eli/reg_impl/2024/2690/oj",
-          "sourceVersion": "OJ 2024/2690",
-          "appliesFrom": "2024-10-18T00:00:00.000Z",
+          "sourceVersion": "OJ 2024/2690; entered into force 2024-11-07",
+          "appliesFrom": "2024-11-07T00:00:00.000Z",
           "entityCategories": [
-            "Annex-I-covered-entity"
+            "2024-2690-relevant-entity"
           ],
-          "technicalMapping": "Support scoped, policy-bound access and traceable actions for covered entity types.",
+          "technicalMapping": "Support receiver-configured logical access policy and asset-classification references for the entity types covered by this implementing regulation.",
           "externalEvidence": [
-            "Covered service/provider category and applicability"
+            "Covered service/provider category, NIS2 entity scope and asset classification"
           ],
           "limitations": [
-            "This implementing regulation is limited to entity categories specified in its text."
+            "This implementing regulation applies only to its specified relevant entity types; it does not cover every NIS2 entity or implement organizational access reviews, account lifecycle, authentication strength or physical controls."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -3147,7 +3147,7 @@
           "version": 2,
           "policyId": "regulatory-nis2_bsig-fixture-v1",
           "policyDigest": "a3ae4bdc44ac68a9b87ef5c23c285125ed9d85a02f81140bf9a11a84e976875b",
-          "catalogDigest": "f5a1aaaef862d993e4abc253759352d223657469bbe2c8b66566da986a5c070d",
+          "catalogDigest": "fab2ca140c7a21e6a0f4ed37273b4f5a7122501276e5416983efd95536fc21dd",
           "actionDigest": "d5f26f5fc0491edd271b85ae7cacdd6e06a810b9cd0f6a9cb87e92a5573388ae",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -3209,7 +3209,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "/bXyVy+TiZsP44rGrXVDTjXvFGCCGwgnaY+l5IsHwObMBvJPC7AU6TDSMfSx2XT39S/atfoE1bxWJc0e01A6Dw=="
+        "signature": "ooQnp1iMJGmoWTO2JoOkvBx07t5WCeHqlWnkocAXzJwup9zSWlbcwoCuPuZuuqPIQqBt9V3UsDk6M/sTxxHvCg=="
       },
       "trustStore": {
         "version": 1,
@@ -3739,22 +3739,22 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
-          "controlId": "NIS2-2024-2690-ART2",
+          "controlId": "NIS2-2024-2690-ANNEX-11-12",
           "framework": "NIS2",
           "regulationId": "EU 2024/2690",
-          "article": "2 and Annex",
+          "article": "Annex 11.1-11.2 and 12.1",
           "officialSource": "https://eur-lex.europa.eu/eli/reg_impl/2024/2690/oj",
-          "sourceVersion": "OJ 2024/2690",
-          "appliesFrom": "2024-10-18T00:00:00.000Z",
+          "sourceVersion": "OJ 2024/2690; entered into force 2024-11-07",
+          "appliesFrom": "2024-11-07T00:00:00.000Z",
           "entityCategories": [
-            "Annex-I-covered-entity"
+            "2024-2690-relevant-entity"
           ],
-          "technicalMapping": "Support scoped, policy-bound access and traceable actions for covered entity types.",
+          "technicalMapping": "Support receiver-configured logical access policy and asset-classification references for the entity types covered by this implementing regulation.",
           "externalEvidence": [
-            "Covered service/provider category and applicability"
+            "Covered service/provider category, NIS2 entity scope and asset classification"
           ],
           "limitations": [
-            "This implementing regulation is limited to entity categories specified in its text."
+            "This implementing regulation applies only to its specified relevant entity types; it does not cover every NIS2 entity or implement organizational access reviews, account lifecycle, authentication strength or physical controls."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -3954,7 +3954,7 @@
           "version": 2,
           "policyId": "regulatory-gdpr-fixture-v1",
           "policyDigest": "6b901b46499e8aa8cfc8c087584e66df8ca0d08d11edbc93c3edf4b83739cfa5",
-          "catalogDigest": "f5a1aaaef862d993e4abc253759352d223657469bbe2c8b66566da986a5c070d",
+          "catalogDigest": "fab2ca140c7a21e6a0f4ed37273b4f5a7122501276e5416983efd95536fc21dd",
           "actionDigest": "3341b2809ec1b0af49d6773e05cdf4ed998be0e95833e4c2571a7ddba8c8ba7b",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -3991,7 +3991,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "pPZYyt+9D5UnunphAwk4eFKkNypOKNIQrL+Jvtb7x2AfbJstbxKGKKgdvPG+1HbB4RIiU86MpIl15DSpOZw5Cw=="
+        "signature": "MmRSttOiP6xD5+flO3mvKcZxOlZYUXV9g90QOd6vwd0pxcAa1HYo9kn3amAQIjkY0gej8s/8AoJA8q8JWALpBQ=="
       },
       "trustStore": {
         "version": 1,

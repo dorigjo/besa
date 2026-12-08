@@ -373,6 +373,12 @@ test("regulatory control catalog is immutable and malformed action evaluation is
   assert.equal(Object.isFrozen(REGULATORY_CONTROL_CATALOG_V2[0]?.limitations), true);
   assert.deepEqual(new Set(REGULATORY_CONTROL_CATALOG_V2.map((item) => item.framework)),
     new Set(["DORA", "PSD2", "EU_AI_ACT", "NIS2", "BSIG", "GDPR"]));
+  const nis2ImplementingControl = REGULATORY_CONTROL_CATALOG_V2.find((item) =>
+    item.regulationId === "EU 2024/2690");
+  assert.equal(nis2ImplementingControl?.controlId, "NIS2-2024-2690-ANNEX-11-12");
+  assert.equal(nis2ImplementingControl?.article, "Annex 11.1-11.2 and 12.1");
+  assert.equal(nis2ImplementingControl?.appliesFrom, "2024-11-07T00:00:00.000Z");
+  assert.deepEqual(nis2ImplementingControl?.entityCategories, ["2024-2690-relevant-entity"]);
   assert.match(regulatoryControlCatalogDigestV2(), /^[a-f0-9]{64}$/);
   const result = evaluateRegulatoryPolicyV2({ artifactVersion: 999 }, {}, NOW);
   assert.equal(result.outcome, "INDETERMINATE");
