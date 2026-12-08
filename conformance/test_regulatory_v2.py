@@ -56,6 +56,9 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
     def test_canonical_key_order_matches_javascript_utf16_order(self):
         self.assertEqual(canonical_json({"\ue000": 1, "\U00010000": 2}),
                          '{"\U00010000":2,"\ue000":1}'.encode("utf-8"))
+        self.assertEqual(canonical_json({"4294967295": 3, "01": 2, "4294967294": 1,
+                                         "0": 0, "a": 4}),
+                         b'{"0":0,"4294967294":1,"01":2,"4294967295":3,"a":4}')
 
     def test_signed_multi_control_approval_vector_verifies_offline(self):
         self.assertEqual(verify_bundle(OPENSSL, VECTOR), {
