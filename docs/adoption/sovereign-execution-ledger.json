@@ -43,7 +43,8 @@
         "Included in published 1.6.0; the V1 receipt schema does not embed the classification policy, so independent reproduction still requires the original request and receiver policy",
         "REQUIRE_APPROVAL never authorizes or collects approval",
         "Classification policy is not embedded in or independently verified from V1 receipts",
-        "Commercial verifier reference does not configure tenant classification policies"
+        "Commercial verifier reference can accept a tenant-owned classification policy and re-evaluate the signed request binding; policy history must be retained for historical reproduction",
+        "No human approval workflow is supplied"
       ]
     },
     {

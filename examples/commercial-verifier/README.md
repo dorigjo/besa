@@ -144,7 +144,7 @@ Account route contract:
 | `GET /v1/account/callback` | Complete the fixed OIDC callback | OIDC state cookie, issuer/audience/nonce/signature/expiry validation |
 | `GET /v1/account/session` | List the signed-in owner's workspaces | Secure session cookie |
 | `POST /v1/account/logout` | Revoke the current session | Session, exact `Origin`, CSRF cookie/header |
-| `POST /v1/tenants` | Create a workspace with policy and audience | Recent session, exact `Origin`, CSRF |
+| `POST /v1/tenants` | Create a workspace with policy, optional classification policy, and audience | Recent session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/api-keys` | Issue a one-time API secret | Recent owner session, exact `Origin`, CSRF |
 | `DELETE /v1/tenants/{id}/api-keys/{keyId}` | Revoke an API key | Recent owner session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/trust-challenges` | Create a short-lived issuer-key challenge | Recent owner session, exact `Origin`, CSRF |
@@ -165,7 +165,15 @@ Trust-challenge creation accepts `{ "purpose": "authority",
 POST the base64url signature to the confirmation route. A proof only confirms
 key possession; it does not make the key trustworthy. The verifier still
 checks each signed artifact against that tenant's independently configured
-trust stores and policy.
+trust stores and policy. A tenant may also supply a deterministic
+`classificationPolicy` when creating its workspace. If configured, each
+historical verification must carry the matching policy ID and digest in the
+signed request context. The verifier evaluates the action under that
+receiver-owned policy; an `ALLOW` admission that conflicts with `DENY` or
+`REQUIRE_APPROVAL` is reported invalid. This checks historical consistency
+only; it does not collect human approval, authorize current execution, or
+change the V1 receipt schema. Policy changes may make old classifications
+unverifiable unless the appropriate historical policy is retained.
 
 `POST /v1/verify/pre-execution` requires the tenant bearer key and an
 `Idempotency-Key`. Its body is exactly `{ "input": ..., "receipt": ... }`,

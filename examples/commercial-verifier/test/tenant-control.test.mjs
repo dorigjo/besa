@@ -21,6 +21,22 @@ const policy = {
     constraints: { exact: {}, maximums: {} },
   }],
 };
+const classificationPolicy = {
+  version: 1,
+  policyId: "classification:pilot-v1",
+  defaultOutcome: "DENY",
+  rules: [{
+    ruleId: "read-only",
+    tools: ["demo.read"],
+    operations: ["read"],
+    resources: ["resource:demo"],
+    allowedScopes: ["demo:read"],
+    maxRisk: "low",
+    exactConstraints: {},
+    maximumConstraints: {},
+    outcome: "ALLOW",
+  }],
+};
 
 class MemoryControlStore {
   tenants = [];
@@ -92,6 +108,22 @@ test("tenant creation requires a verified owner and starts with no trusted issue
   await assert.rejects(() => control.createTenant(owner, {
     name: "Bad audience", policy, audience: "http://receiver.example.test",
   }), /TENANT_AUDIENCE_INVALID/);
+});
+
+test("tenant-owned classification policy is validated and persisted with receiver configuration", async () => {
+  const store = new MemoryControlStore();
+  const control = createTenantControlPlane({ store });
+  const tenant = await control.createTenant(owner, {
+    name: "Classified pilot", policy, classificationPolicy,
+    audience: "https://receiver.example.test",
+  });
+  assert.deepEqual(store.tenants[0].verification.classificationPolicy, classificationPolicy);
+  assert.equal(tenant.id, "tenant:1");
+  await assert.rejects(() => control.createTenant(owner, {
+    name: "Invalid classification", policy,
+    classificationPolicy: { ...classificationPolicy, defaultOutcome: "ALLOW" },
+    audience: "https://receiver.example.test",
+  }), /TENANT_CLASSIFICATION_POLICY_INVALID/);
 });
 
 test("API-key secret is returned once and management remains tenant-owner scoped", async () => {

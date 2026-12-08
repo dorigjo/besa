@@ -97,6 +97,33 @@ test("tenant mutation receives only the issuer and subject from the resolved OID
   });
 });
 
+test("tenant creation forwards an optional receiver-owned classification policy", async () => {
+  const f = harness();
+  const classificationPolicy = {
+    version: 1,
+    policyId: "classification:account-test",
+    defaultOutcome: "DENY",
+    rules: [{
+      ruleId: "read-only",
+      tools: ["demo.read"],
+      operations: ["read"],
+      resources: ["resource:demo"],
+      allowedScopes: ["demo:read"],
+      maxRisk: "low",
+      exactConstraints: {},
+      maximumConstraints: {},
+      outcome: "ALLOW",
+    }],
+  };
+  const response = f.response();
+  await f.route(f.request("/v1/tenants", {
+    name: "Classified pilot", policy: {}, classificationPolicy,
+    audience: "https://receiver.example.test",
+  }), response, { send: f.send, readBody: f.readBody });
+  assert.equal(response.status, 201);
+  assert.deepEqual(f.calls[0].body.classificationPolicy, classificationPolicy);
+});
+
 test("cross-origin deployments cannot start account management over insecure origins", () => {
   assert.throws(() => createAccountRoutes({ oidc: {}, control: {}, store: {},
     publicOrigin: "http://verifier.example.test" }), /HTTPS origin/);

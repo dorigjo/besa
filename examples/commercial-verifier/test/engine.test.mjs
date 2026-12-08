@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import {
+  addTrustAnchor, admitPreExecution, createExternalAuthority, emptyTrustStore,
+  generateKeyPair, hashActionClassificationPolicy, hashActionPolicy,
+  hashAuthorityAssertion, hashRequest,
+} from "@dorigjo/besa";
 import { createVerificationEngine, tenantApiKeyHash } from "../src/engine.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -52,6 +58,110 @@ class MemoryUsageStore {
   }
 }
 
+function classifiedProof(outcome, includeBinding = true, admissionAllows = true) {
+  const now = new Date("2026-12-08T12:00:00.000Z");
+  const expiresAt = new Date(now.getTime() + 300_000).toISOString();
+  const audience = "https://receiver.example.test";
+  const admissionKey = generateKeyPair();
+  const normalizerKey = generateKeyPair();
+  const classificationPolicy = {
+    version: 1,
+    policyId: "classification:refund-v1",
+    defaultOutcome: "DENY",
+    rules: [{
+      ruleId: "refund-review",
+      tools: ["billing.refund"],
+      operations: ["refund"],
+      resources: ["customer:123"],
+      allowedScopes: ["refund:write"],
+      maxRisk: "high",
+      exactConstraints: { currency: "EUR" },
+      maximumConstraints: { amountCents: 500 },
+      outcome,
+    }],
+  };
+  const context = {
+    executorId: "executor:refund-service",
+    ...(includeBinding ? { besaClassificationPolicy: {
+      version: 1,
+      policyId: classificationPolicy.policyId,
+      policyHash: hashActionClassificationPolicy(classificationPolicy),
+    } } : {}),
+  };
+  const parameters = { amountCents: 200, currency: "EUR" };
+  const action = {
+    artifactVersion: 1,
+    principalId: "principal:billing",
+    agentId: "agent:support",
+    authority: "https://identity.example.test/",
+    tool: "billing.refund",
+    operation: "refund",
+    resource: "customer:123",
+    requestHash: hashRequest(parameters),
+    contextHash: hashRequest(context),
+    scopes: ["refund:write"],
+    constraints: parameters,
+    expiresAt,
+    nonce: `classify_${randomUUID().replaceAll("-", "")}`,
+    riskClass: "high",
+  };
+  const request = {
+    requestVersion: 1,
+    action,
+    parameters,
+    context,
+    audience,
+    policy: { id: "policy:refund-v1", version: 1, hash: undefined },
+    requestedAt: now.toISOString(),
+  };
+  const policy = {
+    version: 1,
+    policyId: "policy:refund-v1",
+    delegationRequired: false,
+    rules: [{
+      ruleId: "refund-limit",
+      principals: [action.principalId],
+      agents: [action.agentId],
+      tools: [action.tool],
+      operations: [action.operation],
+      resources: [action.resource],
+      allowedScopes: action.scopes,
+      maxRisk: "high",
+      constraints: { exact: { currency: "EUR" }, maximums: { amountCents: admissionAllows ? 500 : 100 } },
+    }],
+  };
+  request.policy.hash = hashActionPolicy(policy);
+  const authority = createExternalAuthority({
+    artifactVersion: 1,
+    mechanism: "oauth-access-token",
+    principalId: action.principalId,
+    agentId: action.agentId,
+    issuer: action.authority,
+    audience,
+    tools: [action.tool],
+    operations: [action.operation],
+    resources: [action.resource],
+    scopes: action.scopes,
+    constraints: { exact: { currency: "EUR" }, maximums: { amountCents: 500 } },
+    notBefore: now.toISOString(),
+    expiresAt: new Date(now.getTime() + 600_000).toISOString(),
+    assertionDigest: hashAuthorityAssertion("synthetic-classification-test-assertion"),
+    delegationChainHash: null,
+  }, { id: "normalizer:test", keyPair: normalizerKey, issuedAt: now.toISOString() });
+  const verification = {
+    policy,
+    audience,
+    trustStore: addTrustAnchor(emptyTrustStore(), admissionKey.publicKeyDer, now.toISOString()),
+    authorityTrustStore: addTrustAnchor(emptyTrustStore(), normalizerKey.publicKeyDer, now.toISOString()),
+    delegationTrustStore: emptyTrustStore(),
+    classificationPolicy,
+  };
+  const receipt = admitPreExecution({ request, authority }, {
+    ...verification, issuerId: "admission:test", keyPair: admissionKey,
+  }, now);
+  return { body: { input: { request, authority }, receipt }, verification, now };
+}
+
 test("tenant API verifies real multi-hop evidence and meters idempotently", async (t) => {
   const fixture = proofFixture();
   t.after(() => rmSync(fixture.directory, { recursive: true, force: true }));
@@ -76,6 +186,8 @@ test("tenant API verifies real multi-hop evidence and meters idempotently", asyn
   assert.equal(allowed.body.authorizedNow, false);
   assert.equal(allowed.body.checks.policyAndDelegation, "verified");
   assert.equal(allowed.body.checks.executionEvidence, "verified");
+  assert.equal(Object.hasOwn(allowed.body.checks, "classification"), false,
+    "unconfigured tenants preserve the existing verification response shape");
   assert.equal(allowed.body.externalEffectVerified, false);
   assert.match(usageStore.reservations[0].meterIdentifier, /^[a-f0-9]{64}$/);
 
@@ -114,6 +226,77 @@ test("tenant API verifies real multi-hop evidence and meters idempotently", asyn
     idempotencyKey: "verify-request-000001", rawBody: Buffer.from(JSON.stringify(changed)) });
   assert.equal(conflict.status, 409);
   assert.equal(conflict.body.reasonCode, "IDEMPOTENCY_CONFLICT");
+});
+
+test("commercial verifier re-evaluates tenant-bound classification and never validates a contradictory ALLOW", async (t) => {
+  const fixture = classifiedProof("ALLOW");
+  const store = new MemoryUsageStore();
+  const engine = createVerificationEngine({ tenants: [{
+    id: "classified-tenant", apiKeySha256: tenantApiKeyHash(apiKey), monthlyLimit: 10,
+    verification: fixture.verification,
+  }], usageStore: store, clock: () => fixture.now });
+  const verify = (idempotencyKey, body) => engine.verify({
+    authorization: `Bearer ${apiKey}`,
+    idempotencyKey,
+    rawBody: Buffer.from(JSON.stringify(body)),
+  });
+
+  const allowed = await verify("classification-allow-0001", fixture.body);
+  assert.equal(allowed.body.valid, true);
+  assert.equal(allowed.body.checks.classification, "allow");
+
+  const missingBinding = classifiedProof("ALLOW", false);
+  const missingBindingEngine = createVerificationEngine({ tenants: [{
+    id: "classified-tenant", apiKeySha256: tenantApiKeyHash(apiKey), monthlyLimit: 10,
+    verification: missingBinding.verification,
+  }], usageStore: new MemoryUsageStore(), clock: () => missingBinding.now });
+  const omitted = await missingBindingEngine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "classification-missing-0001",
+    rawBody: Buffer.from(JSON.stringify(missingBinding.body)) });
+  assert.equal(omitted.body.valid, false);
+  assert.equal(omitted.body.reasonCode, "CLASSIFICATION_POLICY_BINDING_MISMATCH");
+  assert.equal(omitted.body.checks.classification, "failed");
+
+  const approval = classifiedProof("REQUIRE_APPROVAL");
+  const reviewEngine = createVerificationEngine({ tenants: [{
+    id: "classified-tenant", apiKeySha256: tenantApiKeyHash(apiKey), monthlyLimit: 10,
+    verification: approval.verification,
+  }], usageStore: new MemoryUsageStore(), clock: () => approval.now });
+  const contradictingAllow = await reviewEngine.verify({
+    authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "classification-approval-0001",
+    rawBody: Buffer.from(JSON.stringify(approval.body)),
+  });
+  assert.equal(contradictingAllow.body.admissionValid, true);
+  assert.equal(contradictingAllow.body.valid, false);
+  assert.equal(contradictingAllow.body.reasonCode, "CLASSIFICATION_ACTION_NOT_ALLOWED");
+  assert.equal(contradictingAllow.body.checks.classification, "failed");
+
+  const approvalDenied = classifiedProof("REQUIRE_APPROVAL", true, false);
+  const deniedReviewEngine = createVerificationEngine({ tenants: [{
+    id: "classified-tenant", apiKeySha256: tenantApiKeyHash(apiKey), monthlyLimit: 10,
+    verification: approvalDenied.verification,
+  }], usageStore: new MemoryUsageStore(), clock: () => approvalDenied.now });
+  const validDenial = await deniedReviewEngine.verify({
+    authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "classification-approval-deny-01",
+    rawBody: Buffer.from(JSON.stringify(approvalDenied.body)),
+  });
+  assert.equal(validDenial.body.valid, true);
+  assert.equal(validDenial.body.decision, "deny");
+  assert.equal(validDenial.body.checks.classification, "require_approval");
+
+  const withoutTenantPolicy = createVerificationEngine({ tenants: [{
+    id: "unconfigured-tenant", apiKeySha256: tenantApiKeyHash(apiKey), monthlyLimit: 10,
+    verification: { ...fixture.verification, classificationPolicy: undefined },
+  }], usageStore: new MemoryUsageStore(), clock: () => fixture.now });
+  const untrustedPolicyReference = await withoutTenantPolicy.verify({
+    authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "classification-untrusted-0001",
+    rawBody: Buffer.from(JSON.stringify(fixture.body)),
+  });
+  assert.equal(untrustedPolicyReference.body.valid, false);
+  assert.equal(untrustedPolicyReference.body.reasonCode, "CLASSIFICATION_POLICY_BINDING_MISMATCH");
 });
 
 test("tenant trust configuration is selected only by the authenticated API key", async (t) => {
