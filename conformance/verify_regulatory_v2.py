@@ -199,10 +199,42 @@ def trusted_key(store, key_id, public_der, signed_at):
 
 def evaluate(action, policy, catalog, at):
     catalog_by_id = {entry["controlId"]: entry for entry in catalog}
-    selected = sorted({control for profile in policy["profiles"] for control in profile["controlIds"]})
+    selected = {}
+    for profile in policy["profiles"]:
+        for control in profile["controlIds"]:
+            selected.setdefault(control, []).append(profile)
     results = []
     rank = {"ALLOW": 0, "NOT_APPLICABLE": 1, "REQUIRE_APPROVAL": 2, "INDETERMINATE": 3, "DENY": 4}
-    for control_id in selected:
+    for control_id in sorted(selected):
+        profiles = selected[control_id]
+        scoped = [profile for profile in profiles if "applicability" in profile]
+        if scoped:
+            statuses = {profile["applicability"]["determination"] for profile in scoped}
+            validity_failed = any(
+                utc(profile["applicability"]["assessedAt"]) > at or
+                utc(profile["applicability"]["validFrom"]) > at or
+                utc(profile["applicability"]["validUntil"]) <= at
+                for profile in scoped
+            )
+            if len(scoped) != len(profiles) or len(statuses) != 1 or validity_failed:
+                reason = ("REGULATORY_APPLICABILITY_CONTEXT_CONFLICT" if
+                          len(scoped) != len(profiles) or len(statuses) != 1 else
+                          "REGULATORY_APPLICABILITY_OUTSIDE_VALIDITY")
+                results.append({"controlId": control_id, "ruleId": None, "outcome": "INDETERMINATE",
+                                "reasonCode": reason, "required": True, "approvalRoles": [],
+                                "minApprovers": 0, "separationFromAgent": False})
+                continue
+            determination = scoped[0]["applicability"]["determination"]
+            if determination == "INDETERMINATE":
+                results.append({"controlId": control_id, "ruleId": None, "outcome": "INDETERMINATE",
+                                "reasonCode": "REGULATORY_APPLICABILITY_UNDETERMINED", "required": True,
+                                "approvalRoles": [], "minApprovers": 0, "separationFromAgent": False})
+                continue
+            if determination == "NOT_APPLICABLE":
+                results.append({"controlId": control_id, "ruleId": None, "outcome": "NOT_APPLICABLE",
+                                "reasonCode": "REGULATORY_OPERATOR_DETERMINED_NOT_APPLICABLE", "required": False,
+                                "approvalRoles": [], "minApprovers": 0, "separationFromAgent": False})
+                continue
         entry = catalog_by_id.get(control_id)
         if entry is None or utc(entry["appliesFrom"]) > at or (
                 entry.get("expiresAt") and utc(entry["expiresAt"]) <= at):

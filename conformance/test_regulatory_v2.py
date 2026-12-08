@@ -7,7 +7,7 @@ import shutil
 import unittest
 import json
 
-from verify_regulatory_v2 import canonical_json, load, parse_js_number, verify_bundle
+from verify_regulatory_v2 import canonical_json, evaluate, load, parse_js_number, utc, verify_bundle
 
 
 ROOT = Path(__file__).parent
@@ -86,6 +86,48 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                     "legalComplianceVerified": False,
                     "externalEffectVerified": False,
                 })
+
+    def test_receiver_owned_applicability_lifecycle_is_recomputed_independently(self):
+        source = deepcopy(FRAMEWORKS["cases"][0])
+        policy = source["policy"]
+        action = source["action"]
+        control_id = policy["profiles"][0]["controlIds"][0]
+        evaluation_time = utc("2028-06-01T00:00:00.000Z")
+        assessment = {
+            "determination": "APPLICABLE",
+            "assessedAt": "2028-01-01T00:00:00.000Z",
+            "validFrom": "2028-01-01T00:00:00.000Z",
+            "validUntil": "2029-01-01T00:00:00.000Z",
+            "assessmentReference": "legal-review:synthetic",
+            "evidenceReferences": ["scope-evidence:synthetic"],
+        }
+        for profile in policy["profiles"]:
+            profile["applicability"] = deepcopy(assessment)
+
+        applicable = evaluate(action, policy, source["catalog"], evaluation_time)
+        self.assertEqual(applicable["controls"][0]["outcome"], "REQUIRE_APPROVAL")
+
+        policy["profiles"][0]["applicability"]["determination"] = "NOT_APPLICABLE"
+        not_applicable = evaluate(action, policy, source["catalog"], evaluation_time)
+        self.assertEqual(not_applicable["controls"][0]["reasonCode"],
+                         "REGULATORY_OPERATOR_DETERMINED_NOT_APPLICABLE")
+
+        policy["profiles"][0]["applicability"]["determination"] = "INDETERMINATE"
+        indeterminate = evaluate(action, policy, source["catalog"], evaluation_time)
+        self.assertEqual(indeterminate["controls"][0]["reasonCode"],
+                         "REGULATORY_APPLICABILITY_UNDETERMINED")
+
+        policy["profiles"][0]["applicability"] = {**assessment, "validUntil": "2028-06-01T00:00:00.000Z"}
+        expired = evaluate(action, policy, source["catalog"], evaluation_time)
+        self.assertEqual(expired["controls"][0]["reasonCode"],
+                         "REGULATORY_APPLICABILITY_OUTSIDE_VALIDITY")
+
+        policy["profiles"][0]["applicability"] = {**assessment, "determination": "NOT_APPLICABLE"}
+        policy["profiles"].append({**deepcopy(policy["profiles"][0]), "profileId": "conflicting-profile",
+                                    "applicability": assessment})
+        conflict = evaluate(action, policy, source["catalog"], evaluation_time)
+        self.assertEqual(conflict["controls"][0]["reasonCode"],
+                         "REGULATORY_APPLICABILITY_CONTEXT_CONFLICT")
 
     def test_framework_vectors_reject_policy_and_parameter_substitution(self):
         for original in FRAMEWORKS["cases"]:
