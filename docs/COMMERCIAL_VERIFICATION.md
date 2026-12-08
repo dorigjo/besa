@@ -90,10 +90,14 @@ sandbox. A nonce is not global replay protection without shared atomic state;
 a signature proves the configured issuer signed a decision, not that its
 policy was correct. The core SDK now has a deterministic operator-configured
 classifier with `ALLOW`, `DENY`, and `REQUIRE_APPROVAL`; unmatched actions deny,
-and approval-required classifications never authorize execution. The
-commercial verifier does not configure tenant classification or provide human
-approval, and V1 receipts do not embed the classification policy. The draft is
-not published and does not claim commenter endorsement.
+and approval-required classifications never authorize execution. Commercial
+tenant configuration may now include a receiver-owned classification policy.
+When present, the historical verifier requires its ID and digest in the signed
+request context and flags an `ALLOW` receipt that conflicts with `DENY` or
+`REQUIRE_APPROVAL`. The V1 receipt does not embed the policy; historical
+reproduction requires retaining the corresponding policy. The reference does
+not provide human approval. The draft is not published and does not claim
+commenter endorsement.
 
 ## Independent evaluation protocol
 

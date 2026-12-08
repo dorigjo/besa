@@ -211,6 +211,22 @@ try {
     trustStore: { version: 1, keys: [] },
     authorityTrustStore: { version: 1, keys: [] },
     delegationTrustStore: { version: 1, keys: [] },
+    classificationPolicy: {
+      version: 1,
+      policyId: "classification:postgres-test",
+      defaultOutcome: "DENY",
+      rules: [{
+        ruleId: "read-only",
+        tools: ["demo.read"],
+        operations: ["read"],
+        resources: ["resource:demo"],
+        allowedScopes: ["demo:read"],
+        maxRisk: "low",
+        exactConstraints: {},
+        maximumConstraints: {},
+        outcome: "ALLOW",
+      }],
+    },
   };
   const owned = await store.createOwnedTenant({ name: "Owner workspace", ...account,
     verification: verificationConfig, at });
@@ -268,6 +284,8 @@ try {
   assert.equal(activated.filter(Boolean).length, 1, "a trust-enrollment challenge activates at most once");
   const persistedTrust = (await pool.query("SELECT verification_config FROM public.besa_commercial_tenants WHERE tenant_id=$1",
     [owned.id])).rows[0].verification_config;
+  assert.deepEqual(persistedTrust.classificationPolicy, verificationConfig.classificationPolicy,
+    "receiver-owned classification policy persists with the tenant trust configuration");
   assert.equal(persistedTrust.authorityTrustStore.keys[0].publicKeyId, issuerId);
   assert.equal(await store.revokeTrustAnchor({ tenantId: owned.id, ...otherAccount, purpose: "authority", keyId: issuerId, at }), false);
   assert.equal(await store.revokeTrustAnchor({ tenantId: owned.id, ...account, purpose: "authority", keyId: issuerId, at }), true);

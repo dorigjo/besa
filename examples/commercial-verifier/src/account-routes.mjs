@@ -138,7 +138,7 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
     if (path === "/v1/tenants" && req.method === "POST") {
       let body;
       try { body = objectBody(await readBody(req)); } catch { send(res, 400, { reasonCode: "JSON_INVALID" }); return true; }
-      if (!body || !hasOnlyKeys(body, ["name", "policy", "audience", "executorId", "recorderPublicKeyId"]) ||
+      if (!body || !hasOnlyKeys(body, ["name", "policy", "classificationPolicy", "audience", "executorId", "recorderPublicKeyId"]) ||
           !["name", "policy", "audience"].every((key) => Object.hasOwn(body, key))) {
         send(res, 400, { reasonCode: "TENANT_REQUEST_INVALID" }); return true;
       }

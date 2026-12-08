@@ -2,8 +2,11 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import {
   canonicalize,
+  classifyAction,
+  hashActionClassificationPolicy,
   hashPreExecutionReceipt,
   parseArtifactJson,
+  validateActionClassificationPolicy,
   verifyActionEvidence,
   verifyPreExecutionAdmission,
 } from "@dorigjo/besa";
@@ -37,7 +40,9 @@ function validateTenants(tenants) {
   for (const tenant of tenants) {
     if (!tenant || typeof tenant.id !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(tenant.id) ||
         !KEY_HASH.test(tenant.apiKeySha256) || ids.has(tenant.id) || hashes.has(tenant.apiKeySha256) ||
-        !tenant.verification || !Number.isSafeInteger(tenant.monthlyLimit) || tenant.monthlyLimit < 1) {
+        !tenant.verification || !Number.isSafeInteger(tenant.monthlyLimit) || tenant.monthlyLimit < 1 ||
+        (tenant.verification.classificationPolicy !== undefined &&
+          !validateActionClassificationPolicy(tenant.verification.classificationPolicy))) {
       throw new TypeError("tenant configuration is invalid");
     }
     ids.add(tenant.id);
@@ -171,6 +176,31 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
         );
         if (benchmarkMetrics) benchmarkMetrics.observe("crypto.admission_verification", performance.now() - admissionStarted);
         const admissionValid = verification.valid;
+        const configuredClassification = tenant.verification.classificationPolicy;
+        const requestClassification = body.input.request.context.besaClassificationPolicy;
+        let classification = { valid: true, status: "not-configured", reasonCode: undefined };
+        if (configuredClassification !== undefined || requestClassification !== undefined) {
+          const policyHash = configuredClassification === undefined
+            ? undefined : hashActionClassificationPolicy(configuredClassification);
+          const bindingMatches = configuredClassification !== undefined && requestClassification &&
+            typeof requestClassification === "object" && !Array.isArray(requestClassification) &&
+            Object.keys(requestClassification).length === 3 &&
+            requestClassification.version === 1 &&
+            requestClassification.policyId === configuredClassification.policyId &&
+            requestClassification.policyHash === policyHash;
+          if (!bindingMatches) {
+            classification = { valid: false, status: "failed", reasonCode: "CLASSIFICATION_POLICY_BINDING_MISMATCH" };
+          } else {
+            const result = classifyAction(body.input.request.action, configuredClassification, checkedAt);
+            const contradictsAllow = result.classification !== "ALLOW" &&
+              verification.receipt?.decision === "allow";
+            classification = {
+              valid: !contradictsAllow,
+              status: contradictsAllow ? "failed" : result.classification.toLowerCase(),
+              reasonCode: contradictsAllow ? "CLASSIFICATION_ACTION_NOT_ALLOWED" : undefined,
+            };
+          }
+        }
         let executionEvidence = { valid: false, reasonCode: "EXECUTION_EVIDENCE_NOT_SUPPLIED" };
         if (body.execution !== undefined) {
           const trust = tenant.verification;
@@ -202,12 +232,15 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
             schemaVersion: 1,
             tenantId: tenant.id,
             verification: "historical",
-            valid: verification.valid && (body.execution === undefined || executionEvidence.valid),
+            valid: verification.valid && classification.valid &&
+              (body.execution === undefined || executionEvidence.valid),
             admissionValid,
             decision: verification.receipt?.decision ?? null,
             authorizedNow: false,
             reasonCode: !admissionValid
               ? verification.reasonCode
+              : !classification.valid
+                ? classification.reasonCode
               : body.execution !== undefined && !executionEvidence.valid
                 ? executionEvidence.reasonCode : verification.reasonCode,
             checks: {
@@ -218,6 +251,8 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
               historicalValidity: verification.valid ? "verified" : "failed",
               executionEvidence: body.execution === undefined
                 ? "not-supplied" : executionEvidence.valid ? "verified" : executionEvidence.reasonCode,
+              ...(classification.status === "not-configured"
+                ? {} : { classification: classification.status }),
             },
             externalEffectVerified: false,
             checkedAt: checkedAt.toISOString(),

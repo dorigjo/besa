@@ -1,5 +1,6 @@
 import { createHash, createPublicKey, randomBytes, randomUUID, verify as verifyEd25519 } from "node:crypto";
-import { canonicalize, publicKeyId, signatureMessage, validateActionPolicy, validateTrustStore } from "@dorigjo/besa";
+import { canonicalize, publicKeyId, signatureMessage, validateActionClassificationPolicy,
+  validateActionPolicy, validateTrustStore } from "@dorigjo/besa";
 import { tenantApiKeyHash } from "./engine.mjs";
 
 const PURPOSES = new Set(["admission", "authority", "delegation", "execution"]);
@@ -34,12 +35,18 @@ export function createTenantControlPlane({ store, clock = () => new Date() }) {
   if (!store) throw new TypeError("commercial account store required");
 
   return Object.freeze({
-    async createTenant(account, { name, policy, audience, executorId, recorderPublicKeyId }) {
+    async createTenant(account, { name, policy, classificationPolicy, audience, executorId, recorderPublicKeyId }) {
       const owner = identity(account);
       if (typeof name !== "string" || name.length < 1 || name.length > 80 || name !== name.trim() ||
           name !== name.normalize("NFC") || CONTROL.test(name)) throw new TypeError("TENANT_NAME_INVALID");
       const policyCheck = validateActionPolicy(policy);
       if (!policyCheck.ok) throw new TypeError("TENANT_POLICY_INVALID");
+      if (classificationPolicy !== undefined &&
+          !validateActionClassificationPolicy(classificationPolicy)) {
+        throw new TypeError("TENANT_CLASSIFICATION_POLICY_INVALID");
+      }
+      const classificationPolicySnapshot = classificationPolicy === undefined
+        ? undefined : JSON.parse(canonicalize(classificationPolicy));
       const url = new URL(audience);
       if (url.protocol !== "https:" || url.username || url.password || url.hash) {
         throw new TypeError("TENANT_AUDIENCE_INVALID");
@@ -55,6 +62,9 @@ export function createTenantControlPlane({ store, clock = () => new Date() }) {
         trustStore: { version: 1, keys: [] },
         authorityTrustStore: { version: 1, keys: [] },
         delegationTrustStore: { version: 1, keys: [] },
+        ...(classificationPolicySnapshot === undefined ? {} : {
+          classificationPolicy: classificationPolicySnapshot,
+        }),
         ...(executorId === undefined ? {} : { executorId, recorderPublicKeyId,
           executionTrustStore: { version: 1, keys: [] } }),
       };
