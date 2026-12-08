@@ -142,6 +142,109 @@ def same_json(left, right):
     return canonical_json(left) == canonical_json(right)
 
 
+PRIVACY_REFERENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}\Z")
+PRIVACY_OPERATIONS = {"read", "export", "disclose", "delete", "process", "automated-decision"}
+PRIVACY_CATEGORIES = {"personal", "special-category", "criminal-offence", "biometric", "health", "financial", "children"}
+PRIVACY_POLICY_KEYS = {"version", "policyId", "rules"}
+PRIVACY_RULE_KEYS = {"ruleId", "tools", "operations", "resources", "purposeReferences",
+                     "lawfulBasisReferences", "retentionPolicyReferences", "dataCategories",
+                     "recipientReferences", "automatedDecisionReferences", "oversightPolicyReferences"}
+PRIVACY_CONTEXT_KEYS = {"artifactVersion", "tenantId", "purposeReference", "lawfulBasisReference",
+                        "resourceDigest", "dataCategories", "retentionPolicyReference", "operation",
+                        "recipientReference", "automatedDecisionReference", "oversightPolicyReference"}
+
+
+def _unique_privacy_refs(value, minimum=0):
+    return isinstance(value, list) and minimum <= len(value) <= 64 and all(
+        isinstance(item, str) and PRIVACY_REFERENCE.fullmatch(item) for item in value) and len(set(value)) == len(value)
+
+
+def valid_privacy_reference_policy(policy):
+    if not isinstance(policy, dict) or len(canonical_json(policy)) > 131072 or \
+            set(policy) != PRIVACY_POLICY_KEYS or type(policy.get("version")) not in (int, float) or \
+            policy["version"] != 2 or not isinstance(policy.get("policyId"), str) or \
+            not PRIVACY_REFERENCE.fullmatch(policy["policyId"]):
+        return False
+    rules = policy.get("rules")
+    if not isinstance(rules, list) or not 1 <= len(rules) <= 128:
+        return False
+    rule_ids = []
+    for rule in rules:
+        if not isinstance(rule, dict) or set(rule) != PRIVACY_RULE_KEYS or \
+                not isinstance(rule.get("ruleId"), str) or not PRIVACY_REFERENCE.fullmatch(rule["ruleId"]):
+            return False
+        rule_ids.append(rule["ruleId"])
+        if not _unique_privacy_refs(rule.get("tools"), 1) or not _unique_privacy_refs(rule.get("operations"), 1) or \
+                any(not isinstance(operation, str) or operation not in PRIVACY_OPERATIONS for operation in rule["operations"]) or \
+                not _unique_privacy_refs(rule.get("resources"), 1) or \
+                not _unique_privacy_refs(rule.get("purposeReferences"), 1) or \
+                not _unique_privacy_refs(rule.get("lawfulBasisReferences"), 1) or \
+                not _unique_privacy_refs(rule.get("retentionPolicyReferences"), 1) or \
+                not _unique_privacy_refs(rule.get("recipientReferences")) or \
+                not _unique_privacy_refs(rule.get("automatedDecisionReferences")) or \
+                not _unique_privacy_refs(rule.get("oversightPolicyReferences")):
+            return False
+        categories = rule.get("dataCategories")
+        if not isinstance(categories, list) or not 1 <= len(categories) <= len(PRIVACY_CATEGORIES) or \
+                any(not isinstance(category, str) or category not in PRIVACY_CATEGORIES for category in categories) or \
+                len(set(categories)) != len(categories):
+            return False
+    return len(set(rule_ids)) == len(rule_ids)
+
+
+def matches_privacy_reference_policy(context, action, policy, tenant_id, control_ids):
+    if not valid_privacy_reference_policy(policy) or not isinstance(action, dict):
+        return False
+    if not isinstance(context, dict) or len(canonical_json(context)) > 16384 or \
+            set(context) != PRIVACY_CONTEXT_KEYS or \
+            type(context.get("artifactVersion")) not in (int, float) or context["artifactVersion"] != 2 or \
+            context.get("tenantId") != tenant_id:
+        return False
+    for key in ("purposeReference", "lawfulBasisReference", "retentionPolicyReference"):
+        if not isinstance(context.get(key), str) or not PRIVACY_REFERENCE.fullmatch(context[key]):
+            return False
+    if not isinstance(action.get("resource"), str) or context.get("resourceDigest") != hashlib.sha256(
+            b"besa:privacy-resource-reference:v2\0" + action["resource"].encode("utf-8")).hexdigest():
+        return False
+    if not isinstance(context.get("operation"), str) or context.get("operation") != action.get("operation") or \
+            context.get("operation") not in PRIVACY_OPERATIONS:
+        return False
+    categories = context.get("dataCategories")
+    if not isinstance(categories, list) or not 1 <= len(categories) <= 8 or \
+            any(not isinstance(category, str) or category not in PRIVACY_CATEGORIES for category in categories) or \
+            len(set(categories)) != len(categories):
+        return False
+    for key in ("recipientReference", "automatedDecisionReference", "oversightPolicyReference"):
+        value = context.get(key)
+        if value is not None and (not isinstance(value, str) or not PRIVACY_REFERENCE.fullmatch(value)):
+            return False
+    if context["operation"] == "disclose" and context.get("recipientReference") is None:
+        return False
+    if context["operation"] == "automated-decision" and context.get("automatedDecisionReference") is None:
+        return False
+    if "GDPR-2016-679-ART17" in control_ids and context["operation"] != "delete":
+        return False
+    if "GDPR-2016-679-ART22" in control_ids and context["operation"] != "automated-decision":
+        return False
+    if "GDPR-2016-679-ART9" in control_ids and not set(categories).intersection(
+            {"special-category", "criminal-offence", "biometric", "health"}):
+        return False
+    matches = [rule for rule in policy["rules"] if action.get("tool") in rule["tools"] and
+               action.get("operation") in rule["operations"] and action.get("resource") in rule["resources"]]
+    if not matches:
+        return False
+    return all(context["purposeReference"] in rule["purposeReferences"] and
+               context["lawfulBasisReference"] in rule["lawfulBasisReferences"] and
+               context["retentionPolicyReference"] in rule["retentionPolicyReferences"] and
+               set(categories).issubset(rule["dataCategories"]) and
+               (context["recipientReference"] is None or context["recipientReference"] in rule["recipientReferences"]) and
+               (context["automatedDecisionReference"] is None or
+                context["automatedDecisionReference"] in rule["automatedDecisionReferences"]) and
+               (context["oversightPolicyReference"] is None or
+                context["oversightPolicyReference"] in rule["oversightPolicyReferences"])
+               for rule in matches)
+
+
 def load(path):
     def object_pairs(pairs):
         require(len(dict(pairs)) == len(pairs), "DUPLICATE_FIELD")

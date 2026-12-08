@@ -7,12 +7,14 @@ import shutil
 import unittest
 import json
 
-from verify_regulatory_v2 import canonical_json, evaluate, load, parse_js_number, utc, verify_bundle
+from verify_regulatory_v2 import (canonical_json, digest, evaluate, load, matches_privacy_reference_policy,
+                                  parse_js_number, utc, valid_privacy_reference_policy, verify_bundle)
 
 
 ROOT = Path(__file__).parent
 VECTOR = load(ROOT / "regulatory-v2-approval.json")
 FRAMEWORKS = load(ROOT / "regulatory-v2-frameworks.json")
+PRIVACY = load(ROOT / "privacy-reference-v2.json")
 BOUNDARY = json.loads((ROOT / "json-boundary-v1.json").read_text(encoding="utf-8"))
 OPENSSL = os.environ.get("BESA_OPENSSL") or shutil.which("openssl") or str(
     Path("C:/Program Files/Git/usr/bin/openssl.exe"))
@@ -86,6 +88,19 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                     "legalComplianceVerified": False,
                     "externalEffectVerified": False,
                 })
+
+    def test_privacy_reference_vector_matches_independent_semantics(self):
+        self.assertEqual(PRIVACY["format"], "besa-privacy-reference-v2")
+        self.assertEqual(PRIVACY["policyDigest"], digest("besa:privacy-reference-policy:v2", PRIVACY["policy"]))
+        self.assertTrue(valid_privacy_reference_policy(PRIVACY["policy"]))
+        self.assertEqual(len(PRIVACY["cases"]), 12)
+        for case in PRIVACY["cases"]:
+            with self.subTest(case=case["caseId"]):
+                policy = case.get("policy", PRIVACY["policy"])
+                action = case.get("action", PRIVACY["action"])
+                actual = matches_privacy_reference_policy(case["context"], action, policy,
+                    PRIVACY["tenantId"], PRIVACY["controlIds"])
+                self.assertEqual(actual, case["expected"])
 
     def test_receiver_owned_applicability_lifecycle_is_recomputed_independently(self):
         source = deepcopy(FRAMEWORKS["cases"][0])

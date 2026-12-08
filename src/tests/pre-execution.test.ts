@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
+import { readFileSync } from "node:fs";
 import {
   addTrustAnchor, admitAction, admitPreExecution, applyKeyRotation, BesaAdmissionError, canonicalize,
   createDelegation, createExternalAuthority, createKeyRotation, emptyTrustStore, generateKeyPair,
@@ -9,6 +10,7 @@ import {
   hashPaymentProviderEvidenceV2, verifyPaymentAuthorizationV2,
   hashPrivacyResourceReferenceV2, hashPrivacyReferencePolicyV2, matchesPrivacyReferencePolicyV2,
   validatePrivacyActionContextV2, validatePrivacyReferencePolicyV2,
+  type PrivacyReferencePolicyV2,
   REGULATORY_CONTROL_CATALOG_V2,
   regulatoryControlCatalogDigestV2,
   hashActionClassificationPolicy, hashActionPolicy, hashAuthorityAssertion, hashDelegation,
@@ -29,6 +31,16 @@ import {
   type PreExecutionAdmissionReceiptV1, type PreExecutionRuntimeConfig,
   type ReplayStore, type RuntimeEvidenceRecordV1, type VerifiedAccessTokenClaims,
 } from "../sdk.js";
+
+const privacyReferenceVector = JSON.parse(readFileSync("conformance/privacy-reference-v2.json", "utf8")) as {
+  tenantId: string;
+  controlIds: string[];
+  action: import("../action.js").ActionEnvelopeV1;
+  policy: PrivacyReferencePolicyV2;
+  policyDigest: string;
+  cases: Array<{ caseId: string; expected: boolean; context: unknown;
+    action?: import("../action.js").ActionEnvelopeV1; policy?: unknown }>;
+};
 
 const NOW = new Date("2026-10-03T12:00:00.000Z");
 const BEFORE = "2026-10-03T11:00:00.000Z";
@@ -718,6 +730,18 @@ test("GDPR action context is reference-only, exact-resource-bound and enforced b
   (error: unknown) => error instanceof BesaAdmissionError && error.reasonCode === "PRIVACY_REFERENCE_POLICY_REQUIRED");
   assert.equal((await run(input)).result, "executed");
   assert.equal(handlerCalls, 1);
+});
+
+test("GDPR privacy reference conformance decisions match the frozen vector", () => {
+  assert.equal(validatePrivacyReferencePolicyV2(privacyReferenceVector.policy), true);
+  assert.equal(hashPrivacyReferencePolicyV2(privacyReferenceVector.policy), privacyReferenceVector.policyDigest);
+  for (const testCase of privacyReferenceVector.cases) {
+    assert.equal(matchesPrivacyReferencePolicyV2(testCase.context,
+      testCase.action ?? privacyReferenceVector.action,
+      (testCase.policy ?? privacyReferenceVector.policy) as PrivacyReferencePolicyV2,
+      { tenantId: privacyReferenceVector.tenantId, controlIds: privacyReferenceVector.controlIds }),
+    testCase.expected, testCase.caseId);
+  }
 });
 
 test("receiver classification rejects non-matching actions before requesting an admission", async () => {

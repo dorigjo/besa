@@ -263,6 +263,7 @@ try {
     "conformance/consequential-action-negative-v1.json",
     "conformance/pre-execution-v1.json",
     "conformance/json-boundary-v1.json",
+    "conformance/privacy-reference-v2.json",
     "docs/TRUST_CONTRACT.md",
     "dist/json.js",
     "dist/json.d.ts",
