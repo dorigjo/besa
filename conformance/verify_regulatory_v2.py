@@ -201,6 +201,24 @@ def evaluate(action, policy, catalog, at):
     catalog_by_id = {entry["controlId"]: entry for entry in catalog}
     selected = {}
     for profile in policy["profiles"]:
+        if "applicability" in profile:
+            assessment = profile["applicability"]
+            fields = {"determination", "assessedAt", "validFrom", "validUntil",
+                      "assessmentReference", "evidenceReferences"}
+            require(isinstance(assessment, dict) and set(assessment) == fields and
+                    assessment["determination"] in ("APPLICABLE", "NOT_APPLICABLE", "INDETERMINATE"),
+                    "REGULATORY_APPLICABILITY_SCHEMA_INVALID")
+            assessed_at = utc(assessment["assessedAt"])
+            valid_from = utc(assessment["validFrom"])
+            valid_until = utc(assessment["validUntil"])
+            references = assessment["evidenceReferences"]
+            require(valid_until > valid_from and assessed_at <= valid_until and
+                    isinstance(assessment["assessmentReference"], str) and
+                    re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}", assessment["assessmentReference"]) and
+                    isinstance(references, list) and 1 <= len(references) <= 16 and
+                    all(isinstance(reference, str) and
+                        re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}", reference) for reference in references) and
+                    len(references) == len(set(references)), "REGULATORY_APPLICABILITY_SCHEMA_INVALID")
         for control in profile["controlIds"]:
             selected.setdefault(control, []).append(profile)
     results = []

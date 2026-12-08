@@ -129,6 +129,15 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
         self.assertEqual(conflict["controls"][0]["reasonCode"],
                          "REGULATORY_APPLICABILITY_CONTEXT_CONFLICT")
 
+        invalid = deepcopy(source["policy"])
+        invalid["profiles"][0]["applicability"] = {**assessment, "unrecognized": True}
+        with self.assertRaisesRegex(ValueError, "REGULATORY_APPLICABILITY_SCHEMA_INVALID"):
+            evaluate(action, invalid, source["catalog"], evaluation_time)
+
+        invalid["profiles"][0]["applicability"] = {**assessment, "evidenceReferences": []}
+        with self.assertRaisesRegex(ValueError, "REGULATORY_APPLICABILITY_SCHEMA_INVALID"):
+            evaluate(action, invalid, source["catalog"], evaluation_time)
+
     def test_framework_vectors_reject_policy_and_parameter_substitution(self):
         for original in FRAMEWORKS["cases"]:
             framework = original["expected"]["framework"]
