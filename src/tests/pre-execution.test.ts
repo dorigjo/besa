@@ -4,13 +4,24 @@ import { createHash, createPublicKey, verify as verifySignature } from "node:cry
 import {
   addTrustAnchor, admitAction, admitPreExecution, applyKeyRotation, BesaAdmissionError, canonicalize,
   createDelegation, createExternalAuthority, createKeyRotation, emptyTrustStore, generateKeyPair,
+  createHumanApprovalV2, createRegulatoryEvidenceV2, evaluateRegulatoryPolicyV2,
+  createPaymentProviderEvidenceV2, hashPaymentActionBindingV2, hashPaymentIntentV2,
+  hashPaymentProviderEvidenceV2, verifyPaymentAuthorizationV2,
+  hashPrivacyResourceReferenceV2, validatePrivacyActionContextV2,
+  REGULATORY_CONTROL_CATALOG_V2,
+  regulatoryControlCatalogDigestV2,
   hashActionClassificationPolicy, hashActionPolicy, hashAuthorityAssertion, hashDelegation,
+  hashHumanApprovalV2, hashRegulatoryEvidenceV2,
   hashPreExecutionReceipt, hashPreExecutionRequest, hashRequest,
   InMemoryReplayStore, normalizeAccessTokenAuthority, normalizeDelegationAuthority,
   normalizeWorkloadAuthority, publicKeyId, revokeTrustAnchor, signatureMessage,
   signWithKeyPair, validateExternalAuthority, validatePreExecutionReceipt,
+  validateRegulatoryPolicyBundleV2,
   verifyActionDelegation, verifyActionEvidence, verifyExternalAuthority, verifyPreExecutionAdmission,
   withBesaMcp, withPreExecutionAdmission,
+  withRegulatoryPreExecutionAdmission, bindRegulatoryPolicyToRequest,
+  bindPaymentAuthorizationToRequest,
+  verifyRegulatoryEvidenceV2,
   type ActionClassificationPolicyV1, type ActionPolicyV1,
   type ExternalAuthorityClaimsV1, type ExternalAuthorityV1,
   type PreExecutionAdmissionConfig, type PreExecutionAdmissionInput,
@@ -228,6 +239,353 @@ test("signed admission request binds the receiver classification policy referenc
 
   assert.equal(verifyPreExecutionAdmission(result.receipt, input, f.admissionConfig, NOW).authorized, true);
   assert.equal(verifyPreExecutionAdmission(result.receipt, substituted, f.admissionConfig, NOW).valid, false);
+});
+
+test("regulatory admission verifies receiver policy, approval authority and exact action before execution", async () => {
+  const f = fixture();
+  const approver = generateKeyPair();
+  const trust = addTrustAnchor(f.admissionConfig.trustStore, approver.publicKeyDer, BEFORE);
+  const regulatoryPolicy = {
+    version: 2 as const, policyId: "regulated-release", effectiveFrom: BEFORE, expiresAt: null,
+    profiles: [{ profileId: "dora-prod", framework: "DORA" as const, jurisdiction: "EU",
+      entityCategory: "financial-entity", controlIds: ["DORA-2022-2554-ART9-2", "DORA-2024-1774-ART17"] }],
+    rules: [{ ruleId: "prod-release-approval", controlId: "DORA-2022-2554-ART9-2",
+      tools: ["deployment.release"], operations: ["deploy"], resources: ["environment:staging"],
+      outcome: "REQUIRE_APPROVAL" as const, required: true, approvalRoles: ["change-approver"],
+      minApprovers: 1, separationFromAgent: true },
+    { ruleId: "dora-change-approval", controlId: "DORA-2024-1774-ART17",
+      tools: ["deployment.release"], operations: ["deploy"], resources: ["environment:staging"],
+      outcome: "REQUIRE_APPROVAL" as const, required: true, approvalRoles: ["change-approver"],
+      minApprovers: 1, separationFromAgent: true }],
+  };
+  const bound = bindRegulatoryPolicyToRequest(f.input, {
+    ...f.runtime, regulatoryPolicy, regulatoryTrustStore: trust, regulatoryTenantId: "tenant:one",
+    regulatoryIssuerId: "regulatory:receiver", regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), trustedApprovers: [],
+  });
+  const evaluation = evaluateRegulatoryPolicyV2(bound.request.action, regulatoryPolicy, NOW);
+  const mismatchedSigningKey = { publicKeyDer: approver.publicKeyDer, privateKeyDer: f.issuer.privateKeyDer };
+  assert.throws(() => createHumanApprovalV2({ actionDigest: evaluation.actionDigest, decision: "APPROVE",
+    approverId: "person:alice", authorityReference: "org:change-manager", role: "change-approver",
+    tenantId: "tenant:one", audience: f.claims.audience, policyDigest: evaluation.policyDigest,
+    approvedAt: NOW.toISOString(), expiresAt: EXPIRY, nonce: "approval_nonce_0123456789" }, mismatchedSigningKey),
+  /REGULATORY_APPROVAL_KEY_INVALID/);
+  assert.throws(() => createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request),
+    evaluation, tenantId: "tenant:one", audience: f.claims.audience, issuedAt: NOW.toISOString(),
+    executorId: f.runtime.executorId, validUntil: EXPIRY, issuerId: "regulatory:receiver" }, mismatchedSigningKey),
+  /REGULATORY_EVIDENCE_KEY_INVALID/);
+  const approval = createHumanApprovalV2({ actionDigest: evaluation.actionDigest, decision: "APPROVE",
+    approverId: "person:alice", authorityReference: "org:change-manager", role: "change-approver",
+    tenantId: "tenant:one", audience: f.claims.audience, policyDigest: evaluation.policyDigest,
+    approvedAt: NOW.toISOString(), expiresAt: EXPIRY, nonce: "approval_nonce_0123456789" }, approver);
+  const evidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request),
+    evaluation, approvalDigests: [hashHumanApprovalV2(approval)], tenantId: "tenant:one", audience: f.claims.audience, issuedAt: NOW.toISOString(),
+    executorId: f.runtime.executorId, validUntil: EXPIRY, issuerId: "regulatory:receiver" }, f.issuer);
+  const input = { ...bound, regulatoryEvidence: evidence, approvals: [approval] };
+  const config = { ...f.runtime, regulatoryPolicy, regulatoryTrustStore: trust,
+    regulatoryTenantId: "tenant:one", regulatoryIssuerId: "regulatory:receiver",
+    regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer),
+    trustedApprovers: [{ publicKeyId: publicKeyId(approver.publicKeyDer), approverId: "person:alice",
+      authorityReference: "org:change-manager", roles: ["change-approver"] }] };
+  let handlerCalls = 0;
+  const run = withRegulatoryPreExecutionAdmission(config, (admitted) => {
+    handlerCalls++;
+    return admitted.request.parameters;
+  });
+  const result = await run(input);
+  assert.equal(handlerCalls, 1);
+  assert.deepEqual(result.result, bound.request.parameters);
+  assert.equal(hashRegulatoryEvidenceV2(evidence).length, 64);
+  assert.equal(verifyRegulatoryEvidenceV2(evidence, { action: bound.request.action,
+    requestDigest: hashPreExecutionRequest(bound.request), tenantId: "tenant:one", audience: f.claims.audience,
+    executorId: f.runtime.executorId, issuerId: "regulatory:receiver", issuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), policy: regulatoryPolicy,
+    approvals: [approval], trustedApprovers: config.trustedApprovers }, trust, NOW).valid, true);
+  assert.equal(verifyRegulatoryEvidenceV2(evidence, { action: bound.request.action,
+    requestDigest: hashPreExecutionRequest(bound.request), tenantId: "tenant:one", audience: f.claims.audience,
+    executorId: "tool:substituted", issuerId: "regulatory:receiver", issuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer),
+    policy: regulatoryPolicy, approvals: [approval], trustedApprovers: config.trustedApprovers }, trust, NOW).reasonCode,
+  "REGULATORY_EVIDENCE_BINDING_MISMATCH");
+  assert.equal(verifyRegulatoryEvidenceV2(evidence, { action: bound.request.action,
+    requestDigest: hashPreExecutionRequest(bound.request), tenantId: "tenant:one", audience: f.claims.audience,
+    executorId: f.runtime.executorId, issuerId: "regulatory:receiver", issuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), policy: regulatoryPolicy }, trust, NOW).reasonCode,
+  "REGULATORY_APPROVAL_EVIDENCE_REQUIRED");
+  const staleCatalogEvidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request),
+    evaluation: { ...evaluation, catalogDigest: "f".repeat(64) },
+    approvalDigests: [hashHumanApprovalV2(approval)], tenantId: "tenant:one", audience: f.claims.audience,
+    issuedAt: NOW.toISOString(), executorId: f.runtime.executorId, validUntil: EXPIRY,
+    issuerId: "regulatory:receiver" }, f.issuer);
+  assert.equal(verifyRegulatoryEvidenceV2(staleCatalogEvidence, { action: bound.request.action,
+    requestDigest: hashPreExecutionRequest(bound.request), tenantId: "tenant:one", audience: f.claims.audience,
+    executorId: f.runtime.executorId, issuerId: "regulatory:receiver", issuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer),
+    policy: regulatoryPolicy, approvals: [approval], trustedApprovers: config.trustedApprovers }, trust, NOW).reasonCode,
+  "REGULATORY_EVIDENCE_SEMANTICS_MISMATCH");
+  await assert.rejects(run({ ...input, approvals: [] }), (error: unknown) => error instanceof BesaAdmissionError);
+  assert.equal(handlerCalls, 1);
+  await assert.rejects(run(input));
+  assert.equal(handlerCalls, 1);
+
+  const forgedIdentity = createHumanApprovalV2({ actionDigest: evaluation.actionDigest, decision: "APPROVE",
+    approverId: "person:attacker", authorityReference: "org:change-manager", role: "change-approver",
+    tenantId: "tenant:one", audience: f.claims.audience, policyDigest: evaluation.policyDigest,
+    approvedAt: NOW.toISOString(), expiresAt: EXPIRY, nonce: "approval_nonce_1123456789" }, approver);
+  const attacker = { ...input, approvals: [forgedIdentity] };
+  let deniedCalls = 0;
+  const deniedRun = withRegulatoryPreExecutionAdmission(config, () => { deniedCalls++; });
+  await assert.rejects(deniedRun(attacker), (error: unknown) => error instanceof BesaAdmissionError &&
+    error.reasonCode === "REGULATORY_APPROVER_IDENTITY_OR_AUTHORITY_UNBOUND");
+  assert.equal(deniedCalls, 0);
+});
+
+test("regulatory admission fails closed on tampered evidence and cross-tenant substitution", async () => {
+  const f = fixture();
+  const regulatoryPolicy = { version: 2 as const, policyId: "privacy-policy", effectiveFrom: BEFORE, expiresAt: null,
+    profiles: [{ profileId: "privacy", framework: "GDPR" as const, jurisdiction: "EU", entityCategory: "controller",
+      controlIds: ["GDPR-2016-679-ART25"] }], rules: [] };
+  const config = { ...f.runtime, regulatoryPolicy, regulatoryTrustStore: f.admissionConfig.trustStore,
+    regulatoryTenantId: "tenant:one", regulatoryIssuerId: "regulatory:receiver",
+    regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), trustedApprovers: [] };
+  const bound = bindRegulatoryPolicyToRequest(f.input, config);
+  const evaluation = evaluateRegulatoryPolicyV2(bound.request.action, regulatoryPolicy, NOW);
+  const evidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request), evaluation,
+    tenantId: "tenant:one", audience: f.claims.audience, executorId: f.runtime.executorId,
+    issuedAt: NOW.toISOString(), validUntil: EXPIRY,
+    issuerId: "regulatory:receiver" }, f.issuer);
+  const run = withRegulatoryPreExecutionAdmission(config, () => assert.fail("must not execute"));
+  await assert.rejects(run({ ...bound, regulatoryEvidence: { ...evidence, tenantId: "tenant:two" }, approvals: [] }),
+    (error: unknown) => error instanceof BesaAdmissionError);
+});
+
+test("regulatory control catalog is immutable and malformed action evaluation is indeterminate", () => {
+  assert.equal(Object.isFrozen(REGULATORY_CONTROL_CATALOG_V2), true);
+  assert.equal(Object.isFrozen(REGULATORY_CONTROL_CATALOG_V2[0]), true);
+  assert.equal(Object.isFrozen(REGULATORY_CONTROL_CATALOG_V2[0]?.limitations), true);
+  assert.deepEqual(new Set(REGULATORY_CONTROL_CATALOG_V2.map((item) => item.framework)),
+    new Set(["DORA", "PSD2", "EU_AI_ACT", "NIS2", "BSIG", "GDPR"]));
+  assert.match(regulatoryControlCatalogDigestV2(), /^[a-f0-9]{64}$/);
+  const result = evaluateRegulatoryPolicyV2({ artifactVersion: 999 }, {}, NOW);
+  assert.equal(result.outcome, "INDETERMINATE");
+  assert.equal(result.reasonCode, "REGULATORY_INPUT_INVALID");
+});
+
+test("regulatory evaluation composes restrictively and fails closed across policy lifecycles", () => {
+  const action = fixture().input.request.action;
+  const profiles = [
+    { profileId: "dora", framework: "DORA" as const, jurisdiction: "EU",
+      entityCategory: "operator-configured", controlIds: ["DORA-2022-2554-ART9-2"] },
+    { profileId: "gdpr", framework: "GDPR" as const, jurisdiction: "EU",
+      entityCategory: "operator-configured", controlIds: ["GDPR-2016-679-ART25"] },
+  ];
+  const allow = { ruleId: "allow-deploy", controlId: "DORA-2022-2554-ART9-2", tools: [action.tool],
+    operations: [action.operation], resources: [action.resource], outcome: "ALLOW" as const, required: true,
+    approvalRoles: [], minApprovers: 0, separationFromAgent: false };
+  const approval = { ruleId: "privacy-approval", controlId: "GDPR-2016-679-ART25", tools: [action.tool],
+    operations: [action.operation], resources: [action.resource], outcome: "REQUIRE_APPROVAL" as const,
+    required: true, approvalRoles: ["privacy-approver"], minApprovers: 1, separationFromAgent: true };
+  const policy = { version: 2 as const, policyId: "composition-test", effectiveFrom: BEFORE,
+    expiresAt: null, profiles, rules: [allow, approval] };
+  const first = evaluateRegulatoryPolicyV2(action, policy, NOW);
+  const reversed = evaluateRegulatoryPolicyV2(action, { ...policy, rules: [approval, allow] }, NOW);
+  assert.equal(first.outcome, "REQUIRE_APPROVAL");
+  assert.equal(reversed.outcome, first.outcome);
+
+  assert.equal(evaluateRegulatoryPolicyV2(action, { ...policy, effectiveFrom: EXPIRY }, NOW).outcome,
+    "INDETERMINATE");
+  assert.equal(evaluateRegulatoryPolicyV2(action, { ...policy, expiresAt: BEFORE }, NOW).outcome,
+    "INDETERMINATE");
+  assert.equal(evaluateRegulatoryPolicyV2(action, { ...policy, profiles: [{ ...profiles[0],
+    framework: "EU_AI_ACT", controlIds: ["AI-ACT-2024-1689-ART14-4-D"] }], rules: [] }, NOW).outcome,
+  "INDETERMINATE");
+  assert.equal(evaluateRegulatoryPolicyV2(action, { ...policy, rules: [] }, NOW).outcome,
+    "INDETERMINATE");
+  const explicitNotApplicable = { ...policy, rules: [
+    { ...allow, outcome: "NOT_APPLICABLE" as const },
+    { ...approval, outcome: "NOT_APPLICABLE" as const, approvalRoles: [], minApprovers: 0 },
+  ] };
+  assert.equal(evaluateRegulatoryPolicyV2(action, explicitNotApplicable, NOW).outcome,
+    "NOT_APPLICABLE");
+  assert.equal(validateRegulatoryPolicyBundleV2({ ...policy, profiles: [{ ...profiles[0],
+    controlIds: ["GDPR-2016-679-ART25"] }] }), false);
+});
+
+test("PSD2 provider evidence binds exact payment parameters, receiver, tenant and trusted provider", () => {
+  const f = fixture();
+  const provider = generateKeyPair();
+  const trustStore = addTrustAnchor(emptyTrustStore(), provider.publicKeyDer, BEFORE);
+  const parameters = { paymentIntentId: "payment:synthetic-01", payerReferenceDigest: "a".repeat(64),
+    payeeIdentityDigest: "b".repeat(64), amountMinor: 12345, currency: "EUR", providerId: "psp:synthetic",
+    authorizationReference: "auth:synthetic-01" };
+  const action = { ...f.input.request.action, tool: "payment.transfer", operation: "transfer",
+    resource: "payment:synthetic-01", requestHash: hashRequest(parameters), constraints: parameters,
+    contextHash: hashRequest({ channel: "synthetic-payment" }) };
+  const intent = { artifactVersion: 2 as const, paymentIntentId: parameters.paymentIntentId,
+    payerReferenceDigest: parameters.payerReferenceDigest, payeeIdentityDigest: parameters.payeeIdentityDigest,
+    amountMinor: parameters.amountMinor, currency: parameters.currency, providerId: parameters.providerId,
+    receiverAudience: f.claims.audience, tenantId: "tenant:payments", authorizationReference: parameters.authorizationReference,
+    actionDigest: hashPaymentActionBindingV2(action), parametersDigest: hashRequest(parameters),
+    expiresAt: EXPIRY, nonce: "payment_nonce_synthetic_123456" };
+  const evidence = createPaymentProviderEvidenceV2({ intent, disposition: "AUTHENTICATED",
+    issuedAt: NOW.toISOString(), validUntil: EXPIRY }, provider);
+  const authorization = { intent, evidence };
+  const trustedProviders = [{ providerId: "psp:synthetic", publicKeyIds: [publicKeyId(provider.publicKeyDer)] }];
+  const expected = { action, parameters, tenantId: "tenant:payments", audience: f.claims.audience, trustedProviders };
+  assert.equal(verifyPaymentAuthorizationV2(authorization, expected, trustStore, NOW, "admit").valid, true);
+  assert.equal(hashPaymentIntentV2(intent).length, 64);
+  assert.equal(hashPaymentProviderEvidenceV2(evidence).length, 64);
+  assert.equal(verifyPaymentAuthorizationV2(authorization, { ...expected, tenantId: "tenant:other" }, trustStore, NOW).reasonCode,
+    "PAYMENT_INTENT_BINDING_OR_EXPIRY_MISMATCH");
+  assert.equal(verifyPaymentAuthorizationV2(authorization, { ...expected,
+    trustedProviders: [{ providerId: "psp:other", publicKeyIds: [publicKeyId(provider.publicKeyDer)] }] }, trustStore, NOW).reasonCode,
+  "PAYMENT_PROVIDER_OR_INTENT_UNTRUSTED");
+  assert.equal(verifyPaymentAuthorizationV2(authorization, { ...expected,
+    parameters: { ...parameters, amountMinor: 99999 } }, trustStore, NOW).reasonCode,
+  "PAYMENT_INTENT_BINDING_OR_EXPIRY_MISMATCH");
+  assert.equal(verifyPaymentAuthorizationV2({ ...authorization, evidence: { ...evidence, signature: "A".repeat(88) } },
+    expected, trustStore, NOW).valid, false);
+  const alteredAction = { ...action, requestHash: hashRequest({ ...parameters, amountMinor: 99999 }) };
+  assert.equal(verifyPaymentAuthorizationV2(authorization, { ...expected, action: alteredAction,
+    parameters: { ...parameters, amountMinor: 99999 } }, trustStore, NOW).reasonCode,
+  "PAYMENT_INTENT_BINDING_OR_EXPIRY_MISMATCH");
+});
+
+test("PSD2 profile requires trusted provider evidence before the protected admission handler", async () => {
+  const f = fixture();
+  const provider = generateKeyPair();
+  const paymentProviderTrustStore = addTrustAnchor(emptyTrustStore(), provider.publicKeyDer, BEFORE);
+  const trustStore = addTrustAnchor(f.admissionConfig.trustStore, provider.publicKeyDer, BEFORE);
+  const regulatoryPolicy = { version: 2 as const, policyId: "psd2-payment-reference", effectiveFrom: BEFORE,
+    expiresAt: null, profiles: [{ profileId: "psd2-psp", framework: "PSD2" as const, jurisdiction: "EU",
+      entityCategory: "payment-service-provider", controlIds: ["PSD2-2015-2366-ART97-2"] }],
+    rules: [{ ruleId: "payment-operation", controlId: "PSD2-2015-2366-ART97-2", tools: ["deployment.release"],
+      operations: ["deploy"], resources: ["environment:staging"], outcome: "ALLOW" as const, required: true,
+      approvalRoles: [], minApprovers: 0, separationFromAgent: false }] };
+  const config = { ...f.runtime, regulatoryPolicy, regulatoryTrustStore: trustStore,
+    regulatoryTenantId: "tenant:payments", regulatoryIssuerId: "regulatory:receiver",
+    regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), trustedApprovers: [],
+    paymentProviderTrustStore,
+    trustedPaymentProviders: [{ providerId: "psp:synthetic", publicKeyIds: [publicKeyId(provider.publicKeyDer)] }] };
+  const parameters = { ...f.input.request.parameters, paymentIntentId: "payment:synthetic-01",
+    payerReferenceDigest: "a".repeat(64), payeeIdentityDigest: "b".repeat(64), amountMinor: 12345,
+    currency: "EUR", providerId: "psp:synthetic", authorizationReference: "auth:synthetic-01" };
+  const action = { ...f.input.request.action, requestHash: hashRequest(parameters), constraints: parameters };
+  const request = { ...f.input.request, parameters, action };
+  const baseInput = bindRegulatoryPolicyToRequest({ ...f.input, request }, config);
+  const intent = { artifactVersion: 2 as const, paymentIntentId: parameters.paymentIntentId,
+    payerReferenceDigest: parameters.payerReferenceDigest, payeeIdentityDigest: parameters.payeeIdentityDigest,
+    amountMinor: parameters.amountMinor, currency: parameters.currency, providerId: parameters.providerId,
+    receiverAudience: f.claims.audience, tenantId: "tenant:payments", authorizationReference: parameters.authorizationReference,
+    actionDigest: hashPaymentActionBindingV2(baseInput.request.action), parametersDigest: hashRequest(parameters),
+    expiresAt: EXPIRY, nonce: "payment_nonce_runtime_1234567890" };
+  const evidence = createPaymentProviderEvidenceV2({ intent, disposition: "AUTHENTICATED",
+    issuedAt: NOW.toISOString(), validUntil: EXPIRY }, provider);
+  const paymentAuthorization = { intent, evidence };
+  const paymentBound = bindPaymentAuthorizationToRequest(baseInput, paymentAuthorization);
+  const evaluation = evaluateRegulatoryPolicyV2(paymentBound.request.action, regulatoryPolicy, NOW);
+  const regulatoryEvidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(paymentBound.request),
+    evaluation, tenantId: "tenant:payments", audience: f.claims.audience, executorId: f.runtime.executorId,
+    issuedAt: NOW.toISOString(), validUntil: EXPIRY, issuerId: "regulatory:receiver" }, f.issuer);
+  const input = { ...paymentBound, regulatoryEvidence, approvals: [], paymentAuthorization };
+  let handlerCalls = 0;
+  const run = withRegulatoryPreExecutionAdmission(config, () => { handlerCalls++; return "executed"; });
+  assert.equal((await run(input)).result, "executed");
+  const { paymentAuthorization: _missingPaymentAuthorization, ...withoutPaymentAuthorization } = input;
+  await assert.rejects(run(withoutPaymentAuthorization));
+  const modified = { ...input, paymentAuthorization: { ...paymentAuthorization,
+    intent: { ...intent, payeeIdentityDigest: "c".repeat(64) } } };
+  await assert.rejects(run(modified));
+  await assert.rejects(run(input));
+  assert.equal(handlerCalls, 1);
+});
+
+test("explicit PSD2 NOT_APPLICABLE skips payment evidence but still requires BESA admission", async () => {
+  const f = fixture();
+  const regulatoryPolicy = { version: 2 as const, policyId: "psd2-not-applicable-reference", effectiveFrom: BEFORE,
+    expiresAt: null, profiles: [{ profileId: "psd2-psp", framework: "PSD2" as const, jurisdiction: "EU",
+      entityCategory: "payment-service-provider", controlIds: ["PSD2-2015-2366-ART97-2"] }],
+    rules: [{ ruleId: "non-payment-action", controlId: "PSD2-2015-2366-ART97-2", tools: ["deployment.release"],
+      operations: ["deploy"], resources: ["environment:staging"], outcome: "NOT_APPLICABLE" as const,
+      required: false, approvalRoles: [], minApprovers: 0, separationFromAgent: false }] };
+  const config = { ...f.runtime, regulatoryPolicy, regulatoryTrustStore: f.admissionConfig.trustStore,
+    regulatoryTenantId: "tenant:payments", regulatoryIssuerId: "regulatory:receiver",
+    regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), trustedApprovers: [] };
+  const bound = bindRegulatoryPolicyToRequest(f.input, config);
+  const evaluation = evaluateRegulatoryPolicyV2(bound.request.action, regulatoryPolicy, NOW);
+  assert.equal(evaluation.outcome, "NOT_APPLICABLE");
+  const regulatoryEvidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request),
+    evaluation, tenantId: "tenant:payments", audience: f.claims.audience, executorId: f.runtime.executorId,
+    issuedAt: NOW.toISOString(), validUntil: EXPIRY, issuerId: "regulatory:receiver" }, f.issuer);
+  let handlerCalls = 0;
+  const run = withRegulatoryPreExecutionAdmission(config, () => { handlerCalls++; return "authorized"; });
+  const result = await run({ ...bound, regulatoryEvidence, approvals: [] });
+  assert.equal(result.result, "authorized");
+  assert.equal(handlerCalls, 1);
+  await assert.rejects(run({ ...bound, authority: null,
+    regulatoryEvidence, approvals: [] }));
+  assert.equal(handlerCalls, 1);
+});
+
+test("GDPR action context is reference-only, exact-resource-bound and enforced before protected execution", async () => {
+  const f = fixture();
+  const tenantId = "tenant:privacy";
+  const resource = "dataset:synthetic";
+  const privacyContext = { artifactVersion: 2 as const, tenantId, purposeReference: "purpose:support-case",
+    lawfulBasisReference: "basis:controller-review", resourceDigest: hashPrivacyResourceReferenceV2(resource),
+    dataCategories: ["personal" as const], retentionPolicyReference: "retention:30-days", operation: "export" as const,
+    recipientReference: "recipient:internal-audit", automatedDecisionReference: null, oversightPolicyReference: null };
+  const action = { ...f.input.request.action, tool: "privacy.export", operation: "export", resource,
+    scopes: ["personal-data:export"], constraints: { dataset: resource, besaGdprContextV2: privacyContext },
+    requestHash: hashRequest({ dataset: resource, besaGdprContextV2: privacyContext }) };
+  assert.equal(validatePrivacyActionContextV2(privacyContext, { action, tenantId, controlIds: ["GDPR-2016-679-ART25"] }), true);
+  assert.equal(validatePrivacyActionContextV2({ ...privacyContext, rawEmail: "person@example.test" },
+    { action, tenantId, controlIds: ["GDPR-2016-679-ART25"] }), false);
+  assert.equal(validatePrivacyActionContextV2({ ...privacyContext, resourceDigest: "0".repeat(64) },
+    { action, tenantId, controlIds: ["GDPR-2016-679-ART25"] }), false);
+  assert.equal(validatePrivacyActionContextV2({ ...privacyContext, operation: "export" },
+    { action: { ...action, operation: "delete" }, tenantId, controlIds: ["GDPR-2016-679-ART17"] }), false);
+  assert.equal(validatePrivacyActionContextV2(privacyContext,
+    { action, tenantId, controlIds: ["GDPR-2016-679-ART9"] }), false);
+  assert.equal(validatePrivacyActionContextV2({ ...privacyContext, dataCategories: ["health"] },
+    { action, tenantId, controlIds: ["GDPR-2016-679-ART9"] }), true);
+  assert.equal(validatePrivacyActionContextV2({ ...privacyContext, operation: "automated-decision",
+    automatedDecisionReference: "decision:synthetic" },
+    { action: { ...action, operation: "automated-decision" }, tenantId, controlIds: ["GDPR-2016-679-ART22"] }), true);
+
+  const policy: ActionPolicyV1 = { ...f.policy, policyId: "privacy-export-v1", rules: [{ ...f.policy.rules[0]!,
+    ruleId: "privacy-export", tools: [action.tool], operations: [action.operation], resources: [resource],
+    allowedScopes: ["personal-data:export"], constraints: { exact: { dataset: resource }, maximums: {} } }] };
+  const params = { dataset: resource, besaGdprContextV2: privacyContext };
+  const context = { channel: "synthetic-privacy-test" };
+  const request = { ...f.input.request, parameters: params, context,
+    policy: { id: policy.policyId, version: 1, hash: hashActionPolicy(policy) },
+    action: { ...action, requestHash: hashRequest(params), contextHash: hashRequest(context) } };
+  const authority = createExternalAuthority({ ...f.claims, tools: [action.tool], operations: [action.operation],
+    resources: [resource], scopes: action.scopes, constraints: { exact: {}, maximums: {} } },
+  { id: "normalizer:enterprise", keyPair: f.normalizer, issuedAt: BEFORE });
+  const admissionConfig = { ...f.admissionConfig, policy };
+  const runtime = { ...f.runtime, ...admissionConfig,
+    resolveAdmission: (input: PreExecutionAdmissionInput) => admitPreExecution(input, admissionConfig, NOW) };
+  const regulatoryPolicy = { version: 2 as const, policyId: "privacy-reference", effectiveFrom: BEFORE, expiresAt: null,
+    profiles: [{ profileId: "gdpr-controller", framework: "GDPR" as const, jurisdiction: "EU", entityCategory: "controller",
+      controlIds: ["GDPR-2016-679-ART25"] }],
+    rules: [{ ruleId: "privacy-export", controlId: "GDPR-2016-679-ART25", tools: [action.tool],
+      operations: [action.operation], resources: [resource], outcome: "ALLOW" as const, required: true,
+      approvalRoles: [], minApprovers: 0, separationFromAgent: false }] };
+  const config = { ...runtime, regulatoryPolicy, regulatoryTrustStore: f.admissionConfig.trustStore,
+    regulatoryTenantId: tenantId, regulatoryIssuerId: "regulatory:privacy-receiver",
+    regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), trustedApprovers: [] };
+  const bound = bindRegulatoryPolicyToRequest({ request, authority }, config);
+  const evaluation = evaluateRegulatoryPolicyV2(bound.request.action, regulatoryPolicy, NOW);
+  const regulatoryEvidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request),
+    evaluation, tenantId, audience: f.claims.audience, executorId: f.runtime.executorId,
+    issuedAt: NOW.toISOString(), validUntil: EXPIRY, issuerId: config.regulatoryIssuerId }, f.issuer);
+  const input = { ...bound, regulatoryEvidence, approvals: [] };
+  let handlerCalls = 0;
+  const run = withRegulatoryPreExecutionAdmission(config, () => { handlerCalls++; return "executed"; });
+  const { besaGdprContextV2: _context, ...missingContextParameters } = params;
+  await assert.rejects(run({ ...input, request: { ...input.request, parameters: missingContextParameters } }));
+  const mutatedContext = { ...privacyContext, resourceDigest: "f".repeat(64) };
+  await assert.rejects(run({ ...input, request: { ...input.request,
+    parameters: { ...params, besaGdprContextV2: mutatedContext } } }));
+  assert.equal((await run(input)).result, "executed");
+  assert.equal(handlerCalls, 1);
 });
 
 test("receiver classification rejects non-matching actions before requesting an admission", async () => {

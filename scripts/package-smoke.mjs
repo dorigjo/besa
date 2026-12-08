@@ -40,7 +40,7 @@ if (!npmCli) {
 }
 
 function run(label, command, args, cwd, expectedCode = 0) {
-  runBoundedProcess(label, command, args, cwd,
+  return runBoundedProcess(label, command, args, cwd,
     { expectedCode, timeoutMs: commandTimeoutMs, env: process.env });
 }
 
@@ -136,6 +136,14 @@ try {
         "typeof b.normalizeAccessTokenAuthority !== 'function' || " +
         "typeof b.normalizeWorkloadAuthority !== 'function' || " +
         "typeof b.verifyActionCapability !== 'function' || " +
+        "typeof b.evaluateRegulatoryPolicyV2 !== 'function' || " +
+        "typeof b.createHumanApprovalV2 !== 'function' || " +
+        "typeof b.verifyRegulatoryEvidenceV2 !== 'function' || " +
+        "typeof b.withRegulatoryPreExecutionAdmission !== 'function' || " +
+        "typeof b.verifyPaymentAuthorizationV2 !== 'function' || " +
+        "typeof b.bindPaymentAuthorizationToRequest !== 'function' || " +
+        "typeof b.hashPrivacyResourceReferenceV2 !== 'function' || " +
+        "typeof b.validatePrivacyActionContextV2 !== 'function' || " +
         (expectsActionClassification ? "typeof b.classifyAction !== 'function' || " : "") +
         "false) process.exit(1); " +
         "let rejected=false; try { b.parseArtifactJson('{\"a\":1,\"a\":2}'); } " +
@@ -217,6 +225,7 @@ try {
     "docs/EVIDENCE_ENVELOPE.md",
     "docs/HOSTED_VERIFIER.md",
     "docs/RUNTIME_ADMISSION.md",
+    "docs/REGULATORY_V2.md",
     "docs/SECURITY_CREDIBILITY.md",
     "docs/THREAT_MODEL.md",
     "docs/adoption/DISCOVERY_AUDIT.md",
@@ -243,10 +252,21 @@ try {
     "dashboard/app.js",
     "dashboard/styles.css",
     "docs/DASHBOARD.md",
+    "examples/regulatory-v2/policy.json",
+    "examples/regulatory-v2/action.json",
+    "examples/regulatory-v2/run.mjs",
+    "scripts/regulatory-evaluate.mjs",
   ]) {
     if (!existsSync(join(installedPackage, relativePath))) {
       throw new Error(`installed package is missing ${relativePath}`);
     }
+  }
+  const regulatoryDemo = join(installedPackage, "examples", "regulatory-v2", "run.mjs");
+  const regulatoryOutput = run("installed regulatory demo", process.execPath, [regulatoryDemo], installRoot);
+  const regulatorySummary = JSON.parse(regulatoryOutput.stdout);
+  if (regulatorySummary.synthetic !== true || regulatorySummary.offlineEvidenceVerification !== "REGULATORY_EVIDENCE_VALID" ||
+      regulatorySummary.protectedHandlerCalls !== 1 || regulatorySummary.deniedCasesRejected !== true) {
+    throw new Error("installed regulatory demo returned an unexpected result");
   }
   for (const name of ["manifest.yaml", "request.json"]) {
     copyFileSync(

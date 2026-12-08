@@ -122,9 +122,35 @@ const FROZEN_SDK_SURFACE = [
   "withBesaExecutor",
   "withBesaMcp",
   "withPreExecutionAdmission",
+  "bindRegulatoryPolicyToRequest",
+  "createHumanApprovalV2",
+  "createRegulatoryEvidenceForAdmissionV2",
+  "createRegulatoryEvidenceV2",
+  "evaluateRegulatoryPolicyV2",
+  "hashHumanApprovalV2",
+  "hashRegulatoryEvidenceV2",
+  "hashRegulatoryPolicyBundleV2",
+  "regulatoryEvidenceDigestV2",
+  "regulatoryControlCatalogDigestV2",
+  "satisfyRegulatoryApprovalsV2",
+  "validateRegulatoryPolicyBundleV2",
+  "verifyHumanApprovalV2",
+  "verifyRegulatoryEvidenceV2",
+  "REGULATORY_CONTROL_CATALOG_V2",
+  "withRegulatoryPreExecutionAdmission",
+  "bindPaymentAuthorizationToRequest",
+  "createPaymentProviderEvidenceV2",
+  "hashPaymentActionBindingV2",
+  "hashPaymentIntentV2",
+  "hashPaymentProviderEvidenceV2",
+  "validatePaymentIntentV2",
+  "validateTrustedPaymentProvidersV2",
+  "verifyPaymentAuthorizationV2",
+  "hashPrivacyResourceReferenceV2",
+  "validatePrivacyActionContextV2",
 ];
 
 test("public SDK export surface is frozen", () => {
   const actual = Object.keys(sdk).sort();
-  assert.deepEqual(actual, FROZEN_SDK_SURFACE);
+  assert.deepEqual(actual, [...FROZEN_SDK_SURFACE].sort());
 });

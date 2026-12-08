@@ -1,0 +1,591 @@
+import { randomUUID, sign as ed25519Sign, verify as ed25519Verify } from "node:crypto";
+import {
+  canonicalize, privateKeyFromDer, publicKeyFromDer, publicKeyId, sha256Hex,
+  type KeyPair, validateKeyPair,
+} from "./crypto.js";
+import { hashActionEnvelope, validateActionEnvelope, type ActionEnvelopeV1 } from "./action.js";
+import { hashPreExecutionRequest, type PreExecutionRequestV1 } from "./pre-execution.js";
+import { checkTrustedKey } from "./trust.js";
+import type { TrustStore } from "./types.js";
+
+export type RegulatoryFrameworkV2 = "DORA" | "PSD2" | "EU_AI_ACT" | "NIS2" | "BSIG" | "GDPR";
+export type RegulatoryOutcomeV2 = "ALLOW" | "DENY" | "REQUIRE_APPROVAL" | "NOT_APPLICABLE" | "INDETERMINATE";
+export type LegalReviewStatusV2 = "REQUIRES_LEGAL_REVIEW" | "TECHNICAL_MAPPING_ONLY";
+
+export interface RegulatoryControlCatalogEntryV2 {
+  controlId: string;
+  framework: RegulatoryFrameworkV2;
+  regulationId: string;
+  article: string;
+  officialSource: string;
+  sourceVersion: string;
+  appliesFrom: string;
+  expiresAt?: string;
+  entityCategories: readonly string[];
+  technicalMapping: string;
+  externalEvidence: readonly string[];
+  limitations: readonly string[];
+  legalReviewStatus: LegalReviewStatusV2;
+}
+
+// These catalog entries identify source provisions and possible technical support.
+// They do not determine legal scope or create a default mandatory policy.
+export const REGULATORY_CONTROL_CATALOG_V2: readonly RegulatoryControlCatalogEntryV2[] = Object.freeze(([
+  { controlId: "DORA-2022-2554-ART9-2", framework: "DORA", regulationId: "EU 2022/2554", article: "9(2)", officialSource: "https://eur-lex.europa.eu/eli/reg/2022/2554/oj", sourceVersion: "OJ 2022/2554", appliesFrom: "2025-01-17T00:00:00.000Z", entityCategories: ["financial-entity"], technicalMapping: "Bind a receiver-owned security policy decision to an exact protected action.", externalEvidence: ["Entity scope and critical-function classification"], limitations: ["DORA does not prescribe BESA or a cryptographic admission API."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "DORA-2024-1774-ART12", framework: "DORA", regulationId: "EU 2024/1774", article: "12(1)-(2)", officialSource: "https://eur-lex.europa.eu/eli/reg_del/2024/1774/oj", sourceVersion: "OJ 2024/1774", appliesFrom: "2025-01-17T00:00:00.000Z", entityCategories: ["financial-entity"], technicalMapping: "Emit purpose-limited evidence suitable for a separately governed logging system.", externalEvidence: ["Retention, clock source, tamper controls and incident process"], limitations: ["A signed receipt alone does not satisfy logging, monitoring, retention or incident obligations."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "DORA-2024-1774-ART17", framework: "DORA", regulationId: "EU 2024/1774", article: "17(1)(a)-(h)", officialSource: "https://eur-lex.europa.eu/eli/reg_del/2024/1774/oj", sourceVersion: "OJ 2024/1774", appliesFrom: "2025-01-17T00:00:00.000Z", entityCategories: ["financial-entity"], technicalMapping: "Bind a receiver-controlled change approval to the exact action and configured approver role; action parameters can carry a change reference, target and approved revision.", externalEvidence: ["Change ticket validity, security testing, QA, fallback plan and emergency-change re-evaluation"], limitations: ["BESA does not validate change-management systems, testing, rollback readiness or emergency procedures."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "DORA-2024-1774-ART20", framework: "DORA", regulationId: "EU 2024/1774", article: "20(1)-(2)", officialSource: "https://eur-lex.europa.eu/eli/reg_del/2024/1774/oj", sourceVersion: "OJ 2024/1774", appliesFrom: "2025-01-17T00:00:00.000Z", entityCategories: ["financial-entity"], technicalMapping: "Bind a distinct configured principal and agent identity to the exact action, subject to receiver-owned issuer trust.", externalEvidence: ["Unique account assignment, identity lifecycle, organizational ownership and identity-provider validation"], limitations: ["A BESA key or signed claim does not itself establish a natural person's identity or an entity's lifecycle controls."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "DORA-2024-1774-ART21", framework: "DORA", regulationId: "EU 2024/1774", article: "21(a)-(h)", officialSource: "https://eur-lex.europa.eu/eli/reg_del/2024/1774/oj", sourceVersion: "OJ 2024/1774", appliesFrom: "2025-01-17T00:00:00.000Z", entityCategories: ["financial-entity"], technicalMapping: "Apply configured least-privilege action scope, independent approval roles, audience binding and receiver-side replay protection.", externalEvidence: ["Need-to-know/use assessment, account reviews, access withdrawal, authentication strength and emergency access process"], limitations: ["The runtime decision does not implement periodic access reviews, account lifecycle or organizational access-control policies."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "PSD2-2015-2366-ART97-2", framework: "PSD2", regulationId: "EU 2015/2366", article: "97(2)", officialSource: "https://eur-lex.europa.eu/eli/dir/2015/2366/oj", sourceVersion: "consolidated text must be selected by operator", appliesFrom: "2018-09-14T00:00:00.000Z", entityCategories: ["payment-service-provider"], technicalMapping: "Bind payment intent amount and payee digests to the exact resource action.", externalEvidence: ["Payment-provider SCA evidence and applicable exemption decision"], limitations: ["BESA signatures are not SCA and do not establish PSD2 applicability or exemption."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "PSD2-2018-389-ART5", framework: "PSD2", regulationId: "EU 2018/389", article: "5(1)-(2)", officialSource: "https://eur-lex.europa.eu/eli/reg_del/2018/389/oj", sourceVersion: "OJ 2018/389", appliesFrom: "2019-09-14T00:00:00.000Z", entityCategories: ["payment-service-provider"], technicalMapping: "Bind trusted external dynamic-linking evidence to the amount and payee used by the protected action.", externalEvidence: ["Payment-provider generated or verified SCA/dynamic-linking evidence"], limitations: ["A locally created approval cannot substitute for provider SCA."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "AI-ACT-2024-1689-ART14-4-D", framework: "EU_AI_ACT", regulationId: "EU 2024/1689 as amended by EU 2026/1744", article: "14(4)(d)", officialSource: "https://eur-lex.europa.eu/eli/reg/2026/1744/oj", sourceVersion: "consolidated text 2026-07-27; scope-specific transition", appliesFrom: "2027-12-02T00:00:00.000Z", entityCategories: ["high-risk-ai-deployer"], technicalMapping: "Support an operator-configured stop, override or reject gate before a consequential action.", externalEvidence: ["AI system risk classification, deployer role and oversight procedure"], limitations: ["Annex I systems have a later 2028-08-02 date; applicability is not inferred. A software approval event cannot establish meaningful human oversight or high-risk status."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "AI-ACT-2024-1689-ART26-1", framework: "EU_AI_ACT", regulationId: "EU 2024/1689 as amended by EU 2026/1744", article: "26(1)", officialSource: "https://eur-lex.europa.eu/eli/reg/2026/1744/oj", sourceVersion: "consolidated text 2026-07-27; scope-specific transition", appliesFrom: "2027-12-02T00:00:00.000Z", entityCategories: ["high-risk-ai-deployer"], technicalMapping: "Bind an operator-controlled use policy to the exact action and evidence record.", externalEvidence: ["Deployer identity, instructions for use and operational monitoring"], limitations: ["Annex I systems have a later 2028-08-02 date; applicability is not inferred. Does not implement the deployer's wider operational obligations."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "NIS2-2022-2555-ART21-2-I", framework: "NIS2", regulationId: "EU 2022/2555", article: "21(2)(i)", officialSource: "https://eur-lex.europa.eu/eli/dir/2022/2555/oj", sourceVersion: "member-state implementation and entity scope must be reviewed", appliesFrom: "2024-10-18T00:00:00.000Z", entityCategories: ["essential-entity", "important-entity"], technicalMapping: "Apply configured access-control, asset and privileged-action constraints at the receiver.", externalEvidence: ["Entity classification, national implementation and risk-management system"], limitations: ["A runtime gate does not implement all NIS2 measures or incident reporting."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "NIS2-2024-2690-ART2", framework: "NIS2", regulationId: "EU 2024/2690", article: "2 and Annex", officialSource: "https://eur-lex.europa.eu/eli/reg_impl/2024/2690/oj", sourceVersion: "OJ 2024/2690", appliesFrom: "2024-10-18T00:00:00.000Z", entityCategories: ["Annex-I-covered-entity"], technicalMapping: "Support scoped, policy-bound access and traceable actions for covered entity types.", externalEvidence: ["Covered service/provider category and applicability"], limitations: ["This implementing regulation is limited to entity categories specified in its text."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "BSIG-2025-30", framework: "BSIG", regulationId: "BSIG (current German text)", article: "§ 30", officialSource: "https://www.gesetze-im-internet.de/bsig_2025/__30.html", sourceVersion: "official consolidated text amended 2026-11-30", appliesFrom: "2025-12-06T00:00:00.000Z", entityCategories: ["BSIG-covered-entity"], technicalMapping: "Support operator-configured, least-privilege authorization for protected operations.", externalEvidence: ["German entity scope, sector category and current statute version"], limitations: ["BESA cannot determine statutory scope or satisfy organizational risk-management measures."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "BSIG-2025-38", framework: "BSIG", regulationId: "BSIG (current German text)", article: "§ 38", officialSource: "https://www.gesetze-im-internet.de/bsig_2025/__38.html", sourceVersion: "official consolidated text amended 2026-11-30", appliesFrom: "2025-12-06T00:00:00.000Z", entityCategories: ["BSIG-covered-entity"], technicalMapping: "Support auditable management-controlled authorization boundaries.", externalEvidence: ["Management accountability, entity scope and governance evidence"], limitations: ["Cryptographic evidence does not establish management training or discharge statutory duties."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "GDPR-2016-679-ART5", framework: "GDPR", regulationId: "EU 2016/679", article: "5(1)(b),(c),(e)", officialSource: "https://eur-lex.europa.eu/eli/reg/2016/679/oj", sourceVersion: "OJ 2016/679; applicability fact-specific", appliesFrom: "2018-05-25T00:00:00.000Z", entityCategories: ["controller", "processor"], technicalMapping: "Require receiver-bound purpose, data-resource and retention-policy references for configured personal-data actions.", externalEvidence: ["Actual purposes, minimisation assessment, retention schedule and lawful processing context"], limitations: ["References are not proof of lawfulness or compliance; hashes and pseudonymous references may remain personal data."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "GDPR-2016-679-ART6", framework: "GDPR", regulationId: "EU 2016/679", article: "6(1)", officialSource: "https://eur-lex.europa.eu/eli/reg/2016/679/oj", sourceVersion: "OJ 2016/679; applicability fact-specific", appliesFrom: "2018-05-25T00:00:00.000Z", entityCategories: ["controller", "processor"], technicalMapping: "Bind a receiver-configured lawful-basis reference to the exact action context.", externalEvidence: ["Controller's selected lawful basis and supporting facts"], limitations: ["BESA does not determine or validate the lawful basis."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "GDPR-2016-679-ART9", framework: "GDPR", regulationId: "EU 2016/679", article: "9(1)-(2)", officialSource: "https://eur-lex.europa.eu/eli/reg/2016/679/oj", sourceVersion: "OJ 2016/679; exception and applicability fact-specific", appliesFrom: "2018-05-25T00:00:00.000Z", entityCategories: ["controller", "processor"], technicalMapping: "Support explicit receiver policy for special-category data references and exact actions.", externalEvidence: ["Special-category classification and applicable Article 9(2) condition"], limitations: ["BESA does not infer a special-category condition or establish that processing is lawful."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "GDPR-2016-679-ART17", framework: "GDPR", regulationId: "EU 2016/679", article: "17(1)-(3)", officialSource: "https://eur-lex.europa.eu/eli/reg/2016/679/oj", sourceVersion: "OJ 2016/679; right and exception fact-specific", appliesFrom: "2018-05-25T00:00:00.000Z", entityCategories: ["controller", "processor"], technicalMapping: "Bind configured deletion requests to an exact resource and action before protected execution.", externalEvidence: ["Verified request, controller decision, applicable exception, downstream deletion and retention evidence"], limitations: ["Admission is not proof of deletion; BESA does not decide the right or exceptions and cannot make evidence retention automatically lawful."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "GDPR-2016-679-ART22", framework: "GDPR", regulationId: "EU 2016/679", article: "22(1)-(4)", officialSource: "https://eur-lex.europa.eu/eli/reg/2016/679/oj", sourceVersion: "OJ 2016/679; decision and exception fact-specific", appliesFrom: "2018-05-25T00:00:00.000Z", entityCategories: ["controller", "processor"], technicalMapping: "Permit receiver policy to require independent approval before a configured automated-decision action.", externalEvidence: ["Whether Article 22 applies, exceptions, safeguards and meaningful human intervention"], limitations: ["A signed approval does not establish meaningful human intervention or resolve Article 22 applicability."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "GDPR-2016-679-ART25", framework: "GDPR", regulationId: "EU 2016/679", article: "25(1)-(2)", officialSource: "https://eur-lex.europa.eu/eli/reg/2016/679/oj", sourceVersion: "OJ 2016/679; applicability fact-specific", appliesFrom: "2018-05-25T00:00:00.000Z", entityCategories: ["controller", "processor"], technicalMapping: "Bind purpose, data-resource and minimal-scope policy references without putting raw personal data in receipts.", externalEvidence: ["Controller purposes, lawful basis and processing context"], limitations: ["Hashes may remain personal data; BESA cannot determine lawful basis."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+  { controlId: "GDPR-2016-679-ART32", framework: "GDPR", regulationId: "EU 2016/679", article: "32(1)", officialSource: "https://eur-lex.europa.eu/eli/reg/2016/679/oj", sourceVersion: "OJ 2016/679; risk-based application", appliesFrom: "2018-05-25T00:00:00.000Z", entityCategories: ["controller", "processor"], technicalMapping: "Support access restrictions and integrity-protected records around processing actions.", externalEvidence: ["Risk assessment, security measures and operational controls"], limitations: ["A receipt is not a complete security-of-processing measure."], legalReviewStatus: "REQUIRES_LEGAL_REVIEW" },
+] satisfies RegulatoryControlCatalogEntryV2[]).map((entry) => Object.freeze({ ...entry,
+  entityCategories: Object.freeze([...entry.entityCategories]),
+  externalEvidence: Object.freeze([...entry.externalEvidence]),
+  limitations: Object.freeze([...entry.limitations]),
+})));
+
+export interface RegulatoryProfileV2 {
+  profileId: string;
+  framework: RegulatoryFrameworkV2;
+  jurisdiction: string;
+  entityCategory: string;
+  controlIds: string[];
+}
+
+export interface RegulatoryRuleV2 {
+  ruleId: string;
+  controlId: string;
+  tools: string[];
+  operations: string[];
+  resources: string[];
+  outcome: Exclude<RegulatoryOutcomeV2, "INDETERMINATE">;
+  required: boolean;
+  approvalRoles: string[];
+  minApprovers: number;
+  separationFromAgent: boolean;
+}
+
+export interface RegulatoryPolicyBundleV2 {
+  version: 2;
+  policyId: string;
+  effectiveFrom: string;
+  expiresAt: string | null;
+  profiles: RegulatoryProfileV2[];
+  rules: RegulatoryRuleV2[];
+}
+
+export interface RegulatoryControlResultV2 {
+  controlId: string;
+  ruleId: string | null;
+  outcome: RegulatoryOutcomeV2;
+  reasonCode: string;
+  required: boolean;
+  approvalRoles: string[];
+  minApprovers: number;
+  separationFromAgent: boolean;
+}
+
+export interface RegulatoryEvaluationV2 {
+  version: 2;
+  policyId: string;
+  policyDigest: string;
+  catalogDigest: string;
+  actionDigest: string;
+  evaluatedAt: string;
+  outcome: RegulatoryOutcomeV2;
+  reasonCode: string;
+  profiles: string[];
+  controls: RegulatoryControlResultV2[];
+}
+
+export interface HumanApprovalV2 {
+  artifactVersion: 2;
+  approvalId: string;
+  actionDigest: string;
+  decision: "APPROVE" | "REJECT";
+  approverId: string;
+  authorityReference: string;
+  role: string;
+  tenantId: string;
+  audience: string;
+  policyDigest: string;
+  approvedAt: string;
+  expiresAt: string;
+  nonce: string;
+  issuerPublicKey: string;
+  issuerPublicKeyId: string;
+  algorithm: "ed25519";
+  signature: string;
+}
+
+export interface TrustedApproverBindingV2 {
+  publicKeyId: string;
+  approverId: string;
+  authorityReference: string;
+  roles: string[];
+}
+
+export interface RegulatoryEvidenceV2 {
+  artifactVersion: 2;
+  evidenceId: string;
+  requestDigest: string;
+  evaluation: RegulatoryEvaluationV2;
+  outcome: RegulatoryOutcomeV2;
+  reasonCode: string;
+  approvalDigests: string[];
+  tenantId: string;
+  audience: string;
+  executorId: string;
+  issuedAt: string;
+  validUntil: string;
+  issuerId: string;
+  issuerPublicKey: string;
+  issuerPublicKeyId: string;
+  algorithm: "ed25519";
+  signature: string;
+}
+
+const CONTROL_BY_ID = new Map(REGULATORY_CONTROL_CATALOG_V2.map((item) => [item.controlId, item]));
+const HASH = /^[a-f0-9]{64}$/;
+const TEXT = /^[^\u0000-\u001f\u007f]{1,512}$/;
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
+const APPROVAL_DOMAIN = "besa:regulatory-human-approval-v2\0";
+const EVIDENCE_DOMAIN = "besa:regulatory-evidence-v2\0";
+
+export function regulatoryControlCatalogDigestV2(): string {
+  return sha256Hex(`besa:regulatory-control-catalog:v2\0${canonicalize(REGULATORY_CONTROL_CATALOG_V2)}`);
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function iso(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) &&
+    new Date(value).toISOString() === value;
+}
+
+function strictCopy<T>(value: unknown, maxBytes = 262_144): T | undefined {
+  try {
+    const text = canonicalize(value);
+    if (Buffer.byteLength(text, "utf8") > maxBytes) return undefined;
+    return JSON.parse(text) as T;
+  } catch { return undefined; }
+}
+
+function fields(value: Record<string, unknown>, allowed: string[]): boolean {
+  return Object.keys(value).every((key) => allowed.includes(key));
+}
+
+export function validateRegulatoryPolicyBundleV2(value: unknown): value is RegulatoryPolicyBundleV2 {
+  const bundle = strictCopy<RegulatoryPolicyBundleV2>(value);
+  if (!bundle || !isObject(bundle) || !fields(bundle, ["version", "policyId", "effectiveFrom", "expiresAt", "profiles", "rules"]) ||
+      bundle.version !== 2 || typeof bundle.policyId !== "string" || !TEXT.test(bundle.policyId) ||
+      !iso(bundle.effectiveFrom) || !(bundle.expiresAt === null || iso(bundle.expiresAt)) ||
+      (bundle.expiresAt !== null && Date.parse(bundle.expiresAt) <= Date.parse(bundle.effectiveFrom)) ||
+      !Array.isArray(bundle.profiles) || bundle.profiles.length < 1 || bundle.profiles.length > 32 ||
+      !Array.isArray(bundle.rules) || bundle.rules.length > 512) return false;
+  const profileIds: string[] = [];
+  for (const profile of bundle.profiles) {
+    if (!isObject(profile) || !fields(profile, ["profileId", "framework", "jurisdiction", "entityCategory", "controlIds"]) ||
+        typeof profile.profileId !== "string" || !NAME.test(profile.profileId) ||
+        !["DORA", "PSD2", "EU_AI_ACT", "NIS2", "BSIG", "GDPR"].includes(profile.framework) ||
+        typeof profile.jurisdiction !== "string" || !TEXT.test(profile.jurisdiction) ||
+        typeof profile.entityCategory !== "string" || !TEXT.test(profile.entityCategory) ||
+        !Array.isArray(profile.controlIds) || profile.controlIds.length < 1 || profile.controlIds.length > 128 ||
+        profile.controlIds.some((id) => typeof id !== "string" || CONTROL_BY_ID.get(id)?.framework !== profile.framework) ||
+        new Set(profile.controlIds).size !== profile.controlIds.length) return false;
+    profileIds.push(profile.profileId);
+  }
+  if (new Set(profileIds).size !== profileIds.length) return false;
+  const ruleIds: string[] = [];
+  for (const rule of bundle.rules) {
+    if (!isObject(rule) || !fields(rule, ["ruleId", "controlId", "tools", "operations", "resources", "outcome", "required", "approvalRoles", "minApprovers", "separationFromAgent"]) ||
+        typeof rule.ruleId !== "string" || !NAME.test(rule.ruleId) || typeof rule.controlId !== "string" ||
+        !CONTROL_BY_ID.has(rule.controlId) || !["ALLOW", "DENY", "REQUIRE_APPROVAL", "NOT_APPLICABLE"].includes(rule.outcome) ||
+        typeof rule.required !== "boolean" || !Number.isSafeInteger(rule.minApprovers) || rule.minApprovers < 0 || rule.minApprovers > 8 ||
+        typeof rule.separationFromAgent !== "boolean" || !Array.isArray(rule.approvalRoles) ||
+        rule.approvalRoles.some((role) => typeof role !== "string" || !NAME.test(role)) ||
+        new Set(rule.approvalRoles).size !== rule.approvalRoles.length ||
+        ![rule.tools, rule.operations, rule.resources].every((list) => Array.isArray(list) && list.length > 0 && list.length <= 128 &&
+          list.every((item) => typeof item === "string" && TEXT.test(item)) && new Set(list).size === list.length)) return false;
+    if (rule.outcome === "REQUIRE_APPROVAL" && (rule.minApprovers < 1 || rule.approvalRoles.length < 1)) return false;
+    ruleIds.push(rule.ruleId);
+  }
+  return new Set(ruleIds).size === ruleIds.length;
+}
+
+export function hashRegulatoryPolicyBundleV2(value: unknown): string {
+  if (!validateRegulatoryPolicyBundleV2(value)) throw new TypeError("REGULATORY_POLICY_INVALID");
+  return sha256Hex(`besa:regulatory-policy-bundle:v2\0${canonicalize(value)}`);
+}
+
+function actionMatches(rule: RegulatoryRuleV2, action: ActionEnvelopeV1): boolean {
+  return rule.tools.includes(action.tool) && rule.operations.includes(action.operation) &&
+    rule.resources.includes(action.resource);
+}
+
+const RANK: Record<RegulatoryOutcomeV2, number> = {
+  ALLOW: 0, NOT_APPLICABLE: 1, REQUIRE_APPROVAL: 2, INDETERMINATE: 3, DENY: 4,
+};
+
+export function evaluateRegulatoryPolicyV2(
+  actionValue: unknown, bundleValue: unknown, at = new Date(),
+): RegulatoryEvaluationV2 {
+  const bundle = strictCopy<RegulatoryPolicyBundleV2>(bundleValue);
+  const action = strictCopy<ActionEnvelopeV1>(actionValue);
+  const actionCheck = action ? validateActionEnvelope(action) : undefined;
+  if (!bundle || !validateRegulatoryPolicyBundleV2(bundle) || !actionCheck?.ok || !actionCheck.action ||
+      !Number.isFinite(at.getTime())) {
+    return { version: 2, policyId: "invalid", policyDigest: "0".repeat(64),
+      catalogDigest: regulatoryControlCatalogDigestV2(), actionDigest: "0".repeat(64),
+      evaluatedAt: Number.isFinite(at.getTime()) ? at.toISOString() : "1970-01-01T00:00:00.000Z",
+      outcome: "INDETERMINATE", reasonCode: "REGULATORY_INPUT_INVALID", profiles: [], controls: [] };
+  }
+  const validatedAction = actionCheck.action;
+  const digest = hashRegulatoryPolicyBundleV2(bundle);
+  const actionDigest = hashActionEnvelope(validatedAction);
+  if (Date.parse(bundle.effectiveFrom) > at.getTime() ||
+      (bundle.expiresAt !== null && Date.parse(bundle.expiresAt) <= at.getTime())) {
+    return { version: 2, policyId: bundle.policyId, policyDigest: digest,
+      catalogDigest: regulatoryControlCatalogDigestV2(), actionDigest,
+      evaluatedAt: at.toISOString(), outcome: "INDETERMINATE", reasonCode: "REGULATORY_POLICY_NOT_CURRENT",
+      profiles: bundle.profiles.map((profile) => profile.profileId).sort(), controls: [] };
+  }
+  const selected = new Set(bundle.profiles.flatMap((profile) => profile.controlIds));
+  const results: RegulatoryControlResultV2[] = [];
+  for (const controlId of [...selected].sort()) {
+    const catalog = CONTROL_BY_ID.get(controlId);
+    if (!catalog || Date.parse(catalog.appliesFrom) > at.getTime() ||
+        (catalog.expiresAt && Date.parse(catalog.expiresAt) <= at.getTime())) {
+      results.push({ controlId, ruleId: null, outcome: "INDETERMINATE", reasonCode: "REGULATORY_CONTROL_LIFECYCLE_UNKNOWN",
+        required: true, approvalRoles: [], minApprovers: 0, separationFromAgent: false });
+      continue;
+    }
+    const matches = bundle.rules.filter((rule) => rule.controlId === controlId && actionMatches(rule, validatedAction));
+    if (matches.length === 0) {
+      results.push({ controlId, ruleId: null, outcome: "INDETERMINATE", reasonCode: "REGULATORY_ACTION_CLASSIFICATION_MISSING",
+        required: false, approvalRoles: [], minApprovers: 0, separationFromAgent: false });
+      continue;
+    }
+    for (const rule of matches) results.push({ controlId, ruleId: rule.ruleId, outcome: rule.outcome,
+      reasonCode: `REGULATORY_${rule.outcome}`, required: rule.required, approvalRoles: [...rule.approvalRoles].sort(),
+      minApprovers: rule.minApprovers, separationFromAgent: rule.separationFromAgent });
+  }
+  const overall = results.reduce<RegulatoryOutcomeV2>((value, current) => RANK[current.outcome] > RANK[value] ? current.outcome : value,
+    results.length === 0 ? "NOT_APPLICABLE" : "ALLOW");
+  return { version: 2, policyId: bundle.policyId, policyDigest: digest,
+    catalogDigest: regulatoryControlCatalogDigestV2(), actionDigest,
+    evaluatedAt: at.toISOString(), outcome: overall,
+    reasonCode: overall === "ALLOW" ? "REGULATORY_CONTROLS_ALLOW" :
+      overall === "NOT_APPLICABLE" ? "REGULATORY_NOT_APPLICABLE" :
+        overall === "REQUIRE_APPROVAL" ? "REGULATORY_APPROVAL_REQUIRED" :
+          overall === "DENY" ? "REGULATORY_CONTROL_DENIED" : "REGULATORY_CONTROL_INDETERMINATE",
+    profiles: bundle.profiles.map((profile) => profile.profileId).sort(), controls: results };
+}
+
+function approvalBody(value: HumanApprovalV2): Omit<HumanApprovalV2, "signature"> {
+  const { signature: _signature, ...body } = value;
+  return body;
+}
+
+export function createHumanApprovalV2(input: Omit<HumanApprovalV2,
+  "artifactVersion" | "approvalId" | "issuerPublicKey" | "issuerPublicKeyId" | "algorithm" | "signature"> & { approvalId?: string },
+keyPair: KeyPair): HumanApprovalV2 {
+  if (!validateKeyPair(keyPair)) throw new TypeError("REGULATORY_APPROVAL_KEY_INVALID");
+  const body: Omit<HumanApprovalV2, "signature"> = {
+    artifactVersion: 2, approvalId: input.approvalId ?? `apv_${randomUUID()}`,
+    actionDigest: input.actionDigest, decision: input.decision, approverId: input.approverId,
+    authorityReference: input.authorityReference, role: input.role, tenantId: input.tenantId,
+    audience: input.audience, policyDigest: input.policyDigest, approvedAt: input.approvedAt,
+    expiresAt: input.expiresAt, nonce: input.nonce, issuerPublicKey: keyPair.publicKeyDer,
+    issuerPublicKeyId: publicKeyId(keyPair.publicKeyDer), algorithm: "ed25519",
+  };
+  const signature = ed25519Sign(null, Buffer.from(`${APPROVAL_DOMAIN}${canonicalize(body)}`, "utf8"),
+    privateKeyFromDer(keyPair.privateKeyDer)).toString("base64");
+  return { ...body, signature };
+}
+
+export function hashHumanApprovalV2(value: unknown): string {
+  const approval = strictCopy<HumanApprovalV2>(value, 65_536);
+  if (!approval || !verifyHumanApprovalShape(approval)) throw new TypeError("REGULATORY_APPROVAL_INVALID");
+  return sha256Hex(`besa:regulatory-human-approval:v2\0${canonicalize(approval)}`);
+}
+
+function verifyHumanApprovalShape(a: HumanApprovalV2): boolean {
+  const allowed = ["artifactVersion", "approvalId", "actionDigest", "decision", "approverId", "authorityReference", "role", "tenantId", "audience", "policyDigest", "approvedAt", "expiresAt", "nonce", "issuerPublicKey", "issuerPublicKeyId", "algorithm", "signature"];
+  try {
+    return isObject(a) && fields(a, allowed) && Object.keys(a).length === allowed.length &&
+      a.artifactVersion === 2 && typeof a.approvalId === "string" && /^apv_[0-9a-f-]{36}$/.test(a.approvalId) &&
+      HASH.test(a.actionDigest) && (a.decision === "APPROVE" || a.decision === "REJECT") &&
+      [a.approverId, a.authorityReference, a.role, a.tenantId, a.audience].every((value) => typeof value === "string" && TEXT.test(value)) &&
+      HASH.test(a.policyDigest) && iso(a.approvedAt) && iso(a.expiresAt) && Date.parse(a.approvedAt) < Date.parse(a.expiresAt) &&
+      typeof a.nonce === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(a.nonce) &&
+      typeof a.issuerPublicKey === "string" && publicKeyId(a.issuerPublicKey) === a.issuerPublicKeyId &&
+      a.algorithm === "ed25519" && typeof a.signature === "string" &&
+      Buffer.from(a.signature, "base64").length === 64 && Buffer.from(a.signature, "base64").toString("base64") === a.signature;
+  } catch { return false; }
+}
+
+export function verifyHumanApprovalV2(value: unknown, expected: {
+  action: ActionEnvelopeV1; policyDigest: string; tenantId: string; audience: string;
+}, trustStore: TrustStore, at = new Date(), purpose: "verify" | "admit" = "verify"):
+  { valid: boolean; reasonCode: string; approval?: HumanApprovalV2 } {
+  const approval = strictCopy<HumanApprovalV2>(value, 65_536);
+  if (!approval || !verifyHumanApprovalShape(approval)) return { valid: false, reasonCode: "SCHEMA_REGULATORY_APPROVAL_INVALID" };
+  try {
+    const body = approvalBody(approval);
+    const validSignature = ed25519Verify(null, Buffer.from(`${APPROVAL_DOMAIN}${canonicalize(body)}`, "utf8"),
+      publicKeyFromDer(approval.issuerPublicKey), Buffer.from(approval.signature, "base64"));
+    if (!validSignature) return { valid: false, reasonCode: "SIGNATURE_REGULATORY_APPROVAL_INVALID" };
+    if (approval.actionDigest !== hashActionEnvelope(expected.action) || approval.policyDigest !== expected.policyDigest ||
+        approval.tenantId !== expected.tenantId || approval.audience !== expected.audience) {
+      return { valid: false, reasonCode: "REGULATORY_APPROVAL_BINDING_MISMATCH" };
+    }
+    if (approval.decision !== "APPROVE") return { valid: false, reasonCode: "REGULATORY_APPROVAL_REJECTED" };
+    if (!Number.isFinite(at.getTime()) || Date.parse(approval.approvedAt) > at.getTime() || Date.parse(approval.expiresAt) <= at.getTime()) {
+      return { valid: false, reasonCode: "REGULATORY_APPROVAL_EXPIRED_OR_NOT_YET_VALID" };
+    }
+    const trust = checkTrustedKey(trustStore, approval.issuerPublicKey, approval.approvedAt, purpose, at);
+    if (!trust.valid) return { valid: false, reasonCode: "REGULATORY_APPROVER_UNTRUSTED" };
+    return { valid: true, reasonCode: "REGULATORY_APPROVAL_VALID", approval };
+  } catch { return { valid: false, reasonCode: "REGULATORY_APPROVAL_VERIFIER_ERROR" }; }
+}
+
+export function satisfyRegulatoryApprovalsV2(
+  evaluation: RegulatoryEvaluationV2, action: ActionEnvelopeV1, approvals: unknown[], trustStore: TrustStore,
+  context: { tenantId: string; audience: string; approvers: TrustedApproverBindingV2[] }, at = new Date(),
+  purpose: "verify" | "admit" = "verify",
+): { allowed: boolean; reasonCode: string; approvalDigests: string[] } {
+  if (evaluation.outcome === "DENY" || evaluation.outcome === "INDETERMINATE") {
+    return { allowed: false, reasonCode: evaluation.reasonCode, approvalDigests: [] };
+  }
+  const requirements = evaluation.controls.filter((item) => item.outcome === "REQUIRE_APPROVAL");
+  if (requirements.length === 0) return { allowed: evaluation.outcome === "ALLOW" || evaluation.outcome === "NOT_APPLICABLE",
+    reasonCode: evaluation.outcome === "NOT_APPLICABLE" ? "REGULATORY_NOT_APPLICABLE_CONTINUE_AUTHORIZATION" : "REGULATORY_CONTROLS_ALLOW",
+    approvalDigests: [] };
+  const verified = approvals.map((item) => verifyHumanApprovalV2(item, {
+    action, policyDigest: evaluation.policyDigest, tenantId: context.tenantId, audience: context.audience,
+  }, trustStore, at, purpose));
+  if (verified.some((result) => !result.valid || !result.approval)) {
+    return { allowed: false, reasonCode: verified.find((result) => !result.valid)?.reasonCode ?? "REGULATORY_APPROVAL_REQUIRED", approvalDigests: [] };
+  }
+  const valid = verified.map((result) => result.approval!);
+  for (const approval of valid) {
+    const binding = context.approvers.find((item) => item.publicKeyId === approval.issuerPublicKeyId);
+    if (!binding || binding.approverId !== approval.approverId ||
+        binding.authorityReference !== approval.authorityReference || !binding.roles.includes(approval.role)) {
+      return { allowed: false, reasonCode: "REGULATORY_APPROVER_IDENTITY_OR_AUTHORITY_UNBOUND", approvalDigests: [] };
+    }
+  }
+  for (const requirement of requirements) {
+    const candidates = valid.filter((approval) => requirement.approvalRoles.includes(approval.role) &&
+      (!requirement.separationFromAgent || approval.approverId !== action.agentId));
+    if (new Set(candidates.map((approval) => approval.approverId)).size < requirement.minApprovers) {
+      return { allowed: false, reasonCode: "REGULATORY_APPROVAL_QUORUM_UNSATISFIED", approvalDigests: [] };
+    }
+  }
+  const ids = valid.map((approval) => approval.approverId);
+  if (new Set(ids).size !== ids.length) return { allowed: false, reasonCode: "REGULATORY_APPROVER_NOT_DISTINCT", approvalDigests: [] };
+  return { allowed: true, reasonCode: "REGULATORY_APPROVALS_SATISFIED",
+    approvalDigests: valid.map(hashHumanApprovalV2).sort() };
+}
+
+export function createRegulatoryEvidenceV2(input: {
+  requestDigest: string;
+  evaluation: RegulatoryEvaluationV2;
+  outcome?: RegulatoryOutcomeV2;
+  reasonCode?: string;
+  approvalDigests?: string[];
+  tenantId: string;
+  audience: string;
+  executorId: string;
+  issuedAt: string;
+  validUntil: string;
+  issuerId: string;
+}, keyPair: KeyPair): RegulatoryEvidenceV2 {
+  if (!validateKeyPair(keyPair)) throw new TypeError("REGULATORY_EVIDENCE_KEY_INVALID");
+  const approvalDigests = [...(input.approvalDigests ?? [])].sort();
+  const body: Omit<RegulatoryEvidenceV2, "signature"> = {
+    artifactVersion: 2,
+    evidenceId: `rge_${randomUUID()}`,
+    requestDigest: input.requestDigest,
+    evaluation: input.evaluation,
+    outcome: input.outcome ?? input.evaluation.outcome,
+    reasonCode: input.reasonCode ?? input.evaluation.reasonCode,
+    approvalDigests,
+    tenantId: input.tenantId,
+    audience: input.audience,
+    executorId: input.executorId,
+    issuedAt: input.issuedAt,
+    validUntil: input.validUntil,
+    issuerId: input.issuerId,
+    issuerPublicKey: keyPair.publicKeyDer,
+    issuerPublicKeyId: publicKeyId(keyPair.publicKeyDer),
+    algorithm: "ed25519",
+  };
+  if (!validateRegulatoryEvidenceBody(body)) throw new TypeError("REGULATORY_EVIDENCE_INVALID");
+  const signature = ed25519Sign(null, Buffer.from(`${EVIDENCE_DOMAIN}${canonicalize(body)}`, "utf8"),
+    privateKeyFromDer(keyPair.privateKeyDer)).toString("base64");
+  return { ...body, signature };
+}
+
+export function createRegulatoryEvidenceForAdmissionV2(input: {
+  request: PreExecutionRequestV1;
+  evaluation: RegulatoryEvaluationV2;
+  outcome?: RegulatoryOutcomeV2;
+  reasonCode?: string;
+  approvalDigests?: string[];
+  tenantId: string;
+  audience: string;
+  executorId: string;
+  issuedAt: string;
+  validUntil: string;
+  issuerId: string;
+}, keyPair: KeyPair): RegulatoryEvidenceV2 {
+  return createRegulatoryEvidenceV2({ ...input, requestDigest: hashPreExecutionRequest(input.request) }, keyPair);
+}
+
+function validateRegulatoryEvaluation(value: unknown): value is RegulatoryEvaluationV2 {
+  if (!isObject(value) || !fields(value, ["version", "policyId", "policyDigest", "catalogDigest", "actionDigest", "evaluatedAt", "outcome", "reasonCode", "profiles", "controls"]) ||
+      value.version !== 2 || typeof value.policyId !== "string" || !TEXT.test(value.policyId) ||
+      typeof value.policyDigest !== "string" || !HASH.test(value.policyDigest) ||
+      typeof value.catalogDigest !== "string" || !HASH.test(value.catalogDigest) ||
+      typeof value.actionDigest !== "string" || !HASH.test(value.actionDigest) || !iso(value.evaluatedAt) ||
+      !["ALLOW", "DENY", "REQUIRE_APPROVAL", "NOT_APPLICABLE", "INDETERMINATE"].includes(String(value.outcome)) ||
+      typeof value.reasonCode !== "string" || !/^[A-Z][A-Z0-9_]{0,127}$/.test(value.reasonCode) ||
+      !Array.isArray(value.profiles) || value.profiles.length > 32 || value.profiles.some((id) => typeof id !== "string" || !NAME.test(id)) ||
+      !Array.isArray(value.controls) || value.controls.length > 512) return false;
+  return value.profiles.every((id) => NAME.test(id)) && new Set(value.profiles).size === value.profiles.length &&
+    value.controls.every((control) => isObject(control) &&
+      fields(control, ["controlId", "ruleId", "outcome", "reasonCode", "required", "approvalRoles", "minApprovers", "separationFromAgent"]) &&
+      typeof control.controlId === "string" && CONTROL_BY_ID.has(control.controlId) &&
+      (control.ruleId === null || (typeof control.ruleId === "string" && NAME.test(control.ruleId))) &&
+      ["ALLOW", "DENY", "REQUIRE_APPROVAL", "NOT_APPLICABLE", "INDETERMINATE"].includes(String(control.outcome)) &&
+      typeof control.reasonCode === "string" && /^[A-Z][A-Z0-9_]{0,127}$/.test(control.reasonCode) &&
+      typeof control.required === "boolean" && Number.isSafeInteger(control.minApprovers) &&
+      (control.minApprovers as number) >= 0 && (control.minApprovers as number) <= 8 &&
+      typeof control.separationFromAgent === "boolean" && Array.isArray(control.approvalRoles) &&
+      control.approvalRoles.every((role) => typeof role === "string" && NAME.test(role)) &&
+      new Set(control.approvalRoles).size === control.approvalRoles.length &&
+      (control.outcome !== "REQUIRE_APPROVAL" || ((control.minApprovers as number) > 0 && control.approvalRoles.length > 0)));
+}
+
+function validateRegulatoryEvidenceBody(value: unknown): value is Omit<RegulatoryEvidenceV2, "signature"> {
+  if (!isObject(value) || !fields(value, ["artifactVersion", "evidenceId", "requestDigest", "evaluation", "outcome", "reasonCode", "approvalDigests", "tenantId", "audience", "executorId", "issuedAt", "validUntil", "issuerId", "issuerPublicKey", "issuerPublicKeyId", "algorithm"]) ||
+      Object.keys(value).length !== 16 || value.artifactVersion !== 2 ||
+      typeof value.evidenceId !== "string" || !/^rge_[0-9a-f-]{36}$/.test(value.evidenceId) ||
+      typeof value.requestDigest !== "string" || !HASH.test(value.requestDigest) || !validateRegulatoryEvaluation(value.evaluation) ||
+      !["ALLOW", "DENY", "REQUIRE_APPROVAL", "NOT_APPLICABLE", "INDETERMINATE"].includes(String(value.outcome)) ||
+      typeof value.reasonCode !== "string" || !/^[A-Z][A-Z0-9_]{0,127}$/.test(value.reasonCode) ||
+      !Array.isArray(value.approvalDigests) || value.approvalDigests.some((item) => typeof item !== "string" || !HASH.test(item)) ||
+      new Set(value.approvalDigests).size !== value.approvalDigests.length ||
+      ![value.tenantId, value.audience, value.executorId, value.issuerId].every((item) => typeof item === "string" && TEXT.test(item)) ||
+      !iso(value.issuedAt) || !iso(value.validUntil) || Date.parse(value.validUntil) <= Date.parse(value.issuedAt) ||
+      typeof value.issuerPublicKey !== "string" || publicKeyId(value.issuerPublicKey) !== value.issuerPublicKeyId ||
+      value.algorithm !== "ed25519") return false;
+  try { publicKeyFromDer(value.issuerPublicKey as string); return true; } catch { return false; }
+}
+
+export function hashRegulatoryEvidenceV2(value: unknown): string {
+  const evidence = strictCopy<RegulatoryEvidenceV2>(value, 262_144);
+  if (!evidence || !verifyRegulatoryEvidenceShape(evidence)) throw new TypeError("REGULATORY_EVIDENCE_INVALID");
+  return sha256Hex(`besa:regulatory-evidence-artifact:v2\0${canonicalize(evidence)}`);
+}
+
+function verifyRegulatoryEvidenceShape(value: RegulatoryEvidenceV2): boolean {
+  const { signature: _signature, ...body } = value;
+  try {
+    return validateRegulatoryEvidenceBody(body) && typeof value.signature === "string" &&
+      Buffer.from(value.signature, "base64").length === 64 &&
+      Buffer.from(value.signature, "base64").toString("base64") === value.signature;
+  } catch { return false; }
+}
+
+export function verifyRegulatoryEvidenceV2(value: unknown, expected: {
+  action: ActionEnvelopeV1;
+  requestDigest: string;
+  tenantId: string;
+  audience: string;
+  executorId: string;
+  issuerId: string;
+  issuerPublicKeyId: string;
+  policy: RegulatoryPolicyBundleV2;
+  approvals?: unknown[];
+  trustedApprovers?: TrustedApproverBindingV2[];
+}, trustStore: TrustStore, at = new Date(), purpose: "verify" | "admit" = "verify"):
+  { valid: boolean; reasonCode: string; evidence?: RegulatoryEvidenceV2 } {
+  const evidence = strictCopy<RegulatoryEvidenceV2>(value, 262_144);
+  if (!evidence || !verifyRegulatoryEvidenceShape(evidence)) return { valid: false, reasonCode: "SCHEMA_REGULATORY_EVIDENCE_INVALID" };
+  try {
+    const { signature, ...body } = evidence;
+    if (!ed25519Verify(null, Buffer.from(`${EVIDENCE_DOMAIN}${canonicalize(body)}`, "utf8"),
+      publicKeyFromDer(evidence.issuerPublicKey), Buffer.from(signature, "base64"))) {
+      return { valid: false, reasonCode: "SIGNATURE_REGULATORY_EVIDENCE_INVALID" };
+    }
+    const trusted = checkTrustedKey(trustStore, evidence.issuerPublicKey, evidence.issuedAt, purpose, at);
+    if (!trusted.valid) return { valid: false, reasonCode: "REGULATORY_EVIDENCE_ISSUER_UNTRUSTED" };
+    if (!validateRegulatoryPolicyBundleV2(expected.policy) || evidence.issuerId !== expected.issuerId ||
+        evidence.issuerPublicKeyId !== expected.issuerPublicKeyId ||
+        evidence.requestDigest !== expected.requestDigest || evidence.tenantId !== expected.tenantId ||
+        evidence.audience !== expected.audience || evidence.executorId !== expected.executorId ||
+        evidence.evaluation.actionDigest !== hashActionEnvelope(expected.action) ||
+        evidence.evaluation.policyDigest !== hashRegulatoryPolicyBundleV2(expected.policy)) {
+      return { valid: false, reasonCode: "REGULATORY_EVIDENCE_BINDING_MISMATCH" };
+    }
+    if (!Number.isFinite(at.getTime()) || Date.parse(evidence.issuedAt) > at.getTime() ||
+        Date.parse(evidence.validUntil) <= at.getTime() || Date.parse(evidence.validUntil) > Date.parse(expected.action.expiresAt)) {
+      return { valid: false, reasonCode: "REGULATORY_EVIDENCE_EXPIRED_OR_NOT_YET_VALID" };
+    }
+    const evaluatedAt = new Date(evidence.evaluation.evaluatedAt);
+    if (evaluatedAt.getTime() > Date.parse(evidence.issuedAt) ||
+        evaluatedAt.getTime() > at.getTime() ||
+        evaluatedAt.getTime() < Date.parse(evidence.issuedAt) - 24 * 60 * 60 * 1000) {
+      return { valid: false, reasonCode: "REGULATORY_EVALUATION_TIME_INVALID" };
+    }
+    const historical = evaluateRegulatoryPolicyV2(expected.action, expected.policy, evaluatedAt);
+    if (canonicalize(historical.controls) !== canonicalize(evidence.evaluation.controls) ||
+        historical.outcome !== evidence.evaluation.outcome || historical.policyDigest !== evidence.evaluation.policyDigest) {
+      return { valid: false, reasonCode: "REGULATORY_POLICY_EVALUATION_MISMATCH" };
+    }
+    if (evidence.outcome !== evidence.evaluation.outcome || evidence.reasonCode !== evidence.evaluation.reasonCode ||
+        evidence.evaluation.catalogDigest !== regulatoryControlCatalogDigestV2() ||
+        canonicalize(evidence.evaluation.profiles) !== canonicalize(expected.policy.profiles.map((profile) => profile.profileId).sort())) {
+      return { valid: false, reasonCode: "REGULATORY_EVIDENCE_SEMANTICS_MISMATCH" };
+    }
+    const approvalRequired = evidence.evaluation.controls.some((item) => item.outcome === "REQUIRE_APPROVAL");
+    if (approvalRequired && (!expected.approvals || !expected.trustedApprovers)) {
+      return { valid: false, reasonCode: "REGULATORY_APPROVAL_EVIDENCE_REQUIRED" };
+    }
+    if (expected.approvals || expected.trustedApprovers) {
+      if (!expected.approvals || !expected.trustedApprovers) {
+        return { valid: false, reasonCode: "REGULATORY_APPROVAL_VERIFICATION_CONTEXT_INCOMPLETE" };
+      }
+      const approvalResult = satisfyRegulatoryApprovalsV2(evidence.evaluation, expected.action,
+        expected.approvals, trustStore, { tenantId: expected.tenantId, audience: expected.audience,
+          approvers: expected.trustedApprovers }, at, purpose);
+      if (!approvalResult.allowed || canonicalize(approvalResult.approvalDigests) !== canonicalize(evidence.approvalDigests)) {
+        return { valid: false, reasonCode: approvalResult.allowed
+          ? "REGULATORY_APPROVAL_EVIDENCE_MISMATCH" : approvalResult.reasonCode };
+      }
+    }
+    return { valid: true, reasonCode: "REGULATORY_EVIDENCE_VALID", evidence };
+  } catch { return { valid: false, reasonCode: "REGULATORY_EVIDENCE_VERIFIER_ERROR" }; }
+}
+
+export function regulatoryEvidenceDigestV2(value: RegulatoryEvaluationV2): string {
+  return sha256Hex(`besa:regulatory-evaluation:v2\0${canonicalize(value)}`);
+}
