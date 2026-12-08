@@ -83,6 +83,7 @@ const REQUIRED_PATHS = [
   "examples/regulatory-v2/action.json",
   "examples/regulatory-v2/policy.json",
   "examples/regulatory-v2/run.mjs",
+  "examples/regulatory-v2/run-packs.mjs",
   "examples/hosted-verifier.env.example",
   "scripts/agentgateway-e2e.mjs",
   "scripts/regulatory-evaluate.mjs",

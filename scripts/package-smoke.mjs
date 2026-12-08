@@ -173,6 +173,17 @@ try {
   const crossOperatorExample = join(installedExamples, "cross-operator-proof.mjs");
   if (!existsSync(crossOperatorExample)) throw new Error("installed package lacks cross-operator proof");
   run("installed cross-operator proof", process.execPath, [crossOperatorExample], installRoot);
+  const regulatoryPackExample = join(installedExamples, "regulatory-v2", "run-packs.mjs");
+  if (!existsSync(regulatoryPackExample)) throw new Error("installed package lacks regulatory reference packs");
+  const regulatoryPackOutput = run("installed regulatory reference packs", process.execPath,
+    [regulatoryPackExample], installRoot).stdout;
+  const regulatoryPackReport = JSON.parse(regulatoryPackOutput);
+  if (regulatoryPackReport.legalApplicabilityVerified !== false ||
+      JSON.stringify(regulatoryPackReport.classifications?.map((item) => item.framework)) !==
+        JSON.stringify(["DORA", "PSD2", "EU_AI_ACT", "NIS2", "GDPR"]) ||
+      regulatoryPackReport.admissionAndOfflineVerification?.protectedHandlerCalls !== 1) {
+    throw new Error("installed regulatory reference packs returned an invalid report");
+  }
   const agentgatewayExample = join(installedExamples, "agentgateway-v1-7-mcp.ts");
   if (!existsSync(agentgatewayExample)) throw new Error("installed package lacks agentgateway v1.7 example");
   run("installed agentgateway integration types", process.execPath,
