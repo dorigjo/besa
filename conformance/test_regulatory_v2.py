@@ -5,17 +5,54 @@ import os
 from pathlib import Path
 import shutil
 import unittest
+import json
 
-from verify_regulatory_v2 import canonical_json, load, verify_bundle
+from verify_regulatory_v2 import canonical_json, load, parse_js_number, verify_bundle
 
 
 ROOT = Path(__file__).parent
 VECTOR = load(ROOT / "regulatory-v2-approval.json")
+BOUNDARY = json.loads((ROOT / "json-boundary-v1.json").read_text(encoding="utf-8"))
 OPENSSL = os.environ.get("BESA_OPENSSL") or shutil.which("openssl") or str(
     Path("C:/Program Files/Git/usr/bin/openssl.exe"))
 
 
 class TestRegulatoryEvidenceV2(unittest.TestCase):
+    def test_python_parser_matches_every_frozen_javascript_json_boundary_vector(self):
+        def parse(source):
+            def object_pairs(pairs):
+                if len(dict(pairs)) != len(pairs):
+                    raise ValueError("DUPLICATE_FIELD")
+                return dict(pairs)
+
+            return json.loads(source, object_pairs_hook=object_pairs,
+                              parse_float=parse_js_number, parse_int=parse_js_number,
+                              parse_constant=lambda _value: (_ for _ in ()).throw(ValueError("NUMBER_UNSUPPORTED")))
+
+        for vector in BOUNDARY["vectors"]:
+            with self.subTest(vector=vector["name"]):
+                if vector.get("reject"):
+                    with self.assertRaises(ValueError):
+                        value = parse(vector["input"])
+                        canonical_json(value)
+                else:
+                    self.assertEqual(canonical_json(parse(vector["input"])),
+                                     vector["canonical"].encode("utf-8"))
+
+    def test_ecmascript_binary64_canonical_numbers_match_frozen_boundary_vector(self):
+        value = json.loads('[1.00,1e1,-0,0.1,5e-324]',
+                           parse_float=parse_js_number, parse_int=parse_js_number)
+        self.assertEqual(canonical_json(value), b"[1,10,0,0.1,5e-324]")
+        self.assertEqual(canonical_json([1e-6, 1e-7, 1e20, 1e21, -0.0]),
+                         b"[0.000001,1e-7,100000000000000000000,1e+21,0]")
+        self.assertEqual(canonical_json([float.fromhex("0x1.fffffffffffffp+1023"),
+                                         float.fromhex("0x0.0000000000001p-1022")]),
+                         b"[1.7976931348623157e+308,5e-324]")
+
+        for token in ("9007199254740993", "1.0000000000000001", "1e309", "1e-999"):
+            with self.assertRaises(ValueError):
+                parse_js_number(token)
+
     def test_canonical_key_order_matches_javascript_utf16_order(self):
         self.assertEqual(canonical_json({"\ue000": 1, "\U00010000": 2}),
                          '{"\U00010000":2,"\ue000":1}'.encode("utf-8"))

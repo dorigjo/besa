@@ -8,6 +8,7 @@ import base64
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
@@ -15,8 +16,67 @@ import subprocess
 from check_pre_execution_v1 import require, verify
 
 
+def js_number(value):
+    require(type(value) in (int, float), "CANONICAL_NUMBER_UNSUPPORTED")
+    number = float(value)
+    require(math.isfinite(number), "CANONICAL_NUMBER_UNSUPPORTED")
+    if number == 0:
+        return "0"
+    sign = "-" if number < 0 else ""
+    representation = repr(abs(number)).lower()
+    if "e" in representation:
+        mantissa, exponent = representation.split("e", 1)
+        exponent = int(exponent)
+    else:
+        mantissa, exponent = representation, 0
+    integer, _, fraction = mantissa.partition(".")
+    digits = integer + fraction
+    point = len(integer) + exponent
+    while digits.startswith("0") and digits:
+        digits = digits[1:]
+        point -= 1
+    while digits.endswith("0") and digits:
+        digits = digits[:-1]
+    length = len(digits)
+    if length <= point <= 21:
+        result = digits + "0" * (point - length)
+    elif 0 < point <= 21:
+        result = digits[:point] + "." + digits[point:]
+    elif -6 < point <= 0:
+        result = "0." + "0" * -point + digits
+    else:
+        coefficient = digits[0] + ("." + digits[1:] if length > 1 else "")
+        power = point - 1
+        result = coefficient + "e" + ("+" if power >= 0 else "") + str(power)
+    return sign + result
+
+
+def decimal_meaning(token):
+    parts = re.fullmatch(r"(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?", token)
+    require(parts is not None, "JSON_NUMBER_INVALID")
+    fraction = parts.group(3) or ""
+    digits = (parts.group(2) + fraction).lstrip("0")
+    if not digits:
+        return "0"
+    coefficient = digits.rstrip("0")
+    exponent_text = parts.group(4) or "0"
+    require(len(exponent_text.lstrip("+-")) <= 6, "JSON_NUMBER_UNSUPPORTED")
+    exponent = int(exponent_text) - len(fraction) + len(digits) - len(coefficient)
+    return parts.group(1) + coefficient + "e" + str(exponent)
+
+
+def parse_js_number(token):
+    try:
+        value = float(token)
+    except (OverflowError, ValueError):
+        raise ValueError("JSON_NUMBER_UNSUPPORTED")
+    require(math.isfinite(value) and decimal_meaning(token) == decimal_meaning(js_number(value)),
+            "JSON_NUMBER_LOSES_BINARY64_MEANING")
+    return value
+
+
 def canonical_json(value, depth=0, budget=None):
-    """BESA-compatible canonical JSON subset (UTF-16 key order, integer numbers)."""
+    """BESA-compatible canonical JSON for the supported ECMAScript JSON subset."""
     if budget is None:
         budget = [100_000]
     budget[0] -= 1
@@ -34,20 +94,48 @@ def canonical_json(value, depth=0, budget=None):
     elif value is None or type(value) is bool:
         pass
     else:
-        require(type(value) is int and abs(value) <= 2**53 - 1, "CANONICAL_NUMBER_UNSUPPORTED")
-    def ordered(item):
-        if isinstance(item, dict):
-            return {key: ordered(item[key]) for key in sorted(
-                item, key=lambda key: key.encode("utf-16-be"))}
+        require(type(value) in (int, float) and math.isfinite(float(value)), "CANONICAL_NUMBER_UNSUPPORTED")
+
+    def serialize(item):
+        if item is None:
+            return "null"
+        if item is True:
+            return "true"
+        if item is False:
+            return "false"
+        if isinstance(item, str):
+            return json.dumps(item, ensure_ascii=False, separators=(",", ":"))
+        if type(item) in (int, float):
+            return js_number(item)
         if isinstance(item, list):
-            return [ordered(child) for child in item]
-        return item
+            return "[" + ",".join(serialize(child) for child in item) + "]"
+        if isinstance(item, dict):
+            pairs = []
+            lexicographic = sorted(item, key=lambda text: text.encode("utf-16-be"))
+            # JSON.stringify enumerates ECMAScript array-index properties before
+            # other own properties, even though BESA first inserts keys in
+            # lexicographic order. Match that frozen two-stage behavior.
+            indices = sorted((key for key in lexicographic if is_array_index(key)), key=int)
+            ordered = indices + [key for key in lexicographic if not is_array_index(key)]
+            for key in ordered:
+                encoded_key = json.dumps(key, ensure_ascii=False, separators=(",", ":"))
+                pairs.append(encoded_key + ":" + serialize(item[key]))
+            return "{" + ",".join(pairs) + "}"
+        raise ValueError("CANONICAL_TYPE")
 
     try:
-        return json.dumps(ordered(value), sort_keys=False, separators=(",", ":"), ensure_ascii=False,
-                          allow_nan=False).encode("utf-8")
+        return serialize(value).encode("utf-8")
     except (TypeError, ValueError, UnicodeEncodeError):
         raise ValueError("CANONICAL_ENCODING_INVALID")
+
+
+def is_array_index(key):
+    if not key or not key.isascii() or not key.isdecimal():
+        return False
+    if len(key) > 1 and key[0] == "0":
+        return False
+    value = int(key)
+    return value < 0xFFFFFFFF and str(value) == key
 
 
 def same_json(left, right):
@@ -63,7 +151,7 @@ def load(path):
         raw = source.read(1_048_577)
     require(len(raw) <= 1_048_576, "INPUT_SIZE")
     value = json.loads(raw.decode("utf-8"), object_pairs_hook=object_pairs,
-                       parse_float=lambda _value: (_ for _ in ()).throw(ValueError("FLOAT_UNSUPPORTED")),
+                       parse_float=parse_js_number, parse_int=parse_js_number,
                        parse_constant=lambda _value: (_ for _ in ()).throw(ValueError("NUMBER_UNSUPPORTED")))
     canonical_json(value)
     return value
