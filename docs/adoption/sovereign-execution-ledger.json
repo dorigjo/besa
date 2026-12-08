@@ -421,6 +421,46 @@
       "#72 GHSA-c859-jr93-m5j4 minimatch, development-only via @n8n/eslint-plugin-community-nodes@1.5.0 -> @typescript-eslint/typescript-estree@8.70.0 -> minimatch@10.2.6",
       "#69 GHSA-g3hv-75wg-m249 minimatch, development-only via the same dependency path"
     ],
-    "remediationAssessment": "The two open minimatch findings remain in the n8n development lockfile. A tested TypeScript-ESLint 8.74.0 override did not update the exact nested parser lock entry: npm ci retained typescript-estree 8.70.0 with minimatch 10.2.6 and reported the override as invalid. The candidate is not a remediation and was not committed. Downgrading the n8n community lint plugin would remove newer rules; no safe compatible upstream fix has been established. Root and n8n production audits were previously reported at zero findings; development/build/CI exposure remains and the OMEGA criteria are not complete."
+    "currentSecurityReassessment": {
+      "observedAt": "2026-12-08",
+      "mainCommit": "f13bb6e68c8ea51586c4672b113c7e328f96d35b",
+      "dependabotOpenAlerts": [
+        {"number": 69, "advisory": "GHSA-g3hv-75wg-m249", "package": "minimatch", "severity": "moderate"},
+        {"number": 72, "advisory": "GHSA-c859-jr93-m5j4", "package": "minimatch", "severity": "moderate"}
+      ],
+      "npmAudit": {
+        "package": "n8n-nodes-besa",
+        "fullAuditExitCode": 1,
+        "aggregateFindings": {"critical": 0, "high": 4, "moderate": 3, "low": 0, "total": 7},
+        "uniqueUnderlyingAdvisories": 3,
+        "productionAuditExitCode": 0,
+        "productionFindings": 0,
+        "tls": "Used NODE_OPTIONS=--use-system-ca; strict SSL remained enabled."
+      },
+      "minimatch": {
+        "dependencyPath": "@n8n/eslint-plugin-community-nodes@1.5.0 -> @typescript-eslint/typescript-estree@8.70.0 -> nested minimatch@10.2.6",
+        "advisories": [
+          {"id": "GHSA-g3hv-75wg-m249", "source": "https://github.com/advisories/GHSA-g3hv-75wg-m249", "affected": ">=7.0.0 <11.0.1", "patched": "11.0.1", "impact": "CPU/memory denial of service when an attacker controls a glob pattern and the vulnerable preprocessing path is used."},
+          {"id": "GHSA-c859-jr93-m5j4", "source": "https://github.com/advisories/GHSA-c859-jr93-m5j4", "affected": ">=7.4.0 <=11.0.7", "patched": "11.0.8", "impact": "minimatch.escape() may fail to preserve literal matching for special input."}
+        ],
+        "registryCheck": "@n8n/eslint-plugin-community-nodes latest remains 1.5.0 and pins typescript-estree/utils 8.70.0; npm registry latest typescript-estree was 8.75.0 and minimatch was 11.0.11 on 2026-12-08.",
+        "exposure": "Development/build/CI only in the n8n package dependency graph; the n8n production audit returned zero findings. No BESA published runtime path to attacker-controlled minimatch patterns was established in this review. CI/tooling availability and pattern-matching correctness remain conditional risks."
+      },
+      "zod": {
+        "advisory": "GHSA-mrhx-c7xc-m3w5",
+        "source": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+        "patchedVersion": "4.6.6",
+        "lockedPath": "n8n-workflow@2.50.5 -> @n8n/expression-runtime@0.41.4 -> zod@3.25.76",
+        "exposure": "Development/build/CI only in this n8n package lockfile; no production dependency finding was reported.",
+        "remediation": "No compatible upstream release was present in the locked dependency path during this check."
+      },
+      "overrideExperiment": {
+        "change": "Temporarily forced the n8n lint plugin's TypeScript-ESLint packages to 8.74.0 in an isolated worktree.",
+        "result": "Clean npm ci honored the override and resolved minimatch 11.0.10, but npm run lint failed because the n8n community-node lint rule explicitly forbids overrides/resolutions in this package.",
+        "disposition": "Rejected; no lint rule was weakened and no override was committed."
+      },
+      "omegaStatus": "INCOMPLETE; upstream-compatible n8n lint-plugin and Zod dependency releases are required for clean remediation without violating package lint policy or compatibility."
+    },
+    "remediationAssessment": "Fresh 2026-12-08 evidence: the n8n package has two open moderate Dependabot minimatch alerts and seven aggregate npm audit entries representing three advisories; its production audit has zero findings. An isolated TypeScript-ESLint 8.74.0 override did update the parser and patched minimatch to 11.0.10, but the package's mandatory n8n linter rejected the forbidden overrides/resolutions field. Zod remains pinned at 3.25.76 in the locked n8n workflow/expression-runtime dependency path, while the advisory is patched only at 4.6.6+. No safe, compatible in-repository remediation was found; do not mark OMEGA complete."
   }
 }
