@@ -17,7 +17,7 @@
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node dist/tests/run.js && node --test scripts/bounded-process.test.mjs scripts/credential-isolation.test.mjs scripts/external-evaluation.test.mjs scripts/regulatory-e2e.test.mjs",
-    "conformance": "npm run build && node scripts/generate-regulatory-v2-vector.mjs --check && node --test dist/tests/golden.test.js dist/tests/conformance-v11.test.js dist/tests/conformance-v12.test.js dist/tests/json-boundary.test.js && npm run test:regulatory:independent",
+    "conformance": "npm run build && node scripts/generate-regulatory-v2-vector.mjs --check && node scripts/generate-regulatory-v2-framework-vectors.mjs --check && node --test dist/tests/golden.test.js dist/tests/conformance-v11.test.js dist/tests/conformance-v12.test.js dist/tests/json-boundary.test.js && npm run test:regulatory:independent",
     "test:regulatory:independent": "python -B conformance/test_regulatory_v2.py",
     "demo": "npm run build && node dist/demo.js",
     "demo:receiver": "npm run build && node examples/cross-operator-proof.mjs",
@@ -141,6 +141,7 @@
     "conformance/pre-execution-v1.json",
     "conformance/json-boundary-v1.json",
     "conformance/regulatory-v2-approval.json",
+    "conformance/regulatory-v2-frameworks.json",
     "conformance/verify_regulatory_v2.py",
     "conformance/check_pre_execution_v1.py"
   ],

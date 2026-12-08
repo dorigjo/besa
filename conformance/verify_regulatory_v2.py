@@ -275,6 +275,14 @@ def verify_bundle(openssl, bundle):
     expected = bundle["expected"]
     require(request["action"] == action, "REQUEST_ACTION_MISMATCH")
     require(request["audience"] == expected["audience"], "AUDIENCE_MISMATCH")
+    require(action.get("requestHash") == digest("besa:request:v1", request.get("parameters")) and
+            action.get("contextHash") == digest("besa:request:v1", request.get("context")),
+            "ACTION_REQUEST_BINDING_MISMATCH")
+    constraints = action.get("constraints")
+    parameters = request.get("parameters")
+    require(isinstance(constraints, dict) and isinstance(parameters, dict) and
+            all(key in parameters and same_json(value, parameters[key]) for key, value in constraints.items()),
+            "ACTION_CONSTRAINTS_MISMATCH")
     request_digest = digest("besa:pre-execution-request:v1", request)
     evaluation = evidence["evaluation"]
     issuer_id = signed(openssl, evidence, "besa:regulatory-evidence-v2", "issuerPublicKey")

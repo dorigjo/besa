@@ -12,6 +12,7 @@ from verify_regulatory_v2 import canonical_json, load, parse_js_number, verify_b
 
 ROOT = Path(__file__).parent
 VECTOR = load(ROOT / "regulatory-v2-approval.json")
+FRAMEWORKS = load(ROOT / "regulatory-v2-frameworks.json")
 BOUNDARY = json.loads((ROOT / "json-boundary-v1.json").read_text(encoding="utf-8"))
 OPENSSL = os.environ.get("BESA_OPENSSL") or shutil.which("openssl") or str(
     Path("C:/Program Files/Git/usr/bin/openssl.exe"))
@@ -70,6 +71,38 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
             "externalEffectVerified": False,
         })
 
+    def test_signed_policy_evidence_vectors_verify_independently_for_all_frameworks(self):
+        expected_frameworks = ["DORA", "PSD2", "EU_AI_ACT", "NIS2_BSIG", "GDPR"]
+        self.assertEqual(FRAMEWORKS["format"], "besa-regulatory-framework-vectors-v1")
+        self.assertEqual([case["expected"]["framework"] for case in FRAMEWORKS["cases"]], expected_frameworks)
+        self.assertIn("not authority/delegation validation", FRAMEWORKS["scope"])
+        for case in FRAMEWORKS["cases"]:
+            with self.subTest(framework=case["expected"]["framework"]):
+                self.assertEqual(verify_bundle(OPENSSL, case), {
+                    "valid": True,
+                    "scope": "regulatory-evidence-v2",
+                    "outcome": "REQUIRE_APPROVAL",
+                    "authorizedNow": False,
+                    "legalComplianceVerified": False,
+                    "externalEffectVerified": False,
+                })
+
+    def test_framework_vectors_reject_policy_and_parameter_substitution(self):
+        for original in FRAMEWORKS["cases"]:
+            framework = original["expected"]["framework"]
+            changed = deepcopy(original)
+            changed["policy"]["rules"][0]["outcome"] = "ALLOW"
+            with self.subTest(framework=framework, mutation="policy"), \
+                    self.assertRaisesRegex(ValueError, "POLICY_EVALUATION_MISMATCH|EVIDENCE_SEMANTICS_MISMATCH"):
+                verify_bundle(OPENSSL, changed)
+
+            changed = deepcopy(original)
+            first = next(iter(changed["request"]["parameters"]))
+            changed["request"]["parameters"][first] = "substituted-value"
+            with self.subTest(framework=framework, mutation="parameters"), \
+                    self.assertRaisesRegex(ValueError, "ACTION_REQUEST_BINDING_MISMATCH"):
+                verify_bundle(OPENSSL, changed)
+
     def test_tampered_signature_and_cross_tenant_replay_fail_closed(self):
         changed = deepcopy(VECTOR)
         changed["evidence"]["signature"] = "A" * 88
@@ -79,6 +112,25 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
         changed = deepcopy(VECTOR)
         changed["expected"]["tenantId"] = "tenant:other"
         with self.assertRaisesRegex(ValueError, "EVIDENCE_BINDING_MISMATCH"):
+            verify_bundle(OPENSSL, changed)
+
+    def test_action_request_context_and_constraints_are_bound(self):
+        for field in ("requestHash", "contextHash"):
+            changed = deepcopy(VECTOR)
+            changed["action"][field] = "f" * 64
+            changed["request"]["action"][field] = "f" * 64
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "ACTION_REQUEST_BINDING_MISMATCH"):
+                verify_bundle(OPENSSL, changed)
+
+        changed = deepcopy(VECTOR)
+        changed["request"]["parameters"]["commit"] = "substituted-commit"
+        with self.assertRaisesRegex(ValueError, "ACTION_REQUEST_BINDING_MISMATCH"):
+            verify_bundle(OPENSSL, changed)
+
+        changed = deepcopy(VECTOR)
+        changed["action"]["constraints"]["commit"] = "substituted-commit"
+        changed["request"]["action"]["constraints"]["commit"] = "substituted-commit"
+        with self.assertRaisesRegex(ValueError, "ACTION_CONSTRAINTS_MISMATCH"):
             verify_bundle(OPENSSL, changed)
 
     def test_action_policy_catalog_approval_and_expiry_substitution_fail(self):

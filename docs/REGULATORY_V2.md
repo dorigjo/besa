@@ -38,9 +38,9 @@ This delivery does not provide complete framework packs or compliance automation
 
 Legal review, external evidence, organizational controls, production operation and customer acceptance remain separate requirements. Do not use this module as a conformity assessment or represent its outputs as proof of compliance.
 
-## Independent frozen vector
+## Independent frozen vectors
 
-`conformance/regulatory-v2-approval.json` is a synthetic, deterministic vector for a narrow evidence-verification profile. The standalone Python verifier recomputes policy composition and checks the signed evidence, receiver trust anchor, tenant, audience, executor, exact request/action binding, validity interval, catalog and policy digests, and approval signatures/roles/quorum. It reports `authorizedNow: false` by design: offline historical evidence verification is not a live admission decision. Its `legalComplianceVerified` and `externalEffectVerified` fields are also always false. The Python parser/canonicalizer matches every frozen JSON-boundary vector, including ECMAScript binary64 and JavaScript key ordering, and a deterministic 20,000-value differential run against Node.js was performed. This is not a general Python SDK or proof for arbitrary inputs and schemas.
+`conformance/regulatory-v2-approval.json` is a synthetic, deterministic vector for a narrow evidence-verification profile. `conformance/regulatory-v2-frameworks.json` adds one independent evidence vector for DORA, PSD2, EU AI Act, NIS2+BSIG and GDPR policy profiles. The standalone Python/OpenSSL verifier recomputes policy composition and checks signatures, trust anchors, tenant, audience, executor, exact action/request/parameter/context binding, validity interval, catalog and policy digests, and approval signatures/roles/quorum. These vectors do not verify identity-provider authority or delegation chains, payment-provider SCA evidence, GDPR privacy-context semantics, legal applicability, actual protected-handler execution, or an external effect; those boundaries are separately covered only where documented by the TypeScript runtime tests and synthetic runner. It reports `authorizedNow: false` by design: offline historical evidence verification is not a live admission decision. `legalComplianceVerified` and `externalEffectVerified` are always false. The Python parser/canonicalizer matches every frozen JSON-boundary vector, including ECMAScript binary64 and JavaScript key ordering, and a deterministic 20,000-value differential run against Node.js was performed. This is not a general Python SDK or proof for arbitrary inputs and schemas.
 
 The fixture signing keys are fixed test-only material in `scripts/generate-regulatory-v2-vector.mjs`; that generator is deliberately excluded from the npm package. Never reuse these keys. To verify the vector independently with Python and OpenSSL:
 
@@ -48,7 +48,7 @@ The fixture signing keys are fixed test-only material in `scripts/generate-regul
 npm run conformance
 ```
 
-The conformance command checks that the fixture has not drifted, runs the existing V1 vectors, then runs the Python/OpenSSL positive and mutation tests. The shipped conformance files include the vector, verifier and its V1 OpenSSL helper; they do not include the test-key generator.
+The conformance command checks that both fixture sets have not drifted, runs the existing V1 vectors, then runs the Python/OpenSSL positive and mutation tests. The shipped conformance files include both vector sets, the verifier and its V1 OpenSSL helper; they do not include either test-key generator.
 
 ## Local API and tests
 

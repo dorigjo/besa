@@ -93,6 +93,7 @@ const REQUIRED_PATHS = [
   "conformance/pre-execution-v1.json",
   "conformance/json-boundary-v1.json",
   "conformance/regulatory-v2-approval.json",
+  "conformance/regulatory-v2-frameworks.json",
   "conformance/verify_regulatory_v2.py",
   "conformance/check_pre_execution_v1.py",
 ];
