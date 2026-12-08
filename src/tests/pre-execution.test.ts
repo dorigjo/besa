@@ -406,6 +406,59 @@ test("regulatory evaluation composes restrictively and fails closed across polic
     controlIds: ["GDPR-2016-679-ART25"] }] }), false);
 });
 
+test("receiver-owned regulatory applicability is time-bounded and never authorizes on its own", () => {
+  const action = fixture().input.request.action;
+  const controlId = "AI-ACT-2024-1689-ART14-4-D";
+  const profile = {
+    profileId: "ai-annex-iii",
+    framework: "EU_AI_ACT" as const,
+    jurisdiction: "EU",
+    entityCategory: "high-risk-ai-annex-iii",
+    controlIds: [controlId],
+    applicability: {
+      determination: "APPLICABLE" as const,
+      assessedAt: NOW.toISOString(),
+      validFrom: "2027-12-02T00:00:00.000Z",
+      validUntil: "2028-12-02T00:00:00.000Z",
+      assessmentReference: "legal-review:ai-annex-iii",
+      evidenceReferences: ["classification:synthetic-annex-iii"],
+    },
+  };
+  const rule = { ruleId: "ai-approval", controlId, tools: [action.tool],
+    operations: [action.operation], resources: [action.resource], outcome: "ALLOW" as const,
+    required: true, approvalRoles: [], minApprovers: 0, separationFromAgent: false };
+  const policy = { version: 2 as const, policyId: "ai-applicability-test", effectiveFrom: BEFORE,
+    expiresAt: null, profiles: [profile], rules: [rule] };
+
+  const before = evaluateRegulatoryPolicyV2(action, policy, new Date("2027-12-01T23:59:59.999Z"));
+  assert.equal(before.outcome, "INDETERMINATE");
+  assert.equal(before.controls[0]?.reasonCode, "REGULATORY_APPLICABILITY_OUTSIDE_VALIDITY");
+  assert.equal(evaluateRegulatoryPolicyV2(action, policy, new Date(profile.applicability.validFrom)).outcome, "ALLOW");
+  assert.equal(evaluateRegulatoryPolicyV2(action, policy, new Date(profile.applicability.validUntil)).outcome,
+    "INDETERMINATE");
+
+  const notApplicable = { ...policy, profiles: [{ ...profile,
+    applicability: { ...profile.applicability, determination: "NOT_APPLICABLE" as const,
+      validFrom: BEFORE, validUntil: EXPIRY } }] };
+  const notApplicableResult = evaluateRegulatoryPolicyV2(action, notApplicable, NOW);
+  assert.equal(notApplicableResult.outcome, "NOT_APPLICABLE");
+  assert.equal(notApplicableResult.controls[0]?.required, false);
+
+  const undetermined = { ...policy, profiles: [{ ...profile,
+    applicability: { ...profile.applicability, determination: "INDETERMINATE" as const,
+      validFrom: BEFORE, validUntil: EXPIRY } }] };
+  assert.equal(evaluateRegulatoryPolicyV2(action, undetermined, NOW).outcome, "INDETERMINATE");
+
+  const conflicting = { ...policy, profiles: [profile, { ...profile, profileId: "ai-annex-iii-conflict",
+    applicability: { ...profile.applicability, determination: "NOT_APPLICABLE" as const,
+      validFrom: BEFORE, validUntil: EXPIRY } }] };
+  assert.equal(evaluateRegulatoryPolicyV2(action, conflicting, NOW).outcome, "INDETERMINATE");
+
+  const malformed = { ...policy, profiles: [{ ...profile,
+    applicability: { ...profile.applicability, evidenceReferences: [] } }] };
+  assert.equal(validateRegulatoryPolicyBundleV2(malformed), false);
+});
+
 test("PSD2 provider evidence binds exact payment parameters, receiver, tenant and trusted provider", () => {
   const f = fixture();
   const provider = generateKeyPair();
@@ -499,7 +552,10 @@ test("explicit PSD2 NOT_APPLICABLE skips payment evidence but still requires BES
   const f = fixture();
   const regulatoryPolicy = { version: 2 as const, policyId: "psd2-not-applicable-reference", effectiveFrom: BEFORE,
     expiresAt: null, profiles: [{ profileId: "psd2-psp", framework: "PSD2" as const, jurisdiction: "EU",
-      entityCategory: "payment-service-provider", controlIds: ["PSD2-2015-2366-ART97-2"] }],
+      entityCategory: "payment-service-provider", controlIds: ["PSD2-2015-2366-ART97-2"],
+      applicability: { determination: "NOT_APPLICABLE" as const, assessedAt: NOW.toISOString(),
+        validFrom: BEFORE, validUntil: EXPIRY, assessmentReference: "scope-review:synthetic",
+        evidenceReferences: ["scope-evidence:synthetic"] } }],
     rules: [{ ruleId: "non-payment-action", controlId: "PSD2-2015-2366-ART97-2", tools: ["deployment.release"],
       operations: ["deploy"], resources: ["environment:staging"], outcome: "NOT_APPLICABLE" as const,
       required: false, approvalRoles: [], minApprovers: 0, separationFromAgent: false }] };

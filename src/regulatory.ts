@@ -63,6 +63,16 @@ export interface RegulatoryProfileV2 {
   jurisdiction: string;
   entityCategory: string;
   controlIds: string[];
+  applicability?: RegulatoryApplicabilityV2;
+}
+
+export interface RegulatoryApplicabilityV2 {
+  determination: "APPLICABLE" | "NOT_APPLICABLE" | "INDETERMINATE";
+  assessedAt: string;
+  validFrom: string;
+  validUntil: string;
+  assessmentReference: string;
+  evidenceReferences: string[];
 }
 
 export interface RegulatoryRuleV2 {
@@ -200,7 +210,7 @@ export function validateRegulatoryPolicyBundleV2(value: unknown): value is Regul
       !Array.isArray(bundle.rules) || bundle.rules.length > 512) return false;
   const profileIds: string[] = [];
   for (const profile of bundle.profiles) {
-    if (!isObject(profile) || !fields(profile, ["profileId", "framework", "jurisdiction", "entityCategory", "controlIds"]) ||
+    if (!isObject(profile) || !fields(profile, ["profileId", "framework", "jurisdiction", "entityCategory", "controlIds", "applicability"]) ||
         typeof profile.profileId !== "string" || !NAME.test(profile.profileId) ||
         !["DORA", "PSD2", "EU_AI_ACT", "NIS2", "BSIG", "GDPR"].includes(profile.framework) ||
         typeof profile.jurisdiction !== "string" || !TEXT.test(profile.jurisdiction) ||
@@ -208,6 +218,20 @@ export function validateRegulatoryPolicyBundleV2(value: unknown): value is Regul
         !Array.isArray(profile.controlIds) || profile.controlIds.length < 1 || profile.controlIds.length > 128 ||
         profile.controlIds.some((id) => typeof id !== "string" || CONTROL_BY_ID.get(id)?.framework !== profile.framework) ||
         new Set(profile.controlIds).size !== profile.controlIds.length) return false;
+    if (profile.applicability !== undefined) {
+      const applicability = profile.applicability;
+      if (!isObject(applicability) || !fields(applicability,
+        ["determination", "assessedAt", "validFrom", "validUntil", "assessmentReference", "evidenceReferences"]) ||
+          !["APPLICABLE", "NOT_APPLICABLE", "INDETERMINATE"].includes(applicability.determination) ||
+          !iso(applicability.assessedAt) || !iso(applicability.validFrom) || !iso(applicability.validUntil) ||
+          Date.parse(applicability.validUntil) <= Date.parse(applicability.validFrom) ||
+          Date.parse(applicability.assessedAt) > Date.parse(applicability.validUntil) ||
+          typeof applicability.assessmentReference !== "string" || !NAME.test(applicability.assessmentReference) ||
+          !Array.isArray(applicability.evidenceReferences) || applicability.evidenceReferences.length < 1 ||
+          applicability.evidenceReferences.length > 16 ||
+          applicability.evidenceReferences.some((reference) => typeof reference !== "string" || !NAME.test(reference)) ||
+          new Set(applicability.evidenceReferences).size !== applicability.evidenceReferences.length) return false;
+    }
     profileIds.push(profile.profileId);
   }
   if (new Set(profileIds).size !== profileIds.length) return false;
@@ -265,9 +289,46 @@ export function evaluateRegulatoryPolicyV2(
       evaluatedAt: at.toISOString(), outcome: "INDETERMINATE", reasonCode: "REGULATORY_POLICY_NOT_CURRENT",
       profiles: bundle.profiles.map((profile) => profile.profileId).sort(), controls: [] };
   }
-  const selected = new Set(bundle.profiles.flatMap((profile) => profile.controlIds));
+  const selected = new Map<string, RegulatoryProfileV2[]>();
+  for (const profile of bundle.profiles) {
+    for (const controlId of profile.controlIds) {
+      const profiles = selected.get(controlId) ?? [];
+      profiles.push(profile);
+      selected.set(controlId, profiles);
+    }
+  }
   const results: RegulatoryControlResultV2[] = [];
-  for (const controlId of [...selected].sort()) {
+  for (const controlId of [...selected.keys()].sort()) {
+    const profiles = selected.get(controlId)!;
+    const scoped = profiles.filter((profile) => profile.applicability !== undefined);
+    if (scoped.length > 0) {
+      const statuses = new Set(scoped.map((profile) => profile.applicability!.determination));
+      const validityFailed = scoped.some((profile) => {
+        const applicability = profile.applicability!;
+        return Date.parse(applicability.assessedAt) > at.getTime() ||
+          Date.parse(applicability.validFrom) > at.getTime() || Date.parse(applicability.validUntil) <= at.getTime();
+      });
+      if (scoped.length !== profiles.length || statuses.size !== 1 || validityFailed) {
+        results.push({ controlId, ruleId: null, outcome: "INDETERMINATE",
+          reasonCode: scoped.length !== profiles.length || statuses.size !== 1
+            ? "REGULATORY_APPLICABILITY_CONTEXT_CONFLICT" : "REGULATORY_APPLICABILITY_OUTSIDE_VALIDITY",
+          required: true, approvalRoles: [], minApprovers: 0, separationFromAgent: false });
+        continue;
+      }
+      const determination = scoped[0]!.applicability!.determination;
+      if (determination === "INDETERMINATE") {
+        results.push({ controlId, ruleId: null, outcome: "INDETERMINATE",
+          reasonCode: "REGULATORY_APPLICABILITY_UNDETERMINED", required: true,
+          approvalRoles: [], minApprovers: 0, separationFromAgent: false });
+        continue;
+      }
+      if (determination === "NOT_APPLICABLE") {
+        results.push({ controlId, ruleId: null, outcome: "NOT_APPLICABLE",
+          reasonCode: "REGULATORY_OPERATOR_DETERMINED_NOT_APPLICABLE", required: false,
+          approvalRoles: [], minApprovers: 0, separationFromAgent: false });
+        continue;
+      }
+    }
     const catalog = CONTROL_BY_ID.get(controlId);
     if (!catalog || Date.parse(catalog.appliesFrom) > at.getTime() ||
         (catalog.expiresAt && Date.parse(catalog.expiresAt) <= at.getTime())) {
