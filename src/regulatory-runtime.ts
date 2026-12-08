@@ -19,7 +19,8 @@ import {
   hashPaymentIntentV2, hashPaymentProviderEvidenceV2, validateTrustedPaymentProvidersV2,
   verifyPaymentAuthorizationV2, type PaymentAuthorizationV2, type TrustedPaymentProviderV2,
 } from "./regulatory-payment.js";
-import { validatePrivacyActionContextV2 } from "./regulatory-privacy.js";
+import { hashPrivacyReferencePolicyV2, matchesPrivacyReferencePolicyV2, validatePrivacyActionContextV2,
+  validatePrivacyReferencePolicyV2, type PrivacyReferencePolicyV2 } from "./regulatory-privacy.js";
 
 const BINDING_KEY = "besaRegulatoryV2";
 
@@ -32,6 +33,7 @@ export interface RegulatoryPreExecutionConfig extends PreExecutionRuntimeConfig 
   trustedApprovers: TrustedApproverBindingV2[];
   paymentProviderTrustStore?: TrustStore;
   trustedPaymentProviders?: TrustedPaymentProviderV2[];
+  privacyReferencePolicy?: PrivacyReferencePolicyV2;
 }
 
 export interface RegulatoryPreExecutionInput extends PreExecutionAdmissionInput {
@@ -44,6 +46,9 @@ function expectedBinding(config: RegulatoryPreExecutionConfig): Record<string, u
   return {
     version: 2,
     policyDigest: hashRegulatoryPolicyBundleV2(config.regulatoryPolicy),
+    ...(config.privacyReferencePolicy === undefined ? {} : {
+      privacyReferencePolicyDigest: hashPrivacyReferencePolicyV2(config.privacyReferencePolicy),
+    }),
   };
 }
 
@@ -80,6 +85,13 @@ function assertRegulatory(input: RegulatoryPreExecutionInput, config: Regulatory
   if (privacyControls.length > 0 && !validatePrivacyActionContextV2(privacyContext, {
     action: input.request.action, tenantId: config.regulatoryTenantId, controlIds: privacyControls,
   })) throw new BesaAdmissionError("PRIVACY_ACTION_CONTEXT_REQUIRED_OR_INVALID");
+  if (privacyControls.length > 0 && !config.privacyReferencePolicy) {
+    throw new BesaAdmissionError("PRIVACY_REFERENCE_POLICY_REQUIRED");
+  }
+  if (privacyControls.length > 0 && config.privacyReferencePolicy &&
+      !matchesPrivacyReferencePolicyV2(privacyContext, input.request.action, config.privacyReferencePolicy, {
+        tenantId: config.regulatoryTenantId, controlIds: privacyControls,
+      })) throw new BesaAdmissionError("PRIVACY_REFERENCE_POLICY_REJECTED");
   if (privacyControls.length === 0 && privacyContext !== undefined) {
     throw new BesaAdmissionError("PRIVACY_ACTION_CONTEXT_WITHOUT_GDPR_RULE");
   }
@@ -132,6 +144,7 @@ export function withRegulatoryPreExecutionAdmission<TResult>(
 ): (input: RegulatoryPreExecutionInput) => Promise<BesaExecutionResult<TResult> & { receipt: PreExecutionAdmissionReceiptV1 }> {
   if (!config || !validateRegulatoryPolicyBundleV2(config.regulatoryPolicy) ||
       !validateTrustStore(config.regulatoryTrustStore).ok || !Array.isArray(config.trustedApprovers) ||
+      (config.privacyReferencePolicy !== undefined && !validatePrivacyReferencePolicyV2(config.privacyReferencePolicy)) ||
       typeof config.regulatoryTenantId !== "string" || config.regulatoryTenantId.length === 0 ||
       typeof config.regulatoryIssuerId !== "string" || config.regulatoryIssuerId.length === 0 ||
       !/^[a-f0-9]{64}$/.test(config.regulatoryIssuerPublicKeyId) ||
@@ -164,6 +177,7 @@ export function withRegulatoryPreExecutionAdmission<TResult>(
     regulatoryPolicy: snapshotJson(config.regulatoryPolicy),
     regulatoryTrustStore: snapshotJson(config.regulatoryTrustStore),
     trustedApprovers: snapshotJson(config.trustedApprovers),
+    ...(config.privacyReferencePolicy ? { privacyReferencePolicy: snapshotJson(config.privacyReferencePolicy) } : {}),
     ...(config.paymentProviderTrustStore ? { paymentProviderTrustStore: snapshotJson(config.paymentProviderTrustStore) } : {}),
     ...(config.trustedPaymentProviders ? { trustedPaymentProviders: snapshotJson(config.trustedPaymentProviders) } : {}),
   };

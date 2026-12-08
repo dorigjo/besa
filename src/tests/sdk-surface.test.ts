@@ -147,6 +147,9 @@ const FROZEN_SDK_SURFACE = [
   "validateTrustedPaymentProvidersV2",
   "verifyPaymentAuthorizationV2",
   "hashPrivacyResourceReferenceV2",
+  "hashPrivacyReferencePolicyV2",
+  "matchesPrivacyReferencePolicyV2",
+  "validatePrivacyReferencePolicyV2",
   "validatePrivacyActionContextV2",
 ];
 

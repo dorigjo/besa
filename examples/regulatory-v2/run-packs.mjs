@@ -234,6 +234,20 @@ async function runPack(pack) {
     regulatoryIssuerId: "receiver:regulatory",
     regulatoryIssuerPublicKeyId: publicKeyId(issuer.publicKeyDer),
     trustedApprovers,
+    ...(privacyContext ? { privacyReferencePolicy: {
+      version: 2,
+      policyId: "synthetic-gdpr-reference-allowlist",
+      rules: [{ ruleId: "synthetic-gdpr-action", tools: [action.tool], operations: [action.operation],
+        resources: [action.resource], purposeReferences: [privacyContext.purposeReference],
+        lawfulBasisReferences: [privacyContext.lawfulBasisReference],
+        retentionPolicyReferences: [privacyContext.retentionPolicyReference],
+        dataCategories: [...privacyContext.dataCategories],
+        recipientReferences: privacyContext.recipientReference === null ? [] : [privacyContext.recipientReference],
+        automatedDecisionReferences: privacyContext.automatedDecisionReference === null ? [] :
+          [privacyContext.automatedDecisionReference],
+        oversightPolicyReferences: privacyContext.oversightPolicyReference === null ? [] :
+          [privacyContext.oversightPolicyReference] }],
+    } } : {}),
     ...(provider ? {
       paymentProviderTrustStore: addTrustAnchor(emptyTrustStore(), provider.publicKeyDer, NOT_BEFORE),
       trustedPaymentProviders: [{ providerId: "psp:synthetic", publicKeyIds: [publicKeyId(provider.publicKeyDer)] }],

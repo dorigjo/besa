@@ -7,7 +7,8 @@ import {
   createHumanApprovalV2, createRegulatoryEvidenceV2, evaluateRegulatoryPolicyV2,
   createPaymentProviderEvidenceV2, hashPaymentActionBindingV2, hashPaymentIntentV2,
   hashPaymentProviderEvidenceV2, verifyPaymentAuthorizationV2,
-  hashPrivacyResourceReferenceV2, validatePrivacyActionContextV2,
+  hashPrivacyResourceReferenceV2, hashPrivacyReferencePolicyV2, matchesPrivacyReferencePolicyV2,
+  validatePrivacyActionContextV2, validatePrivacyReferencePolicyV2,
   REGULATORY_CONTROL_CATALOG_V2,
   regulatoryControlCatalogDigestV2,
   hashActionClassificationPolicy, hashActionPolicy, hashAuthorityAssertion, hashDelegation,
@@ -638,6 +639,20 @@ test("GDPR action context is reference-only, exact-resource-bound and enforced b
     { action, tenantId, controlIds: ["GDPR-2016-679-ART9"] }), false);
   assert.equal(validatePrivacyActionContextV2({ ...privacyContext, dataCategories: ["health"] },
     { action, tenantId, controlIds: ["GDPR-2016-679-ART9"] }), true);
+  const privacyReferencePolicy = { version: 2 as const, policyId: "privacy-refs-v2", rules: [{
+    ruleId: "support-export", tools: [action.tool], operations: ["export" as const], resources: [resource],
+    purposeReferences: ["purpose:support-case"], lawfulBasisReferences: ["basis:controller-review"],
+    retentionPolicyReferences: ["retention:30-days"], dataCategories: ["personal" as const],
+    recipientReferences: ["recipient:internal-audit"], automatedDecisionReferences: [], oversightPolicyReferences: [],
+  }] };
+  assert.equal(validatePrivacyReferencePolicyV2(privacyReferencePolicy), true);
+  assert.match(hashPrivacyReferencePolicyV2(privacyReferencePolicy), /^[a-f0-9]{64}$/);
+  assert.equal(matchesPrivacyReferencePolicyV2(privacyContext, action, privacyReferencePolicy, {
+    tenantId, controlIds: ["GDPR-2016-679-ART25"],
+  }), true);
+  assert.equal(matchesPrivacyReferencePolicyV2({ ...privacyContext, purposeReference: "purpose:unapproved" },
+    action, privacyReferencePolicy, { tenantId, controlIds: ["GDPR-2016-679-ART25"] }), false);
+  assert.equal(validatePrivacyReferencePolicyV2({ ...privacyReferencePolicy, unexpected: true }), false);
   assert.equal(validatePrivacyActionContextV2({ ...privacyContext, operation: "automated-decision",
     automatedDecisionReference: "decision:synthetic" },
     { action: { ...action, operation: "automated-decision" }, tenantId, controlIds: ["GDPR-2016-679-ART22"] }), true);
@@ -664,7 +679,7 @@ test("GDPR action context is reference-only, exact-resource-bound and enforced b
       approvalRoles: [], minApprovers: 0, separationFromAgent: false }] };
   const config = { ...runtime, regulatoryPolicy, regulatoryTrustStore: f.admissionConfig.trustStore,
     regulatoryTenantId: tenantId, regulatoryIssuerId: "regulatory:privacy-receiver",
-    regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), trustedApprovers: [] };
+    regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), trustedApprovers: [], privacyReferencePolicy };
   const bound = bindRegulatoryPolicyToRequest({ request, authority }, config);
   const evaluation = evaluateRegulatoryPolicyV2(bound.request.action, regulatoryPolicy, NOW);
   const regulatoryEvidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request),
@@ -678,6 +693,29 @@ test("GDPR action context is reference-only, exact-resource-bound and enforced b
   const mutatedContext = { ...privacyContext, resourceDigest: "f".repeat(64) };
   await assert.rejects(run({ ...input, request: { ...input.request,
     parameters: { ...params, besaGdprContextV2: mutatedContext } } }));
+  const unapprovedContext = { ...privacyContext, purposeReference: "purpose:unapproved" };
+  const unapprovedParameters = { ...params, besaGdprContextV2: unapprovedContext };
+  const unapprovedRequest = { ...bound.request, parameters: unapprovedParameters,
+    action: { ...bound.request.action, requestHash: hashRequest(unapprovedParameters),
+      constraints: { ...bound.request.action.constraints, besaGdprContextV2: unapprovedContext } } };
+  const unapprovedBound = bindRegulatoryPolicyToRequest({ request: unapprovedRequest, authority }, config);
+  const unapprovedEvaluation = evaluateRegulatoryPolicyV2(unapprovedBound.request.action, regulatoryPolicy, NOW);
+  const unapprovedEvidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(unapprovedBound.request),
+    evaluation: unapprovedEvaluation, tenantId, audience: f.claims.audience, executorId: f.runtime.executorId,
+    issuedAt: NOW.toISOString(), validUntil: EXPIRY, issuerId: config.regulatoryIssuerId }, f.issuer);
+  await assert.rejects(run({ ...unapprovedBound, regulatoryEvidence: unapprovedEvidence, approvals: [] }),
+    (error: unknown) => error instanceof BesaAdmissionError && error.reasonCode === "PRIVACY_REFERENCE_POLICY_REJECTED");
+  const noPrivacyPolicyConfig = { ...config, privacyReferencePolicy: undefined };
+  const noPrivacyPolicyBound = bindRegulatoryPolicyToRequest({ request, authority }, noPrivacyPolicyConfig);
+  const noPrivacyPolicyEvaluation = evaluateRegulatoryPolicyV2(noPrivacyPolicyBound.request.action, regulatoryPolicy, NOW);
+  const noPrivacyPolicyEvidence = createRegulatoryEvidenceV2({
+    requestDigest: hashPreExecutionRequest(noPrivacyPolicyBound.request), evaluation: noPrivacyPolicyEvaluation,
+    tenantId, audience: f.claims.audience, executorId: f.runtime.executorId,
+    issuedAt: NOW.toISOString(), validUntil: EXPIRY, issuerId: config.regulatoryIssuerId,
+  }, f.issuer);
+  await assert.rejects(withRegulatoryPreExecutionAdmission(noPrivacyPolicyConfig, () => { handlerCalls++; })(
+    { ...noPrivacyPolicyBound, regulatoryEvidence: noPrivacyPolicyEvidence, approvals: [] }),
+  (error: unknown) => error instanceof BesaAdmissionError && error.reasonCode === "PRIVACY_REFERENCE_POLICY_REQUIRED");
   assert.equal((await run(input)).result, "executed");
   assert.equal(handlerCalls, 1);
 });
