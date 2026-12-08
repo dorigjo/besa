@@ -43,7 +43,7 @@ const frameworks = [
     resource: "payment:synthetic-01", parameters: { paymentIntentId: "payment:synthetic-01", amountMinor: 1250,
       currency: "EUR", payeeReference: "payee:synthetic" }, scope: "payment:write" },
   { framework: "EU_AI_ACT", jurisdiction: "EU", entityCategory: "synthetic-high-risk-deployer",
-    controls: ["AI-ACT-2024-1689-ART14-4-D", "AI-ACT-2024-1689-ART26-1"], tool: "decision.apply",
+    controls: ["AI-ACT-2024-1689-ART14-4-E-ANNEX-III", "AI-ACT-2024-1689-ART26-ANNEX-III"], tool: "decision.apply",
     operation: "automated-decision", resource: "case:synthetic-01",
     parameters: { caseReference: "case:synthetic-01", oversightReference: "oversight:synthetic" }, scope: "decision:write" },
   { framework: "NIS2_BSIG", jurisdiction: "DE", entityCategory: "synthetic-covered-entity",

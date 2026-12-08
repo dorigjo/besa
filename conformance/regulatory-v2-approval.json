@@ -248,42 +248,202 @@
       "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
     },
     {
-      "controlId": "AI-ACT-2024-1689-ART14-4-D",
+      "controlId": "AI-ACT-2024-1689-ART9-ANNEX-III",
       "framework": "EU_AI_ACT",
-      "regulationId": "EU 2024/1689 as amended by EU 2026/1744",
-      "article": "14(4)(d)",
-      "officialSource": "https://eur-lex.europa.eu/eli/reg/2026/1744/oj",
-      "sourceVersion": "consolidated text 2026-07-27; scope-specific transition",
+      "regulationId": "EU 2024/1689",
+      "article": "9(1)-(2)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27",
+      "sourceVersion": "consolidated text 2026-07-27; amended by EU 2026/1744",
       "appliesFrom": "2027-12-02T00:00:00.000Z",
       "entityCategories": [
-        "high-risk-ai-deployer"
+        "high-risk-ai-provider-annex-iii"
       ],
-      "technicalMapping": "Support an operator-configured stop, override or reject gate before a consequential action.",
+      "technicalMapping": "Bind a receiver policy reference to a specific high-risk action and risk-control version.",
       "externalEvidence": [
-        "AI system risk classification, deployer role and oversight procedure"
+        "Provider role, high-risk classification, risk-management system and Annex III scope"
       ],
       "limitations": [
-        "Annex I systems have a later 2028-08-02 date; applicability is not inferred. A software approval event cannot establish meaningful human oversight or high-risk status."
+        "BESA does not perform the AI risk-management lifecycle or determine high-risk classification."
       ],
       "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
     },
     {
-      "controlId": "AI-ACT-2024-1689-ART26-1",
+      "controlId": "AI-ACT-2024-1689-ART9-ANNEX-I",
       "framework": "EU_AI_ACT",
-      "regulationId": "EU 2024/1689 as amended by EU 2026/1744",
-      "article": "26(1)",
-      "officialSource": "https://eur-lex.europa.eu/eli/reg/2026/1744/oj",
-      "sourceVersion": "consolidated text 2026-07-27; scope-specific transition",
-      "appliesFrom": "2027-12-02T00:00:00.000Z",
+      "regulationId": "EU 2024/1689",
+      "article": "9(1)-(2)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27",
+      "sourceVersion": "consolidated text 2026-07-27; amended by EU 2026/1744",
+      "appliesFrom": "2028-08-02T00:00:00.000Z",
       "entityCategories": [
-        "high-risk-ai-deployer"
+        "high-risk-ai-provider-annex-i"
       ],
-      "technicalMapping": "Bind an operator-controlled use policy to the exact action and evidence record.",
+      "technicalMapping": "Bind a receiver policy reference to a specific high-risk action and risk-control version.",
       "externalEvidence": [
-        "Deployer identity, instructions for use and operational monitoring"
+        "Provider role, high-risk classification, risk-management system and Annex I scope"
       ],
       "limitations": [
-        "Annex I systems have a later 2028-08-02 date; applicability is not inferred. Does not implement the deployer's wider operational obligations."
+        "BESA does not perform the AI risk-management lifecycle or determine high-risk classification."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "AI-ACT-2024-1689-ART12-ANNEX-III",
+      "framework": "EU_AI_ACT",
+      "regulationId": "EU 2024/1689",
+      "article": "12(1)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27",
+      "sourceVersion": "consolidated text 2026-07-27; amended by EU 2026/1744",
+      "appliesFrom": "2027-12-02T00:00:00.000Z",
+      "entityCategories": [
+        "high-risk-ai-provider-annex-iii"
+      ],
+      "technicalMapping": "Bind a configured action to a versioned logging/control reference for traceability.",
+      "externalEvidence": [
+        "Provider role, high-risk classification, logging configuration and record-retention controls"
+      ],
+      "limitations": [
+        "An admission receipt does not implement the provider's logging system or required retention."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "AI-ACT-2024-1689-ART12-ANNEX-I",
+      "framework": "EU_AI_ACT",
+      "regulationId": "EU 2024/1689",
+      "article": "12(1)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27",
+      "sourceVersion": "consolidated text 2026-07-27; amended by EU 2026/1744",
+      "appliesFrom": "2028-08-02T00:00:00.000Z",
+      "entityCategories": [
+        "high-risk-ai-provider-annex-i"
+      ],
+      "technicalMapping": "Bind a configured action to a versioned logging/control reference for traceability.",
+      "externalEvidence": [
+        "Provider role, high-risk classification, logging configuration and record-retention controls"
+      ],
+      "limitations": [
+        "An admission receipt does not implement the provider's logging system or required retention."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "AI-ACT-2024-1689-ART14-4-E-ANNEX-III",
+      "framework": "EU_AI_ACT",
+      "regulationId": "EU 2024/1689",
+      "article": "14(4)(e)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27",
+      "sourceVersion": "consolidated text 2026-07-27; amended by EU 2026/1744",
+      "appliesFrom": "2027-12-02T00:00:00.000Z",
+      "entityCategories": [
+        "high-risk-ai-provider-annex-iii"
+      ],
+      "technicalMapping": "Support an operator-configured intervention or safe-stop boundary for a high-risk AI system.",
+      "externalEvidence": [
+        "Provider role, high-risk classification, deployer oversight assignment and tested safe-stop procedure"
+      ],
+      "limitations": [
+        "BESA authorization is not itself a safe-stop function or meaningful human oversight."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "AI-ACT-2024-1689-ART14-4-E-ANNEX-I",
+      "framework": "EU_AI_ACT",
+      "regulationId": "EU 2024/1689",
+      "article": "14(4)(e)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27",
+      "sourceVersion": "consolidated text 2026-07-27; amended by EU 2026/1744",
+      "appliesFrom": "2028-08-02T00:00:00.000Z",
+      "entityCategories": [
+        "high-risk-ai-provider-annex-i"
+      ],
+      "technicalMapping": "Support an operator-configured intervention or safe-stop boundary for a high-risk AI system.",
+      "externalEvidence": [
+        "Provider role, high-risk classification, deployer oversight assignment and tested safe-stop procedure"
+      ],
+      "limitations": [
+        "BESA authorization is not itself a safe-stop function or meaningful human oversight."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "AI-ACT-2024-1689-ART15-ANNEX-III",
+      "framework": "EU_AI_ACT",
+      "regulationId": "EU 2024/1689",
+      "article": "15(1)-(5)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27",
+      "sourceVersion": "consolidated text 2026-07-27; amended by EU 2026/1744",
+      "appliesFrom": "2027-12-02T00:00:00.000Z",
+      "entityCategories": [
+        "high-risk-ai-provider-annex-iii"
+      ],
+      "technicalMapping": "Bind sensitive operations to a receiver-owned security policy and versioned system-control reference.",
+      "externalEvidence": [
+        "Provider role, high-risk classification, accuracy/robustness/cybersecurity evidence and Annex III scope"
+      ],
+      "limitations": [
+        "BESA does not test or establish system accuracy, robustness or cybersecurity."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "AI-ACT-2024-1689-ART15-ANNEX-I",
+      "framework": "EU_AI_ACT",
+      "regulationId": "EU 2024/1689",
+      "article": "15(1)-(5)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27",
+      "sourceVersion": "consolidated text 2026-07-27; amended by EU 2026/1744",
+      "appliesFrom": "2028-08-02T00:00:00.000Z",
+      "entityCategories": [
+        "high-risk-ai-provider-annex-i"
+      ],
+      "technicalMapping": "Bind sensitive operations to a receiver-owned security policy and versioned system-control reference.",
+      "externalEvidence": [
+        "Provider role, high-risk classification, accuracy/robustness/cybersecurity evidence and Annex I scope"
+      ],
+      "limitations": [
+        "BESA does not test or establish system accuracy, robustness or cybersecurity."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "AI-ACT-2024-1689-ART26-ANNEX-III",
+      "framework": "EU_AI_ACT",
+      "regulationId": "EU 2024/1689",
+      "article": "26(1)-(5)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27",
+      "sourceVersion": "consolidated text 2026-07-27; amended by EU 2026/1744",
+      "appliesFrom": "2027-12-02T00:00:00.000Z",
+      "entityCategories": [
+        "high-risk-ai-deployer-annex-iii"
+      ],
+      "technicalMapping": "Bind an operator-controlled use policy and action evidence to a high-risk deployment context.",
+      "externalEvidence": [
+        "Deployer role, high-risk classification, instructions for use and Annex III scope"
+      ],
+      "limitations": [
+        "BESA does not implement the deployer's wider operational duties or determine high-risk classification."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "AI-ACT-2024-1689-ART26-ANNEX-I",
+      "framework": "EU_AI_ACT",
+      "regulationId": "EU 2024/1689",
+      "article": "26(1)-(5)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27",
+      "sourceVersion": "consolidated text 2026-07-27; amended by EU 2026/1744",
+      "appliesFrom": "2028-08-02T00:00:00.000Z",
+      "entityCategories": [
+        "high-risk-ai-deployer-annex-i"
+      ],
+      "technicalMapping": "Bind an operator-controlled use policy and action evidence to a high-risk deployment context.",
+      "externalEvidence": [
+        "Deployer role, high-risk classification, instructions for use and Annex I scope"
+      ],
+      "limitations": [
+        "BESA does not implement the deployer's wider operational duties or determine high-risk classification."
       ],
       "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
     },
@@ -524,7 +684,7 @@
       "version": 2,
       "policyId": "fixture-dora-change-v1",
       "policyDigest": "2a8c2430e59e48b8ab81d506536aed8f157adcd23c0a77dd979434f72a5ec778",
-      "catalogDigest": "7cd4311364ba8d5094f36150818e44f95145af6013353c73ffe7db44c8e47e9b",
+      "catalogDigest": "f5a1aaaef862d993e4abc253759352d223657469bbe2c8b66566da986a5c070d",
       "actionDigest": "e2633850efe3a47dd607ed193d872f9199b8f3281de4d382ef4b0b987e6a17fc",
       "evaluatedAt": "2026-12-01T11:59:30.000Z",
       "outcome": "REQUIRE_APPROVAL",
@@ -561,7 +721,7 @@
     "issuerPublicKey": "MCowBQYDK2VwAyEAebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=",
     "issuerPublicKeyId": "646d6be49d9f0048f94f67749eca35156eed4f7a7be18e4fc4a94bfd44e300b0",
     "algorithm": "ed25519",
-    "signature": "4sZz/CQ/BM4VD9O02RwwktNeb9p7BlRpPfphWx0OSpdSht5zgG16PaMVU5jse0lrai/rGVOmyF0s8UjoD05qAg=="
+    "signature": "CIbH6+Q6vS1OgTqya08WSES5Cc762vInfxHKgASPPuN3peVKYvzNrswD89SmmivhpbmotGB26S6wSfGFxv+9CA=="
   },
   "trustStore": {
     "version": 1,

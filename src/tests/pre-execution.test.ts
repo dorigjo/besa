@@ -405,7 +405,7 @@ test("regulatory evaluation composes restrictively and fails closed across polic
   assert.equal(evaluateRegulatoryPolicyV2(action, { ...policy, expiresAt: BEFORE }, NOW).outcome,
     "INDETERMINATE");
   assert.equal(evaluateRegulatoryPolicyV2(action, { ...policy, profiles: [{ ...profiles[0],
-    framework: "EU_AI_ACT", controlIds: ["AI-ACT-2024-1689-ART14-4-D"] }], rules: [] }, NOW).outcome,
+    framework: "EU_AI_ACT", controlIds: ["AI-ACT-2024-1689-ART14-4-E-ANNEX-III"] }], rules: [] }, NOW).outcome,
   "INDETERMINATE");
   assert.equal(evaluateRegulatoryPolicyV2(action, { ...policy, rules: [] }, NOW).outcome,
     "INDETERMINATE");
@@ -421,7 +421,7 @@ test("regulatory evaluation composes restrictively and fails closed across polic
 
 test("receiver-owned regulatory applicability is time-bounded and never authorizes on its own", () => {
   const action = fixture().input.request.action;
-  const controlId = "AI-ACT-2024-1689-ART14-4-D";
+  const controlId = "AI-ACT-2024-1689-ART14-4-E-ANNEX-III";
   const profile = {
     profileId: "ai-annex-iii",
     framework: "EU_AI_ACT" as const,
@@ -470,6 +470,22 @@ test("receiver-owned regulatory applicability is time-bounded and never authoriz
   const malformed = { ...policy, profiles: [{ ...profile,
     applicability: { ...profile.applicability, evidenceReferences: [] } }] };
   assert.equal(validateRegulatoryPolicyBundleV2(malformed), false);
+});
+
+test("EU AI Act Annex I control lifecycle does not activate before its later application date", () => {
+  const action = fixture().input.request.action;
+  const controlId = "AI-ACT-2024-1689-ART14-4-E-ANNEX-I";
+  const policy = { version: 2 as const, policyId: "ai-annex-i-lifecycle", effectiveFrom: BEFORE, expiresAt: null,
+    profiles: [{ profileId: "ai-annex-i", framework: "EU_AI_ACT" as const, jurisdiction: "EU",
+      entityCategory: "high-risk-ai-annex-i", controlIds: [controlId] }],
+    rules: [{ ruleId: "ai-stop", controlId, tools: [action.tool], operations: [action.operation],
+      resources: [action.resource], outcome: "ALLOW" as const, required: true,
+      approvalRoles: [], minApprovers: 0, separationFromAgent: false }] };
+  const before = evaluateRegulatoryPolicyV2(action, policy, new Date("2028-08-01T23:59:59.999Z"));
+  assert.equal(before.outcome, "INDETERMINATE");
+  assert.equal(before.controls[0]?.reasonCode, "REGULATORY_CONTROL_LIFECYCLE_UNKNOWN");
+  assert.equal(evaluateRegulatoryPolicyV2(action, policy,
+    new Date("2028-08-02T00:00:00.000Z")).outcome, "ALLOW");
 });
 
 test("regulatory runtime rechecks applicability at the protected execution boundary", async () => {

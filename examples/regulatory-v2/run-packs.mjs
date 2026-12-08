@@ -53,7 +53,7 @@ const packs = [
   {
     framework: "EU_AI_ACT", jurisdiction: "EU", entityCategory: "operator-configured-example",
     profiles: [{ profileId: "ai-act-reference", framework: "EU_AI_ACT",
-      controlIds: ["AI-ACT-2024-1689-ART14-4-D", "AI-ACT-2024-1689-ART26-1"] }],
+      controlIds: ["AI-ACT-2024-1689-ART14-4-E-ANNEX-III", "AI-ACT-2024-1689-ART26-ANNEX-III"] }],
     tool: "decision.apply", operation: "automated-decision", resource: "case:synthetic-01",
     parameters: { caseReference: "case:synthetic-01", oversightPolicyReference: "oversight:synthetic" },
     mutations: [{ name: "oversightPolicyReference", key: "oversightPolicyReference", value: "oversight:other" }],
