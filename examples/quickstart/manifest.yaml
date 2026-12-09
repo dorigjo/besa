@@ -1,0 +1,53 @@
+serverName: my-agent-tools
+serverVersion: 1.0.0
+serverUrl: https://localhost:3000/mcp
+createdAt: 2026-12-09T00:00:00Z
+tools:
+  - name: search.web
+    description: Search the web and return results.
+    capability: read
+    risk: low
+    scopes:
+      - search:read
+    budgetLimit: 1000
+    inputSchema:
+      type: object
+      properties:
+        query:
+          type: string
+      required:
+        - query
+  - name: email.send
+    description: Send an email on behalf of the user.
+    capability: write
+    risk: medium
+    scopes:
+      - email:send
+    budgetLimit: 50
+    inputSchema:
+      type: object
+      properties:
+        to:
+          type: string
+        subject:
+          type: string
+        body:
+          type: string
+      required:
+        - to
+        - subject
+        - body
+  - name: files.delete
+    description: Permanently delete files from storage.
+    capability: destructive
+    risk: high
+    scopes:
+      - files:admin
+    budgetLimit: 10
+    inputSchema:
+      type: object
+      properties:
+        path:
+          type: string
+      required:
+        - path
