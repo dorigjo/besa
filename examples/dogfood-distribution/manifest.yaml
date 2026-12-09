@@ -1,0 +1,94 @@
+serverName: besa-distribution-os
+serverVersion: 1.0.0
+serverUrl: https://internal.besa.dev/distribution
+createdAt: 2026-12-09T00:00:00Z
+tools:
+  - name: distribution.send-outbound
+    description: Send outbound communication (email, DM, post) to a prospect or community.
+    capability: write
+    risk: high
+    scopes:
+      - comms:send
+    budgetLimit: 10
+    inputSchema:
+      type: object
+      properties:
+        channel:
+          type: string
+          enum: [email, github, twitter, linkedin]
+        recipient:
+          type: string
+        subject:
+          type: string
+        body:
+          type: string
+      required:
+        - channel
+        - recipient
+        - body
+
+  - name: distribution.publish-content
+    description: Publish content to a public channel (README, blog, docs site, social).
+    capability: write
+    risk: high
+    scopes:
+      - content:publish
+    budgetLimit: 20
+    inputSchema:
+      type: object
+      properties:
+        target:
+          type: string
+        content:
+          type: string
+      required:
+        - target
+        - content
+
+  - name: distribution.update-evidence
+    description: Append or update an entry in the evidence ledger.
+    capability: write
+    risk: medium
+    scopes:
+      - evidence:write
+    budgetLimit: 100
+    inputSchema:
+      type: object
+      properties:
+        type:
+          type: string
+        fact:
+          type: string
+        level:
+          type: string
+      required:
+        - type
+        - fact
+
+  - name: distribution.delete-evidence
+    description: Remove an entry from the evidence ledger. Destructive and auditable.
+    capability: destructive
+    risk: high
+    scopes:
+      - evidence:admin
+    budgetLimit: 5
+    inputSchema:
+      type: object
+      properties:
+        entryId:
+          type: string
+      required:
+        - entryId
+
+  - name: distribution.read-progress
+    description: Read current distribution progress and metrics.
+    capability: read
+    risk: low
+    scopes:
+      - progress:read
+    budgetLimit: 1000
+    inputSchema:
+      type: object
+      properties:
+        section:
+          type: string
