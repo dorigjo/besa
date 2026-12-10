@@ -405,12 +405,14 @@ test("EUDR control lifecycle separates operator transitions and delegated produc
   ];
   for (const item of cases) {
     const policy = { ...base, profiles: [{ profileId: "eudr", framework: "EUDR" as const, jurisdiction: "EU",
-      entityCategory: item.entityCategory, controlIds: [item.controlId] }] };
+      entityCategory: item.entityCategory, controlIds: [item.controlId] }], rules: [{ ruleId: "eudr-exact-allow",
+      controlId: item.controlId, tools: [action.tool], operations: [action.operation], resources: [action.resource],
+      outcome: "ALLOW" as const, required: true, approvalRoles: [], minApprovers: 0, separationFromAgent: false }] };
     assert.equal(validateRegulatoryPolicyBundleV2(policy), true);
     assert.equal(evaluateRegulatoryPolicyV2(action, policy, new Date(item.before)).controls[0]?.reasonCode,
       "REGULATORY_CONTROL_LIFECYCLE_UNKNOWN");
     assert.equal(evaluateRegulatoryPolicyV2(action, policy, new Date(item.after)).controls[0]?.reasonCode,
-      "REGULATORY_ACTION_CLASSIFICATION_MISSING");
+      "REGULATORY_ALLOW");
     const mismatched = { ...policy, profiles: [{ ...policy.profiles[0]!, entityCategory: "unclassified-operator" }] };
     assert.equal(validateRegulatoryPolicyBundleV2(mismatched), false);
   }
