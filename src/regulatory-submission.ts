@@ -30,7 +30,7 @@ const PROFILE_DEFINITIONS_V2 = {
     entityAttribute: "filingPartyReference", jurisdictionAttribute: null,
     requiredAttributes: ["filingPartyReference", "technicalSenderReference", "shipmentReference", "airWaybillReference", "filingStage"] }),
   EUDR: Object.freeze({ source: "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en", instrument: "EU 2023/1115 as amended",
-    provision: "Articles 4, 9-12, 31", appliesFrom: "2026-12-30; certain micro/small operators 2027-06-30",
+    provision: "Articles 4, 9-12, 31, 38(2)-(3); Delegated Regulation (EU) 2026/2102 Annex I", appliesFrom: "2026-12-30 (large/medium and micro/small covered by EUTR); 2027-06-30 (other qualifying micro/small); 2027-12-30 (products added by EU 2026/2102)",
     framework: "EUDR",
     entityAttribute: "operatorReference", jurisdictionAttribute: null,
     attributeFormats: { geolocationEvidenceDigest: "sha256" },

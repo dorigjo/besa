@@ -66,7 +66,7 @@ const frameworks = [
   { framework: "ICS2_AIR", jurisdiction: "EU", entityCategory: "economic-operator-with-ENS-duty-or-authority",
     controls: ["ICS2-UCC-952-2013-ART127"], tool: "ics2.ens", operation: "submit", resource: "shipment:synthetic-01",
     submissionProfile: "ICS2_AIR", parameters: { shipmentReference: "shipment:synthetic-01", payloadDigest: "d".repeat(64), filingStage: "PRE_LOADING" }, scope: "ics2:submit" },
-  { framework: "EUDR", jurisdiction: "EU", entityCategory: "EUDR-operator-or-authorised-representative",
+  { framework: "EUDR", jurisdiction: "EU", entityCategory: "large-medium-operator",
     controls: ["EUDR-2023-1115-ART4"], tool: "eudr.statement", operation: "submit", resource: "product:synthetic-01",
     submissionProfile: "EUDR", parameters: { productReference: "product:synthetic-01", payloadDigest: "e".repeat(64), statementReference: "dds:synthetic" }, scope: "eudr:submit" },
   { framework: "CPSC", jurisdiction: "US", entityCategory: "importer-or-domestic-certifier-as-applicable",

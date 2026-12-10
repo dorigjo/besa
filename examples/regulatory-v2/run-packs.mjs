@@ -98,7 +98,7 @@ const packs = [
     profiles: [{ profileId: "ics2-air-reference", framework: "ICS2_AIR", controlIds: ["ICS2-UCC-952-2013-ART127"] }],
     submissionProfile: "ICS2_AIR", tool: "ics2.ens", operation: "submit", resource: "shipment:synthetic-01",
     parameters: { payloadLabel: "synthetic-air-ens" }, scope: "customs:ens" },
-  { framework: "EUDR", jurisdiction: "EU", entityCategory: "operator-scope-unverified",
+  { framework: "EUDR", jurisdiction: "EU", entityCategory: "large-medium-operator",
     profiles: [{ profileId: "eudr-reference", framework: "EUDR", controlIds: ["EUDR-2023-1115-ART4"] }],
     submissionProfile: "EUDR", tool: "eudr.statement", operation: "submit", resource: "product:synthetic-01",
     parameters: { payloadLabel: "synthetic-due-diligence-statement" }, scope: "eudr:statement" },

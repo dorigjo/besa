@@ -616,19 +616,60 @@
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
-          "article": "4, 9-12",
-          "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-          "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+          "article": "4, 9-12, 38(2)-(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
           "appliesFrom": "2026-12-30T00:00:00.000Z",
           "entityCategories": [
-            "EUDR-operator-or-authorised-representative"
+            "large-medium-operator",
+            "micro-small-eutr-covered-operator"
           ],
-          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
           "externalEvidence": [
-            "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+            "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
           ],
           "limitations": [
-            "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+            "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2023-1115-ART38-3",
+          "framework": "EUDR",
+          "regulationId": "EU 2023/1115 as amended",
+          "article": "38(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+          "appliesFrom": "2027-06-30T00:00:00.000Z",
+          "entityCategories": [
+            "other-micro-small-operator"
+          ],
+          "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+          "externalEvidence": [
+            "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+          ],
+          "limitations": [
+            "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2026-2102-ANNEX-I",
+          "framework": "EUDR",
+          "regulationId": "EU 2026/2102 amending EU 2023/1115",
+          "article": "Annex; application date",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+          "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+          "appliesFrom": "2027-12-30T00:00:00.000Z",
+          "entityCategories": [
+            "operator-added-annex-i-products"
+          ],
+          "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+          "externalEvidence": [
+            "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+          ],
+          "limitations": [
+            "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -888,7 +929,7 @@
           "version": 2,
           "policyId": "regulatory-dora-fixture-v1",
           "policyDigest": "83261486f399bd12fd25f55a632392159ae118fa43ddf531814b34a251bfcbe4",
-          "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
+          "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
           "actionDigest": "bb19c1e6bcd05c039b3f903d6bda0fdb4555b1b3b22cb4e144c884b7db089312",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -925,7 +966,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "eTVHfIVc2bt3SrhpIg5a1yX9g0bukGCW0fygcaklBjsrFBs8ipm6lRfydfdT5rF7wdl7bRp+PyBP/SDDF5cdAQ=="
+        "signature": "/eafT87+29E5aOLraG24hnc7CG289JbMaiyUZJfjx8iPj4K7m4dgQGRlfdlX1F1bGRSOifDNYc4tBivu+EdmBg=="
       },
       "trustStore": {
         "version": 1,
@@ -1622,19 +1663,60 @@
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
-          "article": "4, 9-12",
-          "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-          "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+          "article": "4, 9-12, 38(2)-(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
           "appliesFrom": "2026-12-30T00:00:00.000Z",
           "entityCategories": [
-            "EUDR-operator-or-authorised-representative"
+            "large-medium-operator",
+            "micro-small-eutr-covered-operator"
           ],
-          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
           "externalEvidence": [
-            "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+            "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
           ],
           "limitations": [
-            "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+            "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2023-1115-ART38-3",
+          "framework": "EUDR",
+          "regulationId": "EU 2023/1115 as amended",
+          "article": "38(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+          "appliesFrom": "2027-06-30T00:00:00.000Z",
+          "entityCategories": [
+            "other-micro-small-operator"
+          ],
+          "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+          "externalEvidence": [
+            "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+          ],
+          "limitations": [
+            "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2026-2102-ANNEX-I",
+          "framework": "EUDR",
+          "regulationId": "EU 2026/2102 amending EU 2023/1115",
+          "article": "Annex; application date",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+          "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+          "appliesFrom": "2027-12-30T00:00:00.000Z",
+          "entityCategories": [
+            "operator-added-annex-i-products"
+          ],
+          "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+          "externalEvidence": [
+            "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+          ],
+          "limitations": [
+            "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -1894,7 +1976,7 @@
           "version": 2,
           "policyId": "regulatory-psd2-fixture-v1",
           "policyDigest": "07f9b97e4ef45a5a9eea3749c673497b014925afba4e749124dc52a3a8d2cff7",
-          "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
+          "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
           "actionDigest": "0cf5b70c585827e3367f0d3eb853f42d55c1399fb314d3792016796c7b2f0d4f",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -1943,7 +2025,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "PHB62R7dD80Uh6mP1y0V0rglT8Z6KRbt3BCqskglF9lBaPLB+WJH+OEX5Q00IHwjpVLlEwUwIPl8b1buXMXpDw=="
+        "signature": "dyOCQYG3d5gTGTgyrO8rslnWnqfrlbi+oEJmFPZeNffJLVKnyy2OzIDEYj15nkIXJcJ/CU6nXJmzNBZxDmpjAg=="
       },
       "trustStore": {
         "version": 1,
@@ -2634,19 +2716,60 @@
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
-          "article": "4, 9-12",
-          "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-          "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+          "article": "4, 9-12, 38(2)-(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
           "appliesFrom": "2026-12-30T00:00:00.000Z",
           "entityCategories": [
-            "EUDR-operator-or-authorised-representative"
+            "large-medium-operator",
+            "micro-small-eutr-covered-operator"
           ],
-          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
           "externalEvidence": [
-            "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+            "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
           ],
           "limitations": [
-            "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+            "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2023-1115-ART38-3",
+          "framework": "EUDR",
+          "regulationId": "EU 2023/1115 as amended",
+          "article": "38(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+          "appliesFrom": "2027-06-30T00:00:00.000Z",
+          "entityCategories": [
+            "other-micro-small-operator"
+          ],
+          "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+          "externalEvidence": [
+            "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+          ],
+          "limitations": [
+            "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2026-2102-ANNEX-I",
+          "framework": "EUDR",
+          "regulationId": "EU 2026/2102 amending EU 2023/1115",
+          "article": "Annex; application date",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+          "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+          "appliesFrom": "2027-12-30T00:00:00.000Z",
+          "entityCategories": [
+            "operator-added-annex-i-products"
+          ],
+          "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+          "externalEvidence": [
+            "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+          ],
+          "limitations": [
+            "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -2906,7 +3029,7 @@
           "version": 2,
           "policyId": "regulatory-eu_ai_act-fixture-v1",
           "policyDigest": "4f1f35f19ce40c7675376312fe9b1fc625d36862e978e91f6c93faa0253956e9",
-          "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
+          "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
           "actionDigest": "af36f9ed052eac68357128e62ca99fc49915318e1ad3ea36b977a0ade30bf75b",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -2955,7 +3078,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "rTR1Qu+Rfub5DX45tkD04bvhjZ2qC9dbLZbp4KUfAQMqsflEphxoukYP0qfqjsK7ehmG4AHGhLmdPKbzGF3JCw=="
+        "signature": "Gh5GnxNjTO4AWFstzeBVoukIEIeMfB9RsZg7NqDV9Gz93uQjH4bctB+3V3coxGMmwHoTXZt8MY0dmHfUwwtzCw=="
       },
       "trustStore": {
         "version": 1,
@@ -3675,19 +3798,60 @@
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
-          "article": "4, 9-12",
-          "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-          "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+          "article": "4, 9-12, 38(2)-(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
           "appliesFrom": "2026-12-30T00:00:00.000Z",
           "entityCategories": [
-            "EUDR-operator-or-authorised-representative"
+            "large-medium-operator",
+            "micro-small-eutr-covered-operator"
           ],
-          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
           "externalEvidence": [
-            "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+            "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
           ],
           "limitations": [
-            "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+            "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2023-1115-ART38-3",
+          "framework": "EUDR",
+          "regulationId": "EU 2023/1115 as amended",
+          "article": "38(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+          "appliesFrom": "2027-06-30T00:00:00.000Z",
+          "entityCategories": [
+            "other-micro-small-operator"
+          ],
+          "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+          "externalEvidence": [
+            "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+          ],
+          "limitations": [
+            "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2026-2102-ANNEX-I",
+          "framework": "EUDR",
+          "regulationId": "EU 2026/2102 amending EU 2023/1115",
+          "article": "Annex; application date",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+          "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+          "appliesFrom": "2027-12-30T00:00:00.000Z",
+          "entityCategories": [
+            "operator-added-annex-i-products"
+          ],
+          "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+          "externalEvidence": [
+            "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+          ],
+          "limitations": [
+            "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -3947,7 +4111,7 @@
           "version": 2,
           "policyId": "regulatory-nis2_bsig-fixture-v1",
           "policyDigest": "a3ae4bdc44ac68a9b87ef5c23c285125ed9d85a02f81140bf9a11a84e976875b",
-          "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
+          "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
           "actionDigest": "d5f26f5fc0491edd271b85ae7cacdd6e06a810b9cd0f6a9cb87e92a5573388ae",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -4009,7 +4173,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "gR1fx3Gjx5Heluk52sdtub4cZBOr54eEYw9gDDlDD1E8xCH5SmaM3IsBlnzAC/VVRGy853WLH0HRCtOgPawfDA=="
+        "signature": "x+bpa5mT9A0juMGi7llnT0TiaSRaltMms33uH3cd8hhMoWr8IUCbV8QNxE0EMyj5So/OU9rH70UsxsrfOI2/Aw=="
       },
       "trustStore": {
         "version": 1,
@@ -4682,19 +4846,60 @@
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
-          "article": "4, 9-12",
-          "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-          "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+          "article": "4, 9-12, 38(2)-(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
           "appliesFrom": "2026-12-30T00:00:00.000Z",
           "entityCategories": [
-            "EUDR-operator-or-authorised-representative"
+            "large-medium-operator",
+            "micro-small-eutr-covered-operator"
           ],
-          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
           "externalEvidence": [
-            "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+            "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
           ],
           "limitations": [
-            "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+            "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2023-1115-ART38-3",
+          "framework": "EUDR",
+          "regulationId": "EU 2023/1115 as amended",
+          "article": "38(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+          "appliesFrom": "2027-06-30T00:00:00.000Z",
+          "entityCategories": [
+            "other-micro-small-operator"
+          ],
+          "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+          "externalEvidence": [
+            "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+          ],
+          "limitations": [
+            "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2026-2102-ANNEX-I",
+          "framework": "EUDR",
+          "regulationId": "EU 2026/2102 amending EU 2023/1115",
+          "article": "Annex; application date",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+          "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+          "appliesFrom": "2027-12-30T00:00:00.000Z",
+          "entityCategories": [
+            "operator-added-annex-i-products"
+          ],
+          "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+          "externalEvidence": [
+            "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+          ],
+          "limitations": [
+            "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -4954,7 +5159,7 @@
           "version": 2,
           "policyId": "regulatory-gdpr-fixture-v1",
           "policyDigest": "6b901b46499e8aa8cfc8c087584e66df8ca0d08d11edbc93c3edf4b83739cfa5",
-          "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
+          "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
           "actionDigest": "3341b2809ec1b0af49d6773e05cdf4ed998be0e95833e4c2571a7ddba8c8ba7b",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -4991,7 +5196,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "bMo/sJ3R4Tz8KZSCzFLn8aJ1yDLOCNUt1xm6H4NEqsDPZ9b3AXsCUbewqlOpjBD3fWBrwc+egSJiiPHl8IBRBg=="
+        "signature": "XcYGfD/bs9JK3FtDIFc5Q0DS/eFLRNlRw5FhzhLb+VcnS75MMOn+rQ1JGgHjTln1bo/vV+RN+coQwbtVic8sCg=="
       },
       "trustStore": {
         "version": 1,
@@ -5736,19 +5941,60 @@
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
-          "article": "4, 9-12",
-          "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-          "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+          "article": "4, 9-12, 38(2)-(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
           "appliesFrom": "2026-12-30T00:00:00.000Z",
           "entityCategories": [
-            "EUDR-operator-or-authorised-representative"
+            "large-medium-operator",
+            "micro-small-eutr-covered-operator"
           ],
-          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
           "externalEvidence": [
-            "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+            "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
           ],
           "limitations": [
-            "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+            "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2023-1115-ART38-3",
+          "framework": "EUDR",
+          "regulationId": "EU 2023/1115 as amended",
+          "article": "38(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+          "appliesFrom": "2027-06-30T00:00:00.000Z",
+          "entityCategories": [
+            "other-micro-small-operator"
+          ],
+          "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+          "externalEvidence": [
+            "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+          ],
+          "limitations": [
+            "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2026-2102-ANNEX-I",
+          "framework": "EUDR",
+          "regulationId": "EU 2026/2102 amending EU 2023/1115",
+          "article": "Annex; application date",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+          "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+          "appliesFrom": "2027-12-30T00:00:00.000Z",
+          "entityCategories": [
+            "operator-added-annex-i-products"
+          ],
+          "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+          "externalEvidence": [
+            "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+          ],
+          "limitations": [
+            "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -6008,7 +6254,7 @@
           "version": 2,
           "policyId": "regulatory-cra-fixture-v1",
           "policyDigest": "45e523e102579f3cfce66f534e105c00de5d3a7de92e2817a8b51c9c4e5c1e10",
-          "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
+          "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
           "actionDigest": "0bb0702aa82ccd400dce5723b3264076a5fed7447bb0c08756eeb3d33c751860",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -6045,7 +6291,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "c+DO1l3HWorHyWgTQF5SxDBIjURCwcXZPdriWYYxO1XlFvp/CFp5wEuzUvBKH6Wx46AHkrN/ZWNOxEEfuIGiCw=="
+        "signature": "ZNakg8uvV0lzKyLSN7ml/LhRPefNu+QJ0Jm/bKxA/v4NIBtle/x9kl0DZXlbDq8cRt5NjJsggtHzuFt+2NebDA=="
       },
       "trustStore": {
         "version": 1,
@@ -6791,19 +7037,60 @@
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
-          "article": "4, 9-12",
-          "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-          "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+          "article": "4, 9-12, 38(2)-(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
           "appliesFrom": "2026-12-30T00:00:00.000Z",
           "entityCategories": [
-            "EUDR-operator-or-authorised-representative"
+            "large-medium-operator",
+            "micro-small-eutr-covered-operator"
           ],
-          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
           "externalEvidence": [
-            "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+            "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
           ],
           "limitations": [
-            "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+            "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2023-1115-ART38-3",
+          "framework": "EUDR",
+          "regulationId": "EU 2023/1115 as amended",
+          "article": "38(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+          "appliesFrom": "2027-06-30T00:00:00.000Z",
+          "entityCategories": [
+            "other-micro-small-operator"
+          ],
+          "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+          "externalEvidence": [
+            "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+          ],
+          "limitations": [
+            "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2026-2102-ANNEX-I",
+          "framework": "EUDR",
+          "regulationId": "EU 2026/2102 amending EU 2023/1115",
+          "article": "Annex; application date",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+          "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+          "appliesFrom": "2027-12-30T00:00:00.000Z",
+          "entityCategories": [
+            "operator-added-annex-i-products"
+          ],
+          "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+          "externalEvidence": [
+            "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+          ],
+          "limitations": [
+            "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -7063,7 +7350,7 @@
           "version": 2,
           "policyId": "regulatory-carf_dac8-fixture-v1",
           "policyDigest": "e314d1b78906bc6145190c7d8dc16cd83580cea15b77d2edc9459db516004e25",
-          "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
+          "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
           "actionDigest": "579411c7aa83a264f0aaad4f36a0fab747878ceb817e35ebdea1f456812b39b2",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -7100,7 +7387,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "QAm2CmfKM8+lpCwy+FpgjO5ouqpgc/K/R0pUSGhuwlPOTcoNgpXxdnstfrUWdr/lERVbcDdmug2RgTVNbYfUAA=="
+        "signature": "9lWxG5UrddOVDlJ/H+Ma9/aBaiIRYedHZyuAlfG7IR5VTKytNVuDTULXHB3qhrJph85Wjmcs9s4Io2t8tri+Dg=="
       },
       "trustStore": {
         "version": 1,
@@ -7846,19 +8133,60 @@
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
-          "article": "4, 9-12",
-          "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-          "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+          "article": "4, 9-12, 38(2)-(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
           "appliesFrom": "2026-12-30T00:00:00.000Z",
           "entityCategories": [
-            "EUDR-operator-or-authorised-representative"
+            "large-medium-operator",
+            "micro-small-eutr-covered-operator"
           ],
-          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
           "externalEvidence": [
-            "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+            "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
           ],
           "limitations": [
-            "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+            "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2023-1115-ART38-3",
+          "framework": "EUDR",
+          "regulationId": "EU 2023/1115 as amended",
+          "article": "38(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+          "appliesFrom": "2027-06-30T00:00:00.000Z",
+          "entityCategories": [
+            "other-micro-small-operator"
+          ],
+          "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+          "externalEvidence": [
+            "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+          ],
+          "limitations": [
+            "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2026-2102-ANNEX-I",
+          "framework": "EUDR",
+          "regulationId": "EU 2026/2102 amending EU 2023/1115",
+          "article": "Annex; application date",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+          "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+          "appliesFrom": "2027-12-30T00:00:00.000Z",
+          "entityCategories": [
+            "operator-added-annex-i-products"
+          ],
+          "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+          "externalEvidence": [
+            "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+          ],
+          "limitations": [
+            "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -8118,7 +8446,7 @@
           "version": 2,
           "policyId": "regulatory-eu_emir-fixture-v1",
           "policyDigest": "0426e7e5fca124c04f914f495746c178061a86a463d9049c62b823a08a57846a",
-          "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
+          "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
           "actionDigest": "4e6eddce4e6859cc77dce68bf8ce4384820f90328f3a54484c39451e17e9e291",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -8155,7 +8483,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "zS9eh6Mei4yIcwOyTCgeMb0T2x8lyE3cAlixkER8zzsNXTpHiXajuAoPnxYntRXBIfqiK1i0WnzRWUixonnsCQ=="
+        "signature": "Fr9QDYivklgMOU27Y5T4BCzdB5J4JSnSTiMRDDtqrfNHKpeY18lefKLzH6DW8NteZg72Zk/G0bWBNR6iSU+2Cg=="
       },
       "trustStore": {
         "version": 1,
@@ -8904,19 +9232,60 @@
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
-          "article": "4, 9-12",
-          "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-          "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+          "article": "4, 9-12, 38(2)-(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
           "appliesFrom": "2026-12-30T00:00:00.000Z",
           "entityCategories": [
-            "EUDR-operator-or-authorised-representative"
+            "large-medium-operator",
+            "micro-small-eutr-covered-operator"
           ],
-          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
           "externalEvidence": [
-            "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+            "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
           ],
           "limitations": [
-            "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+            "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2023-1115-ART38-3",
+          "framework": "EUDR",
+          "regulationId": "EU 2023/1115 as amended",
+          "article": "38(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+          "appliesFrom": "2027-06-30T00:00:00.000Z",
+          "entityCategories": [
+            "other-micro-small-operator"
+          ],
+          "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+          "externalEvidence": [
+            "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+          ],
+          "limitations": [
+            "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2026-2102-ANNEX-I",
+          "framework": "EUDR",
+          "regulationId": "EU 2026/2102 amending EU 2023/1115",
+          "article": "Annex; application date",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+          "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+          "appliesFrom": "2027-12-30T00:00:00.000Z",
+          "entityCategories": [
+            "operator-added-annex-i-products"
+          ],
+          "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+          "externalEvidence": [
+            "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+          ],
+          "limitations": [
+            "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -9176,7 +9545,7 @@
           "version": 2,
           "policyId": "regulatory-ics2_air-fixture-v1",
           "policyDigest": "c5109cd2c3be8f1ff2dbac475c9f2134bee65a3d51b1d54cbea4eb69f22329f7",
-          "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
+          "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
           "actionDigest": "97156422006588a6ae8c703387d38d2e931e34e8a7923b1985ced602beeed52d",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -9213,7 +9582,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "LzIH6pcPp3plVodPbf+gQX9wii/OzkPNH28hCpRPLhfb+WJAkmCrku2vSVyOgX6JJedidJptMrIdTElxnikPAQ=="
+        "signature": "PMSC7bfNBlMdI4nbKc0U0fyb+IVYg27eGtR90LBm1XP+LVWSOELZ/McW8MgYuznp+2ftpe5tWp01tq11lblSAg=="
       },
       "trustStore": {
         "version": 1,
@@ -9321,7 +9690,7 @@
         "expiresAt": "2028-08-04T12:00:00.000Z",
         "nonce": "framework_vector_nonce_000010",
         "riskClass": "high",
-        "contextHash": "1647c4fd56fae8072c32b8be62d36b6c47ce97acb892b679d2ed6411f91b26bd"
+        "contextHash": "9f1a1044e8011911e05ca504430b831df4320d6e63d11b75e736ca83fba31ba3"
       },
       "request": {
         "requestVersion": 1,
@@ -9370,7 +9739,7 @@
           "expiresAt": "2028-08-04T12:00:00.000Z",
           "nonce": "framework_vector_nonce_000010",
           "riskClass": "high",
-          "contextHash": "1647c4fd56fae8072c32b8be62d36b6c47ce97acb892b679d2ed6411f91b26bd"
+          "contextHash": "9f1a1044e8011911e05ca504430b831df4320d6e63d11b75e736ca83fba31ba3"
         },
         "parameters": {
           "productReference": "product:synthetic-01",
@@ -9406,7 +9775,7 @@
           "workflow": "frozen-eudr-evidence",
           "besaRegulatoryV2": {
             "version": 2,
-            "policyDigest": "3f504a9746a24135b567f099a405a9976b2cc4152dd3a066d9909fe732ae812c"
+            "policyDigest": "e86ce1a7a2866d45f181f0862fa46d6152cc1e32936e426deed5829bfa1fd492"
           }
         },
         "audience": "https://receiver.example/tools",
@@ -9427,7 +9796,7 @@
             "profileId": "eudr-fixture",
             "framework": "EUDR",
             "jurisdiction": "EU",
-            "entityCategory": "EUDR-operator-or-authorised-representative",
+            "entityCategory": "large-medium-operator",
             "controlIds": [
               "EUDR-2023-1115-ART4"
             ]
@@ -9962,19 +10331,60 @@
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
-          "article": "4, 9-12",
-          "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-          "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+          "article": "4, 9-12, 38(2)-(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
           "appliesFrom": "2026-12-30T00:00:00.000Z",
           "entityCategories": [
-            "EUDR-operator-or-authorised-representative"
+            "large-medium-operator",
+            "micro-small-eutr-covered-operator"
           ],
-          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
           "externalEvidence": [
-            "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+            "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
           ],
           "limitations": [
-            "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+            "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2023-1115-ART38-3",
+          "framework": "EUDR",
+          "regulationId": "EU 2023/1115 as amended",
+          "article": "38(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+          "appliesFrom": "2027-06-30T00:00:00.000Z",
+          "entityCategories": [
+            "other-micro-small-operator"
+          ],
+          "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+          "externalEvidence": [
+            "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+          ],
+          "limitations": [
+            "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2026-2102-ANNEX-I",
+          "framework": "EUDR",
+          "regulationId": "EU 2026/2102 amending EU 2023/1115",
+          "article": "Annex; application date",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+          "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+          "appliesFrom": "2027-12-30T00:00:00.000Z",
+          "entityCategories": [
+            "operator-added-annex-i-products"
+          ],
+          "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+          "externalEvidence": [
+            "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+          ],
+          "limitations": [
+            "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -10229,13 +10639,13 @@
       "evidence": {
         "artifactVersion": 2,
         "evidenceId": "rge_00000000-0000-4000-8000-000000000010",
-        "requestDigest": "a9bf13f9e38512ccd0b0dafaa1d62d7292685e436bbb8f6018cdaf8a92697c7c",
+        "requestDigest": "5ea863e5401d31d0d05a8c8244d9bce15eb9ad5ceba4ba18d1d644728161abe0",
         "evaluation": {
           "version": 2,
           "policyId": "regulatory-eudr-fixture-v1",
-          "policyDigest": "3f504a9746a24135b567f099a405a9976b2cc4152dd3a066d9909fe732ae812c",
-          "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
-          "actionDigest": "a1dcee01cac8697409a711ffe8b14c439ee13ffa16c51069c9f6156114d72888",
+          "policyDigest": "e86ce1a7a2866d45f181f0862fa46d6152cc1e32936e426deed5829bfa1fd492",
+          "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
+          "actionDigest": "398cf09d9094eff9abd5af6a89f51cef14b1eef6ee1f5953f82ab85f7fbaeb6b",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
           "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
@@ -10260,7 +10670,7 @@
         "outcome": "REQUIRE_APPROVAL",
         "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
         "approvalDigests": [
-          "b9985b160fdcaed051ca1a889d00bf3d0b5c6d587d2f5ec453d1fc7007fa3502"
+          "39bb84be4afa1a132ffa9805ec2c2709212de80f47500cfaa6003da7c05bf25e"
         ],
         "tenantId": "tenant:eudr",
         "audience": "https://receiver.example/tools",
@@ -10271,7 +10681,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "Chj/JoBIGTUWp1SdLsF77hxoYch826tKzshwz6HBKpbrgXWFZqJKaFx7VFhoQkgXxITo4DrEWoxjP6mn8IuNDw=="
+        "signature": "pc1Bv5L3wXv7BNuOEdDfSnBaCjJUg5xD2aSFX0qUwoZeFmaue2nj0cVD3PNPKNjDoc3KTsOJmseeRM4VjDUSCw=="
       },
       "trustStore": {
         "version": 1,
@@ -10304,21 +10714,21 @@
         {
           "artifactVersion": 2,
           "approvalId": "apv_00000000-0000-4000-8000-000000000010",
-          "actionDigest": "a1dcee01cac8697409a711ffe8b14c439ee13ffa16c51069c9f6156114d72888",
+          "actionDigest": "398cf09d9094eff9abd5af6a89f51cef14b1eef6ee1f5953f82ab85f7fbaeb6b",
           "decision": "APPROVE",
           "approverId": "person:synthetic-reviewer",
           "authorityReference": "org:synthetic-approval-authority",
           "role": "operator-approver",
           "tenantId": "tenant:eudr",
           "audience": "https://receiver.example/tools",
-          "policyDigest": "3f504a9746a24135b567f099a405a9976b2cc4152dd3a066d9909fe732ae812c",
+          "policyDigest": "e86ce1a7a2866d45f181f0862fa46d6152cc1e32936e426deed5829bfa1fd492",
           "approvedAt": "2028-08-03T12:00:00.000Z",
           "expiresAt": "2028-08-04T12:00:00.000Z",
           "nonce": "approval_vector_nonce_000010",
           "issuerPublicKey": "MCowBQYDK2VwAyEAiC0Oo7KGTnpYfz5pjOpEWZmDEuZV4F+l6LURnYuqyM0=",
           "issuerPublicKeyId": "24f18e63eb66164f6b53db24fe45a520c23aa5d8a13bc91780f075fdbded00b3",
           "algorithm": "ed25519",
-          "signature": "Z/fLohf8Ed/kcgfmNL/5HKg6M3lRf3dc3DDMsB2XxnkkX4DidcTkfgruZNVRcUW0GSSnB6iqTtGmEfOJA9fnCg=="
+          "signature": "a7n10obS+1eEe6tWxDpCoiEpbxL2/wMKK5p43gUutDjdYHbHed4LoDhy+j1eeqO46r6ZNXrPyofUInI6A7K5BQ=="
         }
       ],
       "expected": {
@@ -11017,19 +11427,60 @@
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
-          "article": "4, 9-12",
-          "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-          "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+          "article": "4, 9-12, 38(2)-(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
           "appliesFrom": "2026-12-30T00:00:00.000Z",
           "entityCategories": [
-            "EUDR-operator-or-authorised-representative"
+            "large-medium-operator",
+            "micro-small-eutr-covered-operator"
           ],
-          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
           "externalEvidence": [
-            "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+            "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
           ],
           "limitations": [
-            "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+            "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2023-1115-ART38-3",
+          "framework": "EUDR",
+          "regulationId": "EU 2023/1115 as amended",
+          "article": "38(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+          "appliesFrom": "2027-06-30T00:00:00.000Z",
+          "entityCategories": [
+            "other-micro-small-operator"
+          ],
+          "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+          "externalEvidence": [
+            "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+          ],
+          "limitations": [
+            "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2026-2102-ANNEX-I",
+          "framework": "EUDR",
+          "regulationId": "EU 2026/2102 amending EU 2023/1115",
+          "article": "Annex; application date",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+          "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+          "appliesFrom": "2027-12-30T00:00:00.000Z",
+          "entityCategories": [
+            "operator-added-annex-i-products"
+          ],
+          "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+          "externalEvidence": [
+            "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+          ],
+          "limitations": [
+            "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -11289,7 +11740,7 @@
           "version": 2,
           "policyId": "regulatory-cpsc-fixture-v1",
           "policyDigest": "26028224ee94a2bbf3b6cc9f77dc76eb2d6c2288afe2ece5d03007965700dd7c",
-          "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
+          "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
           "actionDigest": "aa7a041c193ba9b067a148705e726e60713b7f7021f1fbdd856e436917ea6223",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -11326,7 +11777,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "lyh38O60HUzrSdqvtHzeC4uOphw0w9svlYuLxsanZulelA0sBU5CCtgrbvIs1B+5fY/Qk7qZJr8RQx31y58oBQ=="
+        "signature": "Ntb8GGMS4W6oiE6uCGUw3YEC3pmXEwK/8yizwMI6xqVswGEqH9hzcLdgvrcpV55eFlS82sdcCw7ldVOLdUyzAQ=="
       },
       "trustStore": {
         "version": 1,
@@ -12072,19 +12523,60 @@
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
-          "article": "4, 9-12",
-          "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-          "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+          "article": "4, 9-12, 38(2)-(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
           "appliesFrom": "2026-12-30T00:00:00.000Z",
           "entityCategories": [
-            "EUDR-operator-or-authorised-representative"
+            "large-medium-operator",
+            "micro-small-eutr-covered-operator"
           ],
-          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
           "externalEvidence": [
-            "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+            "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
           ],
           "limitations": [
-            "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+            "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2023-1115-ART38-3",
+          "framework": "EUDR",
+          "regulationId": "EU 2023/1115 as amended",
+          "article": "38(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+          "appliesFrom": "2027-06-30T00:00:00.000Z",
+          "entityCategories": [
+            "other-micro-small-operator"
+          ],
+          "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+          "externalEvidence": [
+            "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+          ],
+          "limitations": [
+            "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2026-2102-ANNEX-I",
+          "framework": "EUDR",
+          "regulationId": "EU 2026/2102 amending EU 2023/1115",
+          "article": "Annex; application date",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+          "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+          "appliesFrom": "2027-12-30T00:00:00.000Z",
+          "entityCategories": [
+            "operator-added-annex-i-products"
+          ],
+          "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+          "externalEvidence": [
+            "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+          ],
+          "limitations": [
+            "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -12344,7 +12836,7 @@
           "version": 2,
           "policyId": "regulatory-dac7-fixture-v1",
           "policyDigest": "1e2cec40960c822e2cdf6873c3c41d4d655c4c0c200c7abf7bd8eabc11507b43",
-          "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
+          "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
           "actionDigest": "4cfbfa2367bc264e3dc0a51ca0bfa2767a4a64af870ee5d1bb37b24190f8778d",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -12381,7 +12873,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "pKQ9L4CGB7WzKEKIX1/jMEIeRqofAIIsMZ5XyK77SE1EzdfIflPYfiGgJbHR04uSKIJYGiM/fYvh9hX1gFP+Bg=="
+        "signature": "H2fuAucCooFlkOPnysJK3wDByB/xfPZaKCvRNbFg5vHYoWufo79fQUBCJB3lff158c7RYCk6xYGCPafXco66AA=="
       },
       "trustStore": {
         "version": 1,
@@ -13130,19 +13622,60 @@
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
-          "article": "4, 9-12",
-          "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-          "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+          "article": "4, 9-12, 38(2)-(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
           "appliesFrom": "2026-12-30T00:00:00.000Z",
           "entityCategories": [
-            "EUDR-operator-or-authorised-representative"
+            "large-medium-operator",
+            "micro-small-eutr-covered-operator"
           ],
-          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
           "externalEvidence": [
-            "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+            "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
           ],
           "limitations": [
-            "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+            "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2023-1115-ART38-3",
+          "framework": "EUDR",
+          "regulationId": "EU 2023/1115 as amended",
+          "article": "38(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+          "appliesFrom": "2027-06-30T00:00:00.000Z",
+          "entityCategories": [
+            "other-micro-small-operator"
+          ],
+          "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+          "externalEvidence": [
+            "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+          ],
+          "limitations": [
+            "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2026-2102-ANNEX-I",
+          "framework": "EUDR",
+          "regulationId": "EU 2026/2102 amending EU 2023/1115",
+          "article": "Annex; application date",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+          "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+          "appliesFrom": "2027-12-30T00:00:00.000Z",
+          "entityCategories": [
+            "operator-added-annex-i-products"
+          ],
+          "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+          "externalEvidence": [
+            "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+          ],
+          "limitations": [
+            "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -13402,7 +13935,7 @@
           "version": 2,
           "policyId": "regulatory-intrastat_de-fixture-v1",
           "policyDigest": "fff86372d30ec7ee9c4d5e4a7495511c3645a3bcb829af59bbb16597564287d3",
-          "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
+          "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
           "actionDigest": "98c0139f2736c978687afa09b458b7fb77e28319aac4c3af983a7d1f2cccab12",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -13439,7 +13972,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "YTQcYsfP+fZ1HqVXGv8RhtFxCOfIOaCOfyscGgSiC/WyLmqiGC4tTjneEvTWV+kCNMcKrkOEBIoG1YyGD98OAw=="
+        "signature": "Vg0cBMtkKcltWrN76q885lbtcknWT2qNJEK5uy0oKRpy0dZiC2LVtNLcqLgTfKqcv0wE6ksSBiGaUaDi0hHJAw=="
       },
       "trustStore": {
         "version": 1,
@@ -14185,19 +14718,60 @@
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
-          "article": "4, 9-12",
-          "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-          "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+          "article": "4, 9-12, 38(2)-(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
           "appliesFrom": "2026-12-30T00:00:00.000Z",
           "entityCategories": [
-            "EUDR-operator-or-authorised-representative"
+            "large-medium-operator",
+            "micro-small-eutr-covered-operator"
           ],
-          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
           "externalEvidence": [
-            "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+            "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
           ],
           "limitations": [
-            "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+            "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2023-1115-ART38-3",
+          "framework": "EUDR",
+          "regulationId": "EU 2023/1115 as amended",
+          "article": "38(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+          "appliesFrom": "2027-06-30T00:00:00.000Z",
+          "entityCategories": [
+            "other-micro-small-operator"
+          ],
+          "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+          "externalEvidence": [
+            "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+          ],
+          "limitations": [
+            "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2026-2102-ANNEX-I",
+          "framework": "EUDR",
+          "regulationId": "EU 2026/2102 amending EU 2023/1115",
+          "article": "Annex; application date",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+          "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+          "appliesFrom": "2027-12-30T00:00:00.000Z",
+          "entityCategories": [
+            "operator-added-annex-i-products"
+          ],
+          "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+          "externalEvidence": [
+            "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+          ],
+          "limitations": [
+            "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -14457,7 +15031,7 @@
           "version": 2,
           "policyId": "regulatory-fda_prior_notice-fixture-v1",
           "policyDigest": "de9c699e582b0cbf5640d1313f8461965b20290c3cf357d0d4d5eb946821a35f",
-          "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
+          "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
           "actionDigest": "563821b4d43f57c38d2159e0981c276670685cc9c56c61108e5cbe65aea574d0",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -14494,7 +15068,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "H+VydfC6Pe0pDPFQ3Di8si3OKTQcc59ZpYJg7m+okJqtcqyhzsx0cA5u+rmnSArAMRSWVcKFM0Z9ZH/rS/EdDA=="
+        "signature": "iRip1E1i2pG1aYC/uPgLmtvU0L4hBi3RV6OGAufMXpdy+e+qzM8WLi9QCRq7O7XG1SHfiFw0yMqrC8qbbApjDw=="
       },
       "trustStore": {
         "version": 1,
@@ -15243,19 +15817,60 @@
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
-          "article": "4, 9-12",
-          "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-          "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+          "article": "4, 9-12, 38(2)-(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
           "appliesFrom": "2026-12-30T00:00:00.000Z",
           "entityCategories": [
-            "EUDR-operator-or-authorised-representative"
+            "large-medium-operator",
+            "micro-small-eutr-covered-operator"
           ],
-          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+          "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
           "externalEvidence": [
-            "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+            "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
           ],
           "limitations": [
-            "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+            "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2023-1115-ART38-3",
+          "framework": "EUDR",
+          "regulationId": "EU 2023/1115 as amended",
+          "article": "38(3)",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+          "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+          "appliesFrom": "2027-06-30T00:00:00.000Z",
+          "entityCategories": [
+            "other-micro-small-operator"
+          ],
+          "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+          "externalEvidence": [
+            "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+          ],
+          "limitations": [
+            "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EUDR-2026-2102-ANNEX-I",
+          "framework": "EUDR",
+          "regulationId": "EU 2026/2102 amending EU 2023/1115",
+          "article": "Annex; application date",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+          "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+          "appliesFrom": "2027-12-30T00:00:00.000Z",
+          "entityCategories": [
+            "operator-added-annex-i-products"
+          ],
+          "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+          "externalEvidence": [
+            "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+          ],
+          "limitations": [
+            "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -15515,7 +16130,7 @@
           "version": 2,
           "policyId": "regulatory-postal_customs-fixture-v1",
           "policyDigest": "662914c1899e16dde8eca8a65a0877ba76fe254bfe2ce36f79a11e5136edb559",
-          "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
+          "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
           "actionDigest": "9f2c2f064d9169a5c06ac87ebe056771051ee94a648779c4aa6c44cc1e5607eb",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -15552,7 +16167,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "qKcj9XgRrtzV8v1Il6zYl9lH/S6AXv8ydsPv3ILd1FEceaF9OldID2kX6kbaADHRKveHlCf8miiN7B0OCNVJBA=="
+        "signature": "xKcH/MqRPQWOicM3G7LQ+qes9pn8Y0tlooZFbwfUF39EijSyMVd1LWs9ff9PVNzlzQPqUYhFmbC1MBf+ec/zBw=="
       },
       "trustStore": {
         "version": 1,

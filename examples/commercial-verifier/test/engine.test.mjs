@@ -140,7 +140,7 @@ test("commercial verifier binds EUDR V4 operator context to a tenant-pinned auth
   const operatorAccessIdentifier = "operator-access:eudr-tenant";
   const policy = { version: 2, policyId: "regulatory:tenant-eudr", effectiveFrom: "2026-01-01T00:00:00.000Z",
     expiresAt: null, profiles: [{ profileId: "eudr-eu", framework: "EUDR", jurisdiction: "EU",
-      entityCategory: "operator-configured", controlIds: ["EUDR-2023-1115-ART4"] }], rules: [] };
+      entityCategory: "large-medium-operator", controlIds: ["EUDR-2023-1115-ART4"] }], rules: [] };
   const regulatory = { policy, submissionProfiles: { EUDR: { entityReference: "operator:tenant-a",
     destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU", schemaVersions: ["v1"],
     actionTypes: ["eudr.dds.submit"], operatorAccessBinding: { operatorAccessIdentifier, principalId } } } };

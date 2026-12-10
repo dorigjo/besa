@@ -612,19 +612,60 @@
       "controlId": "EUDR-2023-1115-ART4",
       "framework": "EUDR",
       "regulationId": "EU 2023/1115 as amended",
-      "article": "4, 9-12",
-      "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
-      "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+      "article": "4, 9-12, 38(2)-(3)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+      "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
       "appliesFrom": "2026-12-30T00:00:00.000Z",
       "entityCategories": [
-        "EUDR-operator-or-authorised-representative"
+        "large-medium-operator",
+        "micro-small-eutr-covered-operator"
       ],
-      "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+      "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment for the scope/date selected by the operator.",
       "externalEvidence": [
-        "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+        "Operator size/scope and EUTR coverage; commodity coverage; geolocation truth; legality; risk assessment; TRACES validation and authority acknowledgement"
       ],
       "limitations": [
-        "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+        "Entity/product classification and transitional eligibility are external inputs, not determined by BESA. Cryptographic integrity does not prove product origin or compliance; no TRACES connector is implemented."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "EUDR-2023-1115-ART38-3",
+      "framework": "EUDR",
+      "regulationId": "EU 2023/1115 as amended",
+      "article": "38(3)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2023/1115/oj",
+      "sourceVersion": "Regulation (EU) 2023/1115 as amended by EU 2025/2650; Commission implementation page reviewed 2026-12-10",
+      "appliesFrom": "2027-06-30T00:00:00.000Z",
+      "entityCategories": [
+        "other-micro-small-operator"
+      ],
+      "technicalMapping": "Bind the exact declaration action under the deferred applicability lifecycle selected by the operator.",
+      "externalEvidence": [
+        "Operator size and establishment date; EUTR product coverage; applicable product and activity scope"
+      ],
+      "limitations": [
+        "BESA does not establish that an operator qualifies for the transition or that a product/action is in scope; legal review required."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "EUDR-2026-2102-ANNEX-I",
+      "framework": "EUDR",
+      "regulationId": "EU 2026/2102 amending EU 2023/1115",
+      "article": "Annex; application date",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/2102/oj",
+      "sourceVersion": "Delegated Regulation (EU) 2026/2102, OJ 2026-09-17",
+      "appliesFrom": "2027-12-30T00:00:00.000Z",
+      "entityCategories": [
+        "operator-added-annex-i-products"
+      ],
+      "technicalMapping": "Bind declaration actions for products added to Annex I by EU 2026/2102 to their exact payload and evidence digest.",
+      "externalEvidence": [
+        "Product CN code and commodity scope; operator classification; production and geolocation evidence; TRACES validation"
+      ],
+      "limitations": [
+        "BESA does not classify products or prove environmental facts. The added-products scope and delayed application date require operator/legal confirmation."
       ],
       "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
     },
@@ -884,7 +925,7 @@
       "version": 2,
       "policyId": "fixture-dora-change-v1",
       "policyDigest": "2a8c2430e59e48b8ab81d506536aed8f157adcd23c0a77dd979434f72a5ec778",
-      "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
+      "catalogDigest": "5b020f57b136decca790a2535ece7fb75f8eaa3a4832727efeef7c7d08e87311",
       "actionDigest": "e2633850efe3a47dd607ed193d872f9199b8f3281de4d382ef4b0b987e6a17fc",
       "evaluatedAt": "2026-12-01T11:59:30.000Z",
       "outcome": "REQUIRE_APPROVAL",
@@ -921,7 +962,7 @@
     "issuerPublicKey": "MCowBQYDK2VwAyEAebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=",
     "issuerPublicKeyId": "646d6be49d9f0048f94f67749eca35156eed4f7a7be18e4fc4a94bfd44e300b0",
     "algorithm": "ed25519",
-    "signature": "81EcDw09xLrttpFT81hgWIlrQh+oBMRerV89dGMJr+KtntM6y5kPsZSEjztJc1MTrc9RsrwMc9si9vTWrwucCg=="
+    "signature": "u4KiFShFbUvE1riQO06tlObHF95qBDx1xJdDskxzDfl+ZOymMgg5i6hnmIpNpyaSsowl97Qn0qwQDs8TN4AkBA=="
   },
   "trustStore": {
     "version": 1,

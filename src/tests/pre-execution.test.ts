@@ -391,6 +391,31 @@ test("regulatory control catalog is immutable and malformed action evaluation is
   assert.equal(result.reasonCode, "REGULATORY_INPUT_INVALID");
 });
 
+test("EUDR control lifecycle separates operator transitions and delegated product scope", () => {
+  const action = fixture().input.request.action;
+  const base = { version: 2 as const, policyId: "eudr-lifecycle", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, rules: [] };
+  const cases = [
+    { controlId: "EUDR-2023-1115-ART4", entityCategory: "large-medium-operator",
+      before: "2026-12-29T23:59:59.999Z", after: "2026-12-30T00:00:00.000Z" },
+    { controlId: "EUDR-2023-1115-ART38-3", entityCategory: "other-micro-small-operator",
+      before: "2027-06-29T23:59:59.999Z", after: "2027-06-30T00:00:00.000Z" },
+    { controlId: "EUDR-2026-2102-ANNEX-I", entityCategory: "operator-added-annex-i-products",
+      before: "2027-12-29T23:59:59.999Z", after: "2027-12-30T00:00:00.000Z" },
+  ];
+  for (const item of cases) {
+    const policy = { ...base, profiles: [{ profileId: "eudr", framework: "EUDR" as const, jurisdiction: "EU",
+      entityCategory: item.entityCategory, controlIds: [item.controlId] }] };
+    assert.equal(validateRegulatoryPolicyBundleV2(policy), true);
+    assert.equal(evaluateRegulatoryPolicyV2(action, policy, new Date(item.before)).controls[0]?.reasonCode,
+      "REGULATORY_CONTROL_LIFECYCLE_UNKNOWN");
+    assert.equal(evaluateRegulatoryPolicyV2(action, policy, new Date(item.after)).controls[0]?.reasonCode,
+      "REGULATORY_ACTION_CLASSIFICATION_MISSING");
+    const mismatched = { ...policy, profiles: [{ ...policy.profiles[0]!, entityCategory: "unclassified-operator" }] };
+    assert.equal(validateRegulatoryPolicyBundleV2(mismatched), false);
+  }
+});
+
 test("regulatory evaluation composes restrictively and fails closed across policy lifecycles", () => {
   const action = fixture().input.request.action;
   const profiles = [
@@ -1442,7 +1467,7 @@ test("EUDR admission binds the V4 operator access identifier to a receiver-pinne
   const operatorAccessIdentifier = "operator-access:receiver-approved";
   const controlId = "EUDR-2023-1115-ART4";
   const regulatoryPolicy = { ...a.baseConfig.regulatoryPolicy, profiles: [{ profileId: "eudr-receiver",
-    framework: "EUDR" as const, jurisdiction: "EU", entityCategory: "operator", controlIds: [controlId] }],
+    framework: "EUDR" as const, jurisdiction: "EU", entityCategory: "large-medium-operator", controlIds: [controlId] }],
     rules: a.baseConfig.regulatoryPolicy.rules.map((rule) => ({ ...rule, controlId })) };
   const actionType = `${a.input.request.action.tool}.${a.input.request.action.operation}`;
   const receiverProfiles = { EUDR: { entityReference: "operator:legal-entity", destination: a.input.request.audience,
