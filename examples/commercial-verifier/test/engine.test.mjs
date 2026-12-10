@@ -134,6 +134,46 @@ test("commercial verifier requires tenant-pinned ICS2 sender and authenticated p
   assert.equal(validateReceiverSubmissionProfilesV2(unpinned.submissionProfiles, policy), false);
 });
 
+test("commercial verifier binds EUDR V4 operator context to a tenant-pinned authenticated principal", () => {
+  const audience = "https://receiver.example.test/tools";
+  const principalId = "principal:eudr-service";
+  const operatorAccessIdentifier = "operator-access:eudr-tenant";
+  const policy = { version: 2, policyId: "regulatory:tenant-eudr", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "eudr-eu", framework: "EUDR", jurisdiction: "EU",
+      entityCategory: "operator-configured", controlIds: ["EUDR-2023-1115-ART4"] }], rules: [] };
+  const regulatory = { policy, submissionProfiles: { EUDR: { entityReference: "operator:tenant-a",
+    destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU", schemaVersions: ["v1"],
+    actionTypes: ["eudr.dds.submit"], operatorAccessBinding: { operatorAccessIdentifier, principalId } } } };
+  const payload = { syntheticStatement: "dds:fixture" };
+  const input = { request: { action: { principalId, agentId: "agent:eudr", tool: "eudr.dds", operation: "submit" },
+    audience, parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: {
+      version: 2, profileId: "EUDR", schemaVersion: "v1", actionType: "eudr.dds.submit",
+      entityReference: "operator:tenant-a", destination: audience, reportingPeriod: null,
+      payloadDigest: hashRequest(payload), authorizationReference: "authorization:eudr",
+      evidenceReferences: ["evidence:eudr"], attributes: {
+        operatorReference: "operator:tenant-a", operatorAccessIdentifier,
+        productClassification: "product:synthetic", dueDiligenceStatementReference: "dds:fixture",
+        geolocationEvidenceDigest: "a".repeat(64),
+      },
+    } } } };
+  assert.deepEqual(verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+    valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
+  });
+  const changedIdentifier = structuredClone(input);
+  changedIdentifier.request.parameters.besaRegulatorySubmissionV2.attributes.operatorAccessIdentifier = "operator-access:other";
+  assert.equal(verifyTenantRegulatorySubmissionBinding(changedIdentifier, regulatory, audience).reasonCode,
+    "REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED");
+  const changedPrincipal = structuredClone(input);
+  changedPrincipal.request.action.principalId = "principal:other";
+  assert.equal(verifyTenantRegulatorySubmissionBinding(changedPrincipal, regulatory, audience).reasonCode,
+    "REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED");
+  const unpinned = structuredClone(regulatory);
+  delete unpinned.submissionProfiles.EUDR.operatorAccessBinding;
+  assert.equal(validateReceiverSubmissionProfilesV2(unpinned.submissionProfiles, policy), true);
+  assert.equal(verifyTenantRegulatorySubmissionBinding(input, unpinned, audience).reasonCode,
+    "REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED");
+});
+
 test("commercial verifier rejects a missing submission envelope after verifying admission", async (t) => {
   const fixture = proofFixture();
   t.after(() => rmSync(fixture.directory, { recursive: true, force: true }));

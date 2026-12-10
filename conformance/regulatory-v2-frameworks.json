@@ -9284,7 +9284,7 @@
         "tool": "eudr.statement",
         "operation": "submit",
         "resource": "product:synthetic-01",
-        "requestHash": "f9554c0d2c0e1da12df254ccea1a09de2b510d5c8adcc236ec8faffcf50e40ab",
+        "requestHash": "974a63a4280486ba9091e6c762433b899c0548a16be98bfd590804bc69e6ca3f",
         "scopes": [
           "eudr:submit"
         ],
@@ -9313,7 +9313,8 @@
               "operatorReference": "entity:eudr-reporting-unit",
               "productClassification": "reference:productClassification",
               "dueDiligenceStatementReference": "reference:dueDiligenceStatementReference",
-              "geolocationEvidenceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              "geolocationEvidenceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "operatorAccessIdentifier": "operator-access:synthetic-eudr"
             }
           }
         },
@@ -9332,7 +9333,7 @@
           "tool": "eudr.statement",
           "operation": "submit",
           "resource": "product:synthetic-01",
-          "requestHash": "f9554c0d2c0e1da12df254ccea1a09de2b510d5c8adcc236ec8faffcf50e40ab",
+          "requestHash": "974a63a4280486ba9091e6c762433b899c0548a16be98bfd590804bc69e6ca3f",
           "scopes": [
             "eudr:submit"
           ],
@@ -9361,7 +9362,8 @@
                 "operatorReference": "entity:eudr-reporting-unit",
                 "productClassification": "reference:productClassification",
                 "dueDiligenceStatementReference": "reference:dueDiligenceStatementReference",
-                "geolocationEvidenceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                "geolocationEvidenceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "operatorAccessIdentifier": "operator-access:synthetic-eudr"
               }
             }
           },
@@ -9395,7 +9397,8 @@
               "operatorReference": "entity:eudr-reporting-unit",
               "productClassification": "reference:productClassification",
               "dueDiligenceStatementReference": "reference:dueDiligenceStatementReference",
-              "geolocationEvidenceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              "geolocationEvidenceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "operatorAccessIdentifier": "operator-access:synthetic-eudr"
             }
           }
         },
@@ -9410,7 +9413,7 @@
         "policy": {
           "id": "execution-eudr-v1",
           "version": 1,
-          "hash": "d18151943761e6f8aafaf1b2d7a674400a4232446317788abc26af658442a553"
+          "hash": "87b588168f0b03773e5885ca442a948fbdebb1f481d34be0d5dab72ba5a1c638"
         },
         "requestedAt": "2028-08-03T12:00:00.000Z"
       },
@@ -10226,13 +10229,13 @@
       "evidence": {
         "artifactVersion": 2,
         "evidenceId": "rge_00000000-0000-4000-8000-000000000010",
-        "requestDigest": "2a5d8249f2d47ed2d0605f4f43b474335728e719a2187e6f9f3d3bd9498f018f",
+        "requestDigest": "a9bf13f9e38512ccd0b0dafaa1d62d7292685e436bbb8f6018cdaf8a92697c7c",
         "evaluation": {
           "version": 2,
           "policyId": "regulatory-eudr-fixture-v1",
           "policyDigest": "3f504a9746a24135b567f099a405a9976b2cc4152dd3a066d9909fe732ae812c",
           "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
-          "actionDigest": "a43c9436b8e1f1d1b25778671a71f48100b608cdedc0d935fd33456680a13e2f",
+          "actionDigest": "a1dcee01cac8697409a711ffe8b14c439ee13ffa16c51069c9f6156114d72888",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
           "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
@@ -10257,7 +10260,7 @@
         "outcome": "REQUIRE_APPROVAL",
         "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
         "approvalDigests": [
-          "18207405906c9a00e44dd2d7bcebcbbc31bf0848376487603b5e41cec416b939"
+          "b9985b160fdcaed051ca1a889d00bf3d0b5c6d587d2f5ec453d1fc7007fa3502"
         ],
         "tenantId": "tenant:eudr",
         "audience": "https://receiver.example/tools",
@@ -10268,7 +10271,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "EnNm6rZSmfLNW5BHBHB5KDqfzPqZMfp+t/7PKI8gNy6RS70fwKpFEf4sK3ztWNoMOm8GtvivCa87kIoM7dzVAw=="
+        "signature": "Chj/JoBIGTUWp1SdLsF77hxoYch826tKzshwz6HBKpbrgXWFZqJKaFx7VFhoQkgXxITo4DrEWoxjP6mn8IuNDw=="
       },
       "trustStore": {
         "version": 1,
@@ -10301,7 +10304,7 @@
         {
           "artifactVersion": 2,
           "approvalId": "apv_00000000-0000-4000-8000-000000000010",
-          "actionDigest": "a43c9436b8e1f1d1b25778671a71f48100b608cdedc0d935fd33456680a13e2f",
+          "actionDigest": "a1dcee01cac8697409a711ffe8b14c439ee13ffa16c51069c9f6156114d72888",
           "decision": "APPROVE",
           "approverId": "person:synthetic-reviewer",
           "authorityReference": "org:synthetic-approval-authority",
@@ -10315,7 +10318,7 @@
           "issuerPublicKey": "MCowBQYDK2VwAyEAiC0Oo7KGTnpYfz5pjOpEWZmDEuZV4F+l6LURnYuqyM0=",
           "issuerPublicKeyId": "24f18e63eb66164f6b53db24fe45a520c23aa5d8a13bc91780f075fdbded00b3",
           "algorithm": "ed25519",
-          "signature": "d+0lzkMtdwHR2mfgre02ifJrFJdKyL1FcSWsCW4RR4iVyU1FxQ02ebT1tWhe7BL0CFNwUHOWQ1gRcgZNsJv1BQ=="
+          "signature": "Z/fLohf8Ed/kcgfmNL/5HKg6M3lRf3dc3DDMsB2XxnkkX4DidcTkfgruZNVRcUW0GSSnB6iqTtGmEfOJA9fnCg=="
         }
       ],
       "expected": {

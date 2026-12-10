@@ -294,7 +294,9 @@ def valid_regulatory_submission_envelope(value):
             not all(isinstance(ref, str) and ident.fullmatch(ref) for ref in refs) or len(set(refs)) != len(refs):
         return False
     attributes = value.get("attributes")
-    if not isinstance(attributes, dict) or set(attributes) != set(case["requiredAttributes"]) or \
+    allowed_attributes = set(case["requiredAttributes"]) | set(case.get("optionalAttributes", []))
+    if not isinstance(attributes, dict) or not set(case["requiredAttributes"]).issubset(attributes) or \
+            not set(attributes).issubset(allowed_attributes) or \
             not all(isinstance(item, str) and ident.fullmatch(item) for item in attributes.values()):
         return False
     if attributes.get(case["entityAttribute"]) != value["entityReference"]:

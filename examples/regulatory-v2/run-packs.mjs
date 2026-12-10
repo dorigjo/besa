@@ -185,8 +185,10 @@ async function runPack(pack) {
     parameters.submissionPayload = { syntheticFixture: pack.parameters.payloadLabel };
     const submissionProfile = REGULATORY_SUBMISSION_PROFILES_V2[pack.submissionProfile];
     const reportingPeriod = submissionProfile.requiredAttributes.includes("reportingPeriod") ? "2026" : null;
-    const attributes = Object.fromEntries(submissionProfile.requiredAttributes.map((name) => [name,
+    const attributes = Object.fromEntries([...submissionProfile.requiredAttributes,
+      ...(submissionProfile.optionalAttributes ?? [])].map((name) => [name,
       name === "technicalSenderReference" ? "sender:synthetic-ics2-itsp" :
+        name === "operatorAccessIdentifier" ? "operator-access:synthetic-eudr" :
         name === submissionProfile.entityAttribute ? reportingEntityReference :
         name === submissionProfile.jurisdictionAttribute ? pack.jurisdiction :
           name === "reportingPeriod" ? reportingPeriod :
@@ -387,6 +389,9 @@ async function runPack(pack) {
           actionTypes: [pack.tool + "." + pack.operation],
           ...(pack.submissionProfile === "ICS2_AIR" ? { technicalSenderBinding: {
             senderReference: "sender:synthetic-ics2-itsp", principalId,
+          } } : {}),
+          ...(pack.submissionProfile === "EUDR" ? { operatorAccessBinding: {
+            operatorAccessIdentifier: "operator-access:synthetic-eudr", principalId,
           } } : {}),
         },
       }, handler)

@@ -111,8 +111,10 @@ function makeVector(spec, index) {
       payloadDigest: hashRequest(submissionPayload),
       authorizationReference: `authorization:${spec.submissionProfile.toLowerCase()}`,
       evidenceReferences: [`evidence:${spec.submissionProfile.toLowerCase()}`],
-      attributes: Object.fromEntries(submissionProfile.requiredAttributes.map((name) => [name,
+      attributes: Object.fromEntries([...submissionProfile.requiredAttributes,
+        ...(submissionProfile.optionalAttributes ?? [])].map((name) => [name,
         name === "technicalSenderReference" ? "sender:synthetic-ics2-itsp" :
+          name === "operatorAccessIdentifier" ? "operator-access:synthetic-eudr" :
           name === submissionProfile.entityAttribute ? entityReference :
           name === submissionProfile.jurisdictionAttribute ? spec.jurisdiction :
             name === "reportingPeriod" ? reportingPeriod :

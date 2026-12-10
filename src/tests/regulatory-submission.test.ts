@@ -36,8 +36,17 @@ test("all ten additional regulatory submission envelopes validate strictly", () 
     assert.equal(Object.isFrozen(REGULATORY_SUBMISSION_PROFILES_V2[id]), true, `${id} profile must be immutable`);
     assert.equal(Object.isFrozen(REGULATORY_SUBMISSION_PROFILES_V2[id].requiredAttributes), true,
       `${id} attributes must be immutable`);
+    if ("optionalAttributes" in REGULATORY_SUBMISSION_PROFILES_V2[id]) {
+      assert.equal(Object.isFrozen(REGULATORY_SUBMISSION_PROFILES_V2[id].optionalAttributes), true,
+        `${id} optional attributes must be immutable`);
+    }
     const value = submission(id);
     assert.equal(validateRegulatorySubmissionV2(value), true, id);
+    if (id === "EUDR") {
+      assert.equal(validateRegulatorySubmissionV2({ ...value, attributes: {
+        ...value.attributes, operatorAccessIdentifier: "operator-access:synthetic",
+      } }), true, "EUDR may carry the optional multi-operator API context");
+    }
     assert.equal(validateRegulatorySubmissionV2({ ...value, attributes: { ...value.attributes, extra: "x" } }), false, id);
     assert.equal(validateRegulatorySubmissionV2({ ...value, payloadDigest: "not-a-digest" }), false, id);
     assert.equal(validateRegulatorySubmissionV2({ ...value, schemaVersion: "latest" }), false, id);
@@ -58,15 +67,19 @@ test("all ten additional regulatory submission envelopes validate strictly", () 
 test("TypeScript profile attributes match the frozen cross-language registry", () => {
   const vectors = JSON.parse(readFileSync("conformance/regulatory-submissions-v2.json", "utf8")) as {
     cases: Array<{ profileId: string; entityAttribute: string; jurisdictionAttribute: string | null;
-      payloadParameter: string; requiredAttributes: string[]; attributeFormats?: Record<string, string> }>;
+      payloadParameter: string; requiredAttributes: string[]; optionalAttributes?: string[];
+      attributeFormats?: Record<string, string> }>;
   };
   assert.deepEqual(vectors.cases.map((entry) => [entry.profileId, entry.entityAttribute,
-    entry.jurisdictionAttribute, entry.payloadParameter, entry.requiredAttributes, entry.attributeFormats ?? {}]),
+    entry.jurisdictionAttribute, entry.payloadParameter, entry.requiredAttributes,
+    entry.optionalAttributes ?? [], entry.attributeFormats ?? {}]),
   profileIds.map((profileId) => [profileId,
     REGULATORY_SUBMISSION_PROFILES_V2[profileId].entityAttribute,
     REGULATORY_SUBMISSION_PROFILES_V2[profileId].jurisdictionAttribute,
     "submissionPayload",
     [...REGULATORY_SUBMISSION_PROFILES_V2[profileId].requiredAttributes],
+    "optionalAttributes" in REGULATORY_SUBMISSION_PROFILES_V2[profileId]
+      ? [...(REGULATORY_SUBMISSION_PROFILES_V2[profileId].optionalAttributes as readonly string[])] : [],
     "attributeFormats" in REGULATORY_SUBMISSION_PROFILES_V2[profileId]
       ? REGULATORY_SUBMISSION_PROFILES_V2[profileId].attributeFormats ?? {} : {}]));
 });

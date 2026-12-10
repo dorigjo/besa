@@ -55,7 +55,8 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
         if len(set(refs)) != len(refs):
             return False
         attrs = value.get("attributes")
-        if not isinstance(attrs, dict) or set(attrs) != set(required_attributes) or not all(
+        allowed_attributes = set(required_attributes) | set(profile_case.get("optionalAttributes", []))
+        if not isinstance(attrs, dict) or not set(required_attributes).issubset(attrs) or not set(attrs).issubset(allowed_attributes) or not all(
                 isinstance(item, str) and ident.fullmatch(item) for item in attrs.values()):
             return False
         if attrs[profile_case["entityAttribute"]] != value["entityReference"]:
@@ -141,6 +142,10 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                 self.assertTrue(all(isinstance(name, str) and name.isidentifier()
                                     for name in case["requiredAttributes"]))
                 self.assertEqual(len(set(case["requiredAttributes"])), len(case["requiredAttributes"]))
+                optional = case.get("optionalAttributes", [])
+                self.assertTrue(all(isinstance(name, str) and name.isidentifier() for name in optional))
+                self.assertEqual(len(set(optional)), len(optional))
+                self.assertTrue(set(optional).isdisjoint(case["requiredAttributes"]))
 
     def test_python_parser_matches_every_frozen_javascript_json_boundary_vector(self):
         def parse(source):

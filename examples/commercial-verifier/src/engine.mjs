@@ -113,6 +113,13 @@ export function verifyTenantRegulatorySubmissionBinding(input, regulatoryConfig,
         submitted.attributes.technicalSenderReference !== pinned.technicalSenderBinding?.senderReference)) {
     return { valid: false, reasonCode: "REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED" };
   }
+  if (submitted.profileId === "EUDR" &&
+      ((pinned.operatorAccessBinding &&
+        (action.principalId !== pinned.operatorAccessBinding.principalId ||
+          submitted.attributes.operatorAccessIdentifier !== pinned.operatorAccessBinding.operatorAccessIdentifier)) ||
+        (submitted.attributes.operatorAccessIdentifier !== undefined && !pinned.operatorAccessBinding))) {
+    return { valid: false, reasonCode: "REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED" };
+  }
   const policyProfile = regulatoryConfig.policy.profiles.find((item) => item.framework === profile.framework &&
     item.jurisdiction === pinned.jurisdiction);
   if (!policyProfile || !Object.hasOwn(parameters, pinned.payloadParameter)) {

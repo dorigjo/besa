@@ -1435,6 +1435,47 @@ test("ICS2 admission binds the technical sender reference to a receiver-pinned a
   }, () => "unreachable"), /receiver submission profile configuration is invalid/);
 });
 
+test("EUDR admission binds the V4 operator access identifier to a receiver-pinned authenticated principal", async () => {
+  const a = approvalAdmissionFixture();
+  const payload = { synthetic: true, statement: "dds:fixture" };
+  const principalId = a.input.request.action.principalId;
+  const operatorAccessIdentifier = "operator-access:receiver-approved";
+  const controlId = "EUDR-2023-1115-ART4";
+  const regulatoryPolicy = { ...a.baseConfig.regulatoryPolicy, profiles: [{ profileId: "eudr-receiver",
+    framework: "EUDR" as const, jurisdiction: "EU", entityCategory: "operator", controlIds: [controlId] }],
+    rules: a.baseConfig.regulatoryPolicy.rules.map((rule) => ({ ...rule, controlId })) };
+  const actionType = `${a.input.request.action.tool}.${a.input.request.action.operation}`;
+  const receiverProfiles = { EUDR: { entityReference: "operator:legal-entity", destination: a.input.request.audience,
+    jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"], actionTypes: [actionType],
+    operatorAccessBinding: { operatorAccessIdentifier, principalId } } };
+  const envelope = { version: 2, profileId: "EUDR", schemaVersion: "v1", actionType,
+    entityReference: "operator:legal-entity", destination: a.input.request.audience, reportingPeriod: null,
+    payloadDigest: hashRequest(payload), authorizationReference: "authorization:eudr-fixture",
+    evidenceReferences: ["evidence:eudr-fixture"], attributes: {
+      operatorReference: "operator:legal-entity", operatorAccessIdentifier,
+      productClassification: "product:synthetic", dueDiligenceStatementReference: "dds:fixture",
+      geolocationEvidenceDigest: "a".repeat(64),
+    } };
+  let calls = 0;
+  const run = withRegulatorySubmissionAdmission({ ...a.baseConfig, regulatoryPolicy }, receiverProfiles,
+    () => { calls++; return "executed"; });
+  const input = { ...a.input, request: { ...a.input.request, parameters: {
+    ...a.input.request.parameters, submissionPayload: payload, besaRegulatorySubmissionV2: envelope,
+  } } };
+  const changedIdentifier = structuredClone(input);
+  changedIdentifier.request.parameters.besaRegulatorySubmissionV2.attributes.operatorAccessIdentifier = "operator-access:other";
+  await assert.rejects(run(changedIdentifier as never), /REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED/);
+  const changedPrincipal = structuredClone(input);
+  changedPrincipal.request.action.principalId = "principal:other";
+  await assert.rejects(run(changedPrincipal as never), /REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED/);
+  assert.equal(calls, 0);
+  const noIdentityContext = withRegulatorySubmissionAdmission({ ...a.baseConfig, regulatoryPolicy }, {
+    EUDR: { entityReference: "operator:legal-entity", destination: a.input.request.audience,
+      jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"], actionTypes: [actionType] },
+  }, () => "unreachable");
+  await assert.rejects(noIdentityContext(input as never), /REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED/);
+});
+
 test("regulatory submission gate binds the declared digest to the actual handler payload", async () => {
   const a = approvalAdmissionFixture();
   const craControlId = "CRA-2024-2847-ART14";
