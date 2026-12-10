@@ -1,0 +1,29 @@
+{
+  "format": "besa-regulatory-submission-envelope-v2",
+  "schemaVersion": 1,
+  "scope": "Strict submission-intent envelope schema only; not official regulatory schema validation or legal applicability.",
+  "cases": [
+    { "profileId": "CRA", "entityAttribute": "manufacturerReference", "jurisdictionAttribute": null, "payloadParameter": "submissionPayload", "requiredAttributes": ["manufacturerReference", "productReference", "incidentOrChangeReference", "reportingStage"] },
+    { "profileId": "CARF_DAC8", "entityAttribute": "reportingEntityReference", "jurisdictionAttribute": "jurisdiction", "payloadParameter": "submissionPayload", "requiredAttributes": ["reportingEntityReference", "jurisdiction", "reportingPeriod", "reportDigest"] },
+    { "profileId": "EU_EMIR", "entityAttribute": "reportingCounterpartyReference", "jurisdictionAttribute": null, "payloadParameter": "submissionPayload", "requiredAttributes": ["reportingCounterpartyReference", "tradeRepositoryReference", "transactionReference", "lifecycleEvent"] },
+    { "profileId": "ICS2_AIR", "entityAttribute": "filingPartyReference", "jurisdictionAttribute": null, "payloadParameter": "submissionPayload", "requiredAttributes": ["filingPartyReference", "shipmentReference", "airWaybillReference", "filingStage"] },
+    { "profileId": "EUDR", "entityAttribute": "operatorReference", "jurisdictionAttribute": null, "payloadParameter": "submissionPayload", "requiredAttributes": ["operatorReference", "productClassification", "dueDiligenceStatementReference", "geolocationEvidenceDigest"] },
+    { "profileId": "CPSC", "entityAttribute": "responsiblePartyReference", "jurisdictionAttribute": null, "payloadParameter": "submissionPayload", "requiredAttributes": ["responsiblePartyReference", "productReference", "certificateReference", "testingEvidenceReference"] },
+    { "profileId": "DAC7", "entityAttribute": "platformOperatorReference", "jurisdictionAttribute": "submissionJurisdiction", "payloadParameter": "submissionPayload", "requiredAttributes": ["platformOperatorReference", "reportingPeriod", "sellerDataDigest", "submissionJurisdiction"] },
+    { "profileId": "INTRASTAT_DE", "entityAttribute": "reportingEntityReference", "jurisdictionAttribute": "country", "payloadParameter": "submissionPayload", "requiredAttributes": ["reportingEntityReference", "country", "flow", "commodityCode", "reportingPeriod"] },
+    { "profileId": "FDA_PRIOR_NOTICE", "entityAttribute": "submitterReference", "jurisdictionAttribute": null, "payloadParameter": "submissionPayload", "requiredAttributes": ["submitterReference", "shipmentReference", "arrivalMode", "arrivalAt"] },
+    { "profileId": "POSTAL_CUSTOMS", "entityAttribute": "postalOperatorReference", "jurisdictionAttribute": "destinationCountry", "payloadParameter": "submissionPayload", "requiredAttributes": ["postalOperatorReference", "itemReference", "destinationCountry", "messageType", "declarationDigest"] }
+  ],
+  "negativeCases": [
+    "unknown-profile",
+    "unknown-envelope-field",
+    "unknown-profile-attribute",
+    "missing-profile-attribute",
+    "bad-payload-digest",
+    "unsupported-schema-version",
+    "duplicate-evidence-reference",
+    "empty-evidence-list",
+    "bad-period",
+    "oversized-reference"
+  ]
+}

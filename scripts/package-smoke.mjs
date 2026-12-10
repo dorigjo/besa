@@ -147,6 +147,8 @@ try {
         "typeof b.matchesPrivacyReferencePolicyV2 !== 'function' || " +
         "typeof b.validatePrivacyReferencePolicyV2 !== 'function' || " +
         "typeof b.validatePrivacyActionContextV2 !== 'function' || " +
+        "typeof b.validateRegulatorySubmissionV2 !== 'function' || " +
+        "typeof b.withRegulatorySubmissionAdmission !== 'function' || " +
         (expectsActionClassification ? "typeof b.classifyAction !== 'function' || " : "") +
         "false) process.exit(1); " +
         "let rejected=false; try { b.parseArtifactJson('{\"a\":1,\"a\":2}'); } " +
@@ -184,11 +186,14 @@ try {
   if (regulatoryPackReport.legalApplicabilityVerified !== false ||
       regulatoryPackReport.externalEffectVerified !== false ||
       JSON.stringify(regulatoryPackReport.classifications?.map((item) => item.framework)) !==
-        JSON.stringify(["DORA", "PSD2", "EU_AI_ACT", "NIS2_BSIG", "GDPR"]) ||
-      !Array.isArray(regulatoryPackReport.executions) || regulatoryPackReport.executions.length !== 5 ||
+        JSON.stringify(["DORA", "PSD2", "EU_AI_ACT", "NIS2_BSIG", "GDPR", "CRA", "CARF_DAC8", "EU_EMIR",
+          "ICS2_AIR", "EUDR", "CPSC", "DAC7", "INTRASTAT_DE", "FDA_PRIOR_NOTICE", "POSTAL_CUSTOMS"]) ||
+      !Array.isArray(regulatoryPackReport.executions) || regulatoryPackReport.executions.length !== 15 ||
       regulatoryPackReport.executions.some((item) => item.protectedHandlerCalls !== 1 ||
-        item.offlineEvidenceValid !== true || item.legalApplicabilityVerified !== false ||
-        item.externalEffectVerified !== false) ||
+        item.missingApprovalRejected !== true || item.modifiedParametersRejected !== true ||
+        item.replayRejected !== true || item.offlineEvidenceValid !== true ||
+        item.legalApplicabilityVerified !== false || item.externalEffectVerified !== false ||
+        Object.values(item.frameworkMutationsRejected ?? {}).some((rejected) => rejected !== true)) ||
       regulatoryPackReport.executions.find((item) => item.framework === "PSD2")?.missingPaymentEvidenceRejected !== true) {
     throw new Error("installed regulatory reference packs returned an invalid report");
   }

@@ -12,6 +12,7 @@ import {
   hashRegulatoryPolicyBundleV2,
   hashRequest,
   publicKeyId,
+  REGULATORY_SUBMISSION_PROFILES_V2,
 } from "../dist/sdk.js";
 import { canonicalize } from "../dist/crypto.js";
 
@@ -53,22 +54,76 @@ const frameworks = [
   { framework: "GDPR", jurisdiction: "EU", entityCategory: "synthetic-controller",
     controls: ["GDPR-2016-679-ART25"], tool: "data.export", operation: "export", resource: "dataset:synthetic-01",
     parameters: { dataset: "dataset:synthetic-01", purposeReference: "purpose:synthetic", recipientReference: "recipient:synthetic" }, scope: "personal-data:export" },
+  { framework: "CRA", jurisdiction: "EU", entityCategory: "manufacturer-of-product-with-digital-elements",
+    controls: ["CRA-2024-2847-ART14"], tool: "cra.report", operation: "submit", resource: "report:synthetic-cra",
+    submissionProfile: "CRA", parameters: { reportReference: "report:synthetic-cra", payloadDigest: "a".repeat(64), destination: "csirt:synthetic" }, scope: "cra:report" },
+  { framework: "CARF_DAC8", jurisdiction: "EU", entityCategory: "reporting-crypto-asset-service-provider",
+    controls: ["CARF-DAC8-2023-2226-ART8AD"], tool: "tax-report.submit", operation: "submit", resource: "report:synthetic-carf",
+    submissionProfile: "CARF_DAC8", parameters: { reportReference: "report:synthetic-carf", payloadDigest: "b".repeat(64), reportingPeriod: "2027" }, scope: "tax-report:submit" },
+  { framework: "EU_EMIR", jurisdiction: "EU", entityCategory: "EMIR-reporting-counterparty-or-entity",
+    controls: ["EMIR-2012-648-ART9"], tool: "emir.report", operation: "submit", resource: "trade:synthetic-01",
+    submissionProfile: "EU_EMIR", parameters: { transactionReference: "trade:synthetic-01", payloadDigest: "c".repeat(64), lifecycleEvent: "NEW" }, scope: "emir:report" },
+  { framework: "ICS2_AIR", jurisdiction: "EU", entityCategory: "economic-operator-with-ENS-duty-or-authority",
+    controls: ["ICS2-UCC-952-2013-ART127"], tool: "ics2.ens", operation: "submit", resource: "shipment:synthetic-01",
+    submissionProfile: "ICS2_AIR", parameters: { shipmentReference: "shipment:synthetic-01", payloadDigest: "d".repeat(64), filingStage: "PRE_LOADING" }, scope: "ics2:submit" },
+  { framework: "EUDR", jurisdiction: "EU", entityCategory: "EUDR-operator-or-authorised-representative",
+    controls: ["EUDR-2023-1115-ART4"], tool: "eudr.statement", operation: "submit", resource: "product:synthetic-01",
+    submissionProfile: "EUDR", parameters: { productReference: "product:synthetic-01", payloadDigest: "e".repeat(64), statementReference: "dds:synthetic" }, scope: "eudr:submit" },
+  { framework: "CPSC", jurisdiction: "US", entityCategory: "importer-or-domestic-certifier-as-applicable",
+    controls: ["CPSC-CPSA-14"], tool: "cpsc.certificate", operation: "submit", resource: "product:synthetic-cpsc",
+    submissionProfile: "CPSC", parameters: { productReference: "product:synthetic-cpsc", payloadDigest: "f".repeat(64), certificateReference: "cert:synthetic" }, scope: "cpsc:certificate" },
+  { framework: "DAC7", jurisdiction: "EU", entityCategory: "reporting-platform-operator",
+    controls: ["DAC7-2021-514-ART8AC"], tool: "dac7.report", operation: "submit", resource: "report:synthetic-dac7",
+    submissionProfile: "DAC7", parameters: { reportReference: "report:synthetic-dac7", payloadDigest: "1".repeat(64), reportingPeriod: "2027" }, scope: "dac7:report" },
+  { framework: "INTRASTAT_DE", jurisdiction: "DE", entityCategory: "Germany-Intrastat-reporting-entity",
+    controls: ["INTRASTAT-2019-2152-ART5"], tool: "intrastat.report", operation: "submit", resource: "report:synthetic-intrastat",
+    submissionProfile: "INTRASTAT_DE", parameters: { reportReference: "report:synthetic-intrastat", payloadDigest: "2".repeat(64), flow: "ARRIVAL" }, scope: "intrastat:report" },
+  { framework: "FDA_PRIOR_NOTICE", jurisdiction: "US", entityCategory: "prior-notice-submitter",
+    controls: ["FDA-21CFR-1-279"], tool: "fda.prior-notice", operation: "submit", resource: "shipment:synthetic-food",
+    submissionProfile: "FDA_PRIOR_NOTICE", parameters: { shipmentReference: "shipment:synthetic-food", payloadDigest: "3".repeat(64), transportMode: "AIR" }, scope: "fda:prior-notice" },
+  { framework: "POSTAL_CUSTOMS", jurisdiction: "INTL", entityCategory: "designated-postal-operator-or-authorized-declarant",
+    controls: ["UPU-EAD-ITMATT"], tool: "postal.customs-declaration", operation: "submit", resource: "item:synthetic-01",
+    submissionProfile: "POSTAL_CUSTOMS", parameters: { itemReference: "item:synthetic-01", payloadDigest: "4".repeat(64), destination: "customs:synthetic" }, scope: "postal:declare" },
 ];
 
 function makeVector(spec, index) {
   const principalId = "principal:operator";
+  const entityReference = `entity:${spec.framework.toLowerCase()}-reporting-unit`;
   const agentId = "agent:consequential-writer";
   const tenantId = `tenant:${spec.framework.toLowerCase()}`;
   const audience = "https://receiver.example/tools";
   const issuerId = "receiver:regulatory";
   const executorId = "executor:synthetic-protected-tool";
+  const parameters = { ...spec.parameters };
+  if (spec.submissionProfile) {
+    const submissionProfile = REGULATORY_SUBMISSION_PROFILES_V2[spec.submissionProfile];
+    const reportingPeriod = submissionProfile.requiredAttributes.includes("reportingPeriod") ? "2027" : null;
+    const submissionPayload = { syntheticFixture: spec.submissionProfile, sequence: index + 1 };
+    parameters.submissionPayload = submissionPayload;
+    parameters.besaRegulatorySubmissionV2 = {
+      version: 2,
+      profileId: spec.submissionProfile,
+      schemaVersion: "v1",
+      actionType: `${spec.tool}.${spec.operation}`,
+      entityReference,
+      destination: audience,
+      reportingPeriod,
+      payloadDigest: hashRequest(submissionPayload),
+      authorizationReference: `authorization:${spec.submissionProfile.toLowerCase()}`,
+      evidenceReferences: [`evidence:${spec.submissionProfile.toLowerCase()}`],
+      attributes: Object.fromEntries(submissionProfile.requiredAttributes.map((name) => [name,
+        name === submissionProfile.entityAttribute ? entityReference :
+          name === submissionProfile.jurisdictionAttribute ? spec.jurisdiction :
+            name === "reportingPeriod" ? reportingPeriod : `reference:${name}`])),
+    };
+  }
   const executionPolicy = {
     version: 1,
     policyId: `execution-${spec.framework.toLowerCase()}-v1`,
     delegationRequired: false,
     rules: [{ ruleId: "exact-synthetic-action", principals: [principalId], agents: [agentId], tools: [spec.tool],
       operations: [spec.operation], resources: [spec.resource], allowedScopes: [spec.scope], maxRisk: "high",
-      constraints: { exact: spec.parameters, maximums: {} } }],
+      constraints: { exact: parameters, maximums: {} } }],
   };
   const policy = {
     version: 2,
@@ -100,11 +155,11 @@ function makeVector(spec, index) {
   const context = { workflow: `frozen-${spec.framework.toLowerCase()}-evidence`,
     besaRegulatoryV2: { version: 2, policyDigest: hashRegulatoryPolicyBundleV2(policy) } };
   const action = { artifactVersion: 1, principalId, agentId, authority: "https://identity.example",
-    tool: spec.tool, operation: spec.operation, resource: spec.resource, requestHash: hashRequest(spec.parameters),
-    scopes: [spec.scope], constraints: spec.parameters, expiresAt: EXPIRES,
+    tool: spec.tool, operation: spec.operation, resource: spec.resource, requestHash: hashRequest(parameters),
+    scopes: [spec.scope], constraints: parameters, expiresAt: EXPIRES,
     nonce: `framework_vector_nonce_${String(index + 1).padStart(6, "0")}`, riskClass: "high",
     contextHash: hashRequest(context) };
-  const request = { requestVersion: 1, action, parameters: spec.parameters, context, audience,
+  const request = { requestVersion: 1, action, parameters, context, audience,
     policy: { id: executionPolicy.policyId, version: 1, hash: hashActionPolicy(executionPolicy) }, requestedAt: EVALUATED };
   const evaluation = evaluateRegulatoryPolicyV2(action, policy, new Date(EVALUATED));
   if (evaluation.outcome !== "REQUIRE_APPROVAL") throw new Error(`FIXTURE_OUTCOME_INVALID:${spec.framework}`);
@@ -145,6 +200,7 @@ function makeVector(spec, index) {
       roles: ["operator-approver"] }],
     approvals: [approval],
     expected: { framework: spec.framework, tenantId, audience, executorId, issuerId,
+      ...(spec.submissionProfile ? { entityReference } : {}),
       issuerPublicKeyId: publicKeyId(issuer.publicKeyDer) },
   };
   return vector;

@@ -14,13 +14,14 @@ test("regulatory demo enforces approval, exact request, replay and offline evide
   assert.equal(result.executedResult.environment, "staging");
 });
 
-test("five framework reference profiles classify deterministically and retain explicit legal limits", async () => {
+test("all fifteen framework reference profiles classify deterministically and retain explicit legal limits", async () => {
   const result = await runRegulatoryReferencePacks();
   assert.equal(result.synthetic, true);
   assert.equal(result.legalApplicabilityVerified, false);
   assert.equal(result.externalEffectVerified, false);
   assert.deepEqual(result.classifications.map((item) => item.framework),
-    ["DORA", "PSD2", "EU_AI_ACT", "NIS2_BSIG", "GDPR"]);
+    ["DORA", "PSD2", "EU_AI_ACT", "NIS2_BSIG", "GDPR", "CRA", "CARF_DAC8", "EU_EMIR",
+      "ICS2_AIR", "EUDR", "CPSC", "DAC7", "INTRASTAT_DE", "FDA_PRIOR_NOTICE", "POSTAL_CUSTOMS"]);
   assert.ok(result.classifications.every((item) => item.outcome === "REQUIRE_APPROVAL"));
   assert.ok(result.executions.every((item) => item.missingApprovalRejected && item.modifiedParametersRejected &&
     item.replayRejected && item.protectedHandlerCalls === 1 && item.offlineEvidenceValid &&

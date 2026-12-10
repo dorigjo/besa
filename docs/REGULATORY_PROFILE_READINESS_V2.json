@@ -1,0 +1,63 @@
+{
+  "asOf": "2026-12-10",
+  "legalReview": "NOT_PERFORMED",
+  "externalIntegration": "NOT_PERFORMED",
+  "verificationLevels": {
+    "definitions": {
+      "0": "UNVERIFIED",
+      "1": "PRIMARY_SOURCES_VERIFIED",
+      "2": "REQUIREMENTS_MAPPED",
+      "3": "LOCAL_CONTROLS_IMPLEMENTED",
+      "4": "ADVERSARIAL_TESTS_PASSED",
+      "5": "INDEPENDENT_VERIFIER_COMPATIBLE",
+      "6": "OFFICIAL_SCHEMA_VALIDATION_VERIFIED",
+      "7": "EXTERNAL_SANDBOX_VERIFIED",
+      "8": "INDEPENDENT_INTEGRATION_VERIFIED",
+      "9": "COMMERCIALLY_VALIDATED",
+      "10": "PRODUCTION_AND_APPLICABLE_LEGAL_VALIDATION_VERIFIED"
+    },
+    "profileLevels": {
+      "EU_AI_ACT": 5,
+      "DORA": 5,
+      "PSD2_SCA": 5,
+      "GDPR": 5,
+      "NIS2_BSIG": 5,
+      "CRA": 5,
+      "CARF_DAC8": 5,
+      "EU_EMIR": 5,
+      "ICS2_AIR": 5,
+      "EUDR": 5,
+      "CPSC": 5,
+      "DAC7": 5,
+      "INTRASTAT_DE": 5,
+      "FDA_PRIOR_NOTICE": 5,
+      "POSTAL_CUSTOMS": 5
+    },
+    "levelLimitations": [
+      "Levels describe only local technical evidence; they do not represent legal applicability or compliance.",
+      "The independent Python/OpenSSL verifier validates the ten additional envelope schemas, explicit receiver entity expectations, action/audience/policy bindings and signed payload digests, but it does not validate official reporting schemas, legal applicability or external authority results.",
+      "No profile has official schema, regulator sandbox, independent third-party operator, commercial, production, or legal-validation evidence."
+    ]
+  },
+  "profiles": [
+    { "id": "EU_AI_ACT", "status": "INTERNALLY_VERIFIED", "evidence": "Synthetic exact-action admission and offline evidence in npm run regulatory:packs.", "remaining": ["Complete provider/deployer and system risk classification evidence", "Real human intervention and stop-control integration", "Legal applicability review"] },
+    { "id": "DORA", "status": "INTERNALLY_VERIFIED", "evidence": "Synthetic change-reference approval and exact deployment binding in npm run regulatory:packs.", "remaining": ["Ticket-system and emergency workflow integration", "Segregation-of-duties operating evidence", "Legal review"] },
+    { "id": "PSD2_SCA", "status": "INTERNALLY_VERIFIED", "evidence": "Synthetic trusted-provider evidence binds a payment intent to amount, payee, tenant, audience and action.", "remaining": ["Authorized PSP integration and real SCA evidence", "Settlement confirmation", "Legal review"] },
+    { "id": "GDPR", "status": "INTERNALLY_VERIFIED", "evidence": "Synthetic purpose/resource references are bound to exact admission; raw personal data is not used.", "remaining": ["Lawful basis and applicability remain external", "Retention/deletion/transfer outcome evidence", "Legal review"] },
+    { "id": "NIS2_BSIG", "status": "INTERNALLY_VERIFIED", "evidence": "Synthetic privileged network-change admission, approvals and replay rejection.", "remaining": ["Entity/sector scope and national implementation evidence", "Incident and emergency workflow integration", "Legal review"] },
+    { "id": "CRA", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected execution, receiver-pinned submission envelope, mutation/replay rejection, and frozen independent signed-evidence vector pass in npm run regulatory:packs and npm run test:regulatory:independent.", "remaining": ["Single Reporting Platform/schema validation and authority acknowledgement", "External manufacturer scope, reportability and incident facts", "Legal review"] },
+    { "id": "CARF_DAC8", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected report execution, exact report digest binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["Domestic jurisdictional schema/filing integration and authority receipt", "Reporting-entity and reportability evidence", "Legal review"] },
+    { "id": "EU_EMIR", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected report execution, exact payload/action binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["Official XML/validation schema and trade-repository sandbox", "Reporting-responsibility and transaction truth", "Legal review"] },
+    { "id": "ICS2_AIR", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected ENS-intent execution, receiver-pinned envelope, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["ICS2 filing/referral state machine, official schema and authority integration", "Carrier/filer applicability evidence", "Legal review"] },
+    { "id": "EUDR", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected declaration execution, exact evidence digest binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["TRACES/EUDR schema and submission integration", "Evidence truth and operator applicability remain external", "Legal review"] },
+    { "id": "CPSC", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected certificate-submission intent, exact digest binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["ACE/eFiling message-set validation and sandbox", "Certificate authenticity/testing evidence remains external", "Legal review"] },
+    { "id": "DAC7", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected report execution, reporting period/payload binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["National XML/schema and tax-authority integration", "Platform/reportable-seller scope remains external", "Legal review"] },
+    { "id": "INTRASTAT_DE", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected report execution, flow and payload binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["Current German reporting schema, period-specific threshold logic and Destatis integration", "Reporting obligation remains external", "Legal review"] },
+    { "id": "FDA_PRIOR_NOTICE", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected shipment notice intent, exact payload binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["PNSI/ACE connector, transport-window evaluator and FDA confirmation verification", "Legal review"] },
+    { "id": "POSTAL_CUSTOMS", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected postal declaration intent, exact declaration digest binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["Destination-specific UPU EAD schema/message transport", "Customs response, hold and do-not-load integration", "Legal review"] }
+  ],
+  "sharedTechnicalControls": {
+    "implemented": ["Bounded strict envelope parsing", "Receiver-owned entity, destination, jurisdiction, schema-version, action-type and payload-parameter pinning", "Envelope destination and action type are matched to the actual audience and tool/operation; authenticated principal remains separately bound by the existing signed admission", "An active receiver policy profile for the pinned jurisdiction is required", "Payload digest is recomputed over the exact canonical request value before admission", "Existing V2 signed exact-action request and replay boundary is reused by wrapper", "Synthetic protected execution packs for all ten additional profiles", "Independent Python/OpenSSL signed-evidence vectors for all fifteen profiles", "Independent domain-envelope schema validation vectors with expected receiver entity input"],
+    "notEstablished": ["Official schema conformance", "Legal compliance", "Authority acknowledgement", "External action outcome", "Production deployment", "Independent third-party reproduction"]
+  }
+}

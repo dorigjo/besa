@@ -529,6 +529,206 @@
       "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
     },
     {
+      "controlId": "CRA-2024-2847-ART14",
+      "framework": "CRA",
+      "regulationId": "EU 2024/2847",
+      "article": "14(1)-(3)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2024/2847/oj",
+      "sourceVersion": "OJ L 2024/2847; applicability date 2026-09-11 for Article 14",
+      "appliesFrom": "2026-09-11T00:00:00.000Z",
+      "entityCategories": [
+        "manufacturer-of-product-with-digital-elements"
+      ],
+      "technicalMapping": "Require receiver-approved exact incident/vulnerability notification payload and recipient before a protected submission action.",
+      "externalEvidence": [
+        "Manufacturer scope, incident/vulnerability facts, reporting deadline, CSIRT/ENISA routing and applicable report content"
+      ],
+      "limitations": [
+        "BESA does not establish exploitability/severity, meet a reporting deadline by itself, submit through the single platform or prove authority receipt."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "CARF-DAC8-2023-2226-ART8AD",
+      "framework": "CARF_DAC8",
+      "regulationId": "EU 2023/2226",
+      "article": "8ad; Annex VI",
+      "officialSource": "https://eur-lex.europa.eu/eli/dir/2023/2226/oj",
+      "sourceVersion": "Directive as adopted; national transposition and schema are jurisdiction-specific",
+      "appliesFrom": "2026-01-01T00:00:00.000Z",
+      "entityCategories": [
+        "reporting-crypto-asset-service-provider"
+      ],
+      "technicalMapping": "Bind a receiver-authorized reporting-period submission to the reporting entity, jurisdiction and report digest.",
+      "externalEvidence": [
+        "RCASP scope, due-diligence/reportable-user facts, local transposition, filing schema and competent authority receipt"
+      ],
+      "limitations": [
+        "The OECD exchange XML is designed for competent-authority exchange; domestic use depends on law. BESA does not determine reportability or validate tax facts."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "EMIR-2012-648-ART9",
+      "framework": "EU_EMIR",
+      "regulationId": "EU 648/2012 as amended",
+      "article": "9",
+      "officialSource": "https://www.esma.europa.eu/data-reporting/emir-reporting",
+      "sourceVersion": "EMIR REFIT reporting RTS/ITS applicable 2024-04-29; ESMA page reviewed 2026-12-10",
+      "appliesFrom": "2024-04-29T00:00:00.000Z",
+      "entityCategories": [
+        "EMIR-reporting-counterparty-or-entity"
+      ],
+      "technicalMapping": "Bind exact lifecycle report digest, counterparty and trade-repository destination to an approved report/correction action.",
+      "externalEvidence": [
+        "Reportability, reporting responsibility, validated XML, TR acceptance, reconciliation and underlying transaction truth"
+      ],
+      "limitations": [
+        "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "ICS2-UCC-952-2013-ART127",
+      "framework": "ICS2_AIR",
+      "regulationId": "EU 952/2013",
+      "article": "127-132",
+      "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+      "sourceVersion": "BESA technical profile catalogued 2026-12-10; legal filing model, rollout and national arrangements vary",
+      "appliesFrom": "2026-12-10T00:00:00.000Z",
+      "entityCategories": [
+        "economic-operator-with-ENS-duty-or-authority"
+      ],
+      "technicalMapping": "Bind the exact shipment, filer, destination and filing stage to a receiver-approved ENS action.",
+      "externalEvidence": [
+        "Filing responsibility, complete mode-specific data, customs risk analysis, authority response and any hold/do-not-load instruction"
+      ],
+      "limitations": [
+        "Catalog date is not a legal applicability date. BESA is not customs clearance, security screening, ICS2 schema validation or authority acceptance and cannot override a hold."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "EUDR-2023-1115-ART4",
+      "framework": "EUDR",
+      "regulationId": "EU 2023/1115 as amended",
+      "article": "4, 9-12",
+      "officialSource": "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en",
+      "sourceVersion": "Commission page reviewed 2026-12-10; amendments include EU 2025/2650",
+      "appliesFrom": "2026-12-30T00:00:00.000Z",
+      "entityCategories": [
+        "EUDR-operator-or-authorised-representative"
+      ],
+      "technicalMapping": "Bind a due-diligence statement reference, product and evidence digest to an approved declaration or amendment.",
+      "externalEvidence": [
+        "Operator size/scope, commodity coverage, geolocation truth, legality, risk assessment, TRACES validation and authority acknowledgement"
+      ],
+      "limitations": [
+        "Cryptographic integrity does not prove a product is deforestation-free, legal or correctly geolocated; no TRACES connector is implemented."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "CPSC-CPSA-14",
+      "framework": "CPSC",
+      "regulationId": "US CPSA section 14; 16 CFR 1110",
+      "article": "15 U.S.C. 2063; 16 CFR 1110",
+      "officialSource": "https://www.cpsc.gov/Business--Manufacturing/Business-Education/Business-Guidance/Certificates",
+      "sourceVersion": "CPSC certificate/eFiling page reviewed 2026-12-10",
+      "appliesFrom": "2026-07-08T00:00:00.000Z",
+      "entityCategories": [
+        "importer-or-domestic-certifier-as-applicable"
+      ],
+      "technicalMapping": "Bind the exact certificate data digest, product and responsible party to an authorized certificate/eFiling action.",
+      "externalEvidence": [
+        "Whether certification is required, product rule, test reports/lab, certificate truth, ACE filing and CPSC validation"
+      ],
+      "limitations": [
+        "BESA does not issue or authenticate certificates, test products or integrate CPSC Product Registry/ACE."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "DAC7-2021-514-ART8AC",
+      "framework": "DAC7",
+      "regulationId": "EU 2021/514",
+      "article": "8ac; Annex V",
+      "officialSource": "https://taxation-customs.ec.europa.eu/taxation/tax-transparency-cooperation/administrative-co-operation-and-mutual-assistance/dac7_en",
+      "sourceVersion": "Commission DAC7 page reviewed 2026-12-10; national schemas may differ",
+      "appliesFrom": "2023-01-01T00:00:00.000Z",
+      "entityCategories": [
+        "reporting-platform-operator"
+      ],
+      "technicalMapping": "Bind a platform's exact period report digest and submission jurisdiction to an approved filing/correction.",
+      "externalEvidence": [
+        "Platform and seller reportability, due diligence/accuracy, national schema, authority receipt and correction rules"
+      ],
+      "limitations": [
+        "BESA does not classify reportable sellers, calculate tax, verify seller data or submit national tax files."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "INTRASTAT-2019-2152-ART5",
+      "framework": "INTRASTAT_DE",
+      "regulationId": "EU 2019/2152 and German AHStatG",
+      "article": "Article 5; AHStatG § 6",
+      "officialSource": "https://www.gesetze-im-internet.de/ahstatg/BJNR175110021.html",
+      "sourceVersion": "BESA technical profile catalogued 2026-12-10; thresholds/schemas remain country- and period-dependent",
+      "appliesFrom": "2026-12-10T00:00:00.000Z",
+      "entityCategories": [
+        "Germany-Intrastat-reporting-entity"
+      ],
+      "technicalMapping": "Bind receiver-approved reporting entity, flow, commodity and period to an exact report digest.",
+      "externalEvidence": [
+        "Direction-specific threshold, reporting obligation, current national nomenclature/schema and Destatis acceptance"
+      ],
+      "limitations": [
+        "Catalog date is not a legal applicability date. BESA does not determine reporting obligation or validate commodity data; German thresholds must not be generalized or hardcoded globally."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "FDA-21CFR-1-279",
+      "framework": "FDA_PRIOR_NOTICE",
+      "regulationId": "21 CFR Part 1 Subpart I",
+      "article": "21 CFR 1.279-1.285",
+      "officialSource": "https://www.fda.gov/industry/fda-import-process/prior-notice-imported-foods",
+      "sourceVersion": "BESA technical profile catalogued 2026-12-10; shipment/mode timing and enforcement notices change",
+      "appliesFrom": "2026-12-10T00:00:00.000Z",
+      "entityCategories": [
+        "prior-notice-submitter"
+      ],
+      "technicalMapping": "Bind an exact shipment notification digest, submitter and mode/timing references to an authorized prior-notice submission.",
+      "externalEvidence": [
+        "Food/shipment coverage, complete data, arrival deadline, FDA confirmation, inspection/hold status and entry decision"
+      ],
+      "limitations": [
+        "Catalog date is not a legal applicability date. BESA does not validate food admissibility, guarantee timing or FDA receipt, or establish that a shipment is cleared for entry."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
+      "controlId": "UPU-EAD-ITMATT",
+      "framework": "POSTAL_CUSTOMS",
+      "regulationId": "UPU EDI standards and destination customs rules",
+      "article": "ITMATT/EAD applicable technical specifications",
+      "officialSource": "https://www.upu.int/en/Postal-Solutions/Technical-Solutions/Products/CDS---Customs-Declaration-System",
+      "sourceVersion": "BESA technical profile catalogued 2026-12-10; destination/operator/mail-class requirements vary",
+      "appliesFrom": "2026-12-10T00:00:00.000Z",
+      "entityCategories": [
+        "designated-postal-operator-or-authorized-declarant"
+      ],
+      "technicalMapping": "Bind an exact postal declaration digest, item, destination and EDI message type to an approved transmission.",
+      "externalEvidence": [
+        "Destination data requirements, customs response authenticity, risk referral, hold/do-not-load and release status"
+      ],
+      "limitations": [
+        "Catalog date is not a legal applicability date. BESA has no restricted specification access claim, destination schema validator or customs/UPU connector; it cannot represent clearance."
+      ],
+      "legalReviewStatus": "TECHNICAL_MAPPING_ONLY"
+    },
+    {
       "controlId": "GDPR-2016-679-ART5",
       "framework": "GDPR",
       "regulationId": "EU 2016/679",
@@ -684,7 +884,7 @@
       "version": 2,
       "policyId": "fixture-dora-change-v1",
       "policyDigest": "2a8c2430e59e48b8ab81d506536aed8f157adcd23c0a77dd979434f72a5ec778",
-      "catalogDigest": "fab2ca140c7a21e6a0f4ed37273b4f5a7122501276e5416983efd95536fc21dd",
+      "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
       "actionDigest": "e2633850efe3a47dd607ed193d872f9199b8f3281de4d382ef4b0b987e6a17fc",
       "evaluatedAt": "2026-12-01T11:59:30.000Z",
       "outcome": "REQUIRE_APPROVAL",
@@ -721,7 +921,7 @@
     "issuerPublicKey": "MCowBQYDK2VwAyEAebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=",
     "issuerPublicKeyId": "646d6be49d9f0048f94f67749eca35156eed4f7a7be18e4fc4a94bfd44e300b0",
     "algorithm": "ed25519",
-    "signature": "nNbyq2zLPYncclr0wnlbmuHvakH75hogT7PSfhf8Tg7UZLrPJWHr2jRvTbp3MRRpE4FpfgFvCdCAO6YmFTXrBw=="
+    "signature": "81EcDw09xLrttpFT81hgWIlrQh+oBMRerV89dGMJr+KtntM6y5kPsZSEjztJc1MTrc9RsrwMc9si9vTWrwucCg=="
   },
   "trustStore": {
     "version": 1,

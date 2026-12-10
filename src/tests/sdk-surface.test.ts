@@ -151,6 +151,9 @@ const FROZEN_SDK_SURFACE = [
   "matchesPrivacyReferencePolicyV2",
   "validatePrivacyReferencePolicyV2",
   "validatePrivacyActionContextV2",
+  "REGULATORY_SUBMISSION_PROFILES_V2",
+  "validateRegulatorySubmissionV2",
+  "withRegulatorySubmissionAdmission",
 ];
 
 test("public SDK export surface is frozen", () => {

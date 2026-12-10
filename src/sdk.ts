@@ -53,6 +53,7 @@ export * from "./pre-execution-runtime.js";
 export * from "./regulatory.js";
 export * from "./regulatory-payment.js";
 export * from "./regulatory-privacy.js";
+export * from "./regulatory-submission.js";
 export * from "./regulatory-runtime.js";
 export * from "./file-replay-store.js";
 export * from "./postgres-replay-store.js";

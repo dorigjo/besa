@@ -8,19 +8,119 @@ import unittest
 import json
 
 from verify_regulatory_v2 import (canonical_json, digest, evaluate, load, matches_privacy_reference_policy,
-                                  parse_js_number, utc, valid_privacy_reference_policy, verify_bundle)
+                                  parse_js_number, utc, valid_privacy_reference_policy,
+                                  valid_regulatory_submission_envelope, verify_bundle)
 
 
 ROOT = Path(__file__).parent
 VECTOR = load(ROOT / "regulatory-v2-approval.json")
 FRAMEWORKS = load(ROOT / "regulatory-v2-frameworks.json")
 PRIVACY = load(ROOT / "privacy-reference-v2.json")
+SUBMISSIONS = load(ROOT / "regulatory-submissions-v2.json")
 BOUNDARY = json.loads((ROOT / "json-boundary-v1.json").read_text(encoding="utf-8"))
 OPENSSL = os.environ.get("BESA_OPENSSL") or shutil.which("openssl") or str(
     Path("C:/Program Files/Git/usr/bin/openssl.exe"))
 
 
 class TestRegulatoryEvidenceV2(unittest.TestCase):
+    @staticmethod
+    def valid_submission_envelope(value):
+        import re
+
+        cases = {item["profileId"]: item["requiredAttributes"] for item in SUBMISSIONS["cases"]}
+        keys = {"version", "profileId", "schemaVersion", "actionType", "entityReference", "destination",
+                "reportingPeriod", "payloadDigest", "authorizationReference", "evidenceReferences", "attributes"}
+        if not isinstance(value, dict) or set(value) != keys or value.get("version") != 2:
+            return False
+        profile = value.get("profileId")
+        if profile not in cases:
+            return False
+        ident = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$")
+        if not all(isinstance(value.get(key), str) and ident.fullmatch(value[key])
+                   for key in ("actionType", "entityReference", "destination", "authorizationReference")):
+            return False
+        if not isinstance(value.get("schemaVersion"), str) or not re.fullmatch(r"v[1-9][0-9]{0,2}", value["schemaVersion"]):
+            return False
+        if not isinstance(value.get("payloadDigest"), str) or not re.fullmatch(r"[a-f0-9]{64}", value["payloadDigest"]):
+            return False
+        period = value.get("reportingPeriod")
+        if period is not None and (not isinstance(period, str) or not re.fullmatch(r"(?:[0-9]{4}|[0-9]{4}-Q[1-4]|[0-9]{4}-(?:0[1-9]|1[0-2]))", period)):
+            return False
+        refs = value.get("evidenceReferences")
+        if not isinstance(refs, list) or not 1 <= len(refs) <= 32:
+            return False
+        if not all(isinstance(ref, str) and ident.fullmatch(ref) for ref in refs):
+            return False
+        if len(set(refs)) != len(refs):
+            return False
+        attrs = value.get("attributes")
+        if not isinstance(attrs, dict) or set(attrs) != set(cases[profile]) or not all(
+                isinstance(item, str) and ident.fullmatch(item) for item in attrs.values()):
+            return False
+        if attrs[cases[profile][0]] != value["entityReference"]:
+            return False
+        if "reportingPeriod" in cases[profile] and (
+                not isinstance(period, str) or attrs["reportingPeriod"] != period):
+            return False
+        return True
+
+    def test_domain_envelope_positive_negative_vectors_match_independent_python_parser(self):
+        for case in SUBMISSIONS["cases"]:
+            value = {
+                "version": 2,
+                "profileId": case["profileId"],
+                "schemaVersion": "v1",
+                "actionType": "report.submit",
+                "entityReference": "entity:synthetic",
+                "destination": "authority:synthetic",
+                "reportingPeriod": "2026" if "reportingPeriod" in case["requiredAttributes"] else None,
+                "payloadDigest": "a" * 64,
+                "authorizationReference": "authorization:synthetic",
+                "evidenceReferences": ["evidence:synthetic"],
+                "attributes": {key: ("entity:synthetic" if index == 0 else
+                                      "2026" if key == "reportingPeriod" else "reference:" + key)
+                               for index, key in enumerate(case["requiredAttributes"])},
+            }
+            self.assertTrue(self.valid_submission_envelope(value), case["profileId"])
+            self.assertTrue(valid_regulatory_submission_envelope(value), case["profileId"])
+            mutations = []
+            changed = deepcopy(value)
+            changed["unknown"] = "x"
+            mutations.append(changed)
+            changed = deepcopy(value)
+            changed["attributes"]["extra"] = "x"
+            mutations.append(changed)
+            changed = deepcopy(value)
+            changed["attributes"].pop(case["requiredAttributes"][0])
+            mutations.append(changed)
+            changed = deepcopy(value)
+            changed["payloadDigest"] = "A" * 64
+            mutations.append(changed)
+            changed = deepcopy(value)
+            changed["evidenceReferences"] = ["same", "same"]
+            mutations.append(changed)
+            changed = deepcopy(value)
+            changed["reportingPeriod"] = "2026-13"
+            mutations.append(changed)
+            for index, changed in enumerate(mutations):
+                with self.subTest(profile=case["profileId"], negative=index):
+                    self.assertFalse(self.valid_submission_envelope(changed))
+                    self.assertFalse(valid_regulatory_submission_envelope(changed))
+        self.assertFalse(valid_regulatory_submission_envelope({"profileId": []}))
+
+    def test_new_domain_envelope_registry_is_frozen_for_independent_implementations(self):
+        expected = ["CRA", "CARF_DAC8", "EU_EMIR", "ICS2_AIR", "EUDR", "CPSC",
+                    "DAC7", "INTRASTAT_DE", "FDA_PRIOR_NOTICE", "POSTAL_CUSTOMS"]
+        self.assertEqual(SUBMISSIONS["format"], "besa-regulatory-submission-envelope-v2")
+        self.assertEqual([case["profileId"] for case in SUBMISSIONS["cases"]], expected)
+        self.assertEqual(len(set(expected)), 10)
+        self.assertEqual(len(SUBMISSIONS["negativeCases"]), 10)
+        for case in SUBMISSIONS["cases"]:
+            with self.subTest(profile=case["profileId"]):
+                self.assertTrue(all(isinstance(name, str) and name.isidentifier()
+                                    for name in case["requiredAttributes"]))
+                self.assertEqual(len(set(case["requiredAttributes"])), len(case["requiredAttributes"]))
+
     def test_python_parser_matches_every_frozen_javascript_json_boundary_vector(self):
         def parse(source):
             def object_pairs(pairs):
@@ -74,7 +174,9 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
         })
 
     def test_signed_policy_evidence_vectors_verify_independently_for_all_frameworks(self):
-        expected_frameworks = ["DORA", "PSD2", "EU_AI_ACT", "NIS2_BSIG", "GDPR"]
+        expected_frameworks = ["DORA", "PSD2", "EU_AI_ACT", "NIS2_BSIG", "GDPR", "CRA",
+                              "CARF_DAC8", "EU_EMIR", "ICS2_AIR", "EUDR", "CPSC", "DAC7",
+                              "INTRASTAT_DE", "FDA_PRIOR_NOTICE", "POSTAL_CUSTOMS"]
         self.assertEqual(FRAMEWORKS["format"], "besa-regulatory-framework-vectors-v1")
         self.assertEqual([case["expected"]["framework"] for case in FRAMEWORKS["cases"]], expected_frameworks)
         self.assertIn("not authority/delegation validation", FRAMEWORKS["scope"])
@@ -88,6 +190,14 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                     "legalComplianceVerified": False,
                     "externalEffectVerified": False,
                 })
+                if case["expected"]["framework"] in {item["profileId"] for item in SUBMISSIONS["cases"]}:
+                    parameters = case["request"]["parameters"]
+                    envelope = parameters["besaRegulatorySubmissionV2"]
+                    self.assertTrue(self.valid_submission_envelope(envelope))
+                    self.assertNotEqual(envelope["entityReference"], case["action"]["principalId"])
+                    self.assertEqual(envelope["entityReference"], case["expected"]["entityReference"])
+                    self.assertEqual(envelope["payloadDigest"], digest(
+                        "besa:request:v1", parameters["submissionPayload"]))
 
     def test_privacy_reference_vector_matches_independent_semantics(self):
         self.assertEqual(PRIVACY["format"], "besa-privacy-reference-v2")
@@ -168,6 +278,27 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
             with self.subTest(framework=framework, mutation="parameters"), \
                     self.assertRaisesRegex(ValueError, "ACTION_REQUEST_BINDING_MISMATCH"):
                 verify_bundle(OPENSSL, changed)
+
+            if framework in {item["profileId"] for item in SUBMISSIONS["cases"]}:
+                changed = deepcopy(original)
+                changed["request"]["parameters"]["submissionPayload"]["syntheticFixture"] = "substituted"
+                with self.subTest(framework=framework, mutation="submission-payload"), \
+                        self.assertRaisesRegex(ValueError, "ACTION_REQUEST_BINDING_MISMATCH"):
+                    verify_bundle(OPENSSL, changed)
+
+                changed = deepcopy(original)
+                changed["request"]["parameters"]["besaRegulatorySubmissionV2"]["attributes"][
+                    next(iter(changed["request"]["parameters"]["besaRegulatorySubmissionV2"]["attributes"]))
+                ] = "substituted-reference"
+                with self.subTest(framework=framework, mutation="submission-envelope"), \
+                        self.assertRaisesRegex(ValueError, "ACTION_REQUEST_BINDING_MISMATCH"):
+                    verify_bundle(OPENSSL, changed)
+
+                changed = deepcopy(original)
+                changed["expected"]["entityReference"] = "entity:untrusted"
+                with self.subTest(framework=framework, mutation="receiver-entity-expectation"), \
+                        self.assertRaisesRegex(ValueError, "REGULATORY_SUBMISSION_BINDING_MISMATCH"):
+                    verify_bundle(OPENSSL, changed)
 
     def test_tampered_signature_and_cross_tenant_replay_fail_closed(self):
         changed = deepcopy(VECTOR)

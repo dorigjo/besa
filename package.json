@@ -116,6 +116,8 @@
     "docs/BENCHMARKS.md",
     "docs/COMMERCIAL_VERIFICATION.md",
     "docs/REGULATORY_V2.md",
+    "docs/REGULATORY_DOMAIN_PROFILES_V2.md",
+    "docs/REGULATORY_PROFILE_READINESS_V2.json",
     "docs/DASHBOARD.md",
     "docs/CROSS_OPERATOR_PROOF.md",
     "docs/EVIDENCE_ENVELOPE.md",
@@ -143,6 +145,8 @@
     "conformance/regulatory-v2-approval.json",
     "conformance/regulatory-v2-frameworks.json",
     "conformance/privacy-reference-v2.json",
+    "conformance/regulatory-submissions-v2.json",
+    "conformance/test_regulatory_v2.py",
     "conformance/verify_regulatory_v2.py",
     "conformance/check_pre_execution_v1.py"
   ],

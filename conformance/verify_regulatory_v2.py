@@ -264,6 +264,49 @@ def digest(domain, value):
     return hashlib.sha256(domain.encode("ascii") + b"\0" + canonical_json(value)).hexdigest()
 
 
+def valid_regulatory_submission_envelope(value):
+    schema = load(Path(__file__).with_name("regulatory-submissions-v2.json"))
+    cases = {item["profileId"]: item for item in schema["cases"]}
+    keys = {"version", "profileId", "schemaVersion", "actionType", "entityReference", "destination",
+            "reportingPeriod", "payloadDigest", "authorizationReference", "evidenceReferences", "attributes"}
+    if not isinstance(value, dict) or set(value) != keys or value.get("version") != 2:
+        return False
+    profile_id = value.get("profileId")
+    if not isinstance(profile_id, str):
+        return False
+    case = cases.get(profile_id)
+    if case is None:
+        return False
+    ident = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$")
+    if not all(isinstance(value.get(key), str) and ident.fullmatch(value[key])
+               for key in ("actionType", "entityReference", "destination", "authorizationReference")):
+        return False
+    if not isinstance(value.get("schemaVersion"), str) or not re.fullmatch(r"v[1-9][0-9]{0,2}", value["schemaVersion"]):
+        return False
+    if not isinstance(value.get("payloadDigest"), str) or not re.fullmatch(r"[a-f0-9]{64}", value["payloadDigest"]):
+        return False
+    period = value.get("reportingPeriod")
+    if period is not None and (not isinstance(period, str) or not re.fullmatch(
+            r"(?:[0-9]{4}|[0-9]{4}-Q[1-4]|[0-9]{4}-(?:0[1-9]|1[0-2]))", period)):
+        return False
+    refs = value.get("evidenceReferences")
+    if not isinstance(refs, list) or not 1 <= len(refs) <= 32 or \
+            not all(isinstance(ref, str) and ident.fullmatch(ref) for ref in refs) or len(set(refs)) != len(refs):
+        return False
+    attributes = value.get("attributes")
+    if not isinstance(attributes, dict) or set(attributes) != set(case["requiredAttributes"]) or \
+            not all(isinstance(item, str) and ident.fullmatch(item) for item in attributes.values()):
+        return False
+    if attributes.get(case["entityAttribute"]) != value["entityReference"]:
+        return False
+    if case["jurisdictionAttribute"] and not attributes.get(case["jurisdictionAttribute"]):
+        return False
+    if "reportingPeriod" in case["requiredAttributes"] and (
+            not isinstance(period, str) or attributes.get("reportingPeriod") != period):
+        return False
+    return True
+
+
 def utc(value):
     require(isinstance(value, str) and re.fullmatch(
         r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", value),
@@ -426,13 +469,37 @@ def verify_bundle(openssl, bundle):
     action, request, policy, catalog, evidence = (bundle[name] for name in
                                                     ("action", "request", "policy", "catalog", "evidence"))
     expected = bundle["expected"]
+    parameters = request.get("parameters") if isinstance(request, dict) else None
+    require(isinstance(parameters, dict), "ACTION_REQUEST_BINDING_MISMATCH")
     require(request["action"] == action, "REQUEST_ACTION_MISMATCH")
     require(request["audience"] == expected["audience"], "AUDIENCE_MISMATCH")
     require(action.get("requestHash") == digest("besa:request:v1", request.get("parameters")) and
             action.get("contextHash") == digest("besa:request:v1", request.get("context")),
             "ACTION_REQUEST_BINDING_MISMATCH")
+    submission_profiles = {item["profileId"]: item for item in
+                          load(Path(__file__).with_name("regulatory-submissions-v2.json"))["cases"]}
+    expected_profile = expected.get("framework")
+    if isinstance(expected_profile, str) and expected_profile in submission_profiles:
+        submission = parameters.get("besaRegulatorySubmissionV2") if isinstance(parameters, dict) else None
+        profile_schema = submission_profiles[expected_profile]
+        action_tool = action.get("tool")
+        action_operation = action.get("operation")
+        policy_profiles = policy.get("profiles")
+        matching_profiles = [profile for profile in policy_profiles if isinstance(profile, dict) and
+                             profile.get("framework") == expected_profile] if isinstance(policy_profiles, list) else []
+        require(valid_regulatory_submission_envelope(submission), "REGULATORY_SUBMISSION_SCHEMA_INVALID")
+        require(isinstance(action_tool, str) and isinstance(action_operation, str) and
+                profile_schema["payloadParameter"] in parameters and
+                submission["profileId"] == expected_profile and
+                submission["actionType"] == action_tool + "." + action_operation and
+                submission["entityReference"] == expected.get("entityReference") and
+                submission["destination"] == expected.get("audience") and
+                submission["payloadDigest"] == digest("besa:request:v1", parameters.get(profile_schema["payloadParameter"])) and
+                any(profile.get("framework") == expected_profile and
+                    (profile_schema["jurisdictionAttribute"] is None or
+                     profile.get("jurisdiction") == submission["attributes"].get(profile_schema["jurisdictionAttribute"]))
+                    for profile in matching_profiles), "REGULATORY_SUBMISSION_BINDING_MISMATCH")
     constraints = action.get("constraints")
-    parameters = request.get("parameters")
     require(isinstance(constraints, dict) and isinstance(parameters, dict) and
             all(key in parameters and same_json(value, parameters[key]) for key, value in constraints.items()),
             "ACTION_CONSTRAINTS_MISMATCH")

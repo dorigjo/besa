@@ -19,6 +19,8 @@ import {
   InMemoryReplayStore,
   publicKeyId,
   verifyRegulatoryEvidenceV2,
+  REGULATORY_SUBMISSION_PROFILES_V2,
+  withRegulatorySubmissionAdmission,
   withRegulatoryPreExecutionAdmission,
 } from "../../dist/sdk.js";
 
@@ -80,6 +82,46 @@ const packs = [
     }) }],
     scope: "personal-data:export",
   },
+  { framework: "CRA", jurisdiction: "EU", entityCategory: "manufacturer-scope-unverified",
+    profiles: [{ profileId: "cra-reporting-reference", framework: "CRA", controlIds: ["CRA-2024-2847-ART14"] }],
+    submissionProfile: "CRA", tool: "cra.report", operation: "submit", resource: "report:synthetic-cra",
+    parameters: { payloadLabel: "synthetic-security-incident-report" }, scope: "cra:report" },
+  { framework: "CARF_DAC8", jurisdiction: "DE", entityCategory: "reporting-scope-unverified",
+    profiles: [{ profileId: "carf-dac8-reference", framework: "CARF_DAC8", controlIds: ["CARF-DAC8-2023-2226-ART8AD"] }],
+    submissionProfile: "CARF_DAC8", tool: "tax-report.submit", operation: "submit", resource: "report:synthetic-carf",
+    parameters: { payloadLabel: "synthetic-carf-report" }, scope: "tax-report:write" },
+  { framework: "EU_EMIR", jurisdiction: "EU", entityCategory: "reporting-scope-unverified",
+    profiles: [{ profileId: "emir-reference", framework: "EU_EMIR", controlIds: ["EMIR-2012-648-ART9"] }],
+    submissionProfile: "EU_EMIR", tool: "emir.report", operation: "submit", resource: "trade:synthetic-01",
+    parameters: { payloadLabel: "synthetic-emir-lifecycle-report" }, scope: "emir:report" },
+  { framework: "ICS2_AIR", jurisdiction: "EU", entityCategory: "filing-scope-unverified",
+    profiles: [{ profileId: "ics2-air-reference", framework: "ICS2_AIR", controlIds: ["ICS2-UCC-952-2013-ART127"] }],
+    submissionProfile: "ICS2_AIR", tool: "ics2.ens", operation: "submit", resource: "shipment:synthetic-01",
+    parameters: { payloadLabel: "synthetic-air-ens" }, scope: "customs:ens" },
+  { framework: "EUDR", jurisdiction: "EU", entityCategory: "operator-scope-unverified",
+    profiles: [{ profileId: "eudr-reference", framework: "EUDR", controlIds: ["EUDR-2023-1115-ART4"] }],
+    submissionProfile: "EUDR", tool: "eudr.statement", operation: "submit", resource: "product:synthetic-01",
+    parameters: { payloadLabel: "synthetic-due-diligence-statement" }, scope: "eudr:statement" },
+  { framework: "CPSC", jurisdiction: "US", entityCategory: "importer-scope-unverified",
+    profiles: [{ profileId: "cpsc-reference", framework: "CPSC", controlIds: ["CPSC-CPSA-14"] }],
+    submissionProfile: "CPSC", tool: "cpsc.certificate", operation: "efile", resource: "product:synthetic-cpsc",
+    parameters: { payloadLabel: "synthetic-certificate-reference" }, scope: "cpsc:certificate" },
+  { framework: "DAC7", jurisdiction: "EU", entityCategory: "platform-scope-unverified",
+    profiles: [{ profileId: "dac7-reference", framework: "DAC7", controlIds: ["DAC7-2021-514-ART8AC"] }],
+    submissionProfile: "DAC7", tool: "dac7.report", operation: "submit", resource: "report:synthetic-dac7",
+    parameters: { payloadLabel: "synthetic-dac7-report" }, scope: "tax-report:write" },
+  { framework: "INTRASTAT_DE", jurisdiction: "DE", entityCategory: "reporting-scope-unverified",
+    profiles: [{ profileId: "intrastat-de-reference", framework: "INTRASTAT_DE", controlIds: ["INTRASTAT-2019-2152-ART5"] }],
+    submissionProfile: "INTRASTAT_DE", tool: "intrastat.report", operation: "submit", resource: "report:synthetic-intrastat",
+    parameters: { payloadLabel: "synthetic-intrastat-report" }, scope: "intrastat:report" },
+  { framework: "FDA_PRIOR_NOTICE", jurisdiction: "US", entityCategory: "submitter-scope-unverified",
+    profiles: [{ profileId: "fda-prior-notice-reference", framework: "FDA_PRIOR_NOTICE", controlIds: ["FDA-21CFR-1-279"] }],
+    submissionProfile: "FDA_PRIOR_NOTICE", tool: "fda.prior-notice", operation: "submit", resource: "shipment:synthetic-food",
+    parameters: { payloadLabel: "synthetic-food-prior-notice" }, scope: "fda:prior-notice" },
+  { framework: "POSTAL_CUSTOMS", jurisdiction: "DE", entityCategory: "postal-operator-scope-unverified",
+    profiles: [{ profileId: "postal-customs-reference", framework: "POSTAL_CUSTOMS", controlIds: ["UPU-EAD-ITMATT"] }],
+    submissionProfile: "POSTAL_CUSTOMS", tool: "postal.customs-declaration", operation: "transmit", resource: "item:synthetic-01",
+    parameters: { payloadLabel: "synthetic-itmatt-declaration" }, scope: "postal:ead" },
 ];
 
 function makePrivacyContext(pack, tenantId) {
@@ -129,6 +171,7 @@ function policyFor(pack, action) {
 
 async function runPack(pack) {
   const principalId = "principal:synthetic-operator";
+  const reportingEntityReference = `entity:${pack.framework.toLowerCase()}-reporting-unit`;
   const agentId = "agent:synthetic-writer";
   const tenantId = `tenant:${pack.framework.toLowerCase()}`;
   const audience = "https://receiver.example/tools";
@@ -138,6 +181,34 @@ async function runPack(pack) {
   const recorder = generateKeyPair();
   const provider = pack.framework === "PSD2" ? generateKeyPair() : undefined;
   const parameters = { ...pack.parameters };
+  if (pack.submissionProfile) {
+    parameters.submissionPayload = { syntheticFixture: pack.parameters.payloadLabel };
+    const submissionProfile = REGULATORY_SUBMISSION_PROFILES_V2[pack.submissionProfile];
+    const reportingPeriod = submissionProfile.requiredAttributes.includes("reportingPeriod") ? "2026" : null;
+    const attributes = Object.fromEntries(submissionProfile.requiredAttributes.map((name) => [name,
+      name === submissionProfile.entityAttribute ? reportingEntityReference :
+        name === submissionProfile.jurisdictionAttribute ? pack.jurisdiction :
+          name === "reportingPeriod" ? reportingPeriod : "reference:" + name]));
+    parameters.besaRegulatorySubmissionV2 = {
+      version: 2,
+      profileId: pack.submissionProfile,
+      schemaVersion: "v1",
+      actionType: pack.tool + "." + pack.operation,
+      entityReference: reportingEntityReference,
+      destination: audience,
+      reportingPeriod,
+      payloadDigest: hashRequest(parameters.submissionPayload),
+      authorizationReference: "authorization:" + pack.submissionProfile.toLowerCase(),
+      evidenceReferences: ["evidence:" + pack.submissionProfile.toLowerCase()],
+      attributes,
+    };
+    pack.mutations = [
+      { name: "submissionPayloadDigest", key: "besaRegulatorySubmissionV2",
+        update: (value) => ({ ...value, payloadDigest: "d".repeat(64) }) },
+      { name: "actualSubmissionPayload", key: "submissionPayload",
+        update: (value) => ({ ...value, syntheticFixture: "substituted-after-authorization" }) },
+    ];
+  }
   const privacyContext = makePrivacyContext(pack, tenantId);
   if (privacyContext) parameters.besaGdprContextV2 = privacyContext;
 
@@ -295,11 +366,23 @@ async function runPack(pack) {
   const input = { ...baseInput, regulatoryEvidence: evidence, approvals: [approval],
     ...(paymentAuthorization ? { paymentAuthorization } : {}) };
   let protectedHandlerCalls = 0;
-  const execute = withRegulatoryPreExecutionAdmission(config, (admitted) => {
+  const handler = (admitted) => {
     protectedHandlerCalls++;
     return { tool: admitted.request.action.tool, resource: admitted.request.action.resource,
       parametersDigest: hashRequest(admitted.request.parameters) };
-  });
+  };
+  const execute = pack.submissionProfile
+    ? withRegulatorySubmissionAdmission(config, {
+        [pack.submissionProfile]: {
+          entityReference: reportingEntityReference,
+          destination: audience,
+          payloadParameter: "submissionPayload",
+          jurisdiction: pack.jurisdiction,
+          schemaVersions: ["v1"],
+          actionTypes: [pack.tool + "." + pack.operation],
+        },
+      }, handler)
+    : withRegulatoryPreExecutionAdmission(config, handler);
   let missingApprovalRejected = false;
   try { await execute({ ...input, approvals: [] }); } catch { missingApprovalRejected = true; }
   let modifiedParametersRejected = false;

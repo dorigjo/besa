@@ -23,12 +23,14 @@ import {
   verifyActionDelegation, verifyActionEvidence, verifyExternalAuthority, verifyPreExecutionAdmission,
   withBesaMcp, withPreExecutionAdmission,
   withRegulatoryPreExecutionAdmission, bindRegulatoryPolicyToRequest,
+  withRegulatorySubmissionAdmission,
   bindPaymentAuthorizationToRequest,
   verifyRegulatoryEvidenceV2,
   type ActionClassificationPolicyV1, type ActionPolicyV1,
   type ExternalAuthorityClaimsV1, type ExternalAuthorityV1,
   type PreExecutionAdmissionConfig, type PreExecutionAdmissionInput,
   type PreExecutionAdmissionReceiptV1, type PreExecutionRuntimeConfig,
+  type RegulatoryPolicyBundleV2,
   type ReplayStore, type RuntimeEvidenceRecordV1, type VerifiedAccessTokenClaims,
 } from "../sdk.js";
 import { VerificationOnlyReplayStore } from "../replay.js";
@@ -374,7 +376,9 @@ test("regulatory control catalog is immutable and malformed action evaluation is
   assert.equal(Object.isFrozen(REGULATORY_CONTROL_CATALOG_V2[0]), true);
   assert.equal(Object.isFrozen(REGULATORY_CONTROL_CATALOG_V2[0]?.limitations), true);
   assert.deepEqual(new Set(REGULATORY_CONTROL_CATALOG_V2.map((item) => item.framework)),
-    new Set(["DORA", "PSD2", "EU_AI_ACT", "NIS2", "BSIG", "GDPR"]));
+    new Set(["DORA", "PSD2", "EU_AI_ACT", "NIS2", "BSIG", "GDPR", "CRA", "CARF_DAC8",
+      "EU_EMIR", "ICS2_AIR", "EUDR", "CPSC", "DAC7", "INTRASTAT_DE", "FDA_PRIOR_NOTICE",
+      "POSTAL_CUSTOMS"]));
   const nis2ImplementingControl = REGULATORY_CONTROL_CATALOG_V2.find((item) =>
     item.regulationId === "EU 2024/2690");
   assert.equal(nis2ImplementingControl?.controlId, "NIS2-2024-2690-ANNEX-11-12");
@@ -1304,7 +1308,8 @@ function approvalAdmissionFixture() {
   const baseConfig = { ...f.runtime, regulatoryPolicy, regulatoryTrustStore: trust,
     regulatoryTenantId: "tenant:one", regulatoryIssuerId: "regulatory:receiver",
     regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), trustedApprovers };
-  return { f, bound, approval, evidence, baseConfig, input: { ...bound, regulatoryEvidence: evidence, approvals: [approval] } };
+  return { f, bound, approver, approval, evidence, baseConfig,
+    input: { ...bound, regulatoryEvidence: evidence, approvals: [approval] } };
 }
 
 test("approval replay is rejected across executions sharing an approval-nonce store, handler runs once", async () => {
@@ -1319,6 +1324,182 @@ test("approval replay is rejected across executions sharing an approval-nonce st
     approvalNonceStore: approvalStore }, handler);
   await assert.rejects(second(a.input), /REGULATORY_APPROVAL_NONCE_REPLAY/);
   assert.equal(calls, 1);
+});
+
+test("actual regulatory admission requires two distinct trusted approvals and consumes both once", async () => {
+  const a = approvalAdmissionFixture();
+  const secondApprover = generateKeyPair();
+  const secondId = publicKeyId(secondApprover.publicKeyDer);
+  const trustedApprovers = [...a.baseConfig.trustedApprovers, { publicKeyId: secondId,
+    approverId: "person:bob", authorityReference: "org:change-manager", roles: ["change-approver"] }];
+  const policy = { ...a.baseConfig.regulatoryPolicy, rules: a.baseConfig.regulatoryPolicy.rules.map((rule) =>
+    ({ ...rule, minApprovers: 2 })) };
+  const bound = bindRegulatoryPolicyToRequest(a.bound, { ...a.baseConfig, regulatoryPolicy: policy });
+  const evaluation = evaluateRegulatoryPolicyV2(bound.request.action, policy, NOW);
+  const secondApproval = createHumanApprovalV2({ actionDigest: evaluation.actionDigest, decision: "APPROVE",
+    approverId: "person:bob", authorityReference: "org:change-manager", role: "change-approver",
+    tenantId: "tenant:one", audience: a.f.claims.audience, policyDigest: evaluation.policyDigest,
+    approvedAt: NOW.toISOString(), expiresAt: EXPIRY, nonce: "approval_nonce_bob_0123456789" }, secondApprover);
+  const firstApproval = createHumanApprovalV2({ actionDigest: evaluation.actionDigest, decision: "APPROVE",
+    approverId: "person:alice", authorityReference: "org:change-manager", role: "change-approver",
+    tenantId: "tenant:one", audience: a.f.claims.audience, policyDigest: evaluation.policyDigest,
+    approvedAt: NOW.toISOString(), expiresAt: EXPIRY, nonce: "approval_nonce_alice_0123456789" }, a.approver);
+  const approvals = [firstApproval, secondApproval];
+  const evidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request),
+    evaluation, approvalDigests: approvals.map(hashHumanApprovalV2), tenantId: "tenant:one",
+    audience: a.f.claims.audience, issuedAt: NOW.toISOString(), validUntil: EXPIRY,
+    executorId: a.baseConfig.executorId, issuerId: "regulatory:receiver" }, a.f.issuer);
+  const config = { ...a.baseConfig, regulatoryPolicy: policy,
+    regulatoryTrustStore: addTrustAnchor(a.baseConfig.regulatoryTrustStore, secondApprover.publicKeyDer, BEFORE),
+    trustedApprovers };
+  const input = { ...bound, regulatoryEvidence: evidence, approvals };
+  const approvalStore = new InMemoryReplayStore();
+  let calls = 0;
+  const execute = withRegulatoryPreExecutionAdmission({ ...config, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: approvalStore }, () => { calls++; return "ok"; });
+  await execute(input);
+  assert.equal(calls, 1);
+  const replay = withRegulatoryPreExecutionAdmission({ ...config, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: approvalStore }, () => { calls++; return "unexpected"; });
+  await assert.rejects(replay(input), /REGULATORY_APPROVAL_NONCE_REPLAY/);
+  assert.equal(calls, 1);
+});
+
+test("regulatory submission gate rejects caller-selected profiles and malformed payloads before protected execution", async () => {
+  const a = approvalAdmissionFixture();
+  let calls = 0;
+  const allowed = withRegulatorySubmissionAdmission(a.baseConfig, {
+    CRA: { entityReference: "entity:receiver", destination: "authority:receiver", jurisdiction: "EU",
+      payloadParameter: "submissionPayload", schemaVersions: ["v1"],
+      actionTypes: ["report.submit"] },
+  }, () => { calls++; throw new Error("must not execute"); });
+  const call = (submission: unknown) => allowed({ request: { parameters: {
+    besaRegulatorySubmissionV2: submission,
+  } } } as never);
+  await assert.rejects(call({ version: 2, profileId: "DAC7" }), /REGULATORY_SUBMISSION_SCHEMA_INVALID/);
+  await assert.rejects(call({ version: 2, profileId: "CRA", schemaVersion: "v1", actionType: "report.submit",
+    entityReference: "entity:attacker", destination: "authority:receiver", reportingPeriod: null,
+    payloadDigest: "a".repeat(64), authorizationReference: "authorization:synthetic",
+    evidenceReferences: ["evidence:synthetic"], attributes: { manufacturerReference: "entity:attacker",
+      productReference: "product:synthetic",
+      incidentOrChangeReference: "incident:synthetic", reportingStage: "initial" } }),
+  /REGULATORY_SUBMISSION_PROFILE_NOT_ACCEPTED/);
+  assert.equal(calls, 0);
+});
+
+test("regulatory submission gate binds the declared digest to the actual handler payload", async () => {
+  const a = approvalAdmissionFixture();
+  const craControlId = "CRA-2024-2847-ART14";
+  const regulatoryPolicy = {
+    ...a.baseConfig.regulatoryPolicy,
+    profiles: [{ profileId: "cra-receiver", framework: "CRA" as const, jurisdiction: "EU",
+      entityCategory: "manufacturer", controlIds: [craControlId] }],
+    rules: a.baseConfig.regulatoryPolicy.rules.map((rule) => ({ ...rule, controlId: craControlId })),
+  };
+  let calls = 0;
+  const run = withRegulatorySubmissionAdmission({ ...a.baseConfig, regulatoryPolicy }, {
+    CRA: { entityReference: "entity:receiver", destination: a.input.request.audience, jurisdiction: "EU",
+      payloadParameter: "submissionPayload", schemaVersions: ["v1"], actionTypes: ["deployment.release.deploy"] },
+  }, () => { calls++; return "unexpected"; });
+  const payload = { synthetic: true, report: "fixture-01" };
+  const parameters = {
+    submissionPayload: payload,
+    besaRegulatorySubmissionV2: {
+      version: 2,
+      profileId: "CRA",
+      schemaVersion: "v1",
+      actionType: "deployment.release.deploy",
+      entityReference: "entity:receiver",
+      destination: a.input.request.audience,
+      reportingPeriod: null,
+      payloadDigest: hashRequest(payload),
+      authorizationReference: "authorization:fixture",
+      evidenceReferences: ["evidence:fixture"],
+      attributes: {
+        manufacturerReference: "entity:receiver",
+        productReference: "product:fixture",
+        incidentOrChangeReference: "incident:fixture",
+        reportingStage: "initial",
+      },
+    },
+  };
+  await assert.rejects(run({ ...a.input, request: { ...a.input.request, parameters: { ...a.input.request.parameters, ...parameters,
+    submissionPayload: { synthetic: true, report: "mutated" } } } } as never),
+  /REGULATORY_SUBMISSION_PAYLOAD_DIGEST_MISMATCH/);
+  await assert.rejects(run({ ...a.input, request: { ...a.input.request, parameters: {
+    besaRegulatorySubmissionV2: parameters.besaRegulatorySubmissionV2,
+  } } } as never),
+    /REGULATORY_SUBMISSION_PAYLOAD_INVALID/);
+  assert.equal(calls, 0);
+});
+
+test("regulatory submission gate separates filing entity from principal and binds receiver action and policy", async () => {
+  const a = approvalAdmissionFixture();
+  const craControlId = "CRA-2024-2847-ART14";
+  const payload = { synthetic: true, report: "fixture-02" };
+  const parameters = {
+    submissionPayload: payload,
+    besaRegulatorySubmissionV2: {
+      version: 2,
+      profileId: "CRA",
+      schemaVersion: "v1",
+      actionType: "report.submit",
+      entityReference: "entity:receiver",
+      destination: "authority:receiver",
+      reportingPeriod: null,
+      payloadDigest: hashRequest(payload),
+      authorizationReference: "authorization:fixture",
+      evidenceReferences: ["evidence:fixture"],
+      attributes: {
+        manufacturerReference: "entity:receiver",
+        productReference: "product:fixture",
+        incidentOrChangeReference: "incident:fixture",
+        reportingStage: "initial",
+      },
+    },
+  };
+  const input = { request: { audience: "authority:receiver", action: {
+    principalId: "principal:authorized-filer", tool: "report", operation: "submit",
+  }, parameters } };
+  const makeRun = (regulatoryPolicy: RegulatoryPolicyBundleV2 = { ...a.baseConfig.regulatoryPolicy, profiles: [{
+    profileId: "cra-receiver", framework: "CRA" as const, jurisdiction: "EU",
+    entityCategory: "manufacturer", controlIds: [craControlId],
+  }], rules: a.baseConfig.regulatoryPolicy.rules.map((rule) => ({ ...rule, controlId: craControlId,
+    tools: ["report"], operations: ["submit"], resources: ["report:synthetic-cra"] })) }) =>
+    withRegulatorySubmissionAdmission({ ...a.baseConfig, regulatoryPolicy }, {
+    CRA: { entityReference: "entity:receiver", destination: "authority:receiver", jurisdiction: "EU",
+      payloadParameter: "submissionPayload", schemaVersions: ["v1"],
+      actionTypes: ["report.submit", "other.submit"] },
+  }, () => assert.fail("unauthorized submission reached the handler"));
+
+  const run = makeRun();
+  await assert.rejects(run(input as never), (error) => {
+    assert.doesNotMatch(String(error), /REGULATORY_SUBMISSION_BINDING_INVALID/);
+    return true;
+  });
+  await assert.rejects(run({ request: { ...input.request, action: { ...input.request.action,
+    principalId: "principal:attacker" } } } as never));
+  await assert.rejects(run({ request: { ...input.request, audience: "authority:other" } } as never),
+    /REGULATORY_SUBMISSION_BINDING_INVALID/);
+  await assert.rejects(run({ request: { ...input.request, action: { ...input.request.action,
+    tool: "other" } } } as never), /REGULATORY_SUBMISSION_BINDING_INVALID/);
+  const substitutedEntity = structuredClone(input);
+  substitutedEntity.request.parameters.besaRegulatorySubmissionV2.entityReference = "entity:other";
+  substitutedEntity.request.parameters.besaRegulatorySubmissionV2.attributes.manufacturerReference = "entity:other";
+  await assert.rejects(run(substitutedEntity as never), /REGULATORY_SUBMISSION_PROFILE_NOT_ACCEPTED/);
+  const policyWithJurisdiction = (jurisdiction: string): RegulatoryPolicyBundleV2 => ({ ...a.baseConfig.regulatoryPolicy,
+    profiles: [{
+    profileId: "cra-wrong-jurisdiction", framework: "CRA" as const, jurisdiction: "DE",
+      entityCategory: "manufacturer", controlIds: [craControlId],
+    }].map((profile) => ({ ...profile, jurisdiction })),
+    rules: a.baseConfig.regulatoryPolicy.rules.map((rule) => ({ ...rule, controlId: craControlId })) });
+  await assert.rejects(makeRun(policyWithJurisdiction("DE"))(input as never),
+    /REGULATORY_SUBMISSION_PROFILE_NOT_ACCEPTED/);
+  await assert.rejects(makeRun({ ...a.baseConfig.regulatoryPolicy, profiles: [{
+    profileId: "dora-only", framework: "DORA" as const, jurisdiction: "EU",
+    entityCategory: "financial-entity", controlIds: ["DORA-2022-2554-ART9-2"],
+  }] })(input as never),
+    /REGULATORY_SUBMISSION_PROFILE_NOT_ACCEPTED/);
 });
 
 test("concurrent executions with one approval across two executors admit exactly one call", async () => {
