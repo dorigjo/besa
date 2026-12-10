@@ -1,6 +1,6 @@
 # Regulatory Schema Support, V2
 
-Research snapshot: 2026-12-10. This register distinguishes legal content requirements from technical message formats. BESA's current submission envelope is an exact-action/evidence wrapper; it is not an official filing schema and does not establish legal applicability or substantive compliance.
+Research snapshot: 2026-12-11. This register distinguishes legal content requirements from technical message formats. BESA's current submission envelope is an exact-action/evidence wrapper; it is not an official filing schema and does not establish legal applicability or substantive compliance.
 
 ## Implemented BESA Envelope Checks
 
@@ -27,6 +27,12 @@ These checks do **not** validate external agency schemas, business rules, entity
 | Intrastat (Germany) | [Destatis IDEV](https://www-idev.destatis.de/idev/) provides jurisdiction-specific filing and import workflows. | National formats differ; IDEV documentation describes CSV/fixed-format import options. No single EU-wide schema or threshold is implemented. | No German IDEV/CSV validator; reporting thresholds and exemptions remain period-specific external checks. |
 | FDA Prior Notice | [21 CFR Part 1 Subpart I](https://www.ecfr.gov/current/title-21/chapter-I/subchapter-A/part-1/subpart-I) and [FDA filing guidance](https://www.fda.gov/industry/prior-notice-imported-foods/filing-prior-notice-imported-foods). | Filings use FDA PNSI or CBP ACE/ABI routes; the legal rule specifies information and timing, not one universal public payload schema. | No PNSI/ACE integration or payload validator; submission acknowledgement is not entry clearance. |
 | Postal Customs | [UPU Customs/EAD resources](https://www.upu.int/en/postal-solutions/programmes-services/postal-supply-chain/customs) and [Convention Manual](https://www.upu.int/UPU/media/upu/files/UPU/aboutUpu/acts/manualsInThreeVolumes/actInThreeVolumesConventionManual202501En.pdf). | UPU EDI M33 ITMATT, M41 PREDES and country-specific EAD requirements apply; some detailed compendium material requires an authenticated UPU account. | No M33/ITMATT parser or destination ruleset; no customs response/clearance verification. |
+
+### EUDR V4 service and response semantics
+
+The official [operator API reference](https://acceptance.eudr.webcloud.ec.europa.eu/tracesnt/help/eudr-documentation/operator/index.html) identifies V4 as the current operator API for DDS and Simplified Declaration services, documents public `?wsdl` and `?xsd=n` retrieval, and describes WS-Security `UsernameToken` over HTTPS. On 2026-12-11, all seven XSD resources for each service were fetched from the official ACCEPTANCE and PRODUCTION hosts with normal TLS certificate validation and no redirect following. SHA-256 values are recorded separately by environment and service in `REGULATORY_PROFILE_READINESS_V2.json`; acceptance and production bundles differ, so `V4` alone is not a sufficient schema pin. These observations provide artifact provenance, not a BESA validator. No XSD is bundled, and no regulator sandbox request was made.
+
+The official [DDS V4 examples](https://acceptance.eudr.webcloud.ec.europa.eu/tracesnt/help/eudr-documentation/operator/samples/v4/dds-samples.html) distinguish a submission response containing a UUID from later status retrieval. The examples/documentation show `AVAILABLE` and `WITHDRAWN`, and state that a reference number can remain unassigned while system analysis or Competent Authority review is ongoing. BESA must not interpret a UUID, `AVAILABLE`, or a human-readable `referenceNumberInfo` alone as proof of substantive legal compliance, customs clearance, or completion of any downstream economic action. No response parser or authority-authentication adapter is implemented.
 
 ## Required Gate Before Claiming Official Schema Support
 

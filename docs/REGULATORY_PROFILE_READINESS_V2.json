@@ -95,7 +95,7 @@
       "limitation": "No standalone schema archive, checksum or local XSD validation was obtained."
     },
     "EUDR_OPERATOR_API": {
-      "observedAt": "2026-12-10",
+      "observedAt": "2026-12-11",
       "apiVersion": "V4",
       "operatorApiDocumentVersion": "v1.4",
       "officialReference": "https://acceptance.eudr.webcloud.ec.europa.eu/tracesnt/help/eudr-documentation/operator/index.html",
@@ -120,6 +120,37 @@
           "7": "181ffe4396ef21804d5df5ec86ca74f71bc03d3c99d6eadbc3ce54cebd1736fc"
         }
       },
+      "wsdlSha256": {
+        "acceptance": "562da9f523d55bb6cd39df23504881d7d28a61c7e1a4342655fec9cae3d9eb80",
+        "production": "b421bc7394e450ab090d97ff4a2677c6bd9bc732d3f17f87f8333923f65903d9"
+      },
+      "simplifiedDeclarationService": {
+        "wsdlSha256": {
+          "acceptance": "c2dc467a070f33e0899155cb685693b557531676108e8abae0fd87fdd332f699",
+          "production": "b7c58dec0b045042a86e7f1aee790e087b2f49b3e97ec9f51d29ab8413fa6a2c"
+        },
+        "acceptance": {
+          "1": "602f57b7e99277aaccac1f276bbc678cc759dce53f6fe8de2db7822b9d961c1a",
+          "2": "5162c764ccee3bbeffe929e384a380e8c5f508864f59f28f39a7ef185bba8436",
+          "3": "e815e3bf2b44736c490c16af8c3bc66d90b572e3687a2551dbf124cd5e59f17d",
+          "4": "fb6eb74fda7537dcccc31ec9cfd5490c1c4bac401d8e6d7ab957c9df5d30f010",
+          "5": "6fbffcfd981c149a4823b603b39e3269589bbb54c326673ceb1f0b138efc2b02",
+          "6": "7186348230af6f1a68784f0de587c334a8c0b059c8608ee2a5434a22f0a9e851",
+          "7": "181ffe4396ef21804d5df5ec86ca74f71bc03d3c99d6eadbc3ce54cebd1736fc"
+        },
+        "production": {
+          "1": "022e767735f10128fab224dfefa62c7c97477bde2a2c46517ae8461951ead108",
+          "2": "5162c764ccee3bbeffe929e384a380e8c5f508864f59f28f39a7ef185bba8436",
+          "3": "e815e3bf2b44736c490c16af8c3bc66d90b572e3687a2551dbf124cd5e59f17d",
+          "4": "b9cc1580765e7a261668f890aee593fe6a9bca37ba84b1172221ab535f540bea",
+          "5": "2a77c860ef28c042952b51ae2c54128a9800856a645e102f1bd1c830a3f16b40",
+          "6": "7186348230af6f1a68784f0de587c334a8c0b059c8608ee2a5434a22f0a9e851",
+          "7": "181ffe4396ef21804d5df5ec86ca74f71bc03d3c99d6eadbc3ce54cebd1736fc"
+        },
+        "retrievedFrom": "https://{acceptance|production}.eudr.webcloud.ec.europa.eu/tracesnt/ws/EUDRSimplifiedDeclarationServiceV4?xsd={1..7}",
+        "verifiedAt": "2026-12-11",
+        "retrieval": "HTTPS with default certificate validation, no redirect following; SHA-256 computed over response bytes"
+      },
       "results": {
         "acceptanceSchemaSetCompiled": true,
         "productionSchemaSetCompiled": true,
@@ -129,7 +160,9 @@
         "repositoryIntegration": "NOT_IMPLEMENTED",
         "authoritySubmission": "NOT_PERFORMED"
       },
-      "limitation": "Acceptance and production differ in XSD 1, 4 and 5. This local research observation does not establish a stable release-to-schema mapping, legal applicability, substantive compliance or authority acceptance. No XSD files are redistributed."
+      "apiLifecycle": "V4 is documented as the current operator API for DDS and simplified declarations. The official sample documentation shows submit operations returning a UUID; status/reference information is obtained separately with get operations. AVAILABLE and WITHDRAWN are documented examples; a submission UUID or referenceNumberInfo such as 'Under system analysis' or 'Under Competent Authority review' is not treated as an acceptance/clearance result by BESA.",
+      "retrieval": "DDS and simplified-declaration WSDLs and xsd=1..7 were retrieved from official ACCEPTANCE and PRODUCTION hosts on 2026-12-11 using HTTPS certificate validation and no redirect following. Hashes match the previously captured DDS V4 values; simplified-declaration hashes are recorded separately.",
+      "limitation": "Acceptance and production differ in XSD 1, 4 and 5 for DDS; simplified-declaration service schemas are also environment-specific. This inventory does not establish a stable release-to-schema mapping, legal applicability, substantive compliance or authority acceptance. No XSD files are redistributed and BESA does not invoke an XSD validator."
     }
   },
   "verificationLevels": {
