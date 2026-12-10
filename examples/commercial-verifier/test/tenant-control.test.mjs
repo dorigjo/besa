@@ -160,6 +160,12 @@ test("tenant-owned regulatory policy starts with an empty receiver trust anchor 
   await assert.rejects(() => control.createTenant(owner, { name: "Bad regulatory", policy,
     regulatory: { ...regulatory, policy: { ...regulatory.policy, policyId: "" } },
     audience: "https://receiver.example.test" }), /TENANT_REGULATORY_CONFIGURATION_INVALID/);
+  const mismatchedEudr = { ...regulatory, policy: { ...regulatory.policy,
+    profiles: [{ profileId: "eudr", framework: "EUDR", jurisdiction: "EU",
+      entityCategory: "other-micro-small-operator", controlIds: ["EUDR-2023-1115-ART4"] }], rules: [] } };
+  await assert.rejects(() => control.createTenant(owner, { name: "Mismatched EUDR lifecycle", policy,
+    regulatory: mismatchedEudr, audience: "https://receiver.example.test" }),
+  /TENANT_REGULATORY_CONFIGURATION_INVALID/);
 });
 
 test("tenant owner pins regulatory submission schema, entity, audience and action", async () => {
