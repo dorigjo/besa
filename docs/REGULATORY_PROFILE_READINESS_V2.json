@@ -25,6 +25,47 @@
     }
   },
   "schemaObservations": {
+    "DORA_INCIDENT_REPORTING": {
+      "observedAt": "2026-12-10",
+      "legalSource": "https://eur-lex.europa.eu/eli/reg_impl/2025/302/oj",
+      "instrument": "Commission Implementing Regulation (EU) 2025/302",
+      "scope": "Annexes I-IV reporting templates and procedures for applicable major ICT-related incidents and significant cyber threats",
+      "sourceFinding": "Article 1 requires the Annex I template for initial, intermediate and final major-incident reports; recital 8 describes the template as technology-neutral",
+      "machineReadableSchema": "NOT_IDENTIFIED_IN_THE_IMPLEMENTING_ACT",
+      "nationalPortalSerialization": "NOT_VERIFIED",
+      "repositoryValidator": "NOT_IMPLEMENTED",
+      "limitation": "The legal reporting template does not itself specify a universal XML/JSON serialization. Portal-specific validation, incident classification, entity scope and legal reporting obligations remain outside this check."
+    },
+    "CRA_SINGLE_REPORTING_PLATFORM": {
+      "observedAt": "2026-12-10",
+      "legalSource": "https://eur-lex.europa.eu/eli/reg/2024/2847/oj",
+      "officialPlatform": "https://www.enisa.europa.eu/topics/product-security/vulnerability-services/eu-incident-response-and-cyber-crisis-management/single-reporting-platform-srp",
+      "officialFAQ": "https://www.enisa.europa.eu/topics/product-security/vulnerability-services/eu-incident-response-and-cyber-crisis-management/single-reporting-platform-srp/frequently-asked-questions",
+      "platformStatus": "OPERATIONAL_FOR_MANDATORY_ARTICLE_14_MANUFACTURER_REPORTING",
+      "operationalFrom": "2026-09-11",
+      "observedPlatformVersion": "1.3",
+      "versionNoticeDate": "2026-11-04",
+      "documentationStatus": "ENISA_SAYS_DOCUMENTATION_IS_BEING_UPDATED_AFTER_V1_3",
+      "article24Paragraph3OpenSourceStewardApplicationDate": "2027-12-11",
+      "article15VoluntaryReporting": "FUTURE_PLATFORM_PHASE",
+      "publicMachineReadableSubmissionSchema": "NOT_VERIFIED",
+      "repositoryIntegration": "NOT_IMPLEMENTED",
+      "authoritySubmission": "NOT_PERFORMED",
+      "limitation": "Official sources reviewed describe an operational portal and manuals but did not establish a stable public API/schema contract. This entry does not determine manufacturer or product scope."
+    },
+    "OECD_CARF": {
+      "observedAt": "2026-12-10",
+      "officialResource": "https://www.oecd.org/en/topics/sub-issues/international-standards-on-tax-transparency/tax-transparency-resource-centre.html",
+      "releaseAnnouncement": "https://www.oecd.org/en/about/news/announcements/2025/07/oecd-releases-data-exchange-formats-for-the-global-minimum-tax-and-crypto-reporting-and-issues-updated-faqs.html",
+      "published": "2025-07-30",
+      "schemaVersion": "1.5",
+      "intendedUse": "Automatic exchange of CARF information",
+      "archiveAccess": "OFFICIAL_LINK_RETURNED_HTTP_403",
+      "archiveHash": null,
+      "embeddedSchemaInspection": "NOT_VERIFIED",
+      "repositoryValidator": "NOT_IMPLEMENTED",
+      "limitation": "The official archive was not accessible from this environment and access controls were not bypassed. The exchange schema is not presumed to be a domestic DAC8 filing schema."
+    },
     "EUDR_OPERATOR_API": {
       "observedAt": "2026-12-10",
       "apiVersion": "V4",
