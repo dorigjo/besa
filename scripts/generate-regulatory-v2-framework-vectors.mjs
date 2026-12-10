@@ -112,7 +112,8 @@ function makeVector(spec, index) {
       authorizationReference: `authorization:${spec.submissionProfile.toLowerCase()}`,
       evidenceReferences: [`evidence:${spec.submissionProfile.toLowerCase()}`],
       attributes: Object.fromEntries(submissionProfile.requiredAttributes.map((name) => [name,
-        name === submissionProfile.entityAttribute ? entityReference :
+        name === "technicalSenderReference" ? "sender:synthetic-ics2-itsp" :
+          name === submissionProfile.entityAttribute ? entityReference :
           name === submissionProfile.jurisdictionAttribute ? spec.jurisdiction :
             name === "reportingPeriod" ? reportingPeriod :
               submissionProfile.attributeFormats?.[name] === "sha256" ? "a".repeat(64) :

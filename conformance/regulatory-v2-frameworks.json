@@ -8226,7 +8226,7 @@
         "tool": "ics2.ens",
         "operation": "submit",
         "resource": "shipment:synthetic-01",
-        "requestHash": "28a4b7c54b846b8b2b8d71ab9516ba28db7cc9f8c9b5b57194926fea77c0da4a",
+        "requestHash": "d23fc304328628c80313e49037184b1d2b2865fc7311008c64296b5b891debea",
         "scopes": [
           "ics2:submit"
         ],
@@ -8253,6 +8253,7 @@
             ],
             "attributes": {
               "filingPartyReference": "entity:ics2_air-reporting-unit",
+              "technicalSenderReference": "sender:synthetic-ics2-itsp",
               "shipmentReference": "reference:shipmentReference",
               "airWaybillReference": "reference:airWaybillReference",
               "filingStage": "reference:filingStage"
@@ -8274,7 +8275,7 @@
           "tool": "ics2.ens",
           "operation": "submit",
           "resource": "shipment:synthetic-01",
-          "requestHash": "28a4b7c54b846b8b2b8d71ab9516ba28db7cc9f8c9b5b57194926fea77c0da4a",
+          "requestHash": "d23fc304328628c80313e49037184b1d2b2865fc7311008c64296b5b891debea",
           "scopes": [
             "ics2:submit"
           ],
@@ -8301,6 +8302,7 @@
               ],
               "attributes": {
                 "filingPartyReference": "entity:ics2_air-reporting-unit",
+                "technicalSenderReference": "sender:synthetic-ics2-itsp",
                 "shipmentReference": "reference:shipmentReference",
                 "airWaybillReference": "reference:airWaybillReference",
                 "filingStage": "reference:filingStage"
@@ -8335,6 +8337,7 @@
             ],
             "attributes": {
               "filingPartyReference": "entity:ics2_air-reporting-unit",
+              "technicalSenderReference": "sender:synthetic-ics2-itsp",
               "shipmentReference": "reference:shipmentReference",
               "airWaybillReference": "reference:airWaybillReference",
               "filingStage": "reference:filingStage"
@@ -8352,7 +8355,7 @@
         "policy": {
           "id": "execution-ics2_air-v1",
           "version": 1,
-          "hash": "445478e509741a4d2ecc92c57b9a7b53e8cd09085ad34bdff7f558e7001700ee"
+          "hash": "73e903992ec937212037a1dbdf814c6caa56b77dfa6f63ef5f799b0e2988b346"
         },
         "requestedAt": "2028-08-03T12:00:00.000Z"
       },
@@ -9168,13 +9171,13 @@
       "evidence": {
         "artifactVersion": 2,
         "evidenceId": "rge_00000000-0000-4000-8000-000000000009",
-        "requestDigest": "219fe9d98a45fb68a5fbf73e1f7383d6d7f9f0b80e5fe358318f8361b65327d3",
+        "requestDigest": "2f7e1a5a347b1ddd310192f3e98e2e6a8fec9ac25bf69a7eec2d309f5efb7a92",
         "evaluation": {
           "version": 2,
           "policyId": "regulatory-ics2_air-fixture-v1",
           "policyDigest": "c5109cd2c3be8f1ff2dbac475c9f2134bee65a3d51b1d54cbea4eb69f22329f7",
           "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
-          "actionDigest": "3711d641fa6720e2e836f60d587f5282a5bfe06827047c25df12f392638b849e",
+          "actionDigest": "97156422006588a6ae8c703387d38d2e931e34e8a7923b1985ced602beeed52d",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
           "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
@@ -9199,7 +9202,7 @@
         "outcome": "REQUIRE_APPROVAL",
         "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
         "approvalDigests": [
-          "5a195a805c3ee1893f8471a12a59ce1f6c1584e4eac8492069e35dd419784b65"
+          "61967791ed0cc4f667e4fd6c59c03f3bac4dd60a1c209198707985fe858e59d6"
         ],
         "tenantId": "tenant:ics2_air",
         "audience": "https://receiver.example/tools",
@@ -9210,7 +9213,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "XP0GIgeiIGgBfuTDv8bnQrhLFx/9X5yAfOkGXlSlkuHr/EbbGMQ1ON7qZM9+Xu4Gs7GdJIpRWRVQofZ7sKOACg=="
+        "signature": "LzIH6pcPp3plVodPbf+gQX9wii/OzkPNH28hCpRPLhfb+WJAkmCrku2vSVyOgX6JJedidJptMrIdTElxnikPAQ=="
       },
       "trustStore": {
         "version": 1,
@@ -9243,7 +9246,7 @@
         {
           "artifactVersion": 2,
           "approvalId": "apv_00000000-0000-4000-8000-000000000009",
-          "actionDigest": "3711d641fa6720e2e836f60d587f5282a5bfe06827047c25df12f392638b849e",
+          "actionDigest": "97156422006588a6ae8c703387d38d2e931e34e8a7923b1985ced602beeed52d",
           "decision": "APPROVE",
           "approverId": "person:synthetic-reviewer",
           "authorityReference": "org:synthetic-approval-authority",
@@ -9257,7 +9260,7 @@
           "issuerPublicKey": "MCowBQYDK2VwAyEAiC0Oo7KGTnpYfz5pjOpEWZmDEuZV4F+l6LURnYuqyM0=",
           "issuerPublicKeyId": "24f18e63eb66164f6b53db24fe45a520c23aa5d8a13bc91780f075fdbded00b3",
           "algorithm": "ed25519",
-          "signature": "XnIevzarYszdZvsy7fcGCe/qSLwDqxIATxrc9M2Zr4TwUcpjrsUh/vrGcEkWVlZRbcTmHKDQIIZnv617byEoAg=="
+          "signature": "Dv/LM1+5TarKsFmcnPjOwDZjbYFoz9ejjZ+6iijbs3kv4fnxR/PsMH3lbnaGmx+crexF7/Rk1Uo1J26v5O+nBg=="
         }
       ],
       "expected": {

@@ -186,7 +186,8 @@ async function runPack(pack) {
     const submissionProfile = REGULATORY_SUBMISSION_PROFILES_V2[pack.submissionProfile];
     const reportingPeriod = submissionProfile.requiredAttributes.includes("reportingPeriod") ? "2026" : null;
     const attributes = Object.fromEntries(submissionProfile.requiredAttributes.map((name) => [name,
-      name === submissionProfile.entityAttribute ? reportingEntityReference :
+      name === "technicalSenderReference" ? "sender:synthetic-ics2-itsp" :
+        name === submissionProfile.entityAttribute ? reportingEntityReference :
         name === submissionProfile.jurisdictionAttribute ? pack.jurisdiction :
           name === "reportingPeriod" ? reportingPeriod :
             submissionProfile.attributeFormats?.[name] === "sha256" ? "a".repeat(64) :
@@ -384,6 +385,9 @@ async function runPack(pack) {
           jurisdiction: pack.jurisdiction,
           schemaVersions: ["v1"],
           actionTypes: [pack.tool + "." + pack.operation],
+          ...(pack.submissionProfile === "ICS2_AIR" ? { technicalSenderBinding: {
+            senderReference: "sender:synthetic-ics2-itsp", principalId,
+          } } : {}),
         },
       }, handler)
     : withRegulatoryPreExecutionAdmission(config, handler);

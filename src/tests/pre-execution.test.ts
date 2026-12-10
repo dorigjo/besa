@@ -1387,6 +1387,54 @@ test("regulatory submission gate rejects caller-selected profiles and malformed 
   assert.equal(calls, 0);
 });
 
+test("ICS2 admission binds the technical sender reference to a receiver-pinned authenticated principal", async () => {
+  const a = approvalAdmissionFixture();
+  const payload = { synthetic: true, shipment: "shipment:ics2-fixture" };
+  const principalId = a.input.request.action.principalId;
+  const senderBinding = { senderReference: "sender:receiver-approved", principalId };
+  const envelope = {
+    version: 2,
+    profileId: "ICS2_AIR",
+    schemaVersion: "v1",
+    actionType: `${a.input.request.action.tool}.${a.input.request.action.operation}`,
+    entityReference: "entity:filing-party",
+    destination: a.input.request.audience,
+    reportingPeriod: null,
+    payloadDigest: hashRequest(payload),
+    authorizationReference: "authorization:ics2-fixture",
+    evidenceReferences: ["evidence:ics2-fixture"],
+    attributes: {
+      filingPartyReference: "entity:filing-party",
+      technicalSenderReference: senderBinding.senderReference,
+      shipmentReference: "shipment:ics2-fixture",
+      airWaybillReference: "awb:synthetic-01",
+      filingStage: "PRE_LOADING",
+    },
+  };
+  const receiverProfile = {
+    ICS2_AIR: { entityReference: "entity:filing-party", destination: a.input.request.audience,
+      jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"],
+      actionTypes: [envelope.actionType], technicalSenderBinding: senderBinding },
+  };
+  let calls = 0;
+  const run = withRegulatorySubmissionAdmission(a.baseConfig, receiverProfile, () => { calls++; return "executed"; });
+  const input = { ...a.input, request: { ...a.input.request, parameters: {
+    ...a.input.request.parameters, submissionPayload: payload, besaRegulatorySubmissionV2: envelope,
+  } } };
+  const wrongSender = structuredClone(input);
+  wrongSender.request.parameters.besaRegulatorySubmissionV2.attributes.technicalSenderReference = "sender:attacker";
+  await assert.rejects(run(wrongSender as never), /REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED/);
+  const wrongPrincipal = structuredClone(input);
+  wrongPrincipal.request.action.principalId = "principal:attacker";
+  await assert.rejects(run(wrongPrincipal as never), /REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED/);
+  assert.equal(calls, 0);
+  assert.throws(() => withRegulatorySubmissionAdmission(a.baseConfig, {
+    ICS2_AIR: { entityReference: "entity:filing-party", destination: a.input.request.audience,
+      jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"],
+      actionTypes: [envelope.actionType] },
+  }, () => "unreachable"), /receiver submission profile configuration is invalid/);
+});
+
 test("regulatory submission gate binds the declared digest to the actual handler payload", async () => {
   const a = approvalAdmissionFixture();
   const craControlId = "CRA-2024-2847-ART14";

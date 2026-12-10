@@ -11,7 +11,7 @@ import {
   generateKeyPair, hashActionClassificationPolicy, hashActionPolicy,
   createRegulatoryEvidenceV2, evaluateRegulatoryPolicyV2, hashPreExecutionRequest,
   publicKeyId, verifyRegulatoryEvidenceV2,
-  hashAuthorityAssertion, hashRequest,
+  hashAuthorityAssertion, hashRequest, validateReceiverSubmissionProfilesV2,
 } from "@dorigjo/besa";
 import { createVerificationEngine, tenantApiKeyHash,
   verifyTenantRegulatorySubmissionBinding } from "../src/engine.mjs";
@@ -95,6 +95,43 @@ test("commercial verifier binds submission envelopes to tenant-owned receiver po
   assert.equal(wrongAudience.reasonCode, "REGULATORY_SUBMISSION_PROFILE_BINDING_MISMATCH");
   assert.equal(verifyTenantRegulatorySubmissionBinding(input, { policy }, audience).reasonCode,
     "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED");
+});
+
+test("commercial verifier requires tenant-pinned ICS2 sender and authenticated principal binding", () => {
+  const audience = "https://receiver.example.test/tools";
+  const principalId = "principal:ics2-sender";
+  const senderReference = "sender:ics2-itsp";
+  const policy = { version: 2, policyId: "regulatory:tenant-ics2", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "ics2-eu", framework: "ICS2_AIR", jurisdiction: "EU",
+      entityCategory: "operator-configured", controlIds: ["ICS2-UCC-952-2013-ART127"] }], rules: [] };
+  const regulatory = { policy, submissionProfiles: { ICS2_AIR: { entityReference: "declarant:tenant-a",
+    destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU", schemaVersions: ["v1"],
+    actionTypes: ["ics2.ens.submit"], technicalSenderBinding: { senderReference, principalId } } } };
+  const payload = { syntheticShipment: "shipment:fixture" };
+  const input = { request: { action: { principalId, agentId: "agent:ics2", tool: "ics2.ens", operation: "submit" },
+    audience, parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: {
+      version: 2, profileId: "ICS2_AIR", schemaVersion: "v1", actionType: "ics2.ens.submit",
+      entityReference: "declarant:tenant-a", destination: audience, reportingPeriod: null,
+      payloadDigest: hashRequest(payload), authorizationReference: "authorization:ics2",
+      evidenceReferences: ["evidence:ics2"], attributes: {
+        filingPartyReference: "declarant:tenant-a", technicalSenderReference: senderReference,
+        shipmentReference: "shipment:fixture", airWaybillReference: "awb:fixture", filingStage: "PRE_LOADING",
+      },
+    } } } };
+  assert.deepEqual(verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+    valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
+  });
+  const otherSender = structuredClone(input);
+  otherSender.request.parameters.besaRegulatorySubmissionV2.attributes.technicalSenderReference = "sender:other";
+  assert.equal(verifyTenantRegulatorySubmissionBinding(otherSender, regulatory, audience).reasonCode,
+    "REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED");
+  const otherPrincipal = structuredClone(input);
+  otherPrincipal.request.action.principalId = "principal:other";
+  assert.equal(verifyTenantRegulatorySubmissionBinding(otherPrincipal, regulatory, audience).reasonCode,
+    "REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED");
+  const unpinned = structuredClone(regulatory);
+  delete unpinned.submissionProfiles.ICS2_AIR.technicalSenderBinding;
+  assert.equal(validateReceiverSubmissionProfilesV2(unpinned.submissionProfiles, policy), false);
 });
 
 test("commercial verifier rejects a missing submission envelope after verifying admission", async (t) => {

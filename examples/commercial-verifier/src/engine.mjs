@@ -108,6 +108,11 @@ export function verifyTenantRegulatorySubmissionBinding(input, regulatoryConfig,
       submitted.actionType !== `${action.tool}.${action.operation}`) {
     return { valid: false, reasonCode: "REGULATORY_SUBMISSION_PROFILE_BINDING_MISMATCH" };
   }
+  if (submitted.profileId === "ICS2_AIR" &&
+      (action.principalId !== pinned.technicalSenderBinding?.principalId ||
+        submitted.attributes.technicalSenderReference !== pinned.technicalSenderBinding?.senderReference)) {
+    return { valid: false, reasonCode: "REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED" };
+  }
   const policyProfile = regulatoryConfig.policy.profiles.find((item) => item.framework === profile.framework &&
     item.jurisdiction === pinned.jurisdiction);
   if (!policyProfile || !Object.hasOwn(parameters, pinned.payloadParameter)) {

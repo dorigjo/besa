@@ -28,7 +28,7 @@ const PROFILE_DEFINITIONS_V2 = {
     provision: "Entry Summary Declaration; air pre-loading filing", appliesFrom: "operator and filing-model dependent",
     framework: "ICS2_AIR",
     entityAttribute: "filingPartyReference", jurisdictionAttribute: null,
-    requiredAttributes: ["filingPartyReference", "shipmentReference", "airWaybillReference", "filingStage"] }),
+    requiredAttributes: ["filingPartyReference", "technicalSenderReference", "shipmentReference", "airWaybillReference", "filingStage"] }),
   EUDR: Object.freeze({ source: "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en", instrument: "EU 2023/1115 as amended",
     provision: "Articles 4, 9-12, 31", appliesFrom: "2026-12-30; certain micro/small operators 2027-06-30",
     framework: "EUDR",
@@ -94,6 +94,8 @@ export interface ReceiverSubmissionProfileV2 {
   jurisdiction: string;
   schemaVersions: string[];
   actionTypes: string[];
+  /** ICS2 receiver-owned mapping; does not itself attest EORI registration or legal filing authority. */
+  technicalSenderBinding?: { senderReference: string; principalId: string };
 }
 
 export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { profiles?: readonly { framework: string; jurisdiction: string }[] }): boolean {
@@ -104,7 +106,9 @@ export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { 
     entries.every(([profileId, candidate]) => {
       if (!KNOWN_PROFILES.has(profileId) || !candidate || typeof candidate !== "object" || Array.isArray(candidate)) return false;
       const profile = candidate as Record<string, unknown>;
-      const keys = ["actionTypes", "destination", "entityReference", "jurisdiction", "payloadParameter", "schemaVersions"];
+      const baseKeys = ["actionTypes", "destination", "entityReference", "jurisdiction", "payloadParameter", "schemaVersions"];
+      const keys = profileId === "ICS2_AIR" && Object.hasOwn(profile, "technicalSenderBinding")
+        ? [...baseKeys, "technicalSenderBinding"] : baseKeys;
       if (Object.keys(profile).sort().join(",") !== keys.sort().join(",") ||
           ![profile.entityReference, profile.destination, profile.payloadParameter, profile.jurisdiction].every((item) =>
             typeof item === "string" && id.test(item)) || profile.payloadParameter === "besaRegulatorySubmissionV2" ||
@@ -114,6 +118,12 @@ export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { 
           !Array.isArray(profile.actionTypes) || profile.actionTypes.length < 1 ||
           profile.actionTypes.some((action) => typeof action !== "string" || !id.test(action)) ||
           new Set(profile.actionTypes).size !== profile.actionTypes.length) return false;
+      if (profileId === "ICS2_AIR") {
+        const binding = profile.technicalSenderBinding as Record<string, unknown> | undefined;
+        if (!binding || typeof binding !== "object" || Array.isArray(binding) ||
+            Object.keys(binding).sort().join(",") !== "principalId,senderReference" ||
+            ![binding.senderReference, binding.principalId].every((item) => typeof item === "string" && id.test(item))) return false;
+      } else if (Object.hasOwn(profile, "technicalSenderBinding")) return false;
       const definition = REGULATORY_SUBMISSION_PROFILES_V2[profileId as RegulatorySubmissionProfileIdV2];
       return !policy || policy.profiles?.some((item) => item.framework === definition.framework &&
         item.jurisdiction === profile.jurisdiction) === true;
@@ -188,6 +198,11 @@ export function withRegulatorySubmissionAdmission<TResult>(
         audience !== submission.destination ||
         submission.actionType !== `${action.tool}.${action.operation}`) {
       throw new BesaAdmissionError("REGULATORY_SUBMISSION_BINDING_INVALID");
+    }
+    if (submission.profileId === "ICS2_AIR" &&
+        (action.principalId !== pinned.technicalSenderBinding?.principalId ||
+          submission.attributes.technicalSenderReference !== pinned.technicalSenderBinding?.senderReference)) {
+      throw new BesaAdmissionError("REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED");
     }
     const activeProfiles = config.regulatoryPolicy?.profiles.filter((item) => item.framework === profile.framework) ?? [];
     if (!activeProfiles.some((item) => item.jurisdiction === pinned.jurisdiction)) {
