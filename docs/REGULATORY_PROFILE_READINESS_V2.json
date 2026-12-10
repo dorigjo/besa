@@ -16,12 +16,51 @@
       "CARF_DAC8": "CARF_XSD_V1_5_EXISTS_DOMESTIC_SCOPE_CONDITIONAL_NOT_VALIDATED",
       "EU_EMIR": "ESMA_ART9_XSD_REVIEWED_NOT_REDISTRIBUTABLE_VALIDATOR_NOT_APPROVED_ART7B_AAR_2026_CSV_TEMPLATES_NOT_VALIDATED",
       "ICS2_AIR": "RELEASE_SPECIFIC_SCHEMA_NOT_INTEGRATED",
-      "EUDR": "INFORMATION_SYSTEM_API_SCHEMA_NOT_PINNED",
+      "EUDR": "OPERATOR_API_V4_XSD_HASHES_CAPTURED_ACCEPTANCE_PRODUCTION_DIVERGE_NOT_INTEGRATED",
       "CPSC": "API_V4_JSON_MODULES_NO_MACHINE_SCHEMA_PINNED",
       "DAC7": "NATIONAL_FILING_SCHEMA_NOT_VALIDATED",
       "INTRASTAT_DE": "NATIONAL_FORMATS_NOT_VALIDATED",
       "FDA_PRIOR_NOTICE": "PNSI_OR_ACE_FORMAT_NOT_VALIDATED",
       "POSTAL_CUSTOMS": "UPU_M33_AND_DESTINATION_RULES_NOT_VALIDATED"
+    }
+  },
+  "schemaObservations": {
+    "EUDR_OPERATOR_API": {
+      "observedAt": "2026-12-10",
+      "apiVersion": "V4",
+      "operatorApiDocumentVersion": "v1.4",
+      "officialReference": "https://acceptance.eudr.webcloud.ec.europa.eu/tracesnt/help/eudr-documentation/operator/index.html",
+      "service": "EUDRDueDiligenceStatementServiceV4",
+      "schemaBundle": {
+        "acceptance": {
+          "1": "657d4cdbac387d760000b280c99bba82e509c5ce8202b3c30cc58e86a11dd2dc",
+          "2": "5162c764ccee3bbeffe929e384a380e8c5f508864f59f28f39a7ef185bba8436",
+          "3": "e815e3bf2b44736c490c16af8c3bc66d90b572e3687a2551dbf124cd5e59f17d",
+          "4": "824e25664553b38abe888b9d95be2bc3e33d3a4221cdd84210ea1e19d6926da6",
+          "5": "c570201924fd221997c92281505b8fd7f4bb6924b3e14e66610558686969088a",
+          "6": "7186348230af6f1a68784f0de587c334a8c0b059c8608ee2a5434a22f0a9e851",
+          "7": "181ffe4396ef21804d5df5ec86ca74f71bc03d3c99d6eadbc3ce54cebd1736fc"
+        },
+        "production": {
+          "1": "a1236ecb2081c0b97628622905b076774b668f09c05447288a3e1142952c3486",
+          "2": "5162c764ccee3bbeffe929e384a380e8c5f508864f59f28f39a7ef185bba8436",
+          "3": "e815e3bf2b44736c490c16af8c3bc66d90b572e3687a2551dbf124cd5e59f17d",
+          "4": "ec8f3fe764377b5a826cd33d55b63128520af16f0e9057845e8ac54cf8129df6",
+          "5": "b155c2e43e71092197501895f371c05a439a57be787c8bc2bc43a193540452b5",
+          "6": "7186348230af6f1a68784f0de587c334a8c0b059c8608ee2a5434a22f0a9e851",
+          "7": "181ffe4396ef21804d5df5ec86ca74f71bc03d3c99d6eadbc3ce54cebd1736fc"
+        }
+      },
+      "results": {
+        "acceptanceSchemaSetCompiled": true,
+        "productionSchemaSetCompiled": true,
+        "syntheticizedOfficialSampleValidatedAgainstAcceptance": true,
+        "mutatedIntegerRejected": true,
+        "doctypeRejectedWithSecureXmlReader": true,
+        "repositoryIntegration": "NOT_IMPLEMENTED",
+        "authoritySubmission": "NOT_PERFORMED"
+      },
+      "limitation": "Acceptance and production differ in XSD 1, 4 and 5. This local research observation does not establish a stable release-to-schema mapping, legal applicability, substantive compliance or authority acceptance. No XSD files are redistributed."
     }
   },
   "verificationLevels": {
@@ -58,7 +97,7 @@
     "levelLimitations": [
       "Levels describe only local technical evidence; they do not represent legal applicability or compliance.",
       "The independent Python/OpenSSL verifier validates the ten additional envelope schemas, explicit receiver entity expectations, action/audience/policy bindings and signed payload digests, but it does not validate official reporting schemas, legal applicability or external authority results.",
-      "No profile has official schema, regulator sandbox, independent third-party operator, commercial, production, or legal-validation evidence."
+      "No profile has repository-integrated official schema validation, regulator-sandbox verification, independent third-party operation, commercial validation, production validation, or legal validation. EUDR has a separately recorded local XSD research check, not an integrated BESA validator."
     ]
   },
   "profiles": [
@@ -71,7 +110,7 @@
     { "id": "CARF_DAC8", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected report execution, exact report digest binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["Domestic jurisdictional schema/filing integration and authority receipt", "Reporting-entity and reportability evidence", "Legal review"] },
     { "id": "EU_EMIR", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected report execution, exact payload/action binding, mutation/replay rejection and independent signed-evidence vector pass. ESMA Article 9 XSD artifact was inspected and compiled locally; the schema's embedded SWIFT/MyStandards notice restricts redistribution, no valid report instance was validated, and no parser dependency is approved.", "remaining": ["Obtain redistribution rights or require a customer-supplied licensed schema; approve an XML parser with explicit DTD/entity/resource controls; validate an authorized positive report fixture", "ESMA/TR business-rule validation and trade-repository sandbox", "Reporting-responsibility and transaction truth", "Legal review"] },
     { "id": "ICS2_AIR", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected ENS-intent execution, receiver-pinned envelope, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["ICS2 filing/referral state machine, official schema and authority integration", "Carrier/filer applicability evidence", "Legal review"] },
-    { "id": "EUDR", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected declaration execution, exact evidence digest binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["TRACES/EUDR schema and submission integration", "Evidence truth and operator applicability remain external", "Legal review"] },
+    { "id": "EUDR", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected declaration execution and exact evidence binding pass. Official DDS API V4 XSD sets from ACCEPTANCE and PRODUCTION were separately compiled in a local secure .NET test; a Commission sample, after replacing its documented base64 GeoJSON placeholder with synthetic GeoJSON, validated against ACCEPTANCE; a mutated integer and a DOCTYPE input were rejected. Acceptance/production schema hashes differ for XSD 1, 4 and 5. This research test is not integrated into BESA.", "remaining": ["Establish stable schema release mapping and reuse rights; implement a maintained validator with explicit parser limits and environment-specific receiver pins", "Reproducible repository tests and acceptance-environment integration require authorized synthetic credentials", "Evidence truth, operator scope and legal applicability remain external", "Legal review"] },
     { "id": "CPSC", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected certificate-submission intent, exact digest binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["ACE/eFiling message-set validation and sandbox", "Certificate authenticity/testing evidence remains external", "Legal review"] },
     { "id": "DAC7", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected report execution, reporting period/payload binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["National XML/schema and tax-authority integration", "Platform/reportable-seller scope remains external", "Legal review"] },
     { "id": "INTRASTAT_DE", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected report execution, flow and payload binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["Current German reporting schema, period-specific threshold logic and Destatis integration", "Reporting obligation remains external", "Legal review"] },
