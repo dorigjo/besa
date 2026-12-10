@@ -1,5 +1,5 @@
 {
-  "asOf": "2026-12-10",
+  "asOf": "2026-12-11",
   "legalReview": "NOT_PERFORMED",
   "externalIntegration": "NOT_PERFORMED",
   "schemaValidation": {
@@ -13,7 +13,7 @@
       "GDPR": "NO_UNIVERSAL_EXECUTION_PAYLOAD_SCHEMA_IDENTIFIED",
       "NIS2_BSIG": "NATIONAL_OR_SECTOR_SPECIFIC_FORMATS_NOT_VALIDATED",
       "CRA": "SINGLE_REPORTING_PLATFORM_SPECIFICATION_NOT_INTEGRATED",
-      "CARF_DAC8": "CARF_XSD_V1_5_EXISTS_DOMESTIC_SCOPE_CONDITIONAL_NOT_VALIDATED",
+      "CARF_DAC8": "EU_MEMBER_STATE_EXCHANGE_XSD_V1_3_AND_OECD_XSD_V1_5_IDENTIFIED_NOT_INTEGRATED_DOMESTIC_SCHEMA_JURISDICTION_SPECIFIC",
       "EU_EMIR": "ESMA_ART9_XSD_REVIEWED_NOT_REDISTRIBUTABLE_VALIDATOR_NOT_APPROVED_ART7B_AAR_2026_CSV_TEMPLATES_NOT_VALIDATED",
       "ICS2_AIR": "RELEASE_SPECIFIC_SCHEMA_NOT_INTEGRATED",
       "EUDR": "OPERATOR_API_V4_XSD_HASHES_CAPTURED_ACCEPTANCE_PRODUCTION_DIVERGE_NOT_INTEGRATED",
@@ -65,7 +65,7 @@
       "repositoryValidator": "NOT_IMPLEMENTED",
       "repositoryIntegration": "NOT_IMPLEMENTED",
       "authoritySubmission": "NOT_PERFORMED",
-      "limitation": "The Commission points to a public CIRCABC library, but its group link was inaccessible through the available source interface. No schema bytes, conformance test, credentials or customs response were obtained."
+      "limitation": "The Commission points to a public CIRCABC library; the linked library returned HTTP 404 through ordinary unauthenticated access on 2026-12-11. No schema bytes, conformance test, credentials or customs response were obtained, and no alternate access path was attempted."
     },
     "OECD_CARF": {
       "observedAt": "2026-12-10",
@@ -78,7 +78,21 @@
       "archiveHash": null,
       "embeddedSchemaInspection": "NOT_VERIFIED",
       "repositoryValidator": "NOT_IMPLEMENTED",
-      "limitation": "The official archive was not accessible from this environment and access controls were not bypassed. The exchange schema is not presumed to be a domestic DAC8 filing schema."
+      "limitation": "The OECD archive returned HTTP 403 and access controls were not bypassed. The OECD v1.5 schema is not presumed to be a domestic DAC8 filing schema or the distinct EU exchange format."
+    },
+    "EU_DAC8_EXCHANGE_FORMAT": {
+      "observedAt": "2026-12-11",
+      "legalSource": "https://eur-lex.europa.eu/eli/reg_impl/2025/2263/oj",
+      "directiveSource": "https://eur-lex.europa.eu/eli/dir/2023/2226/oj",
+      "instrument": "Commission Implementing Regulation (EU) 2025/2263, Article 1(1), Annex XVIII",
+      "exchangeBasis": "Directive 2011/16/EU Article 8ad(6)",
+      "schemaVersion": "1.3 (embedded CARF XSD)",
+      "appliesFrom": "2026-01-01",
+      "sourceFinding": "EUR-Lex official PDF exposes Annex XVIII computerised format and XSD declaration; the act specifies the standard format for Member State automatic exchange.",
+      "machineReadableStandaloneArchive": "NOT_ACQUIRED",
+      "repositoryValidator": "NOT_IMPLEMENTED",
+      "domesticRCASPFormat": "JURISDICTION_SPECIFIC_AND_NOT_INFERRED_FROM_MEMBER_STATE_EXCHANGE_XSD",
+      "limitation": "No standalone schema archive, checksum or local XSD validation was obtained."
     },
     "EUDR_OPERATOR_API": {
       "observedAt": "2026-12-10",
@@ -151,7 +165,7 @@
     },
     "levelLimitations": [
       "Levels describe only local technical evidence; they do not represent legal applicability or compliance.",
-      "The independent Python/OpenSSL verifier validates the ten additional envelope schemas, explicit receiver entity expectations, action/audience/policy bindings and signed payload digests, but it does not validate official reporting schemas, legal applicability or external authority results.",
+      "The independent Python/OpenSSL verifier validates the ten additional envelope schemas, explicit receiver entity expectations, action/audience/policy bindings and signed payload digests; it independently recomputes EUDR category-to-control lifecycle and effective-date behavior. It does not validate official submission schemas, legal applicability or external authority results.",
       "No profile has repository-integrated official schema validation, regulator-sandbox verification, independent third-party operation, commercial validation, production validation, or legal validation. EUDR has a separately recorded local XSD research check, not an integrated BESA validator."
     ]
   },

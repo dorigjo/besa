@@ -368,6 +368,13 @@ def evaluate(action, policy, catalog, at):
     catalog_by_id = {entry["controlId"]: entry for entry in catalog}
     selected = {}
     for profile in policy["profiles"]:
+        for control_id in profile["controlIds"]:
+            entry = catalog_by_id.get(control_id)
+            require(entry is not None and entry["framework"] == profile["framework"],
+                    "REGULATORY_CONTROL_PROFILE_MISMATCH")
+            if profile["framework"] == "EUDR":
+                require(profile["entityCategory"] in entry["entityCategories"],
+                        "REGULATORY_ENTITY_CATEGORY_MISMATCH")
         if "applicability" in profile:
             assessment = profile["applicability"]
             fields = {"determination", "assessedAt", "validFrom", "validUntil",

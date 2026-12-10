@@ -284,10 +284,39 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
         invalid["profiles"][0]["applicability"] = {**assessment, "unrecognized": True}
         with self.assertRaisesRegex(ValueError, "REGULATORY_APPLICABILITY_SCHEMA_INVALID"):
             evaluate(action, invalid, source["catalog"], evaluation_time)
-
         invalid["profiles"][0]["applicability"] = {**assessment, "evidenceReferences": []}
         with self.assertRaisesRegex(ValueError, "REGULATORY_APPLICABILITY_SCHEMA_INVALID"):
             evaluate(action, invalid, source["catalog"], evaluation_time)
+
+    def test_eudr_lifecycle_and_entity_category_match_typescript_semantics(self):
+        source = next(case for case in FRAMEWORKS["cases"] if case["expected"]["framework"] == "EUDR")
+        action = source["action"]
+        catalog = source["catalog"]
+        cases = [
+            ("EUDR-2023-1115-ART4", "large-medium-operator",
+             "2026-12-29T23:59:59.999Z", "2026-12-30T00:00:00.000Z"),
+            ("EUDR-2023-1115-ART38-3", "other-micro-small-operator",
+             "2027-06-29T23:59:59.999Z", "2027-06-30T00:00:00.000Z"),
+            ("EUDR-2026-2102-ANNEX-I", "operator-added-annex-i-products",
+             "2027-12-29T23:59:59.999Z", "2027-12-30T00:00:00.000Z"),
+        ]
+        for control_id, category, before, effective in cases:
+            policy = deepcopy(source["policy"])
+            profile = policy["profiles"][0]
+            profile["entityCategory"] = category
+            profile["controlIds"] = [control_id]
+            policy["rules"] = [{**policy["rules"][0], "controlId": control_id, "outcome": "ALLOW",
+                                "approvalRoles": [], "minApprovers": 0}]
+            with self.subTest(control=control_id, phase="before"):
+                self.assertEqual(evaluate(action, policy, catalog, utc(before))["controls"][0]["reasonCode"],
+                                 "REGULATORY_CONTROL_LIFECYCLE_UNKNOWN")
+            with self.subTest(control=control_id, phase="effective"):
+                self.assertEqual(evaluate(action, policy, catalog, utc(effective))["controls"][0]["reasonCode"],
+                                 "REGULATORY_ALLOW")
+            profile["entityCategory"] = "unclassified-operator"
+            with self.subTest(control=control_id, phase="wrong-category"), \
+                    self.assertRaisesRegex(ValueError, "REGULATORY_ENTITY_CATEGORY_MISMATCH"):
+                evaluate(action, policy, catalog, utc(effective))
 
     def test_framework_vectors_reject_policy_and_parameter_substitution(self):
         for original in FRAMEWORKS["cases"]:
