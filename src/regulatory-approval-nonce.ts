@@ -4,10 +4,20 @@ import { canonicalize, sha256Hex } from "./crypto.js";
 import type { HumanApprovalV2 } from "./regulatory.js";
 import type { ReplayStore } from "./replay.js";
 
+//
+// Semantics (fail closed):
+// - Approvals are claimed in the order given. Each claim is atomic only as strongly as the ReplayStore backend:
+//   FileReplayStore uses exclusive create (wx) per key; InMemoryReplayStore is single-process.
+// - Partial consumption: if a later approval fails, earlier claims stay spent. A retry needs fresh approvals.
+// - Crash after a claim: the claim stays spent; the attempt is never retried with the same nonce.
+// - Duplicate approvals inside one request are rejected as replay on their second claim.
+// - Verification-only or unavailable stores never allow execution.
+
 export const REGULATORY_APPROVAL_NONCE_REASON = {
   REPLAY: "REGULATORY_APPROVAL_NONCE_REPLAY",
   NOT_ENFORCED: "REGULATORY_APPROVAL_NONCE_NOT_ENFORCED",
   UNAVAILABLE: "REGULATORY_APPROVAL_NONCE_STORE_UNAVAILABLE",
+  STORE_REQUIRED: "REGULATORY_APPROVAL_NONCE_STORE_REQUIRED",
 } as const;
 
 export function approvalNonceKeyV2(approvalId: string, nonce: string): string {

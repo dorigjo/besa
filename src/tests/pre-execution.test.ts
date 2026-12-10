@@ -31,6 +31,7 @@ import {
   type PreExecutionAdmissionReceiptV1, type PreExecutionRuntimeConfig,
   type ReplayStore, type RuntimeEvidenceRecordV1, type VerifiedAccessTokenClaims,
 } from "../sdk.js";
+import { VerificationOnlyReplayStore } from "../replay.js";
 
 const privacyReferenceVector = JSON.parse(readFileSync("conformance/privacy-reference-v2.json", "utf8")) as {
   tenantId: string;
@@ -298,7 +299,8 @@ test("regulatory admission verifies receiver policy, approval authority and exac
     regulatoryTenantId: "tenant:one", regulatoryIssuerId: "regulatory:receiver",
     regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer),
     trustedApprovers: [{ publicKeyId: publicKeyId(approver.publicKeyDer), approverId: "person:alice",
-      authorityReference: "org:change-manager", roles: ["change-approver"] }] };
+      authorityReference: "org:change-manager", roles: ["change-approver"] }],
+    approvalNonceStore: new InMemoryReplayStore() };
   let handlerCalls = 0;
   const run = withRegulatoryPreExecutionAdmission(config, (admitted) => {
     handlerCalls++;
@@ -1264,4 +1266,113 @@ test("known revoked intermediate and leaf keys cannot retain delegated authority
     assert.equal(verifyActionDelegation([root, child], f.input.request.action, revoked, NOW).reasonCode,
       "TRUST_DELEGATION_KEY_REVOKED");
   }
+});
+
+// Approval-nonce acceptance on the real regulatory admission path. Each run gets a fresh action replay
+// store so that only the approval-nonce namespace can block a second execution.
+function approvalAdmissionFixture() {
+  const f = fixture();
+  const approver = generateKeyPair();
+  const trust = addTrustAnchor(f.admissionConfig.trustStore, approver.publicKeyDer, BEFORE);
+  const regulatoryPolicy = {
+    version: 2 as const, policyId: "regulated-release", effectiveFrom: BEFORE, expiresAt: null,
+    profiles: [{ profileId: "dora-prod", framework: "DORA" as const, jurisdiction: "EU",
+      entityCategory: "financial-entity", controlIds: ["DORA-2022-2554-ART9-2", "DORA-2024-1774-ART17"] }],
+    rules: [{ ruleId: "prod-release-approval", controlId: "DORA-2022-2554-ART9-2",
+      tools: ["deployment.release"], operations: ["deploy"], resources: ["environment:staging"],
+      outcome: "REQUIRE_APPROVAL" as const, required: true, approvalRoles: ["change-approver"],
+      minApprovers: 1, separationFromAgent: true },
+    { ruleId: "dora-change-approval", controlId: "DORA-2024-1774-ART17",
+      tools: ["deployment.release"], operations: ["deploy"], resources: ["environment:staging"],
+      outcome: "REQUIRE_APPROVAL" as const, required: true, approvalRoles: ["change-approver"],
+      minApprovers: 1, separationFromAgent: true }],
+  };
+  const bound = bindRegulatoryPolicyToRequest(f.input, {
+    ...f.runtime, regulatoryPolicy, regulatoryTrustStore: trust, regulatoryTenantId: "tenant:one",
+    regulatoryIssuerId: "regulatory:receiver", regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), trustedApprovers: [],
+  });
+  const evaluation = evaluateRegulatoryPolicyV2(bound.request.action, regulatoryPolicy, NOW);
+  const approval = createHumanApprovalV2({ actionDigest: evaluation.actionDigest, decision: "APPROVE",
+    approverId: "person:alice", authorityReference: "org:change-manager", role: "change-approver",
+    tenantId: "tenant:one", audience: f.claims.audience, policyDigest: evaluation.policyDigest,
+    approvedAt: NOW.toISOString(), expiresAt: EXPIRY, nonce: "approval_nonce_0123456789" }, approver);
+  const evidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request),
+    evaluation, approvalDigests: [hashHumanApprovalV2(approval)], tenantId: "tenant:one", audience: f.claims.audience,
+    issuedAt: NOW.toISOString(), executorId: f.runtime.executorId, validUntil: EXPIRY, issuerId: "regulatory:receiver" }, f.issuer);
+  const trustedApprovers = [{ publicKeyId: publicKeyId(approver.publicKeyDer), approverId: "person:alice",
+    authorityReference: "org:change-manager", roles: ["change-approver"] }];
+  const baseConfig = { ...f.runtime, regulatoryPolicy, regulatoryTrustStore: trust,
+    regulatoryTenantId: "tenant:one", regulatoryIssuerId: "regulatory:receiver",
+    regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), trustedApprovers };
+  return { f, bound, approval, evidence, baseConfig, input: { ...bound, regulatoryEvidence: evidence, approvals: [approval] } };
+}
+
+test("approval replay is rejected across executions sharing an approval-nonce store, handler runs once", async () => {
+  const a = approvalAdmissionFixture();
+  const approvalStore = new InMemoryReplayStore();
+  let calls = 0;
+  const handler = () => { calls++; return "ok"; };
+  const first = withRegulatoryPreExecutionAdmission({ ...a.baseConfig, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: approvalStore }, handler);
+  await first(a.input);
+  const second = withRegulatoryPreExecutionAdmission({ ...a.baseConfig, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: approvalStore }, handler);
+  await assert.rejects(second(a.input), /REGULATORY_APPROVAL_NONCE_REPLAY/);
+  assert.equal(calls, 1);
+});
+
+test("concurrent executions with one approval across two executors admit exactly one call", async () => {
+  const a = approvalAdmissionFixture();
+  const approvalStore = new InMemoryReplayStore();
+  let calls = 0;
+  const handler = () => { calls++; return "ok"; };
+  const executorA = withRegulatoryPreExecutionAdmission({ ...a.baseConfig, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: approvalStore }, handler);
+  const executorB = withRegulatoryPreExecutionAdmission({ ...a.baseConfig, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: approvalStore }, handler);
+  const results = await Promise.allSettled([executorA(a.input), executorB(a.input)]);
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  assert.equal(calls, 1);
+});
+
+test("approval-bearing admission without an approvalNonceStore fails closed before any handler call", async () => {
+  const a = approvalAdmissionFixture();
+  let calls = 0;
+  const run = withRegulatoryPreExecutionAdmission({ ...a.baseConfig, replayStore: new InMemoryReplayStore() },
+    () => { calls++; return "ok"; });
+  await assert.rejects(run(a.input), /REGULATORY_APPROVAL_NONCE_STORE_REQUIRED/);
+  assert.equal(calls, 0);
+});
+
+test("a verification-only approval store fails closed and never executes", async () => {
+  const a = approvalAdmissionFixture();
+  let calls = 0;
+  const run = withRegulatoryPreExecutionAdmission({ ...a.baseConfig, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: new VerificationOnlyReplayStore() }, () => { calls++; return "ok"; });
+  await assert.rejects(run(a.input), /REGULATORY_APPROVAL_NONCE_NOT_ENFORCED/);
+  assert.equal(calls, 0);
+});
+
+test("an approval store failure fails closed and never executes", async () => {
+  const a = approvalAdmissionFixture();
+  const broken: ReplayStore = { mode: "enforced", consume: async () => { throw new Error("store down"); } };
+  let calls = 0;
+  const run = withRegulatoryPreExecutionAdmission({ ...a.baseConfig, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: broken }, () => { calls++; return "ok"; });
+  await assert.rejects(run(a.input), /REGULATORY_APPROVAL_NONCE_STORE_UNAVAILABLE/);
+  assert.equal(calls, 0);
+});
+
+test("missing approval for a required control is denied and does not consume the approval nonce", async () => {
+  const a = approvalAdmissionFixture();
+  const approvalStore = new InMemoryReplayStore();
+  let calls = 0;
+  const denied = withRegulatoryPreExecutionAdmission({ ...a.baseConfig, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: approvalStore }, () => { calls++; return "ok"; });
+  await assert.rejects(denied({ ...a.input, approvals: [] }));
+  assert.equal(calls, 0);
+  const later = withRegulatoryPreExecutionAdmission({ ...a.baseConfig, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: approvalStore }, () => { calls++; return "ok"; });
+  await later(a.input);
+  assert.equal(calls, 1);
 });

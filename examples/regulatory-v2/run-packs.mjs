@@ -221,6 +221,7 @@ async function runPack(pack) {
   const config = {
     ...admissionConfig,
     replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: new InMemoryReplayStore(),
     evidenceKeyPair: recorder,
     evidenceSink: { async append() {} },
     admissionSink: { async append() {} },

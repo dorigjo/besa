@@ -94,6 +94,7 @@ export async function runRegulatoryDemo() {
   const runtime = {
     ...admissionConfig,
     replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: new InMemoryReplayStore(),
     evidenceKeyPair: recorder,
     evidenceSink: { async append() {} },
     admissionSink: { async append() {} },

@@ -12,6 +12,8 @@ import {
   type TrustedApproverBindingV2,
 } from "./regulatory.js";
 import type { TrustStore } from "./types.js";
+import type { ReplayStore } from "./replay.js";
+import { REGULATORY_APPROVAL_NONCE_REASON, claimRegulatoryApprovalNoncesV2 } from "./regulatory-approval-nonce.js";
 import type { BesaExecutionResult } from "./runtime.js";
 import type { PreExecutionAdmissionReceiptV1 } from "./pre-execution.js";
 import { checkTrustedKey, validateTrustStore } from "./trust.js";
@@ -34,6 +36,7 @@ export interface RegulatoryPreExecutionConfig extends PreExecutionRuntimeConfig 
   paymentProviderTrustStore?: TrustStore;
   trustedPaymentProviders?: TrustedPaymentProviderV2[];
   privacyReferencePolicy?: PrivacyReferencePolicyV2;
+  approvalNonceStore?: ReplayStore;
 }
 
 export interface RegulatoryPreExecutionInput extends PreExecutionAdmissionInput {
@@ -188,9 +191,14 @@ export function withRegulatoryPreExecutionAdmission<TResult>(
         !Array.isArray(captured.approvals) || captured.approvals.length > 32) {
       throw new BesaAdmissionError("SCHEMA_REGULATORY_ADMISSION_INVALID");
     }
+    if (captured.approvals.length > 0 && !receiverConfig.approvalNonceStore) {
+      throw new BesaAdmissionError(REGULATORY_APPROVAL_NONCE_REASON.STORE_REQUIRED);
+    }
     assertRegulatory(captured, receiverConfig, (receiverConfig.clock ?? (() => new Date()))());
-    const runAdmission = withPreExecutionAdmission(receiverConfig, (admissionInput) => {
-      assertRegulatory(captured, receiverConfig, (receiverConfig.clock ?? (() => new Date()))());
+    const runAdmission = withPreExecutionAdmission(receiverConfig, async (admissionInput) => {
+      const admittedAt = (receiverConfig.clock ?? (() => new Date()))();
+      assertRegulatory(captured, receiverConfig, admittedAt);
+      await consumeApprovalNoncesOrFail(captured.approvals, receiverConfig, admittedAt);
       return execute(admissionInput);
     });
     return runAdmission({ request: captured.request, authority: captured.authority,
@@ -217,4 +225,13 @@ export function bindPaymentAuthorizationToRequest(
     besaPaymentAuthorizationV2: binding as unknown as import("./action.js").JsonObject };
   return { ...input, request: { ...input.request, context,
     action: { ...input.request.action, contextHash: hashRequest(context) } } };
+}
+
+// Atomically consumes each approval nonce before the protected handler runs. Fails closed on replay,
+// on a store that is not enforced, on store errors and on a missing store when approvals are present.
+async function consumeApprovalNoncesOrFail(approvals: HumanApprovalV2[], config: RegulatoryPreExecutionConfig, at: Date): Promise<void> {
+  if (approvals.length === 0) return;
+  if (!config.approvalNonceStore) throw new BesaAdmissionError(REGULATORY_APPROVAL_NONCE_REASON.STORE_REQUIRED);
+  const claim = await claimRegulatoryApprovalNoncesV2(approvals, config.approvalNonceStore, at);
+  if (!claim.allowed) throw new BesaAdmissionError(claim.reasonCode);
 }
