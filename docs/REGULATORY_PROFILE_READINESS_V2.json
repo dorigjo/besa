@@ -53,6 +53,20 @@
       "authoritySubmission": "NOT_PERFORMED",
       "limitation": "Official sources reviewed describe an operational portal and manuals but did not establish a stable public API/schema contract. This entry does not determine manufacturer or product scope."
     },
+    "ICS2_RELEASE_SPECIFICATIONS": {
+      "observedAt": "2026-12-10",
+      "officialOverview": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+      "officialFAQ": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2/faq_en",
+      "publishedTechnicalArtifacts": ["Common Technical System Specifications", "Harmonised Trader Interface Control Document", "Release 2/3 self-conformance test materials"],
+      "releaseModel": "RELEASE_SPECIFIC",
+      "roleFinding": "Technical Sender/ITSP is distinct from legal Declarant; sender certificate registration is required for direct STI exchange",
+      "artifactVersionsAndHashes": "NOT_VERIFIED",
+      "reuseTerms": "NOT_VERIFIED",
+      "repositoryValidator": "NOT_IMPLEMENTED",
+      "repositoryIntegration": "NOT_IMPLEMENTED",
+      "authoritySubmission": "NOT_PERFORMED",
+      "limitation": "The Commission points to a public CIRCABC library, but its group link was inaccessible through the available source interface. No schema bytes, conformance test, credentials or customs response were obtained."
+    },
     "OECD_CARF": {
       "observedAt": "2026-12-10",
       "officialResource": "https://www.oecd.org/en/topics/sub-issues/international-standards-on-tax-transparency/tax-transparency-resource-centre.html",
