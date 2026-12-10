@@ -24,6 +24,30 @@ const services = [
     wsdl: observation.simplifiedDeclarationService?.wsdlSha256,
   },
 ];
+const MAX_ARTIFACT_BYTES = 1_000_000;
+
+async function readBounded(response) {
+  if (!response.body) throw new Error("response body is missing");
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_ARTIFACT_BYTES) {
+        await reader.cancel();
+        throw new Error("response exceeds size limit");
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total);
+}
+
 const jobs = [];
 for (const [environment, host] of Object.entries(environments)) {
   for (const service of services) {
@@ -55,10 +79,14 @@ async function worker() {
         signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const contentType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+      if (contentType !== "application/xml" && contentType !== "text/xml") {
+        throw new Error("response has an unsupported content type");
+      }
       const length = Number(response.headers.get("content-length"));
-      if (Number.isFinite(length) && length > 1_000_000) throw new Error("response exceeds size limit");
-      const bytes = Buffer.from(await response.arrayBuffer());
-      if (bytes.length === 0 || bytes.length > 1_000_000 ||
+      if (Number.isFinite(length) && length > MAX_ARTIFACT_BYTES) throw new Error("response exceeds size limit");
+      const bytes = await readBounded(response);
+      if (bytes.length === 0 ||
           !/^\s*(?:<\?xml|<!--|<)/.test(bytes.toString("utf8", 0, Math.min(bytes.length, 256)))) {
         throw new Error("response is not bounded XML");
       }
