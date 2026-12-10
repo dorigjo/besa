@@ -304,6 +304,25 @@ def valid_regulatory_submission_envelope(value):
     if "reportingPeriod" in case["requiredAttributes"] and (
             not isinstance(period, str) or attributes.get("reportingPeriod") != period):
         return False
+    formats = case.get("attributeFormats", {})
+    for key, format_name in formats.items():
+        value = attributes.get(key)
+        if not isinstance(value, str):
+            return False
+        if format_name == "sha256" and not re.fullmatch(r"[a-f0-9]{64}", value):
+            return False
+        if format_name == "iso3166-alpha2" and not re.fullmatch(r"[A-Z]{2}", value):
+            return False
+        if format_name == "utc-iso8601":
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z", value):
+                return False
+            try:
+                if datetime.fromisoformat(value[:-1] + "+00:00").strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z" != value:
+                    return False
+            except ValueError:
+                return False
+        if format_name not in {"sha256", "iso3166-alpha2", "utc-iso8601"}:
+            return False
     return True
 
 

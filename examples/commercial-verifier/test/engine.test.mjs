@@ -13,7 +13,8 @@ import {
   publicKeyId, verifyRegulatoryEvidenceV2,
   hashAuthorityAssertion, hashRequest,
 } from "@dorigjo/besa";
-import { createVerificationEngine, tenantApiKeyHash } from "../src/engine.mjs";
+import { createVerificationEngine, tenantApiKeyHash,
+  verifyTenantRegulatorySubmissionBinding } from "../src/engine.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const apiKey = "test_api_key_for_commercial_engine_0001";
@@ -59,6 +60,66 @@ class MemoryUsageStore {
     return "recorded";
   }
 }
+
+test("commercial verifier binds submission envelopes to tenant-owned receiver policy", () => {
+  const audience = "https://receiver.example.test/tools";
+  const policy = { version: 2, policyId: "regulatory:tenant-cra", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "cra-de", framework: "CRA", jurisdiction: "EU",
+      entityCategory: "operator-configured", controlIds: ["CRA-2024-2847-ART14"] }], rules: [] };
+  const regulatory = { policy, submissionProfiles: { CRA: { entityReference: "manufacturer:tenant-a",
+    destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU",
+    schemaVersions: ["v1"], actionTypes: ["cra.report.submit"] } } };
+  const payload = { syntheticReportReference: "report:fixture" };
+  const parameters = { submissionPayload: payload, besaRegulatorySubmissionV2: {
+    version: 2, profileId: "CRA", schemaVersion: "v1", actionType: "cra.report.submit",
+    entityReference: "manufacturer:tenant-a", destination: audience, reportingPeriod: null,
+    payloadDigest: hashRequest(payload), authorizationReference: "authorization:fixture",
+    evidenceReferences: ["evidence:fixture"], attributes: {
+      manufacturerReference: "manufacturer:tenant-a", productReference: "product:fixture",
+      incidentOrChangeReference: "change:fixture", reportingStage: "initial",
+    },
+  } };
+  const input = { request: { action: { principalId: "principal:filing-agent", agentId: "agent:reporter",
+    tool: "cra.report", operation: "submit" }, audience, parameters } };
+  assert.deepEqual(verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+    valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
+  });
+  const altered = structuredClone(input);
+  altered.request.parameters.submissionPayload.syntheticReportReference = "report:changed";
+  assert.equal(verifyTenantRegulatorySubmissionBinding(altered, regulatory, audience).reasonCode,
+    "REGULATORY_SUBMISSION_PAYLOAD_DIGEST_MISMATCH");
+  const substituted = structuredClone(input);
+  substituted.request.parameters.besaRegulatorySubmissionV2.entityReference = "manufacturer:tenant-b";
+  assert.equal(verifyTenantRegulatorySubmissionBinding(substituted, regulatory, audience).valid, false);
+  const wrongAudience = verifyTenantRegulatorySubmissionBinding(input, regulatory, "https://other.example.test");
+  assert.equal(wrongAudience.reasonCode, "REGULATORY_SUBMISSION_PROFILE_BINDING_MISMATCH");
+  assert.equal(verifyTenantRegulatorySubmissionBinding(input, { policy }, audience).reasonCode,
+    "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED");
+});
+
+test("commercial verifier rejects a missing submission envelope after verifying admission", async (t) => {
+  const fixture = proofFixture();
+  t.after(() => rmSync(fixture.directory, { recursive: true, force: true }));
+  const audience = fixture.verification.audience;
+  const policy = { version: 2, policyId: "regulatory:tenant-cra", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "cra-eu", framework: "CRA", jurisdiction: "EU",
+      entityCategory: "operator-configured", controlIds: ["CRA-2024-2847-ART14"] }], rules: [] };
+  const verification = { ...fixture.verification, regulatory: { policy, issuerId: "regulatory:receiver",
+    issuerPublicKeyId: "a".repeat(64), executorId: "executor:receiver", trustedApprovers: [],
+    trustStore: emptyTrustStore(), submissionProfiles: { CRA: { entityReference: "manufacturer:tenant-a",
+      destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU",
+      schemaVersions: ["v1"], actionTypes: [`${fixture.body.input.request.action.tool}.` +
+        fixture.body.input.request.action.operation] } } } };
+  const engine = createVerificationEngine({ tenants: [{ id: "tenant-a", apiKeySha256: tenantApiKeyHash(apiKey),
+    monthlyLimit: 10, verification }], usageStore: new MemoryUsageStore(),
+  clock: () => new Date(fixture.execution.evidence.recordedAt) });
+  const response = await engine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "regulatory-submission-missing-0001",
+    rawBody: Buffer.from(JSON.stringify({ ...fixture.body, regulatory: { evidence: {}, approvals: [] } })) });
+  assert.equal(response.body.admissionValid, true);
+  assert.equal(response.body.valid, false);
+  assert.equal(response.body.regulatoryEvidence.reasonCode, "REGULATORY_SUBMISSION_SCHEMA_INVALID");
+});
 
 function classifiedProof(outcome, includeBinding = true, admissionAllows = true) {
   const now = new Date("2026-12-08T12:00:00.000Z");

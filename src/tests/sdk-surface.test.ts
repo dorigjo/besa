@@ -152,6 +152,7 @@ const FROZEN_SDK_SURFACE = [
   "validatePrivacyReferencePolicyV2",
   "validatePrivacyActionContextV2",
   "REGULATORY_SUBMISSION_PROFILES_V2",
+  "validateReceiverSubmissionProfilesV2",
   "validateRegulatorySubmissionV2",
   "withRegulatorySubmissionAdmission",
 ];

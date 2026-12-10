@@ -17,6 +17,7 @@ const PROFILE_DEFINITIONS_V2 = {
     provision: "Articles 8ad-8ae; Annex VI", appliesFrom: "2026-01-01",
     framework: "CARF_DAC8",
     entityAttribute: "reportingEntityReference", jurisdictionAttribute: "jurisdiction",
+    attributeFormats: { reportDigest: "sha256" },
     requiredAttributes: ["reportingEntityReference", "jurisdiction", "reportingPeriod", "reportDigest"] }),
   EU_EMIR: Object.freeze({ source: "https://www.esma.europa.eu/data-reporting/emir-reporting", instrument: "EU EMIR REFIT",
     provision: "Reporting RTS/ITS; ESMA schemas and validation rules", appliesFrom: "2024-04-29",
@@ -32,6 +33,7 @@ const PROFILE_DEFINITIONS_V2 = {
     provision: "Articles 4, 9-12, 31", appliesFrom: "2026-12-30; certain micro/small operators 2027-06-30",
     framework: "EUDR",
     entityAttribute: "operatorReference", jurisdictionAttribute: null,
+    attributeFormats: { geolocationEvidenceDigest: "sha256" },
     requiredAttributes: ["operatorReference", "productClassification", "dueDiligenceStatementReference", "geolocationEvidenceDigest"] }),
   CPSC: Object.freeze({ source: "https://www.cpsc.gov/Business--Manufacturing/Business-Education/Business-Guidance/Certificates", instrument: "US CPSA section 14; 16 CFR Parts 1107, 1109, 1110",
     provision: "Certificate and eFiling requirements", appliesFrom: "2026-07-08; FTZ entries 2027-01-08",
@@ -42,21 +44,25 @@ const PROFILE_DEFINITIONS_V2 = {
     provision: "Directive 2011/16/EU as amended; Annex V", appliesFrom: "2023-01-01",
     framework: "DAC7",
     entityAttribute: "platformOperatorReference", jurisdictionAttribute: "submissionJurisdiction",
+    attributeFormats: { sellerDataDigest: "sha256" },
     requiredAttributes: ["platformOperatorReference", "reportingPeriod", "sellerDataDigest", "submissionJurisdiction"] }),
   INTRASTAT_DE: Object.freeze({ source: "https://www.gesetze-im-internet.de/ahstatg/BJNR175110021.html", instrument: "EU Intrastat framework; German AHStatG",
     provision: "AHStatG section 6; national reporting rules", appliesFrom: "period- and threshold-dependent",
     framework: "INTRASTAT_DE",
     entityAttribute: "reportingEntityReference", jurisdictionAttribute: "country",
+    attributeFormats: { country: "iso3166-alpha2" },
     requiredAttributes: ["reportingEntityReference", "country", "flow", "commodityCode", "reportingPeriod"] }),
   FDA_PRIOR_NOTICE: Object.freeze({ source: "https://www.fda.gov/industry/fda-import-process/prior-notice-imported-foods", instrument: "21 CFR Part 1 Subpart I",
     provision: "21 CFR 1.276-1.285", appliesFrom: "shipment- and transport-specific",
     framework: "FDA_PRIOR_NOTICE",
     entityAttribute: "submitterReference", jurisdictionAttribute: null,
+    attributeFormats: { arrivalAt: "utc-iso8601" },
     requiredAttributes: ["submitterReference", "shipmentReference", "arrivalMode", "arrivalAt"] }),
   POSTAL_CUSTOMS: Object.freeze({ source: "https://www.upu.int/en/Postal-Solutions/Technical-Solutions/Products/CDS---Customs-Declaration-System", instrument: "UPU EDI / destination customs rules",
     provision: "ITMATT and applicable EAD requirements", appliesFrom: "destination- and operator-specific",
     framework: "POSTAL_CUSTOMS",
     entityAttribute: "postalOperatorReference", jurisdictionAttribute: "destinationCountry",
+    attributeFormats: { destinationCountry: "iso3166-alpha2", declarationDigest: "sha256" },
     requiredAttributes: ["postalOperatorReference", "itemReference", "destinationCountry", "messageType", "declarationDigest"] }),
 } as const;
 
@@ -79,6 +85,8 @@ export interface RegulatorySubmissionV2 {
   attributes: Record<string, string>;
 }
 
+export type RegulatorySubmissionAttributeFormatV2 = "sha256" | "iso3166-alpha2" | "utc-iso8601";
+
 export interface ReceiverSubmissionProfileV2 {
   entityReference: string;
   destination: string;
@@ -86,6 +94,30 @@ export interface ReceiverSubmissionProfileV2 {
   jurisdiction: string;
   schemaVersions: string[];
   actionTypes: string[];
+}
+
+export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { profiles?: readonly { framework: string; jurisdiction: string }[] }): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const entries = Object.entries(value);
+  const id = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
+  return entries.length > 0 && entries.length <= Object.keys(REGULATORY_SUBMISSION_PROFILES_V2).length &&
+    entries.every(([profileId, candidate]) => {
+      if (!KNOWN_PROFILES.has(profileId) || !candidate || typeof candidate !== "object" || Array.isArray(candidate)) return false;
+      const profile = candidate as Record<string, unknown>;
+      const keys = ["actionTypes", "destination", "entityReference", "jurisdiction", "payloadParameter", "schemaVersions"];
+      if (Object.keys(profile).sort().join(",") !== keys.sort().join(",") ||
+          ![profile.entityReference, profile.destination, profile.payloadParameter, profile.jurisdiction].every((item) =>
+            typeof item === "string" && id.test(item)) || profile.payloadParameter === "besaRegulatorySubmissionV2" ||
+          !Array.isArray(profile.schemaVersions) || profile.schemaVersions.length < 1 ||
+          profile.schemaVersions.some((version) => typeof version !== "string" || !/^v[1-9][0-9]{0,2}$/.test(version)) ||
+          new Set(profile.schemaVersions).size !== profile.schemaVersions.length ||
+          !Array.isArray(profile.actionTypes) || profile.actionTypes.length < 1 ||
+          profile.actionTypes.some((action) => typeof action !== "string" || !id.test(action)) ||
+          new Set(profile.actionTypes).size !== profile.actionTypes.length) return false;
+      const definition = REGULATORY_SUBMISSION_PROFILES_V2[profileId as RegulatorySubmissionProfileIdV2];
+      return !policy || policy.profiles?.some((item) => item.framework === definition.framework &&
+        item.jurisdiction === profile.jurisdiction) === true;
+    });
 }
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
@@ -116,7 +148,17 @@ export function validateRegulatorySubmissionV2(value: unknown): value is Regulat
   if (attributes[profile.entityAttribute] !== item.entityReference ||
       (profile.requiredAttributes.includes("reportingPeriod") &&
         (typeof item.reportingPeriod !== "string" || attributes.reportingPeriod !== item.reportingPeriod))) return false;
-  return profile.requiredAttributes.every((key) => typeof attributes[key] === "string" && ID.test(attributes[key] as string));
+  if (!profile.requiredAttributes.every((key) => typeof attributes[key] === "string" && ID.test(attributes[key] as string))) return false;
+  const attributeFormats = "attributeFormats" in profile ? profile.attributeFormats : undefined;
+  for (const [key, format] of Object.entries(attributeFormats ?? {})) {
+    const value = attributes[key];
+    if (typeof value !== "string") return false;
+    if (format === "sha256" && !DIGEST.test(value)) return false;
+    if (format === "iso3166-alpha2" && !/^[A-Z]{2}$/.test(value)) return false;
+    if (format === "utc-iso8601" && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) ||
+        !Number.isFinite(Date.parse(value)) || new Date(value).toISOString() !== value)) return false;
+  }
+  return true;
 }
 
 /** Validate the receiver-owned profile envelope before existing exact-action authorization and execution. */
@@ -125,15 +167,7 @@ export function withRegulatorySubmissionAdmission<TResult>(
   receiverProfiles: Partial<Record<RegulatorySubmissionProfileIdV2, ReceiverSubmissionProfileV2>>,
   execute: (input: PreExecutionAdmissionInput) => TResult | Promise<TResult>,
 ): (input: RegulatoryPreExecutionInput) => ReturnType<ReturnType<typeof withRegulatoryPreExecutionAdmission>> {
-  if (!receiverProfiles || typeof receiverProfiles !== "object" || Object.keys(receiverProfiles).length === 0 ||
-      Object.entries(receiverProfiles).some(([id, profile]) => !KNOWN_PROFILES.has(id) || !profile ||
-      !ID.test(profile.entityReference) || !ID.test(profile.destination) ||
-        !ID.test(profile.payloadParameter) || profile.payloadParameter === "besaRegulatorySubmissionV2" ||
-        !ID.test(profile.jurisdiction) ||
-        !Array.isArray(profile.schemaVersions) || profile.schemaVersions.length === 0 ||
-        profile.schemaVersions.some((version) => !/^v[1-9][0-9]{0,2}$/.test(version)) ||
-        !Array.isArray(profile.actionTypes) || profile.actionTypes.length === 0 ||
-        profile.actionTypes.some((action) => !ID.test(action)))) {
+  if (!validateReceiverSubmissionProfilesV2(receiverProfiles)) {
     throw new TypeError("receiver submission profile configuration is invalid");
   }
   const pinnedProfiles = structuredClone(receiverProfiles);

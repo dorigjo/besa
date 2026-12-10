@@ -6116,7 +6116,7 @@
         "tool": "tax-report.submit",
         "operation": "submit",
         "resource": "report:synthetic-carf",
-        "requestHash": "8f09f1dbf16c3af2e05731b03b0824159f0f6aac247ac662e8fed64183fbc6e0",
+        "requestHash": "a5d5934ad049d8c46f6443c3de28323c61bd05a71b105773f26482ae9b601e58",
         "scopes": [
           "tax-report:submit"
         ],
@@ -6145,7 +6145,7 @@
               "reportingEntityReference": "entity:carf_dac8-reporting-unit",
               "jurisdiction": "EU",
               "reportingPeriod": "2027",
-              "reportDigest": "reference:reportDigest"
+              "reportDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           }
         },
@@ -6164,7 +6164,7 @@
           "tool": "tax-report.submit",
           "operation": "submit",
           "resource": "report:synthetic-carf",
-          "requestHash": "8f09f1dbf16c3af2e05731b03b0824159f0f6aac247ac662e8fed64183fbc6e0",
+          "requestHash": "a5d5934ad049d8c46f6443c3de28323c61bd05a71b105773f26482ae9b601e58",
           "scopes": [
             "tax-report:submit"
           ],
@@ -6193,7 +6193,7 @@
                 "reportingEntityReference": "entity:carf_dac8-reporting-unit",
                 "jurisdiction": "EU",
                 "reportingPeriod": "2027",
-                "reportDigest": "reference:reportDigest"
+                "reportDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
               }
             }
           },
@@ -6227,7 +6227,7 @@
               "reportingEntityReference": "entity:carf_dac8-reporting-unit",
               "jurisdiction": "EU",
               "reportingPeriod": "2027",
-              "reportDigest": "reference:reportDigest"
+              "reportDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           }
         },
@@ -6242,7 +6242,7 @@
         "policy": {
           "id": "execution-carf_dac8-v1",
           "version": 1,
-          "hash": "060825aff81df6c6a0ce7a4392e6f450a2f084d1c92bd10d4fbfe50dc493a512"
+          "hash": "ebc13ddc95387f38607b992608942b7861da3a988575c4b71c26bceb35c95797"
         },
         "requestedAt": "2028-08-03T12:00:00.000Z"
       },
@@ -7058,13 +7058,13 @@
       "evidence": {
         "artifactVersion": 2,
         "evidenceId": "rge_00000000-0000-4000-8000-000000000007",
-        "requestDigest": "caa96d3d5f64b232022d3e8601c4e294d1a6ba3977e3c03446a83f354fd51e08",
+        "requestDigest": "6bcf70d33524508c4a4b85d2dfb4ef9c471ea3c7e850e45e23d7ba6171bb52fc",
         "evaluation": {
           "version": 2,
           "policyId": "regulatory-carf_dac8-fixture-v1",
           "policyDigest": "e314d1b78906bc6145190c7d8dc16cd83580cea15b77d2edc9459db516004e25",
           "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
-          "actionDigest": "f52739bfc4de321815555695468ff60f09fdb4254421f0bb015a4e62a4e7b25d",
+          "actionDigest": "579411c7aa83a264f0aaad4f36a0fab747878ceb817e35ebdea1f456812b39b2",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
           "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
@@ -7089,7 +7089,7 @@
         "outcome": "REQUIRE_APPROVAL",
         "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
         "approvalDigests": [
-          "9d39b9241153a608f1cdf4a0f5f7f9deb35dcbefd4ec80b42ddf99e6454a139e"
+          "5f283da56cb31fb3d05d60b0aeef44fe80fb3054479d5c66a7f45a9b85ee35c1"
         ],
         "tenantId": "tenant:carf_dac8",
         "audience": "https://receiver.example/tools",
@@ -7100,7 +7100,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "kD4QU4bVM+xEl8psufefyktHax4BSSSR+4I5xkyc/sJe+OPkXhII0K+X3hRVedcGl42ShYBqR5p/pAIZxxzdDg=="
+        "signature": "QAm2CmfKM8+lpCwy+FpgjO5ouqpgc/K/R0pUSGhuwlPOTcoNgpXxdnstfrUWdr/lERVbcDdmug2RgTVNbYfUAA=="
       },
       "trustStore": {
         "version": 1,
@@ -7133,7 +7133,7 @@
         {
           "artifactVersion": 2,
           "approvalId": "apv_00000000-0000-4000-8000-000000000007",
-          "actionDigest": "f52739bfc4de321815555695468ff60f09fdb4254421f0bb015a4e62a4e7b25d",
+          "actionDigest": "579411c7aa83a264f0aaad4f36a0fab747878ceb817e35ebdea1f456812b39b2",
           "decision": "APPROVE",
           "approverId": "person:synthetic-reviewer",
           "authorityReference": "org:synthetic-approval-authority",
@@ -7147,7 +7147,7 @@
           "issuerPublicKey": "MCowBQYDK2VwAyEAiC0Oo7KGTnpYfz5pjOpEWZmDEuZV4F+l6LURnYuqyM0=",
           "issuerPublicKeyId": "24f18e63eb66164f6b53db24fe45a520c23aa5d8a13bc91780f075fdbded00b3",
           "algorithm": "ed25519",
-          "signature": "R6oCsBd4j6a2qMERlMO6HEYIxnlqD9NQ838CZyFeDfjUycrH+Evwx3cwrFs27x0w72D17B9jZzQBgI5QqW1eAg=="
+          "signature": "BZS8xUOEnsfLYhfTDGXCXDrWPhQhJV1uU6eUwlgUQ/dbASIVFczfqawVW68hfHKN4ywP/KnnNeidA9WF09hlCQ=="
         }
       ],
       "expected": {
@@ -9281,7 +9281,7 @@
         "tool": "eudr.statement",
         "operation": "submit",
         "resource": "product:synthetic-01",
-        "requestHash": "d69ec56c745e6e850c655ee2e279eced9e16d71a8e3abc2b7f5fe3834eeed798",
+        "requestHash": "f9554c0d2c0e1da12df254ccea1a09de2b510d5c8adcc236ec8faffcf50e40ab",
         "scopes": [
           "eudr:submit"
         ],
@@ -9310,7 +9310,7 @@
               "operatorReference": "entity:eudr-reporting-unit",
               "productClassification": "reference:productClassification",
               "dueDiligenceStatementReference": "reference:dueDiligenceStatementReference",
-              "geolocationEvidenceDigest": "reference:geolocationEvidenceDigest"
+              "geolocationEvidenceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           }
         },
@@ -9329,7 +9329,7 @@
           "tool": "eudr.statement",
           "operation": "submit",
           "resource": "product:synthetic-01",
-          "requestHash": "d69ec56c745e6e850c655ee2e279eced9e16d71a8e3abc2b7f5fe3834eeed798",
+          "requestHash": "f9554c0d2c0e1da12df254ccea1a09de2b510d5c8adcc236ec8faffcf50e40ab",
           "scopes": [
             "eudr:submit"
           ],
@@ -9358,7 +9358,7 @@
                 "operatorReference": "entity:eudr-reporting-unit",
                 "productClassification": "reference:productClassification",
                 "dueDiligenceStatementReference": "reference:dueDiligenceStatementReference",
-                "geolocationEvidenceDigest": "reference:geolocationEvidenceDigest"
+                "geolocationEvidenceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
               }
             }
           },
@@ -9392,7 +9392,7 @@
               "operatorReference": "entity:eudr-reporting-unit",
               "productClassification": "reference:productClassification",
               "dueDiligenceStatementReference": "reference:dueDiligenceStatementReference",
-              "geolocationEvidenceDigest": "reference:geolocationEvidenceDigest"
+              "geolocationEvidenceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           }
         },
@@ -9407,7 +9407,7 @@
         "policy": {
           "id": "execution-eudr-v1",
           "version": 1,
-          "hash": "147ba42499b27b06a9f2aee60e2b8c01f50fc72c827d6cc916dc5ab186f04342"
+          "hash": "d18151943761e6f8aafaf1b2d7a674400a4232446317788abc26af658442a553"
         },
         "requestedAt": "2028-08-03T12:00:00.000Z"
       },
@@ -10223,13 +10223,13 @@
       "evidence": {
         "artifactVersion": 2,
         "evidenceId": "rge_00000000-0000-4000-8000-000000000010",
-        "requestDigest": "f3a7a7bf94f69971c8274e1cf06cc65fcab07baa689beb8e513de93e78fca475",
+        "requestDigest": "2a5d8249f2d47ed2d0605f4f43b474335728e719a2187e6f9f3d3bd9498f018f",
         "evaluation": {
           "version": 2,
           "policyId": "regulatory-eudr-fixture-v1",
           "policyDigest": "3f504a9746a24135b567f099a405a9976b2cc4152dd3a066d9909fe732ae812c",
           "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
-          "actionDigest": "a435726263aff05c6eae5c1d4eb9366f69a0003c947812550b27b6ab2cc85daf",
+          "actionDigest": "a43c9436b8e1f1d1b25778671a71f48100b608cdedc0d935fd33456680a13e2f",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
           "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
@@ -10254,7 +10254,7 @@
         "outcome": "REQUIRE_APPROVAL",
         "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
         "approvalDigests": [
-          "a6281efa9c8b80dcfc116115c70c5bb0d16db5627900c6d62345eb187e5f6267"
+          "18207405906c9a00e44dd2d7bcebcbbc31bf0848376487603b5e41cec416b939"
         ],
         "tenantId": "tenant:eudr",
         "audience": "https://receiver.example/tools",
@@ -10265,7 +10265,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "IVRoSM/lr1IWl7XzOl1DizujNjyU1Hfc94Cr96FePpTlDH+Z9NNZqT/6YCdnyNKGq93006qFSy76ItCb92z0BA=="
+        "signature": "EnNm6rZSmfLNW5BHBHB5KDqfzPqZMfp+t/7PKI8gNy6RS70fwKpFEf4sK3ztWNoMOm8GtvivCa87kIoM7dzVAw=="
       },
       "trustStore": {
         "version": 1,
@@ -10298,7 +10298,7 @@
         {
           "artifactVersion": 2,
           "approvalId": "apv_00000000-0000-4000-8000-000000000010",
-          "actionDigest": "a435726263aff05c6eae5c1d4eb9366f69a0003c947812550b27b6ab2cc85daf",
+          "actionDigest": "a43c9436b8e1f1d1b25778671a71f48100b608cdedc0d935fd33456680a13e2f",
           "decision": "APPROVE",
           "approverId": "person:synthetic-reviewer",
           "authorityReference": "org:synthetic-approval-authority",
@@ -10312,7 +10312,7 @@
           "issuerPublicKey": "MCowBQYDK2VwAyEAiC0Oo7KGTnpYfz5pjOpEWZmDEuZV4F+l6LURnYuqyM0=",
           "issuerPublicKeyId": "24f18e63eb66164f6b53db24fe45a520c23aa5d8a13bc91780f075fdbded00b3",
           "algorithm": "ed25519",
-          "signature": "j3IUTQYFd3oeeJpgD3QDTqRxmrE2onmSbfzAGGswUnbljw1iA4u+NIghkv32kZGJQOq06phsGEYamDUjaO15BA=="
+          "signature": "d+0lzkMtdwHR2mfgre02ifJrFJdKyL1FcSWsCW4RR4iVyU1FxQ02ebT1tWhe7BL0CFNwUHOWQ1gRcgZNsJv1BQ=="
         }
       ],
       "expected": {
@@ -11391,7 +11391,7 @@
         "tool": "dac7.report",
         "operation": "submit",
         "resource": "report:synthetic-dac7",
-        "requestHash": "7f6207a98deb14d688192541bb4537b7e79ffb7f8c61f03ad58193342146f271",
+        "requestHash": "49cfe17a9ac45c5fabe4e70b07425ffdcd4bc3c5ac7f2d032bceb0b3ee7bfe76",
         "scopes": [
           "dac7:report"
         ],
@@ -11419,7 +11419,7 @@
             "attributes": {
               "platformOperatorReference": "entity:dac7-reporting-unit",
               "reportingPeriod": "2027",
-              "sellerDataDigest": "reference:sellerDataDigest",
+              "sellerDataDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "submissionJurisdiction": "EU"
             }
           }
@@ -11439,7 +11439,7 @@
           "tool": "dac7.report",
           "operation": "submit",
           "resource": "report:synthetic-dac7",
-          "requestHash": "7f6207a98deb14d688192541bb4537b7e79ffb7f8c61f03ad58193342146f271",
+          "requestHash": "49cfe17a9ac45c5fabe4e70b07425ffdcd4bc3c5ac7f2d032bceb0b3ee7bfe76",
           "scopes": [
             "dac7:report"
           ],
@@ -11467,7 +11467,7 @@
               "attributes": {
                 "platformOperatorReference": "entity:dac7-reporting-unit",
                 "reportingPeriod": "2027",
-                "sellerDataDigest": "reference:sellerDataDigest",
+                "sellerDataDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "submissionJurisdiction": "EU"
               }
             }
@@ -11501,7 +11501,7 @@
             "attributes": {
               "platformOperatorReference": "entity:dac7-reporting-unit",
               "reportingPeriod": "2027",
-              "sellerDataDigest": "reference:sellerDataDigest",
+              "sellerDataDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "submissionJurisdiction": "EU"
             }
           }
@@ -11517,7 +11517,7 @@
         "policy": {
           "id": "execution-dac7-v1",
           "version": 1,
-          "hash": "8cd5ff75814394f4745f57f255f596860f03525ae2ceb5597cdee9540a0a9d10"
+          "hash": "d6574844db55c1a0cb68cb1e3f38a3941e3b4652b9e45bc0411e793e9ce2d17f"
         },
         "requestedAt": "2028-08-03T12:00:00.000Z"
       },
@@ -12333,13 +12333,13 @@
       "evidence": {
         "artifactVersion": 2,
         "evidenceId": "rge_00000000-0000-4000-8000-000000000012",
-        "requestDigest": "b5ba64f297258b73bbb76095df7116f29ae21418056fac4fca1d9fc7889c4f96",
+        "requestDigest": "ed19487e7776bf7f078fce31c67f969208a07bf5b385b3c52b160bf90b7eaafb",
         "evaluation": {
           "version": 2,
           "policyId": "regulatory-dac7-fixture-v1",
           "policyDigest": "1e2cec40960c822e2cdf6873c3c41d4d655c4c0c200c7abf7bd8eabc11507b43",
           "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
-          "actionDigest": "7161ff089689978165e18efda2be4453f8d9375d11df2c1364e73b4fa7d53ab2",
+          "actionDigest": "4cfbfa2367bc264e3dc0a51ca0bfa2767a4a64af870ee5d1bb37b24190f8778d",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
           "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
@@ -12364,7 +12364,7 @@
         "outcome": "REQUIRE_APPROVAL",
         "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
         "approvalDigests": [
-          "8708929fdab55d5ec772dc813930f14dd532c8e87ceb0eb5826e58332200bcad"
+          "95b7561d55f1eb1d3d7c9674ce06dc40261ee7fb44a9a9d7dfe8a3f85c5aec3c"
         ],
         "tenantId": "tenant:dac7",
         "audience": "https://receiver.example/tools",
@@ -12375,7 +12375,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "+Jy2sO+bDYfqa2XzIfW+P1M5HdrVu79EzncCAlVBf7+0njIp/rZ1FMBnKhq5N9pP56ddm4RgFLdnWgEcjh+5Ag=="
+        "signature": "pKQ9L4CGB7WzKEKIX1/jMEIeRqofAIIsMZ5XyK77SE1EzdfIflPYfiGgJbHR04uSKIJYGiM/fYvh9hX1gFP+Bg=="
       },
       "trustStore": {
         "version": 1,
@@ -12408,7 +12408,7 @@
         {
           "artifactVersion": 2,
           "approvalId": "apv_00000000-0000-4000-8000-000000000012",
-          "actionDigest": "7161ff089689978165e18efda2be4453f8d9375d11df2c1364e73b4fa7d53ab2",
+          "actionDigest": "4cfbfa2367bc264e3dc0a51ca0bfa2767a4a64af870ee5d1bb37b24190f8778d",
           "decision": "APPROVE",
           "approverId": "person:synthetic-reviewer",
           "authorityReference": "org:synthetic-approval-authority",
@@ -12422,7 +12422,7 @@
           "issuerPublicKey": "MCowBQYDK2VwAyEAiC0Oo7KGTnpYfz5pjOpEWZmDEuZV4F+l6LURnYuqyM0=",
           "issuerPublicKeyId": "24f18e63eb66164f6b53db24fe45a520c23aa5d8a13bc91780f075fdbded00b3",
           "algorithm": "ed25519",
-          "signature": "+/I1Z7b/cHMoEljH2/rCQ00ukGmUqiVNmXUgV9OXTrFukyx2Hjhul9stNSHHiSO/ONogy9fsM0Qn8caFxOE2CQ=="
+          "signature": "QBw/yT0XeZCyS8nar2W4jYGKEXwnJa8qF44IsCtra7jcxbkI/Mrw+mtkUxwxgMVReug2HxVDMccdfF/5eeItBQ=="
         }
       ],
       "expected": {
@@ -13504,7 +13504,7 @@
         "tool": "fda.prior-notice",
         "operation": "submit",
         "resource": "shipment:synthetic-food",
-        "requestHash": "511650aa455cafc2056ed475728ced62792f566552069eacdd6499fb09f43424",
+        "requestHash": "5245c35dab95aa11a7abe59e2a0eaeba16427fcc129b829fbdd433a16d2f07cc",
         "scopes": [
           "fda:prior-notice"
         ],
@@ -13533,7 +13533,7 @@
               "submitterReference": "entity:fda_prior_notice-reporting-unit",
               "shipmentReference": "reference:shipmentReference",
               "arrivalMode": "reference:arrivalMode",
-              "arrivalAt": "reference:arrivalAt"
+              "arrivalAt": "2027-01-15T12:00:00.000Z"
             }
           }
         },
@@ -13552,7 +13552,7 @@
           "tool": "fda.prior-notice",
           "operation": "submit",
           "resource": "shipment:synthetic-food",
-          "requestHash": "511650aa455cafc2056ed475728ced62792f566552069eacdd6499fb09f43424",
+          "requestHash": "5245c35dab95aa11a7abe59e2a0eaeba16427fcc129b829fbdd433a16d2f07cc",
           "scopes": [
             "fda:prior-notice"
           ],
@@ -13581,7 +13581,7 @@
                 "submitterReference": "entity:fda_prior_notice-reporting-unit",
                 "shipmentReference": "reference:shipmentReference",
                 "arrivalMode": "reference:arrivalMode",
-                "arrivalAt": "reference:arrivalAt"
+                "arrivalAt": "2027-01-15T12:00:00.000Z"
               }
             }
           },
@@ -13615,7 +13615,7 @@
               "submitterReference": "entity:fda_prior_notice-reporting-unit",
               "shipmentReference": "reference:shipmentReference",
               "arrivalMode": "reference:arrivalMode",
-              "arrivalAt": "reference:arrivalAt"
+              "arrivalAt": "2027-01-15T12:00:00.000Z"
             }
           }
         },
@@ -13630,7 +13630,7 @@
         "policy": {
           "id": "execution-fda_prior_notice-v1",
           "version": 1,
-          "hash": "d4aee1c48d582a18d5b27fbb38da09a3fcd757e905a396a224c19cd9b617e2ec"
+          "hash": "1f08893800baf269f1044e3494f962cd5f8a378d8e41eeb1db9c6bb1f904828e"
         },
         "requestedAt": "2028-08-03T12:00:00.000Z"
       },
@@ -14446,13 +14446,13 @@
       "evidence": {
         "artifactVersion": 2,
         "evidenceId": "rge_00000000-0000-4000-8000-000000000014",
-        "requestDigest": "90c054e25aa3e8a04ede7badf6e92f11d3fd7ffbca2aac9ab95367d6610febae",
+        "requestDigest": "f7ddf08ce6a0566b67ae360fa5eaa581f52b2a1334b6314c2896cabb1618fda7",
         "evaluation": {
           "version": 2,
           "policyId": "regulatory-fda_prior_notice-fixture-v1",
           "policyDigest": "de9c699e582b0cbf5640d1313f8461965b20290c3cf357d0d4d5eb946821a35f",
           "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
-          "actionDigest": "fa467e5fec26c503de6648d2eb89af1041b5d03133839c0a2382e894e8688d05",
+          "actionDigest": "563821b4d43f57c38d2159e0981c276670685cc9c56c61108e5cbe65aea574d0",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
           "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
@@ -14477,7 +14477,7 @@
         "outcome": "REQUIRE_APPROVAL",
         "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
         "approvalDigests": [
-          "97b913f381e396bcce9c9733a973f1832b76e41cf7620a8bf23b3747f9535058"
+          "cbafcbd6aa172df5f555be5d50573d3f27c67146451d4324a9a9568afe17df52"
         ],
         "tenantId": "tenant:fda_prior_notice",
         "audience": "https://receiver.example/tools",
@@ -14488,7 +14488,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "5hx8DUFRZbvNgauA3gOur7lPH7ukal9PbTGkaJI9BI14G2N50a4Iw9jJmLmPU97Qed1xYMigMJB53z1h++YUAQ=="
+        "signature": "H+VydfC6Pe0pDPFQ3Di8si3OKTQcc59ZpYJg7m+okJqtcqyhzsx0cA5u+rmnSArAMRSWVcKFM0Z9ZH/rS/EdDA=="
       },
       "trustStore": {
         "version": 1,
@@ -14521,7 +14521,7 @@
         {
           "artifactVersion": 2,
           "approvalId": "apv_00000000-0000-4000-8000-000000000014",
-          "actionDigest": "fa467e5fec26c503de6648d2eb89af1041b5d03133839c0a2382e894e8688d05",
+          "actionDigest": "563821b4d43f57c38d2159e0981c276670685cc9c56c61108e5cbe65aea574d0",
           "decision": "APPROVE",
           "approverId": "person:synthetic-reviewer",
           "authorityReference": "org:synthetic-approval-authority",
@@ -14535,7 +14535,7 @@
           "issuerPublicKey": "MCowBQYDK2VwAyEAiC0Oo7KGTnpYfz5pjOpEWZmDEuZV4F+l6LURnYuqyM0=",
           "issuerPublicKeyId": "24f18e63eb66164f6b53db24fe45a520c23aa5d8a13bc91780f075fdbded00b3",
           "algorithm": "ed25519",
-          "signature": "WyX9webv9etQRob9fxCNJfeYr2nUkbXup3eevtoPeszCDExThi2+9ATLYfdJ7fkq2KijHe10ovV3GyoXGdwRBA=="
+          "signature": "066J5w+J27qe/OugZMXjJ/ULwB23L/QKYAsC/aDfOdWWmIOQ3elgAAgZk2gbulu/DEs5h3V+Jo+Llgh+HEhOBA=="
         }
       ],
       "expected": {
@@ -14559,7 +14559,7 @@
         "tool": "postal.customs-declaration",
         "operation": "submit",
         "resource": "item:synthetic-01",
-        "requestHash": "3c15496b93f4cd08bd7a9fa9aa6a82e1d207718604acc212f1b7330b822bebcd",
+        "requestHash": "355a29d531b8f8aa0dc187430a4b1553c6538fc8fa01d80157b2ead99b2d613b",
         "scopes": [
           "postal:declare"
         ],
@@ -14587,16 +14587,16 @@
             "attributes": {
               "postalOperatorReference": "entity:postal_customs-reporting-unit",
               "itemReference": "reference:itemReference",
-              "destinationCountry": "INTL",
+              "destinationCountry": "DE",
               "messageType": "reference:messageType",
-              "declarationDigest": "reference:declarationDigest"
+              "declarationDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           }
         },
         "expiresAt": "2028-08-04T12:00:00.000Z",
         "nonce": "framework_vector_nonce_000015",
         "riskClass": "high",
-        "contextHash": "d94e8b89b0f55448f07b58ce88ed8e7b1a7c1b7a75393751b1a69466e4303ae5"
+        "contextHash": "686916c0ed3538d97b7a792e16c565202e8b1b97b7edc38bef2ff4aa08776553"
       },
       "request": {
         "requestVersion": 1,
@@ -14608,7 +14608,7 @@
           "tool": "postal.customs-declaration",
           "operation": "submit",
           "resource": "item:synthetic-01",
-          "requestHash": "3c15496b93f4cd08bd7a9fa9aa6a82e1d207718604acc212f1b7330b822bebcd",
+          "requestHash": "355a29d531b8f8aa0dc187430a4b1553c6538fc8fa01d80157b2ead99b2d613b",
           "scopes": [
             "postal:declare"
           ],
@@ -14636,16 +14636,16 @@
               "attributes": {
                 "postalOperatorReference": "entity:postal_customs-reporting-unit",
                 "itemReference": "reference:itemReference",
-                "destinationCountry": "INTL",
+                "destinationCountry": "DE",
                 "messageType": "reference:messageType",
-                "declarationDigest": "reference:declarationDigest"
+                "declarationDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
               }
             }
           },
           "expiresAt": "2028-08-04T12:00:00.000Z",
           "nonce": "framework_vector_nonce_000015",
           "riskClass": "high",
-          "contextHash": "d94e8b89b0f55448f07b58ce88ed8e7b1a7c1b7a75393751b1a69466e4303ae5"
+          "contextHash": "686916c0ed3538d97b7a792e16c565202e8b1b97b7edc38bef2ff4aa08776553"
         },
         "parameters": {
           "itemReference": "item:synthetic-01",
@@ -14671,9 +14671,9 @@
             "attributes": {
               "postalOperatorReference": "entity:postal_customs-reporting-unit",
               "itemReference": "reference:itemReference",
-              "destinationCountry": "INTL",
+              "destinationCountry": "DE",
               "messageType": "reference:messageType",
-              "declarationDigest": "reference:declarationDigest"
+              "declarationDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             }
           }
         },
@@ -14681,14 +14681,14 @@
           "workflow": "frozen-postal_customs-evidence",
           "besaRegulatoryV2": {
             "version": 2,
-            "policyDigest": "38bd214926912af87e4928c94cf33249f7e993642d80c05d97eb2c98514a365a"
+            "policyDigest": "662914c1899e16dde8eca8a65a0877ba76fe254bfe2ce36f79a11e5136edb559"
           }
         },
         "audience": "https://receiver.example/tools",
         "policy": {
           "id": "execution-postal_customs-v1",
           "version": 1,
-          "hash": "c8aeaa48ab35b0f04ec526bb568e59006bf78aa32fc65bae80170a88ce72caae"
+          "hash": "b6c0218160aff4a72246274f4992ad0840eab52705c906577527d5f5738b6e33"
         },
         "requestedAt": "2028-08-03T12:00:00.000Z"
       },
@@ -14701,7 +14701,7 @@
           {
             "profileId": "postal_customs-fixture",
             "framework": "POSTAL_CUSTOMS",
-            "jurisdiction": "INTL",
+            "jurisdiction": "DE",
             "entityCategory": "designated-postal-operator-or-authorized-declarant",
             "controlIds": [
               "UPU-EAD-ITMATT"
@@ -15504,13 +15504,13 @@
       "evidence": {
         "artifactVersion": 2,
         "evidenceId": "rge_00000000-0000-4000-8000-000000000015",
-        "requestDigest": "b7e11e092d255d560205d18a76f3e8b5ea10db1164529cfebf03c7e2a9691d67",
+        "requestDigest": "3cc2eacb37d2d1a679fc4ad700d0ab56b03709d94f90c427d36b0078926867de",
         "evaluation": {
           "version": 2,
           "policyId": "regulatory-postal_customs-fixture-v1",
-          "policyDigest": "38bd214926912af87e4928c94cf33249f7e993642d80c05d97eb2c98514a365a",
+          "policyDigest": "662914c1899e16dde8eca8a65a0877ba76fe254bfe2ce36f79a11e5136edb559",
           "catalogDigest": "daee76c6d4e106b29638eaea81f70cde3c6dd0b338b11f88f52490d32f979f64",
-          "actionDigest": "a2695ef3c43027b67fb4f6b860abbd20ca08ae0eb786df1977d9010c730461e5",
+          "actionDigest": "9f2c2f064d9169a5c06ac87ebe056771051ee94a648779c4aa6c44cc1e5607eb",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
           "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
@@ -15535,7 +15535,7 @@
         "outcome": "REQUIRE_APPROVAL",
         "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
         "approvalDigests": [
-          "d403dfcdaebe5ec8ca19c1a9a5e90ca34699629187266a3d113727e32f6e71a3"
+          "71983d9560fa61b6d92178eb83f7d042723e3ca2725e78a8f177229cbcc725e9"
         ],
         "tenantId": "tenant:postal_customs",
         "audience": "https://receiver.example/tools",
@@ -15546,7 +15546,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "VqDa+5xYGXEbgzQjSxLpW1aKmLC7Mf38gWkI3DPQbSCimiANuVe9G5xoKIWu6wQxzOA5uqFsU8aNu6yUWryPCw=="
+        "signature": "qKcj9XgRrtzV8v1Il6zYl9lH/S6AXv8ydsPv3ILd1FEceaF9OldID2kX6kbaADHRKveHlCf8miiN7B0OCNVJBA=="
       },
       "trustStore": {
         "version": 1,
@@ -15579,21 +15579,21 @@
         {
           "artifactVersion": 2,
           "approvalId": "apv_00000000-0000-4000-8000-000000000015",
-          "actionDigest": "a2695ef3c43027b67fb4f6b860abbd20ca08ae0eb786df1977d9010c730461e5",
+          "actionDigest": "9f2c2f064d9169a5c06ac87ebe056771051ee94a648779c4aa6c44cc1e5607eb",
           "decision": "APPROVE",
           "approverId": "person:synthetic-reviewer",
           "authorityReference": "org:synthetic-approval-authority",
           "role": "operator-approver",
           "tenantId": "tenant:postal_customs",
           "audience": "https://receiver.example/tools",
-          "policyDigest": "38bd214926912af87e4928c94cf33249f7e993642d80c05d97eb2c98514a365a",
+          "policyDigest": "662914c1899e16dde8eca8a65a0877ba76fe254bfe2ce36f79a11e5136edb559",
           "approvedAt": "2028-08-03T12:00:00.000Z",
           "expiresAt": "2028-08-04T12:00:00.000Z",
           "nonce": "approval_vector_nonce_000015",
           "issuerPublicKey": "MCowBQYDK2VwAyEAiC0Oo7KGTnpYfz5pjOpEWZmDEuZV4F+l6LURnYuqyM0=",
           "issuerPublicKeyId": "24f18e63eb66164f6b53db24fe45a520c23aa5d8a13bc91780f075fdbded00b3",
           "algorithm": "ed25519",
-          "signature": "dQTQBsp4AipHBE1a8UXGEioyuJMKglN41MCgLIAboFLO8yRJ3rxt7M1w0OUcUAdyLP6OyZ+lxexzCRrG/6gsAw=="
+          "signature": "F0S99Yq8mIMZeOpG9vCn/xEzxV5E458V9ONHzUbs67or96CtdLFXSQJHZqTjAUpIVVs184h7BJ4IaG+mkVLWBw=="
         }
       ],
       "expected": {

@@ -162,6 +162,28 @@ test("tenant-owned regulatory policy starts with an empty receiver trust anchor 
     audience: "https://receiver.example.test" }), /TENANT_REGULATORY_CONFIGURATION_INVALID/);
 });
 
+test("tenant owner pins regulatory submission schema, entity, audience and action", async () => {
+  const store = new MemoryControlStore();
+  const control = createTenantControlPlane({ store });
+  const issuer = generateKeyPair();
+  const regulatory = { policy: { version: 2, policyId: "regulatory:cra", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "cra-eu", framework: "CRA", jurisdiction: "EU",
+      entityCategory: "operator-configured", controlIds: ["CRA-2024-2847-ART14"] }], rules: [] },
+  issuerId: "regulatory:cra-receiver", issuerPublicKeyId: publicKeyId(issuer.publicKeyDer),
+  executorId: "executor:cra-receiver", trustedApprovers: [],
+  submissionProfiles: { CRA: { entityReference: "manufacturer:tenant-a",
+    destination: "https://receiver.example.test", payloadParameter: "submissionPayload", jurisdiction: "EU",
+    schemaVersions: ["v1"], actionTypes: ["cra.report.submit"] } } };
+  const tenant = await control.createTenant(owner, { name: "CRA receiver", policy,
+    regulatory, audience: "https://receiver.example.test" });
+  assert.equal(tenant.id, "tenant:1");
+  assert.deepEqual(store.tenants[0].verification.regulatory.submissionProfiles, regulatory.submissionProfiles);
+  await assert.rejects(() => control.createTenant(owner, { name: "Mismatched pin", policy,
+    regulatory: { ...regulatory, submissionProfiles: { CRA: { ...regulatory.submissionProfiles.CRA,
+      jurisdiction: "US" } } }, audience: "https://receiver.example.test" }),
+  /TENANT_REGULATORY_CONFIGURATION_INVALID/);
+});
+
 test("API-key secret is returned once and management remains tenant-owner scoped", async () => {
   const store = new MemoryControlStore();
   const control = createTenantControlPlane({ store });

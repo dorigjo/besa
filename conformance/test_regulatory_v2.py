@@ -3,6 +3,7 @@
 from copy import deepcopy
 import os
 from pathlib import Path
+import re
 import shutil
 import unittest
 import json
@@ -25,9 +26,7 @@ OPENSSL = os.environ.get("BESA_OPENSSL") or shutil.which("openssl") or str(
 class TestRegulatoryEvidenceV2(unittest.TestCase):
     @staticmethod
     def valid_submission_envelope(value):
-        import re
-
-        cases = {item["profileId"]: item["requiredAttributes"] for item in SUBMISSIONS["cases"]}
+        cases = {item["profileId"]: item for item in SUBMISSIONS["cases"]}
         keys = {"version", "profileId", "schemaVersion", "actionType", "entityReference", "destination",
                 "reportingPeriod", "payloadDigest", "authorizationReference", "evidenceReferences", "attributes"}
         if not isinstance(value, dict) or set(value) != keys or value.get("version") != 2:
@@ -35,6 +34,8 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
         profile = value.get("profileId")
         if profile not in cases:
             return False
+        profile_case = cases[profile]
+        required_attributes = profile_case["requiredAttributes"]
         ident = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$")
         if not all(isinstance(value.get(key), str) and ident.fullmatch(value[key])
                    for key in ("actionType", "entityReference", "destination", "authorizationReference")):
@@ -54,15 +55,27 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
         if len(set(refs)) != len(refs):
             return False
         attrs = value.get("attributes")
-        if not isinstance(attrs, dict) or set(attrs) != set(cases[profile]) or not all(
+        if not isinstance(attrs, dict) or set(attrs) != set(required_attributes) or not all(
                 isinstance(item, str) and ident.fullmatch(item) for item in attrs.values()):
             return False
-        if attrs[cases[profile][0]] != value["entityReference"]:
+        if attrs[profile_case["entityAttribute"]] != value["entityReference"]:
             return False
-        if "reportingPeriod" in cases[profile] and (
+        if "reportingPeriod" in required_attributes and (
                 not isinstance(period, str) or attrs["reportingPeriod"] != period):
             return False
-        return True
+        for key, format_name in profile_case.get("attributeFormats", {}).items():
+            candidate = attrs[key]
+            if format_name == "sha256" and not re.fullmatch(r"[a-f0-9]{64}", candidate):
+                return False
+            if format_name == "iso3166-alpha2" and not re.fullmatch(r"[A-Z]{2}", candidate):
+                return False
+            if format_name == "utc-iso8601":
+                try:
+                    if utc(candidate).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z" != candidate:
+                        return False
+                except ValueError:
+                    return False
+        return valid_regulatory_submission_envelope(value)
 
     def test_domain_envelope_positive_negative_vectors_match_independent_python_parser(self):
         for case in SUBMISSIONS["cases"]:
@@ -77,8 +90,12 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                 "payloadDigest": "a" * 64,
                 "authorizationReference": "authorization:synthetic",
                 "evidenceReferences": ["evidence:synthetic"],
-                "attributes": {key: ("entity:synthetic" if index == 0 else
-                                      "2026" if key == "reportingPeriod" else "reference:" + key)
+                "attributes": {key: ("entity:synthetic" if key == case["entityAttribute"] else
+                                      "2026" if key == "reportingPeriod" else
+                                      "a" * 64 if case.get("attributeFormats", {}).get(key) == "sha256" else
+                                      "DE" if case.get("attributeFormats", {}).get(key) == "iso3166-alpha2" else
+                                      "2026-10-10T12:00:00.000Z" if case.get("attributeFormats", {}).get(key) == "utc-iso8601" else
+                                      "reference:" + key)
                                for index, key in enumerate(case["requiredAttributes"])},
             }
             self.assertTrue(self.valid_submission_envelope(value), case["profileId"])
@@ -102,6 +119,10 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
             changed = deepcopy(value)
             changed["reportingPeriod"] = "2026-13"
             mutations.append(changed)
+            for key, format_name in case.get("attributeFormats", {}).items():
+                changed = deepcopy(value)
+                changed["attributes"][key] = "not-a-valid-format"
+                mutations.append(changed)
             for index, changed in enumerate(mutations):
                 with self.subTest(profile=case["profileId"], negative=index):
                     self.assertFalse(self.valid_submission_envelope(changed))
@@ -114,7 +135,7 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
         self.assertEqual(SUBMISSIONS["format"], "besa-regulatory-submission-envelope-v2")
         self.assertEqual([case["profileId"] for case in SUBMISSIONS["cases"]], expected)
         self.assertEqual(len(set(expected)), 10)
-        self.assertEqual(len(SUBMISSIONS["negativeCases"]), 10)
+        self.assertEqual(len(SUBMISSIONS["negativeCases"]), 13)
         for case in SUBMISSIONS["cases"]:
             with self.subTest(profile=case["profileId"]):
                 self.assertTrue(all(isinstance(name, str) and name.isidentifier()

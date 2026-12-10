@@ -9,6 +9,7 @@ function submission(profileId: keyof typeof REGULATORY_SUBMISSION_PROFILES_V2) {
   const profile = REGULATORY_SUBMISSION_PROFILES_V2[profileId];
   const entityReference = "entity:synthetic";
   const reportingPeriod = profile.requiredAttributes.includes("reportingPeriod") ? "2026" : null;
+  const formats = ("attributeFormats" in profile ? profile.attributeFormats : {}) as Record<string, string>;
   return {
     version: 2 as const,
     profileId,
@@ -21,7 +22,11 @@ function submission(profileId: keyof typeof REGULATORY_SUBMISSION_PROFILES_V2) {
     authorizationReference: "authorization:synthetic",
     evidenceReferences: ["evidence:synthetic"],
     attributes: Object.fromEntries(profile.requiredAttributes.map((name) => [name,
-      name === profile.entityAttribute ? entityReference : name === "reportingPeriod" ? reportingPeriod : `reference:${name}`])),
+      name === profile.entityAttribute ? entityReference : name === "reportingPeriod" ? reportingPeriod :
+        formats[name] === "sha256" ? "a".repeat(64) :
+          formats[name] === "iso3166-alpha2" ? "DE" :
+            formats[name] === "utc-iso8601"
+              ? "2026-10-10T12:00:00.000Z" : `reference:${name}`])),
   };
 }
 
@@ -41,18 +46,27 @@ test("all ten additional regulatory submission envelopes validate strictly", () 
     if (value.reportingPeriod !== null) {
       assert.equal(validateRegulatorySubmissionV2({ ...value, reportingPeriod: "2025" }), false, id);
     }
+    if ("attributeFormats" in REGULATORY_SUBMISSION_PROFILES_V2[id]) {
+      const formats = REGULATORY_SUBMISSION_PROFILES_V2[id].attributeFormats as Record<string, string>;
+      for (const name of Object.keys(formats)) {
+        assert.equal(validateRegulatorySubmissionV2({ ...value,
+          attributes: { ...value.attributes, [name]: "invalid-format" } }), false, `${id}.${name}`);
+      }
+    }
   }
 });
 test("TypeScript profile attributes match the frozen cross-language registry", () => {
   const vectors = JSON.parse(readFileSync("conformance/regulatory-submissions-v2.json", "utf8")) as {
     cases: Array<{ profileId: string; entityAttribute: string; jurisdictionAttribute: string | null;
-      payloadParameter: string; requiredAttributes: string[] }>;
+      payloadParameter: string; requiredAttributes: string[]; attributeFormats?: Record<string, string> }>;
   };
   assert.deepEqual(vectors.cases.map((entry) => [entry.profileId, entry.entityAttribute,
-    entry.jurisdictionAttribute, entry.payloadParameter, entry.requiredAttributes]),
+    entry.jurisdictionAttribute, entry.payloadParameter, entry.requiredAttributes, entry.attributeFormats ?? {}]),
   profileIds.map((profileId) => [profileId,
     REGULATORY_SUBMISSION_PROFILES_V2[profileId].entityAttribute,
     REGULATORY_SUBMISSION_PROFILES_V2[profileId].jurisdictionAttribute,
     "submissionPayload",
-    [...REGULATORY_SUBMISSION_PROFILES_V2[profileId].requiredAttributes]]));
+    [...REGULATORY_SUBMISSION_PROFILES_V2[profileId].requiredAttributes],
+    "attributeFormats" in REGULATORY_SUBMISSION_PROFILES_V2[profileId]
+      ? REGULATORY_SUBMISSION_PROFILES_V2[profileId].attributeFormats ?? {} : {}]));
 });

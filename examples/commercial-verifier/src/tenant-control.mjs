@@ -1,6 +1,7 @@
 import { createHash, createPublicKey, randomBytes, randomUUID, verify as verifyEd25519 } from "node:crypto";
 import { canonicalize, publicKeyId, signatureMessage, validateActionClassificationPolicy,
-  validateActionPolicy, validateTrustStore, validateRegulatoryPolicyBundleV2 } from "@dorigjo/besa";
+  validateActionPolicy, validateTrustStore, validateRegulatoryPolicyBundleV2,
+  validateReceiverSubmissionProfilesV2 } from "@dorigjo/besa";
 import { tenantApiKeyHash } from "./engine.mjs";
 
 const PURPOSES = new Set(["admission", "authority", "delegation", "execution", "regulatory"]);
@@ -48,13 +49,15 @@ export function createTenantControlPlane({ store, clock = () => new Date() }) {
       const classificationPolicySnapshot = classificationPolicy === undefined
         ? undefined : JSON.parse(canonicalize(classificationPolicy));
       if (regulatory !== undefined && (!regulatory || typeof regulatory !== "object" || Array.isArray(regulatory) ||
-          Object.keys(regulatory).length !== 5 || Object.keys(regulatory).some((key) =>
-            !["policy", "issuerId", "issuerPublicKeyId", "executorId", "trustedApprovers"].includes(key)) ||
+          ![5, 6].includes(Object.keys(regulatory).length) || Object.keys(regulatory).some((key) =>
+            !["policy", "issuerId", "issuerPublicKeyId", "executorId", "trustedApprovers", "submissionProfiles"].includes(key)) ||
           !validateRegulatoryPolicyBundleV2(regulatory.policy) ||
           typeof regulatory.issuerId !== "string" || !/^[\x21-\x7e]{1,256}$/.test(regulatory.issuerId) ||
           typeof regulatory.issuerPublicKeyId !== "string" || !/^[a-f0-9]{64}$/.test(regulatory.issuerPublicKeyId) ||
           typeof regulatory.executorId !== "string" || !/^[\x21-\x7e]{1,256}$/.test(regulatory.executorId) ||
           !Array.isArray(regulatory.trustedApprovers) || regulatory.trustedApprovers.length > 128 ||
+          (regulatory.submissionProfiles !== undefined &&
+            !validateReceiverSubmissionProfilesV2(regulatory.submissionProfiles, regulatory.policy)) ||
           regulatory.trustedApprovers.some((approver) => !approver || typeof approver !== "object" ||
             !/^[a-f0-9]{64}$/.test(approver.publicKeyId) || typeof approver.approverId !== "string" ||
             !/^[\x21-\x7e]{1,256}$/.test(approver.approverId) ||

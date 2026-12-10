@@ -13,6 +13,10 @@ import {
   validateRegulatoryPolicyBundleV2,
   validateTrustStore,
   verifyRegulatoryEvidenceV2,
+  hashRequest,
+  REGULATORY_SUBMISSION_PROFILES_V2,
+  validateRegulatorySubmissionV2,
+  validateReceiverSubmissionProfilesV2,
 } from "@dorigjo/besa";
 
 const KEY_HASH = /^[a-f0-9]{64}$/;
@@ -57,9 +61,11 @@ function validateTenants(tenants) {
 }
 
 function validRegulatoryVerifierConfig(config) {
+  const allowedKeys = ["policy", "issuerId", "issuerPublicKeyId", "executorId", "trustedApprovers", "trustStore",
+    "submissionProfiles"];
   return config !== null && typeof config === "object" && !Array.isArray(config) &&
-    Object.keys(config).length === 6 &&
-    Object.keys(config).every((key) => ["policy", "issuerId", "issuerPublicKeyId", "executorId", "trustedApprovers", "trustStore"].includes(key)) &&
+    Object.keys(config).every((key) => allowedKeys.includes(key)) &&
+    [6, 7].includes(Object.keys(config).length) &&
     validateRegulatoryPolicyBundleV2(config.policy) &&
     typeof config.issuerId === "string" && /^[\x21-\x7e]{1,256}$/.test(config.issuerId) &&
     KEY_HASH.test(config.issuerPublicKeyId) && typeof config.executorId === "string" &&
@@ -75,7 +81,46 @@ function validRegulatoryVerifierConfig(config) {
       approver.roles.every((role) => typeof role === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(role)) &&
       new Set(approver.roles).size === approver.roles.length) &&
     new Set(config.trustedApprovers.map((approver) => approver.publicKeyId)).size === config.trustedApprovers.length &&
-    new Set(config.trustedApprovers.map((approver) => approver.approverId)).size === config.trustedApprovers.length;
+    new Set(config.trustedApprovers.map((approver) => approver.approverId)).size === config.trustedApprovers.length &&
+    (config.submissionProfiles === undefined ||
+      validateReceiverSubmissionProfilesV2(config.submissionProfiles, config.policy));
+}
+
+export function verifyTenantRegulatorySubmissionBinding(input, regulatoryConfig, audience) {
+  const parameters = input?.request?.parameters;
+  const submitted = parameters?.besaRegulatorySubmissionV2;
+  const pinnedProfiles = regulatoryConfig?.submissionProfiles;
+  if (pinnedProfiles === undefined) {
+    return submitted === undefined
+      ? { valid: true, reasonCode: "REGULATORY_SUBMISSION_NOT_CONFIGURED" }
+      : { valid: false, reasonCode: "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED" };
+  }
+  if (!validateRegulatorySubmissionV2(submitted)) {
+    return { valid: false, reasonCode: "REGULATORY_SUBMISSION_SCHEMA_INVALID" };
+  }
+  const pinned = pinnedProfiles[submitted.profileId];
+  const profile = REGULATORY_SUBMISSION_PROFILES_V2[submitted.profileId];
+  const action = input.request.action;
+  if (!pinned || submitted.entityReference !== pinned.entityReference || submitted.destination !== pinned.destination ||
+      submitted.destination !== audience || !pinned.schemaVersions.includes(submitted.schemaVersion) ||
+      !pinned.actionTypes.includes(submitted.actionType) ||
+      (profile.jurisdictionAttribute !== null && submitted.attributes[profile.jurisdictionAttribute] !== pinned.jurisdiction) ||
+      submitted.actionType !== `${action.tool}.${action.operation}`) {
+    return { valid: false, reasonCode: "REGULATORY_SUBMISSION_PROFILE_BINDING_MISMATCH" };
+  }
+  const policyProfile = regulatoryConfig.policy.profiles.find((item) => item.framework === profile.framework &&
+    item.jurisdiction === pinned.jurisdiction);
+  if (!policyProfile || !Object.hasOwn(parameters, pinned.payloadParameter)) {
+    return { valid: false, reasonCode: "REGULATORY_SUBMISSION_POLICY_OR_PAYLOAD_MISSING" };
+  }
+  try {
+    if (submitted.payloadDigest !== hashRequest(parameters[pinned.payloadParameter])) {
+      return { valid: false, reasonCode: "REGULATORY_SUBMISSION_PAYLOAD_DIGEST_MISMATCH" };
+    }
+  } catch {
+    return { valid: false, reasonCode: "REGULATORY_SUBMISSION_PAYLOAD_INVALID" };
+  }
+  return { valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED" };
 }
 
 export function authenticateTenant(header, tenants) {
@@ -256,7 +301,9 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
             executionEvidence = { valid: evidenceResult.valid, reasonCode: evidenceResult.reasonCode };
           }
         }
-        const regulatoryBinding = body.input.request.context?.besaRegulatoryV2 !== undefined;
+        const configuredRegulatory = tenant.verification.regulatory;
+        const regulatoryBinding = body.input.request.context?.besaRegulatoryV2 !== undefined ||
+          configuredRegulatory?.submissionProfiles !== undefined;
         const regulatorySupplied = body.regulatory !== undefined;
         let regulatoryEvidence = { valid: true, reasonCode: "REGULATORY_EVIDENCE_NOT_REQUIRED" };
         if (regulatoryBinding || regulatorySupplied) {
@@ -267,22 +314,29 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
               typeof tenant.verification.audience !== "string") {
             regulatoryEvidence = { valid: false, reasonCode: "REGULATORY_VERIFIER_NOT_CONFIGURED" };
           } else {
-            const result = verifyRegulatoryEvidenceV2(body.regulatory.evidence, {
-              action: body.input.request.action,
-              requestDigest: hashPreExecutionRequest(body.input.request),
-              tenantId: tenant.id,
-              audience: tenant.verification.audience,
-              executorId: configured.executorId,
-              issuerId: configured.issuerId,
-              issuerPublicKeyId: configured.issuerPublicKeyId,
-              policy: configured.policy,
-              approvals: body.regulatory.approvals,
-              trustedApprovers: configured.trustedApprovers,
-            }, configured.trustStore, checkedAt, "verify");
-            regulatoryEvidence = { valid: result.valid, reasonCode: result.reasonCode,
-              ...(result.evidence ? { outcome: result.evidence.outcome,
-                policyDigest: result.evidence.evaluation.policyDigest,
-                controls: result.evidence.evaluation.controls } : {}) };
+            const submission = verifyTenantRegulatorySubmissionBinding(body.input, configured, tenant.verification.audience);
+            if (!submission.valid) {
+              regulatoryEvidence = { valid: false, reasonCode: submission.reasonCode };
+            } else {
+              const result = verifyRegulatoryEvidenceV2(body.regulatory.evidence, {
+                action: body.input.request.action,
+                requestDigest: hashPreExecutionRequest(body.input.request),
+                tenantId: tenant.id,
+                audience: tenant.verification.audience,
+                executorId: configured.executorId,
+                issuerId: configured.issuerId,
+                issuerPublicKeyId: configured.issuerPublicKeyId,
+                policy: configured.policy,
+                approvals: body.regulatory.approvals,
+                trustedApprovers: configured.trustedApprovers,
+              }, configured.trustStore, checkedAt, "verify");
+              regulatoryEvidence = { valid: result.valid, reasonCode: result.reasonCode,
+                ...(result.evidence ? { outcome: result.evidence.outcome,
+                  policyDigest: result.evidence.evaluation.policyDigest,
+                  controls: result.evidence.evaluation.controls } : {}),
+                ...(submission.reasonCode === "REGULATORY_SUBMISSION_BINDING_VERIFIED"
+                  ? { submissionBinding: submission.reasonCode } : {}) };
+            }
           }
         }
         return {

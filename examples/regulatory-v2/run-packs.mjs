@@ -188,7 +188,11 @@ async function runPack(pack) {
     const attributes = Object.fromEntries(submissionProfile.requiredAttributes.map((name) => [name,
       name === submissionProfile.entityAttribute ? reportingEntityReference :
         name === submissionProfile.jurisdictionAttribute ? pack.jurisdiction :
-          name === "reportingPeriod" ? reportingPeriod : "reference:" + name]));
+          name === "reportingPeriod" ? reportingPeriod :
+            submissionProfile.attributeFormats?.[name] === "sha256" ? "a".repeat(64) :
+              submissionProfile.attributeFormats?.[name] === "iso3166-alpha2" ? "DE" :
+                submissionProfile.attributeFormats?.[name] === "utc-iso8601" ? "2026-10-10T12:00:00.000Z" :
+                  "reference:" + name]));
     parameters.besaRegulatorySubmissionV2 = {
       version: 2,
       profileId: pack.submissionProfile,

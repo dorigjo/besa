@@ -81,7 +81,7 @@ const frameworks = [
   { framework: "FDA_PRIOR_NOTICE", jurisdiction: "US", entityCategory: "prior-notice-submitter",
     controls: ["FDA-21CFR-1-279"], tool: "fda.prior-notice", operation: "submit", resource: "shipment:synthetic-food",
     submissionProfile: "FDA_PRIOR_NOTICE", parameters: { shipmentReference: "shipment:synthetic-food", payloadDigest: "3".repeat(64), transportMode: "AIR" }, scope: "fda:prior-notice" },
-  { framework: "POSTAL_CUSTOMS", jurisdiction: "INTL", entityCategory: "designated-postal-operator-or-authorized-declarant",
+  { framework: "POSTAL_CUSTOMS", jurisdiction: "DE", entityCategory: "designated-postal-operator-or-authorized-declarant",
     controls: ["UPU-EAD-ITMATT"], tool: "postal.customs-declaration", operation: "submit", resource: "item:synthetic-01",
     submissionProfile: "POSTAL_CUSTOMS", parameters: { itemReference: "item:synthetic-01", payloadDigest: "4".repeat(64), destination: "customs:synthetic" }, scope: "postal:declare" },
 ];
@@ -114,7 +114,11 @@ function makeVector(spec, index) {
       attributes: Object.fromEntries(submissionProfile.requiredAttributes.map((name) => [name,
         name === submissionProfile.entityAttribute ? entityReference :
           name === submissionProfile.jurisdictionAttribute ? spec.jurisdiction :
-            name === "reportingPeriod" ? reportingPeriod : `reference:${name}`])),
+            name === "reportingPeriod" ? reportingPeriod :
+              submissionProfile.attributeFormats?.[name] === "sha256" ? "a".repeat(64) :
+                submissionProfile.attributeFormats?.[name] === "iso3166-alpha2" ? "DE" :
+                  submissionProfile.attributeFormats?.[name] === "utc-iso8601" ? "2027-01-15T12:00:00.000Z" :
+                    `reference:${name}`])),
     };
   }
   const executionPolicy = {
