@@ -1376,3 +1376,34 @@ test("missing approval for a required control is denied and does not consume the
   await later(a.input);
   assert.equal(calls, 1);
 });
+
+test("an approval with a foreign signature is rejected before any nonce is consumed", async () => {
+  const a = approvalAdmissionFixture();
+  const other = approvalAdmissionFixture();
+  const approvalStore = new InMemoryReplayStore();
+  let calls = 0;
+  const forged = { ...a.input, approvals: [{ ...a.approval, signature: other.approval.signature }] };
+  const run = withRegulatoryPreExecutionAdmission({ ...a.baseConfig, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: approvalStore }, () => { calls++; return "ok"; });
+  await assert.rejects(run(forged));
+  assert.equal(calls, 0);
+  const valid = withRegulatoryPreExecutionAdmission({ ...a.baseConfig, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: approvalStore }, () => { calls++; return "ok"; });
+  await valid(a.input);
+  assert.equal(calls, 1);
+});
+
+test("an expired approval is rejected before any nonce is consumed", async () => {
+  const a = approvalAdmissionFixture();
+  const approvalStore = new InMemoryReplayStore();
+  let calls = 0;
+  const afterExpiry = new Date("2026-10-03T12:10:00.000Z");
+  const expired = withRegulatoryPreExecutionAdmission({ ...a.baseConfig, clock: () => afterExpiry,
+    replayStore: new InMemoryReplayStore(), approvalNonceStore: approvalStore }, () => { calls++; return "ok"; });
+  await assert.rejects(expired(a.input));
+  assert.equal(calls, 0);
+  const valid = withRegulatoryPreExecutionAdmission({ ...a.baseConfig, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: approvalStore }, () => { calls++; return "ok"; });
+  await valid(a.input);
+  assert.equal(calls, 1);
+});
