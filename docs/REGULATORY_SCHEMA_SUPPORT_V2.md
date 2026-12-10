@@ -34,6 +34,7 @@ For any future profile-specific validator, pin the exact official artifact, issu
 
 ## Research Notes
 
+- The OECD Tax Transparency Resource Centre lists CARF XML Schema v1.5 and its July 2025 user guide. A direct download of the linked official ZIP returned HTTP 403 in this environment on 2026-12-10. The restriction was not bypassed; consequently, the archive, its checksum, its embedded XSD files, and a local validator run are not verified. The OECD source describes the schema as an exchange format between competent authorities; it is not assumed to be a domestic DAC8 filing schema.
 - The European Commission identifies the CARF schema as an exchange format for competent authorities, while allowing domestic use where national law permits.
 - ESMA publishes EMIR XML schema bundles and validation rules; an envelope digest is not a substitute for those checks.
 - ICS2 is release-specific: the Commission FAQ distinguishes release namespaces and endpoints and assigns the declarant role separately from a technical sender/ITSP.
