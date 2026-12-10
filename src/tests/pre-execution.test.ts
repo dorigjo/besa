@@ -1407,3 +1407,22 @@ test("an expired approval is rejected before any nonce is consumed", async () =>
   await valid(a.input);
   assert.equal(calls, 1);
 });
+
+test("a mutated action is rejected before any approval nonce is consumed", async () => {
+  const a = approvalAdmissionFixture();
+  const approvalStore = new InMemoryReplayStore();
+  let calls = 0;
+  const parameters = copy(a.input.request.parameters) as Record<string, unknown>;
+  const key = Object.keys(parameters)[0];
+  assert.ok(key !== undefined, "fixture action must carry at least one parameter");
+  parameters[key] = "mutated-by-test";
+  const mutated = { ...a.input, request: { ...a.input.request, parameters } };
+  const run = withRegulatoryPreExecutionAdmission({ ...a.baseConfig, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: approvalStore }, () => { calls++; return "ok"; });
+  await assert.rejects(run(mutated as typeof a.input));
+  assert.equal(calls, 0);
+  const valid = withRegulatoryPreExecutionAdmission({ ...a.baseConfig, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: approvalStore }, () => { calls++; return "ok"; });
+  await valid(a.input);
+  assert.equal(calls, 1);
+});
