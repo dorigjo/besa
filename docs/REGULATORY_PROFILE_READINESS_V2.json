@@ -42,7 +42,7 @@
     "officialSubmissionPayloads": "PARTIALLY_IMPLEMENTED_EBA_DORA_ROI_EU_CARF_EXCHANGE_EUDR_OPERATOR_API_V4_ICS2_IE3F20_V2_AND_IE3N12_V3_SK_DAC7_DPI_UPU_ITMATT_DE_INSTAT_XML_6_2_AND_EMIR_ART7B_AAR_TEMPLATES",
     "profiles": {
       "EU_AI_ACT": "NO_SINGLE_EXECUTION_PAYLOAD_SCHEMA_IDENTIFIED",
-      "DORA": "INCIDENT_TEMPLATE_HAS_NO_UNIVERSAL_SERIALIZATION; EBA_ROI_4_0_FULL_TAXONOMY_SYNTHETIC_POSITIVE_AND_NEGATIVE_FIXTURES_LOCALLY_VALIDATED",
+      "DORA": "EBA_ROI_4_0_FULL_TAXONOMY_SYNTHETIC_POSITIVE_AND_NEGATIVE_FIXTURES_LOCALLY_VALIDATED; DORA_INCIDENT_BESA_ENVELOPE_TYPESCRIPT_AND_INDEPENDENT_PYTHON_RULES_TESTED; NO_UNIVERSAL_OFFICIAL_INCIDENT_SERIALIZATION",
       "PSD2_SCA": "PROVIDER_SPECIFIC_SCHEMA_NOT_INTEGRATED",
       "GDPR": "NO_UNIVERSAL_EXECUTION_PAYLOAD_SCHEMA_IDENTIFIED",
       "NIS2_BSIG": "NATIONAL_OR_SECTOR_SPECIFIC_FORMATS_NOT_VALIDATED",
@@ -98,8 +98,8 @@
       "sourceFinding": "Article 1 requires the Annex I template for initial, intermediate and final major-incident reports; recital 8 describes the template as technology-neutral",
       "machineReadableSchema": "NOT_IDENTIFIED_IN_THE_IMPLEMENTING_ACT",
       "nationalPortalSerialization": "NOT_VERIFIED",
-      "repositoryValidator": "NOT_IMPLEMENTED",
-      "limitation": "The legal reporting template does not itself specify a universal XML/JSON serialization. Portal-specific validation, incident classification, entity scope and legal reporting obligations remain outside this check."
+      "repositoryValidator": "BESA_OWNED_RECEIVER_BOUND_INCIDENT_ENVELOPE_VALIDATED_IN_TYPESCRIPT_AND_INDEPENDENT_PYTHON; ANNEX_II_SUBMISSION_TYPE_AND_RECLASSIFICATION_EXPLANATION_CHECKED; NOT_AN_OFFICIAL_TEMPLATE_SCHEMA_VALIDATOR",
+      "limitation": "The legal reporting template does not itself specify a universal XML/JSON serialization. This narrow envelope check does not validate the full Annex I-IV templates, 2025/301 deadlines, portal-specific serialization, incident classification, entity scope, authority acceptance or legal compliance."
     },
     "DORA_REGISTER_OF_INFORMATION": {
       "observedAt": "2026-12-11",

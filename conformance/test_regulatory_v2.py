@@ -80,7 +80,8 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
         attrs = value.get("attributes")
         allowed_attributes = set(required_attributes) | set(profile_case.get("optionalAttributes", []))
         if not isinstance(attrs, dict) or not set(required_attributes).issubset(attrs) or not set(attrs).issubset(allowed_attributes) or not all(
-                isinstance(item, str) and ident.fullmatch(item) for item in attrs.values()):
+                isinstance(item, str) and (ident.fullmatch(item) or profile_case.get("attributeFormats", {}).get(key) in
+                    {"dora-incident-submission-type", "bounded-text"}) for key, item in attrs.items()):
             return False
         if attrs[profile_case["entityAttribute"]] != value["entityReference"]:
             return False
@@ -100,6 +101,14 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
         if "reportingPeriod" in required_attributes and (
                 not isinstance(period, str) or attrs["reportingPeriod"] != period):
             return False
+        if profile == "DORA_INCIDENT":
+            if value["actionType"] != "dora.incident.report.submit" or period is not None:
+                return False
+            if attrs.get("submissionType") not in {"initial notification", "intermediate report", "final report",
+                    "major incident reclassified as non-major"}:
+                return False
+            if attrs["submissionType"] == "major incident reclassified as non-major" and not attrs.get("otherInformation"):
+                return False
         for key, format_name in profile_case.get("attributeFormats", {}).items():
             candidate = attrs.get(key)
             if candidate is None and key in profile_case.get("optionalAttributes", []):
@@ -114,6 +123,13 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                         return False
                 except ValueError:
                     return False
+            if format_name == "dora-incident-submission-type" and candidate not in {
+                    "initial notification", "intermediate report", "final report",
+                    "major incident reclassified as non-major"}:
+                return False
+            if format_name == "bounded-text" and (not 1 <= len(candidate) <= 4096 or not candidate.strip() or
+                    re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", candidate)):
+                return False
         return valid_regulatory_submission_envelope(value)
 
     def test_domain_envelope_positive_negative_vectors_match_independent_python_parser(self):
@@ -123,7 +139,8 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                 "version": 2,
                 "profileId": case["profileId"],
                 "schemaVersion": "v1",
-                "actionType": "dora.roi.submit" if case["profileId"] == "DORA_ROI" else "report.submit",
+                "actionType": ("dora.roi.submit" if case["profileId"] == "DORA_ROI" else
+                               "dora.incident.report.submit" if case["profileId"] == "DORA_INCIDENT" else "report.submit"),
                 "entityReference": entity,
                 "destination": "authority:synthetic",
                 "reportingPeriod": "2024" if case["profileId"] == "DORA_ROI" else
@@ -133,12 +150,14 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                 "evidenceReferences": ["evidence:synthetic"],
                 "attributes": {key: (entity if key == case["entityAttribute"] else
                                       "EU" if case["profileId"] == "DORA_ROI" and key == "jurisdiction" else
+                                      "DE" if case["profileId"] == "DORA_INCIDENT" and key == "jurisdiction" else
                                       "2024" if case["profileId"] == "DORA_ROI" and key == "reportingPeriod" else
                                       "2026" if key == "reportingPeriod" else
                                       "a" * 64 if case.get("attributeFormats", {}).get(key) == "sha256" else
                                       "DE" if case.get("attributeFormats", {}).get(key) == "iso3166-alpha2" else
                                       "AIR" if case.get("attributeFormats", {}).get(key) == "fda-arrival-mode" else
                                       "ACE" if case.get("attributeFormats", {}).get(key) == "fda-submission-method" else
+                                      "initial notification" if case.get("attributeFormats", {}).get(key) == "dora-incident-submission-type" else
                                       "2026-10-10T12:00:00.000Z" if case.get("attributeFormats", {}).get(key) == "utc-iso8601" else
                                       "reference:" + key)
                                for index, key in enumerate(case["requiredAttributes"])},
@@ -169,7 +188,7 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
             mutations.append(changed)
             for key, format_name in case.get("attributeFormats", {}).items():
                 changed = deepcopy(value)
-                changed["attributes"][key] = "not-a-valid-format"
+                changed["attributes"][key] = "\x00" if format_name == "bounded-text" else "not-a-valid-format"
                 mutations.append(changed)
             for index, changed in enumerate(mutations):
                 with self.subTest(profile=case["profileId"], negative=index):
@@ -177,12 +196,46 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                     self.assertFalse(valid_regulatory_submission_envelope(changed))
         self.assertFalse(valid_regulatory_submission_envelope({"profileId": []}))
 
+    def test_dora_incident_reclassification_semantics_match_independent_parsers(self):
+        value = {
+            "version": 2, "profileId": "DORA_INCIDENT", "schemaVersion": "v1",
+            "actionType": "dora.incident.report.submit", "entityReference": "entity:synthetic-de",
+            "destination": "authority:synthetic", "reportingPeriod": None,
+            "payloadDigest": "a" * 64, "authorizationReference": "authorization:synthetic",
+            "evidenceReferences": ["evidence:synthetic"],
+            "attributes": {"reportingEntityReference": "entity:synthetic-de", "jurisdiction": "DE",
+                "incidentReference": "incident:synthetic", "submissionType": "major incident reclassified as non-major",
+                "reportDigest": "b" * 64,
+                "otherInformation": "Synthetic reclassification rationale."},
+        }
+        self.assertTrue(self.valid_submission_envelope(value))
+        self.assertTrue(valid_regulatory_submission_envelope(value))
+        mutations = []
+        changed = deepcopy(value)
+        changed["attributes"].pop("otherInformation")
+        mutations.append(changed)
+        changed = deepcopy(value)
+        changed["attributes"]["otherInformation"] = " \t "
+        mutations.append(changed)
+        changed = deepcopy(value)
+        changed["attributes"]["jurisdiction"] = "DEU"
+        mutations.append(changed)
+        changed = deepcopy(value)
+        changed["reportingPeriod"] = "2026"
+        mutations.append(changed)
+        changed = deepcopy(value)
+        changed["actionType"] = "dora.roi.submit"
+        mutations.append(changed)
+        for mutation in mutations:
+            self.assertFalse(self.valid_submission_envelope(mutation))
+            self.assertFalse(valid_regulatory_submission_envelope(mutation))
+
     def test_new_domain_envelope_registry_is_frozen_for_independent_implementations(self):
-        expected = ["DORA_ROI", "CRA", "CARF_DAC8", "EU_EMIR", "ICS2_AIR", "EUDR", "CPSC",
+        expected = ["DORA_ROI", "DORA_INCIDENT", "CRA", "CARF_DAC8", "EU_EMIR", "ICS2_AIR", "EUDR", "CPSC",
                     "DAC7", "INTRASTAT_DE", "FDA_PRIOR_NOTICE", "POSTAL_CUSTOMS"]
         self.assertEqual(SUBMISSIONS["format"], "besa-regulatory-submission-envelope-v2")
         self.assertEqual([case["profileId"] for case in SUBMISSIONS["cases"]], expected)
-        self.assertEqual(len(set(expected)), 11)
+        self.assertEqual(len(set(expected)), 12)
         self.assertEqual(len(SUBMISSIONS["negativeCases"]), 14)
         for case in SUBMISSIONS["cases"]:
             with self.subTest(profile=case["profileId"]):

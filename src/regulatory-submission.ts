@@ -15,6 +15,16 @@ const PROFILE_DEFINITIONS_V2 = {
     framework: "DORA", entityAttribute: "reportingEntityReference", jurisdictionAttribute: "jurisdiction",
     attributeFormats: { reportDigest: "sha256" },
     requiredAttributes: ["reportingEntityReference", "jurisdiction", "reportingPeriod", "reportDigest"] }),
+  DORA_INCIDENT: Object.freeze({ source: "https://eur-lex.europa.eu/eli/reg_impl/2025/302/oj",
+    instrument: "EU 2025/302 and EU 2025/301",
+    provision: "DORA Article 19(4); 2025/302 Annexes I-II; 2025/301 reporting stages",
+    framework: "DORA", entityAttribute: "reportingEntityReference", jurisdictionAttribute: "jurisdiction",
+    attributeFormats: { jurisdiction: "iso3166-alpha2", submissionType: "dora-incident-submission-type",
+      reportDigest: "sha256", otherInformation: "bounded-text" },
+    optionalAttributes: ["otherInformation"],
+    requiredAttributes: ["reportingEntityReference", "jurisdiction", "incidentReference", "submissionType", "reportDigest"],
+    actionRequirements: { "dora.incident.report.submit": ["reportingEntityReference", "jurisdiction",
+      "incidentReference", "submissionType", "reportDigest"] } }),
   CRA: Object.freeze({ source: "https://eur-lex.europa.eu/eli/reg/2024/2847/oj", instrument: "EU 2024/2847",
     provision: "Articles 13-16", appliesFrom: "Article 14 from 2026-09-11; most provisions from 2027-12-11",
     framework: "CRA",
@@ -173,7 +183,8 @@ export interface RegulatorySubmissionV2 {
 }
 
 export type RegulatorySubmissionAttributeFormatV2 = "sha256" | "iso3166-alpha2" | "utc-iso8601" |
-  "fda-arrival-mode" | "fda-submission-method";
+  "fda-arrival-mode" | "fda-submission-method" | "aar-report-date" |
+  "dora-incident-submission-type" | "bounded-text";
 
 export interface ReceiverSubmissionProfileV2 {
   entityReference: string;
@@ -486,7 +497,11 @@ export function validateRegulatorySubmissionV2(value: unknown): value is Regulat
   if (attributes[profile.entityAttribute] !== item.entityReference ||
       (requiredAttributes.includes("reportingPeriod") &&
         (typeof item.reportingPeriod !== "string" || attributes.reportingPeriod !== item.reportingPeriod))) return false;
-  if (!requiredAttributes.every((key) => typeof attributes[key] === "string" && ID.test(attributes[key] as string))) return false;
+  const formats = "attributeFormats" in profile
+    ? profile.attributeFormats as Record<string, RegulatorySubmissionAttributeFormatV2> : undefined;
+  const unstructuredFormats = new Set(["dora-incident-submission-type", "bounded-text"]);
+  if (!requiredAttributes.every((key) => typeof attributes[key] === "string" &&
+      (unstructuredFormats.has(formats?.[key] ?? "") || ID.test(attributes[key] as string)))) return false;
   const payloadValidation = item.payloadValidation as ReceiverSubmissionPayloadValidationV2 | undefined;
   if (item.profileId === "EU_EMIR" && item.actionType === "emir.aar.submit" &&
       (!payloadValidation || payloadValidation.kind !== "schema" ||
@@ -495,7 +510,7 @@ export function validateRegulatorySubmissionV2(value: unknown): value is Regulat
        !/^\d{4}-(?:01-31|07-31)$/.test(attributes.reportingDate as string) ||
        !Number.isFinite(Date.parse(`${attributes.reportingDate as string}T00:00:00Z`)) ||
        new Date(`${attributes.reportingDate as string}T00:00:00Z`).toISOString().slice(0, 10) !== attributes.reportingDate)) return false;
-  const attributeFormats = "attributeFormats" in profile ? profile.attributeFormats : undefined;
+  const attributeFormats = formats;
   const optionalAttributes = "optionalAttributes" in profile ? profile.optionalAttributes : [];
   for (const [key, format] of Object.entries(attributeFormats ?? {})) {
     const value = attributes[key];
@@ -509,7 +524,14 @@ export function validateRegulatorySubmissionV2(value: unknown): value is Regulat
         !Number.isFinite(Date.parse(`${value}T00:00:00Z`)) || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value)) return false;
     if (format === "fda-arrival-mode" && !["ROAD", "RAIL", "AIR", "WATER", "INTERNATIONAL_MAIL"].includes(value)) return false;
     if (format === "fda-submission-method" && !["ACE", "PNSI"].includes(value)) return false;
+    if (format === "dora-incident-submission-type" && !["initial notification", "intermediate report",
+      "final report", "major incident reclassified as non-major"].includes(value)) return false;
+    if (format === "bounded-text" && (Array.from(value).length < 1 || Array.from(value).length > 4096 || value.trim().length === 0 ||
+        /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value))) return false;
   }
+  if (item.profileId === "DORA_INCIDENT" && (item.actionType !== "dora.incident.report.submit" ||
+      item.reportingPeriod !== null || (attributes.submissionType === "major incident reclassified as non-major" &&
+        typeof attributes.otherInformation !== "string"))) return false;
   if (item.profileId === "INTRASTAT_DE" && (attributes.country !== "DE" ||
       !/^\d{16}$/.test(item.entityReference) || !["A", "D"].includes(attributes.flow as string))) return false;
   if (item.profileId === "FDA_PRIOR_NOTICE" &&

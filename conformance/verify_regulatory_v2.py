@@ -457,7 +457,9 @@ def valid_regulatory_submission_envelope(value):
     allowed_attributes = set(required_attributes) | set(case.get("optionalAttributes", []))
     if not isinstance(attributes, dict) or set(attributes) not in (set(required_attributes), allowed_attributes) or \
             not set(attributes).issubset(allowed_attributes) or \
-            not all(isinstance(item, str) and ident.fullmatch(item) for item in attributes.values()):
+            not all(isinstance(item, str) and (ident.fullmatch(item) or
+                case.get("attributeFormats", {}).get(key) in {"dora-incident-submission-type", "bounded-text"})
+                for key, item in attributes.items()):
         return False
     if attributes.get(case["entityAttribute"]) != value["entityReference"]:
         return False
@@ -479,6 +481,15 @@ def valid_regulatory_submission_envelope(value):
     if "reportingPeriod" in required_attributes and (
             not isinstance(period, str) or attributes.get("reportingPeriod") != period):
         return False
+    if profile_id == "DORA_INCIDENT":
+        if value.get("actionType") != "dora.incident.report.submit" or period is not None:
+            return False
+        if attributes.get("submissionType") not in {
+                "initial notification", "intermediate report", "final report",
+                "major incident reclassified as non-major"}:
+            return False
+        if attributes["submissionType"] == "major incident reclassified as non-major" and not attributes.get("otherInformation"):
+            return False
     if aar:
         lei = value["entityReference"]
         if not re.fullmatch(r"[A-Z0-9]{18}[0-9]{2}", lei):
@@ -521,7 +532,15 @@ def valid_regulatory_submission_envelope(value):
             return False
         if format_name == "fda-submission-method" and value not in ("ACE", "PNSI"):
             return False
-        if format_name not in {"sha256", "iso3166-alpha2", "utc-iso8601", "fda-arrival-mode", "fda-submission-method"}:
+        if format_name == "dora-incident-submission-type" and value not in {
+                "initial notification", "intermediate report", "final report",
+                "major incident reclassified as non-major"}:
+            return False
+        if format_name == "bounded-text" and (not 1 <= len(value) <= 4096 or not value.strip() or
+                re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", value)):
+            return False
+        if format_name not in {"sha256", "iso3166-alpha2", "utc-iso8601", "fda-arrival-mode", "fda-submission-method",
+                               "dora-incident-submission-type", "bounded-text"}:
             return False
     if profile_id == "FDA_PRIOR_NOTICE":
         if attributes.get("arrivalMode") == "INTERNATIONAL_MAIL":

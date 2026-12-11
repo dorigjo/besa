@@ -1424,6 +1424,9 @@ test("regulatory submission gate rejects caller-selected profiles and malformed 
     CRA: { entityReference: "entity:receiver", destination: "authority:receiver", jurisdiction: "EU",
       payloadParameter: "submissionPayload", schemaVersions: ["v1"],
       actionTypes: ["report.submit"] },
+    DORA_INCIDENT: { entityReference: "entity:receiver", destination: "authority:receiver", jurisdiction: "DE",
+      payloadParameter: "submissionPayload", schemaVersions: ["v1"],
+      actionTypes: ["dora.incident.report.submit"] },
   }, () => { calls++; throw new Error("must not execute"); });
   const call = (submission: unknown) => allowed({ request: { parameters: {
     besaRegulatorySubmissionV2: submission,
@@ -1436,6 +1439,12 @@ test("regulatory submission gate rejects caller-selected profiles and malformed 
       productReference: "product:synthetic",
       incidentOrChangeReference: "incident:synthetic", reportingStage: "initial" } }),
   /REGULATORY_SUBMISSION_PROFILE_NOT_ACCEPTED/);
+  await assert.rejects(call({ version: 2, profileId: "DORA_INCIDENT", schemaVersion: "v1",
+    actionType: "dora.incident.report.submit", entityReference: "entity:receiver", destination: "authority:receiver",
+    reportingPeriod: null, payloadDigest: "a".repeat(64), authorizationReference: "authorization:synthetic",
+    evidenceReferences: ["evidence:synthetic"], attributes: { reportingEntityReference: "entity:receiver",
+      jurisdiction: "DE", incidentReference: "incident:synthetic", submissionType: "unknown-stage",
+      reportDigest: "b".repeat(64) } }), /REGULATORY_SUBMISSION_SCHEMA_INVALID/);
   assert.equal(calls, 0);
 });
 

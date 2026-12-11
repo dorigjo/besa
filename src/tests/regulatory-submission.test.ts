@@ -17,7 +17,8 @@ function submission(profileId: keyof typeof REGULATORY_SUBMISSION_PROFILES_V2) {
     profileId,
     schemaVersion: "v1",
     actionType: profileId === "EU_EMIR" ? "emir.report.submit" :
-      profileId === "DORA_ROI" ? "dora.roi.submit" : "report.submit",
+      profileId === "DORA_ROI" ? "dora.roi.submit" :
+        profileId === "DORA_INCIDENT" ? "dora.incident.report.submit" : "report.submit",
     entityReference,
     destination: "authority:synthetic",
     reportingPeriod,
@@ -28,6 +29,7 @@ function submission(profileId: keyof typeof REGULATORY_SUBMISSION_PROFILES_V2) {
       name === profile.entityAttribute ? entityReference : name === "reportingPeriod" ? reportingPeriod :
         name === "jurisdiction" && profileId === "DORA_ROI" ? "EU" :
         formats[name] === "sha256" ? "a".repeat(64) :
+          formats[name] === "dora-incident-submission-type" ? "initial notification" :
           formats[name] === "iso3166-alpha2" ? "DE" :
           formats[name] === "utc-iso8601"
               ? name === "arrivalAt" ? "2027-01-15T12:00:00.000Z" : "2027-01-15T11:00:00.000Z" :
@@ -38,7 +40,7 @@ function submission(profileId: keyof typeof REGULATORY_SUBMISSION_PROFILES_V2) {
 }
 
 test("all additional regulatory submission envelopes validate strictly", () => {
-  assert.equal(profileIds.length, 11);
+  assert.equal(profileIds.length, 12);
   for (const id of profileIds) {
     assert.equal(Object.isFrozen(REGULATORY_SUBMISSION_PROFILES_V2[id]), true, `${id} profile must be immutable`);
     assert.equal(Object.isFrozen(REGULATORY_SUBMISSION_PROFILES_V2[id].requiredAttributes), true,
@@ -74,10 +76,30 @@ test("all additional regulatory submission envelopes validate strictly", () => {
       const formats = REGULATORY_SUBMISSION_PROFILES_V2[id].attributeFormats as Record<string, string>;
       for (const name of Object.keys(formats)) {
         assert.equal(validateRegulatorySubmissionV2({ ...value,
-          attributes: { ...value.attributes, [name]: "invalid-format" } }), false, `${id}.${name}`);
+          attributes: { ...value.attributes, [name]: formats[name] === "bounded-text" ? "\u0000" : "invalid-format" } }),
+        false, `${id}.${name}`);
       }
     }
   }
+});
+
+test("DORA incident envelopes bind the Annex II submission type and reclassification explanation", () => {
+  const value = submission("DORA_INCIDENT");
+  assert.equal(validateRegulatorySubmissionV2(value), true);
+  assert.equal(validateRegulatorySubmissionV2({ ...value, actionType: "dora.roi.submit" }), false);
+  assert.equal(validateRegulatorySubmissionV2({ ...value, attributes: {
+    ...value.attributes, submissionType: "unrecognized report",
+  } }), false);
+  const reclassification = { ...value, attributes: {
+    ...value.attributes, submissionType: "major incident reclassified as non-major",
+  } };
+  assert.equal(validateRegulatorySubmissionV2(reclassification), false);
+  assert.equal(validateRegulatorySubmissionV2({ ...reclassification, attributes: {
+    ...reclassification.attributes, otherInformation: "Synthetic reason: the classification threshold was not met.",
+  } }), true);
+  assert.equal(validateRegulatorySubmissionV2({ ...reclassification, attributes: {
+    ...reclassification.attributes, otherInformation: " \t ",
+  } }), false);
 });
 
 test("FDA prior-notice timing follows transport and filing-method windows without asserting receipt", () => {
