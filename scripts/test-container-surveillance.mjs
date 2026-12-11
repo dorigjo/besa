@@ -94,6 +94,9 @@ assert.ok(workflow.on.workflow_dispatch, "manual workflow dispatch is required")
 assert.equal(workflow.permissions.packages, "read");
 assert.equal(workflow.permissions.issues, "write");
 const steps = workflow.jobs.scan.steps;
+assert.equal(workflow.jobs.scan.if,
+  "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
+  "the issue-writing surveillance job must only execute workflow code from the default branch");
 const resolverStep = steps.find((step) => step.id === "resolve_published");
 assert.ok(resolverStep?.run?.includes("scripts/container-image-resolver.mjs"),
   "workflow must use the tested immutable tagged-digest resolver");
