@@ -27,6 +27,10 @@
       {
         "change": "@n8n/eslint-plugin-community-nodes 0.32.0 in an isolated copy",
         "result": "Build, 33 tests and lint passed; audit fell to 6 findings, but the recommended preset shrank from 52 to 41 rules, removing 11 active checks. Rejected as a coverage regression."
+      },
+      {
+        "change": "Scoped TypeScript-ESLint 8.75.0 and css-what 8.1.0 overrides in an isolated copy",
+        "result": "npm install resolved the isolated dependency tree, but the package's required n8n community-node lint rule rejected the overrides field (no-overrides-field). Trial stopped before tests; this remediation mechanism is incompatible with package policy and was not applied."
       }
     ],
     "disposition": "UNRESOLVED_UPSTREAM; no compatible coverage-preserving remediation verified",
