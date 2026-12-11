@@ -12,7 +12,7 @@ import { CPSC_EFILING_API_V4_CONTRACT, DAC7_SK_DPI_OECD_SCHEMA, EU_CARF_EXCHANGE
   INTRASTAT_DE_INSTAT_XML_SCHEMA, EU_EMIR_ART9_INCOMING_SCHEMA, EU_EMIR_ART7B_AAR_SCHEMA,
   interpretCpscImportLogV4, interpretCpscImportResponseV4, interpretCpscImportStatusV4,
   validateCpscEfilingApiV4Payload, validateOfficialIcs2Response, validateOfficialRegulatoryPayload,
-  validateReceiverSubmissionPayloadV2, verifyOfficialEudrResponse,
+  validateIcs2Ie3n12V320Fields, validateReceiverSubmissionPayloadV2, verifyOfficialEudrResponse,
   validateEmirAarBundleV2, validateGermanIntrastatProfile } from "../src/official-schema.mjs";
 import { verifyTenantRegulatorySubmissionBinding } from "../src/engine.mjs";
 
@@ -402,6 +402,7 @@ test("ICS2 IE3N12 V3 validates the pinned XSD, CL768 values, correlation, and co
   assert.deepEqual(result.reportedRiskAssessmentStatusCodes, ["DNL"]);
   assert.equal(result.reportedDoNotLoad, true);
   assert.equal(result.requiresOperatorStop, true);
+  assert.equal(result.dataDictionaryRuleSet, "BMF_ICS2_IE3N12_V3_20_BOUNDED_SUBSET");
   assert.equal(result.customsDecision, "NOT_AUTHENTICATED");
   assert.equal(result.authorityAcceptance, "NOT_ESTABLISHED");
 
@@ -418,6 +419,56 @@ test("ICS2 IE3N12 V3 validates the pinned XSD, CL768 values, correlation, and co
     "ICS2_RESPONSE_SCHEMA_INVALID");
   assert.equal((await validateOfficialIcs2Response(pin, `<!DOCTYPE x>${xml}`, correlation)).reasonCode,
     "ICS2_RESPONSE_PAYLOAD_REJECTED");
+});
+
+test("ICS2 IE3N12 applies the explicitly pinned v3.20 dictionary cardinalities and field bounds", () => {
+  const node = (name, text = "", children = []) => ({ name, text, children });
+  const status = (code = "DNL") => node("houseConsignmentStatus", "", [node("code", code)]);
+  const info = (statuses = [status()]) => node("houseConsignmentStatusInformation", "", [
+    node("transportDocumentHouseLevel", "", [node("documentNumber", "H-AWB-1"), node("type", "N740")]),
+    ...statuses,
+  ]);
+  const risk = (items = [info()]) => node("preLoadingRiskAssessmentStatus", "", [
+    node("receptacle", "", [node("receptacleIdentificationNumber", "RECEPTACLE-1")]), ...items,
+  ]);
+  const makeRoot = (risks = [risk()]) => node("IE3N12", "", [
+    node("functionalReference", "FUNCTION-1"),
+    node("documentIssueDate", "", [node("DateTime", "2026-12-11T00:00:00Z")]),
+    ...risks,
+  ]);
+
+  assert.equal(validateIcs2Ie3n12V320Fields(makeRoot()).valid, true);
+  assert.equal(validateIcs2Ie3n12V320Fields(makeRoot([])).reasonCode,
+    "ICS2_RESPONSE_V3_20_CARDINALITY_INVALID");
+  assert.equal(validateIcs2Ie3n12V320Fields(makeRoot(Array.from({ length: 1000 }, () => risk()))).reasonCode,
+    "ICS2_RESPONSE_V3_20_CARDINALITY_INVALID");
+  assert.equal(validateIcs2Ie3n12V320Fields(makeRoot([risk(Array.from({ length: 1000 }, () => info()))])).reasonCode,
+    "ICS2_RESPONSE_V3_20_CARDINALITY_INVALID");
+  assert.equal(validateIcs2Ie3n12V320Fields(makeRoot([risk([info(Array.from({ length: 10 }, () => status()))])])).reasonCode,
+    "ICS2_RESPONSE_V3_20_CARDINALITY_INVALID");
+
+  const longReference = makeRoot();
+  longReference.children[0].text = "R".repeat(36);
+  assert.equal(validateIcs2Ie3n12V320Fields(longReference).reasonCode, "ICS2_RESPONSE_V3_20_FIELD_INVALID");
+  const longReceptacle = makeRoot();
+  longReceptacle.children[2].children[0].children[0].text = "R".repeat(36);
+  assert.equal(validateIcs2Ie3n12V320Fields(longReceptacle).reasonCode, "ICS2_RESPONSE_V3_20_FIELD_INVALID");
+  const longDocument = makeRoot();
+  longDocument.children[2].children[1].children[0].children[0].text = "D".repeat(71);
+  assert.equal(validateIcs2Ie3n12V320Fields(longDocument).reasonCode, "ICS2_RESPONSE_V3_20_FIELD_INVALID");
+  const malformedDate = makeRoot();
+  malformedDate.children[1].children[0].text = "2026-13-41T25:61:61Z";
+  assert.equal(validateIcs2Ie3n12V320Fields(malformedDate).reasonCode, "ICS2_RESPONSE_V3_20_FIELD_INVALID");
+  const normalizedInvalidDate = makeRoot();
+  normalizedInvalidDate.children[1].children[0].text = "2026-02-31T12:00:00Z";
+  assert.equal(validateIcs2Ie3n12V320Fields(normalizedInvalidDate).reasonCode, "ICS2_RESPONSE_V3_20_FIELD_INVALID");
+  assert.equal(validateIcs2Ie3n12V320Fields(makeRoot([risk([info([status("BAD")])])])).reasonCode,
+    "ICS2_RESPONSE_CODELIST_INVALID");
+  const longReferral = makeRoot([risk([node("houseConsignmentStatusInformation", "", [
+    node("transportDocumentHouseLevel", "", [node("documentNumber", "H-AWB-1"), node("type", "N740")]),
+    status(), node("referralRequestReference", "R".repeat(18)),
+  ])])]);
+  assert.equal(validateIcs2Ie3n12V320Fields(longReferral).reasonCode, "ICS2_RESPONSE_V3_20_FIELD_INVALID");
 });
 
 test("ICS2 response verifier rejects unsupported pins, uncorrelated bodies, DTD and invalid XSD", { skip: ics2SchemaSkip }, async () => {

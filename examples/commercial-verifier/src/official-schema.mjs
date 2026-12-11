@@ -1133,6 +1133,10 @@ export async function validateOfficialIcs2Response(pin, payload, correlation, at
   }
   if (!schemaResult.valid) return { valid: false, reasonCode: "ICS2_RESPONSE_SCHEMA_INVALID" };
   if (root.name !== schema.root) return { valid: false, reasonCode: "ICS2_RESPONSE_MESSAGE_MISMATCH" };
+  if (schema.root === "IE3N12") {
+    const domainValidation = validateIcs2Ie3n12V320Fields(root);
+    if (!domainValidation.valid) return domainValidation;
+  }
 
   const result = { valid: true, reasonCode: "ICS2_RESPONSE_SCHEMA_AND_CORRELATION_VALID", messageType: schema.root,
     outcome: schema.outcome, transportAuthenticity: "NOT_VERIFIED_HERE", senderIdentity: "NOT_VERIFIED_HERE",
@@ -1180,7 +1184,9 @@ export async function validateOfficialIcs2Response(pin, payload, correlation, at
     const reportedDoNotLoad = reportedRiskAssessmentStatusCodes.includes("DNL");
     return { ...result, functionalReference, reportedRiskAssessmentStatusCodes,
       reportedDoNotLoad, requiresOperatorStop: reportedDoNotLoad,
-      statusCodeList: "BMF_ICS2_CFSS_CL768_V3_20", customsDecision: "NOT_AUTHENTICATED" };
+      statusCodeList: "BMF_ICS2_CFSS_CL768_V3_20",
+      dataDictionaryRuleSet: "BMF_ICS2_IE3N12_V3_20_BOUNDED_SUBSET",
+      customsDecision: "NOT_AUTHENTICATED" };
   }
   if (schema.root === "IE3R08") {
     const functionalReference = childText(root, "functionalReference");
@@ -1204,6 +1210,66 @@ export async function validateOfficialIcs2Response(pin, payload, correlation, at
     return { ...result, masterReferenceNumber, reportedLifecycle: "INVALIDATION_ACCEPTANCE_RESPONSE" };
   }
   return { ...result, masterReferenceNumber, reportedNotice: "ASSESSMENT_COMPLETE" };
+}
+
+export function validateIcs2Ie3n12V320Fields(root) {
+  const children = (parent, name) => parent.children.filter((child) => child.name === name);
+  const exactlyOne = (parent, name) => children(parent, name).length === 1;
+  const boundedField = (parent, name, maximum, minimum = 1) => {
+    const values = children(parent, name);
+    const value = values[0]?.text.trim();
+    return values.length === 1 && value.length >= minimum && value.length <= maximum;
+  };
+
+  if (!exactlyOne(root, "functionalReference") || !boundedField(root, "functionalReference", 35) ||
+      !exactlyOne(root, "documentIssueDate")) {
+    return { valid: false, reasonCode: "ICS2_RESPONSE_V3_20_FIELD_INVALID" };
+  }
+  const issueDateValues = children(children(root, "documentIssueDate")[0], "DateTime");
+  const issueDate = issueDateValues[0]?.text.trim();
+  const parsedIssueDate = Date.parse(issueDate);
+  const normalizedIssueDate = Number.isFinite(parsedIssueDate)
+    ? new Date(parsedIssueDate).toISOString().replace(".000Z", "Z") : "";
+  if (issueDateValues.length !== 1 || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(issueDate) ||
+      normalizedIssueDate !== issueDate) {
+    return { valid: false, reasonCode: "ICS2_RESPONSE_V3_20_FIELD_INVALID" };
+  }
+
+  const riskStatuses = children(root, "preLoadingRiskAssessmentStatus");
+  if (riskStatuses.length < 1 || riskStatuses.length > 999) {
+    return { valid: false, reasonCode: "ICS2_RESPONSE_V3_20_CARDINALITY_INVALID" };
+  }
+  for (const riskStatus of riskStatuses) {
+    const receptacles = children(riskStatus, "receptacle");
+    if (receptacles.length !== 1 || !boundedField(receptacles[0], "receptacleIdentificationNumber", 35)) {
+      return { valid: false, reasonCode: "ICS2_RESPONSE_V3_20_FIELD_INVALID" };
+    }
+    const information = children(riskStatus, "houseConsignmentStatusInformation");
+    if (information.length > 999) {
+      return { valid: false, reasonCode: "ICS2_RESPONSE_V3_20_CARDINALITY_INVALID" };
+    }
+    for (const item of information) {
+      const documents = children(item, "transportDocumentHouseLevel");
+      const statuses = children(item, "houseConsignmentStatus");
+      if (documents.length !== 1 || statuses.length < 1 || statuses.length > 9) {
+        return { valid: false, reasonCode: "ICS2_RESPONSE_V3_20_CARDINALITY_INVALID" };
+      }
+      if (!boundedField(documents[0], "documentNumber", 70) || !boundedField(documents[0], "type", 4)) {
+        return { valid: false, reasonCode: "ICS2_RESPONSE_V3_20_FIELD_INVALID" };
+      }
+      for (const status of statuses) {
+        const codes = children(status, "code");
+        if (codes.length !== 1 || !ICS2_CL768_CODES_V3_20.includes(codes[0].text.trim())) {
+          return { valid: false, reasonCode: "ICS2_RESPONSE_CODELIST_INVALID" };
+        }
+      }
+      const referrals = children(item, "referralRequestReference");
+      if (referrals.length > 1 || referrals.some((reference) => reference.text.trim().length > 17)) {
+        return { valid: false, reasonCode: "ICS2_RESPONSE_V3_20_FIELD_INVALID" };
+      }
+    }
+  }
+  return { valid: true, reasonCode: "ICS2_RESPONSE_V3_20_RULES_VALID" };
 }
 
 const EUDR_RESPONSE_OPERATIONS = Object.freeze({

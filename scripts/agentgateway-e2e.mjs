@@ -506,12 +506,11 @@ export async function runBackendAuthSelfTest() {
   }
 }
 
-function classifyUnauthenticatedTransportError(error) {
-  if (error instanceof TypeError && error.cause?.name === "HTTPParserError" &&
-      error.cause?.data === "uthentication failed") {
-    return "malformed-auth-failure-response";
+export function requireUnauthenticatedHttpStatus(status) {
+  if (status !== 401 && status !== 403) {
+    throw new Error(`expected a valid HTTP 401/403 response, received ${String(status)}`);
   }
-  return undefined;
+  return String(status);
 }
 
 export async function runAgentgatewayE2E() {
@@ -601,27 +600,12 @@ export async function runAgentgatewayE2E() {
       "direct backend bypass reached the protected tool");
 
     await waitForGateway(url, child, () => containerLogs);
-    let unauthenticatedStatus;
-    let unauthenticatedTransportFailure;
     const backendCallsBeforeUnauthenticated = state.backendRequests;
-    try {
-      const unauthenticated = await rpc(url, undefined, {
-        jsonrpc: "2.0", id: 1, method: "initialize",
-        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "besa-e2e", version: "1" } },
-      });
-      expect(unauthenticated.status === 401 || unauthenticated.status === 403,
-        `gateway accepted unauthenticated MCP request (${unauthenticated.status})`);
-      unauthenticatedStatus = String(unauthenticated.status);
-    } catch (error) {
-      unauthenticatedTransportFailure = classifyUnauthenticatedTransportError(error);
-      expect(unauthenticatedTransportFailure !== undefined,
-        `unexpected unauthenticated transport failure: ${error instanceof Error ? error.message : String(error)}`);
-      unauthenticatedStatus = "transport-rejected";
-    }
-    expect(unauthenticatedStatus === "401" || unauthenticatedStatus === "403" ||
-      (unauthenticatedStatus === "transport-rejected" &&
-        unauthenticatedTransportFailure === "malformed-auth-failure-response"),
-    "unauthenticated request did not receive a recognized rejection");
+    const unauthenticated = await rpc(url, undefined, {
+      jsonrpc: "2.0", id: 1, method: "initialize",
+      params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "besa-e2e", version: "1" } },
+    });
+    const unauthenticatedStatus = requireUnauthenticatedHttpStatus(unauthenticated.status);
     expect(state.backendRequests === backendCallsBeforeUnauthenticated,
       "gateway forwarded an unauthenticated request to the backend");
     expect(state.toolCalls === 0 && state.handlerCalls === 0,
@@ -701,7 +685,6 @@ export async function runAgentgatewayE2E() {
       backendAuthRejections: state.backendAuthRejected,
       backendRequests: state.backendRequests,
       unauthenticatedStatus,
-      unauthenticatedTransportFailure: unauthenticatedTransportFailure ?? null,
       protectedTool: tool.name,
       gatewayToolCalls: state.toolCalls,
       handlerCalls: state.handlerCalls,
