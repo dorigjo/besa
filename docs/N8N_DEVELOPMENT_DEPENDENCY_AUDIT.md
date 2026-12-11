@@ -113,3 +113,46 @@ Registry recheck also confirmed `n8n-workflow@2.50.6` still pins
 uses expression-runtime 1.4.2, which also pins Zod 3.25.76. Neither provides
 a compatible remediation for the Zod advisory. The remaining alerts stay
 visible; no incompatible override or major n8n migration was accepted.
+
+## Registry Recheck: 2026-12-11
+
+On the current `n8n-nodes-besa/package-lock.json`, `npm audit --prefix
+n8n-nodes-besa --json` reported 9 aggregate vulnerable package entries (4
+high, 5 moderate, 0 critical), representing 6 unique GHSA advisories. The
+root `npm audit --omit=dev --json` returned 0 production findings. The audit
+used npm 11.18.0 / Node 24.22.2 with `NODE_OPTIONS=--use-system-ca`; TLS
+verification remained enabled. The n8n lockfile remains at
+`n8n-workflow@2.50.9`, `@n8n/eslint-plugin-community-nodes@1.6.1`,
+`@typescript-eslint/typescript-estree@8.70.0`, `minimatch@10.2.6`,
+`css-select@6.0.0`, `css-what@7.0.0`, `@n8n/expression-runtime@0.41.8`, and
+`zod@3.25.76`.
+
+The six advisory identities are the two minimatch advisories
+(`GHSA-g3hv-75wg-m249`, `GHSA-c859-jr93-m5j4`), three css-what advisories
+(`GHSA-4x64-245j-54h4`, `GHSA-2xp8-p559-r942`, `GHSA-9j36-46c5-8qff`), and
+the Zod advisory (`GHSA-mrhx-c7xc-m3w5`). npm aggregates these across nine
+package nodes: the community lint plugin, its nested TypeScript-ESLint parser
+and utils, css-select/css-what, n8n-workflow, expression-runtime, zod, and
+minimatch. The parser path is
+`@n8n/eslint-plugin-community-nodes@1.6.1` ->
+`@typescript-eslint/typescript-estree@8.70.0` -> `minimatch@10.2.6`; the CSS
+path is the same lint plugin -> `css-select@6.0.0` -> `css-what@7.0.0`; the
+Zod path is `n8n-workflow@2.50.9` ->
+`@n8n/expression-runtime@0.41.8` -> `zod@3.25.76`.
+
+Registry metadata on this date reports `@n8n/eslint-plugin-community-nodes@1.6.1`
+as latest and it pins the affected 8.70.0 parser/utils plus `css-select ^6`.
+`n8n-workflow@3.5.3` is the current registry version checked; it still depends
+on `@n8n/expression-runtime@1.5.3`, whose metadata still pins `zod@3.25.76`.
+Thus neither a compatible plugin update nor upgrading the workflow package
+within the current n8n 2.x/3.x peer contract removes these findings. npm's
+suggested `n8n-workflow@1.75.1` is an incompatible major downgrade. The
+patched minimatch and css-what versions are outside the respective locked
+dependency ranges; forcing them would be an unverified major replacement.
+
+The affected paths remain development/CI dependencies and are not bundled in
+the published n8n node runtime package. That limits production exposure, but
+does not make the CI dependency risk zero. No compatible, coverage-preserving
+remediation was verified in this recheck. Do not remove the n8n community
+lint preset, downgrade it, or add an override to make the audit green. Recheck
+when n8n publishes compatible parser, CSS parser, or Zod dependency updates.
