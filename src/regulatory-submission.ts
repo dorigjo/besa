@@ -275,6 +275,8 @@ export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { 
           new Set(profile.actionTypes).size !== profile.actionTypes.length) return false;
       const profileActions = profile.actionTypes as string[];
       if (profileId === "ICS2_AIR") {
+        if (!(profileActions.length === 1 &&
+            ["ics2.ens.submit", "ics2.ens.amend"].includes(profileActions[0]))) return false;
         const binding = profile.technicalSenderBinding as Record<string, unknown> | undefined;
         if (!binding || typeof binding !== "object" || Array.isArray(binding) ||
             Object.keys(binding).sort().join(",") !== "principalId,senderReference" ||
@@ -293,7 +295,8 @@ export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { 
         const hasSchemaPin = Object.hasOwn(profile, "officialPayloadSchema");
         if ((profile.payloadValidationMode !== "OFFICIAL_SCHEMA" && profile.payloadValidationMode !== "ENVELOPE_ONLY") ||
             (profile.payloadValidationMode === "OFFICIAL_SCHEMA" && !hasSchemaPin) ||
-            (profile.payloadValidationMode === "ENVELOPE_ONLY" && hasSchemaPin) ||
+            (profile.payloadValidationMode === "ENVELOPE_ONLY" &&
+              (hasSchemaPin || profileActions.includes("ics2.ens.submit"))) ||
             (profile.payloadValidationMode === "OFFICIAL_SCHEMA" &&
               (profileActions.length !== 1 || profileActions[0] !== "ics2.ens.submit"))) return false;
       } else if (Object.hasOwn(profile, "payloadValidationMode")) return false;

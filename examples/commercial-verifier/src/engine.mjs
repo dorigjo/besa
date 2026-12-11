@@ -104,9 +104,14 @@ export async function verifyTenantRegulatorySubmissionBinding(input, regulatoryC
   const profile = REGULATORY_SUBMISSION_PROFILES_V2[submitted.profileId];
   const action = input.request.action;
   const pinnedSchema = pinned?.officialPayloadSchemas?.[submitted.actionType] ?? pinned?.officialPayloadSchema;
+  if (submitted.profileId === "ICS2_AIR" &&
+      !["ics2.ens.submit", "ics2.ens.amend"].includes(submitted.actionType)) {
+    return { valid: false, reasonCode: "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED" };
+  }
   if (submitted.profileId === "ICS2_AIR" && submitted.actionType.startsWith("ics2.ens.") &&
       ((pinned?.payloadValidationMode === "OFFICIAL_SCHEMA" && pinnedSchema === undefined) ||
-        (pinned?.payloadValidationMode === "ENVELOPE_ONLY" && pinnedSchema !== undefined) ||
+        (pinned?.payloadValidationMode === "ENVELOPE_ONLY" &&
+          (pinnedSchema !== undefined || submitted.actionType === "ics2.ens.submit")) ||
         (pinned?.payloadValidationMode === "OFFICIAL_SCHEMA" && submitted.actionType !== "ics2.ens.submit") ||
         !["OFFICIAL_SCHEMA", "ENVELOPE_ONLY"].includes(pinned?.payloadValidationMode))) {
     return { valid: false, reasonCode: "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED" };

@@ -1461,7 +1461,7 @@ test("ICS2 admission binds the technical sender reference to a receiver-pinned a
     version: 2,
     profileId: "ICS2_AIR",
     schemaVersion: "v1",
-    actionType: "ics2.ens.submit",
+    actionType: "ics2.ens.amend",
     entityReference: "entity:filing-party",
     destination: f.claims.audience,
     reportingPeriod: null,
@@ -1478,26 +1478,26 @@ test("ICS2 admission binds the technical sender reference to a receiver-pinned a
   };
   const parameters = { ...f.input.request.parameters, submissionPayload: payload,
     besaRegulatorySubmissionV2: envelope };
-  const action = { ...f.input.request.action, tool: "ics2.ens", operation: "submit",
-    resource: "shipment:ics2-fixture", scopes: ["customs:submit"],
+  const action = { ...f.input.request.action, tool: "ics2.ens", operation: "amend",
+    resource: "shipment:ics2-fixture", scopes: ["customs:amend"],
     requestHash: hashRequest(parameters), constraints: structuredClone(parameters) };
   const policy: ActionPolicyV1 = { version: 1, policyId: "ics2-test", delegationRequired: false,
-    rules: [{ ruleId: "ics2-submit", principals: [principalId], agents: [f.claims.agentId],
-      tools: ["ics2.ens"], operations: ["submit"], resources: ["shipment:ics2-fixture"],
-      allowedScopes: ["customs:submit"], maxRisk: "high", constraints: { exact: parameters, maximums: {} } }] };
+    rules: [{ ruleId: "ics2-amend", principals: [principalId], agents: [f.claims.agentId],
+      tools: ["ics2.ens"], operations: ["amend"], resources: ["shipment:ics2-fixture"],
+      allowedScopes: ["customs:amend"], maxRisk: "high", constraints: { exact: parameters, maximums: {} } }] };
   const regulatoryPolicy: RegulatoryPolicyBundleV2 = { version: 2, policyId: "ics2-test-policy",
     effectiveFrom: BEFORE, expiresAt: null,
     profiles: [{ profileId: "ics2-test", framework: "ICS2_AIR", jurisdiction: "EU",
       entityCategory: "economic-operator-with-ENS-duty-or-authority", controlIds: ["ICS2-UCC-952-2013-ART127"] }],
     rules: [{ ruleId: "ics2-admit", controlId: "ICS2-UCC-952-2013-ART127", tools: ["ics2.ens"],
-      operations: ["submit"], resources: ["shipment:ics2-fixture"], outcome: "ALLOW", required: true,
+      operations: ["amend"], resources: ["shipment:ics2-fixture"], outcome: "ALLOW", required: true,
       approvalRoles: [], minApprovers: 0, separationFromAgent: false }] };
   const regulatoryTrustStore = addTrustAnchor(f.admissionConfig.trustStore, f.issuer.publicKeyDer, ics2Before);
   const config = { ...a.baseConfig, policy, regulatoryPolicy, regulatoryTrustStore,
     regulatoryTenantId: "tenant:ics2", regulatoryIssuerId: "regulatory:ics2",
     regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), trustedApprovers: [] };
-  const authority = f.signAuthority({ tools: ["ics2.ens"], operations: ["submit"],
-    resources: ["shipment:ics2-fixture"], scopes: ["customs:submit"], constraints: { exact: {}, maximums: {} } });
+  const authority = f.signAuthority({ tools: ["ics2.ens"], operations: ["amend"],
+    resources: ["shipment:ics2-fixture"], scopes: ["customs:amend"], constraints: { exact: {}, maximums: {} } });
   const rawInput = { ...f.input, authority,
     request: { ...f.input.request, action, parameters,
       policy: { id: policy.policyId, version: 1 as const, hash: hashActionPolicy(policy) } } };
@@ -1528,6 +1528,15 @@ test("ICS2 admission binds the technical sender reference to a receiver-pinned a
   const amendmentEnvelopeOnly = structuredClone(amendmentOnly);
   amendmentEnvelopeOnly.ICS2_AIR.payloadValidationMode = "ENVELOPE_ONLY";
   assert.equal(validateReceiverSubmissionProfilesV2(amendmentEnvelopeOnly), true);
+  const submissionEnvelopeOnly = structuredClone(receiverProfile);
+  submissionEnvelopeOnly.ICS2_AIR.actionTypes = ["ics2.ens.submit"];
+  assert.equal(validateReceiverSubmissionProfilesV2(submissionEnvelopeOnly), false);
+  const unsupportedAction = structuredClone(receiverProfile);
+  unsupportedAction.ICS2_AIR.actionTypes = ["ics2.ens.cancel"];
+  assert.equal(validateReceiverSubmissionProfilesV2(unsupportedAction), false);
+  const mixedActions = structuredClone(amendmentEnvelopeOnly);
+  mixedActions.ICS2_AIR.actionTypes = ["ics2.ens.amend", "admin.delete"];
+  assert.equal(validateReceiverSubmissionProfilesV2(mixedActions), false);
   const amendmentSchemaMode = { ICS2_AIR: { ...amendmentEnvelopeOnly.ICS2_AIR,
     payloadValidationMode: "OFFICIAL_SCHEMA" as const,
     officialPayloadSchema: { schemaId: "ICS2_AIR_IE3F20_XSD", version: "V2",
@@ -1548,7 +1557,8 @@ test("ICS2 admission binds the technical sender reference to a receiver-pinned a
   assert.throws(() => withRegulatorySubmissionAdmission(runtime, {
     ICS2_AIR: { entityReference: "entity:filing-party", destination: f.claims.audience,
       jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"],
-      actionTypes: [envelope.actionType], payloadValidationMode: "ENVELOPE_ONLY" as const },
+      actionTypes: ["ics2.ens.submit"], payloadValidationMode: "ENVELOPE_ONLY" as const,
+      technicalSenderBinding: senderBinding },
   }, () => "unreachable"), /receiver submission profile configuration is invalid/);
 });
 

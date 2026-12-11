@@ -133,12 +133,12 @@ test("commercial verifier requires tenant-pinned ICS2 sender and authenticated p
       entityCategory: "operator-configured", controlIds: ["ICS2-UCC-952-2013-ART127"] }], rules: [] };
   const regulatory = { policy, submissionProfiles: { ICS2_AIR: { entityReference: "declarant:tenant-a",
     destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU", schemaVersions: ["v1"],
-    actionTypes: ["ics2.ens.submit"], payloadValidationMode: "ENVELOPE_ONLY",
+    actionTypes: ["ics2.ens.amend"], payloadValidationMode: "ENVELOPE_ONLY",
     technicalSenderBinding: { senderReference, principalId } } } };
   const payload = { syntheticShipment: "shipment:fixture" };
-  const input = { request: { action: { principalId, agentId: "agent:ics2", tool: "ics2.ens", operation: "submit" },
+  const input = { request: { action: { principalId, agentId: "agent:ics2", tool: "ics2.ens", operation: "amend" },
     audience, parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: {
-      version: 2, profileId: "ICS2_AIR", schemaVersion: "v1", actionType: "ics2.ens.submit",
+      version: 2, profileId: "ICS2_AIR", schemaVersion: "v1", actionType: "ics2.ens.amend",
       entityReference: "declarant:tenant-a", destination: audience, reportingPeriod: null,
       payloadDigest: hashRequest(payload), authorizationReference: "authorization:ics2",
       evidenceReferences: ["evidence:ics2"], attributes: {
@@ -153,6 +153,21 @@ test("commercial verifier requires tenant-pinned ICS2 sender and authenticated p
   delete implicitMode.submissionProfiles.ICS2_AIR.payloadValidationMode;
   assert.equal(validateReceiverSubmissionProfilesV2(implicitMode.submissionProfiles, policy), false);
   assert.equal((await verifyTenantRegulatorySubmissionBinding(input, implicitMode, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED");
+  const submitEnvelopeOnly = structuredClone(regulatory);
+  submitEnvelopeOnly.submissionProfiles.ICS2_AIR.actionTypes = ["ics2.ens.submit"];
+  delete submitEnvelopeOnly.submissionProfiles.ICS2_AIR.payloadValidationMode;
+  submitEnvelopeOnly.submissionProfiles.ICS2_AIR.payloadValidationMode = "ENVELOPE_ONLY";
+  assert.equal(validateReceiverSubmissionProfilesV2(submitEnvelopeOnly.submissionProfiles, policy), false);
+  const submitInput = structuredClone(input);
+  submitInput.request.action.operation = "submit";
+  submitInput.request.parameters.besaRegulatorySubmissionV2.actionType = "ics2.ens.submit";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(submitInput, submitEnvelopeOnly, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED");
+  const unsupportedActionInput = structuredClone(input);
+  unsupportedActionInput.request.action.operation = "cancel";
+  unsupportedActionInput.request.parameters.besaRegulatorySubmissionV2.actionType = "ics2.ens.cancel";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(unsupportedActionInput, regulatory, audience)).reasonCode,
     "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED");
   const amendmentOnly = structuredClone(regulatory.submissionProfiles);
   amendmentOnly.ICS2_AIR.actionTypes = ["ics2.ens.amend"];
