@@ -75,3 +75,34 @@ MCP arguments are not available to `mcpAuthorization` rules; route-level HTTP
 authorization can inspect `mcp.tool.arguments`. See the [MCP authorization
 documentation](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/mcp-authz/)
 and [agentgateway v1.7.0 release](https://github.com/agentgateway/agentgateway/releases/tag/v1.7.0).
+
+## Native-control substitution check (2026-12-11)
+
+The v1.7.x documentation confirms that the MCP-specific `mcpAuthorization`
+hook cannot read tool arguments, but route-level HTTP `authorization` policies
+can inspect `mcp.tool.arguments` at request time. Therefore a protected
+Agentgateway route can enforce tool-argument conditions without BESA. This E2E
+does not benchmark or compare an equivalent native CEL policy configuration;
+its handler-count and evidence assertions establish only the BESA path's
+behavior.
+
+AWS Bedrock AgentCore Policy is a stronger native substitute than a generic
+tool-name gateway rule: its official authorization flow evaluates the actual
+tool name, caller claims, gateway resource and tool arguments through Cedar,
+and its policy sessions can provide state for temporal rules. AWS Greenlight
+can author, validate, simulate and formally analyze policies before deploying
+them to AgentCore Gateway or Strands Box. These controls are not independently
+compared in this repository's executable E2E. See the [AgentCore authorization
+flow](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-authorization-flow.html),
+[AgentCore policy concepts](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-core-concepts.html),
+and [Greenlight overview](https://docs.aws.amazon.com/greenlight/latest/userguide/what-is-greenlight.html).
+
+The demonstrated BESA addition is a separately verifiable signed action and
+execution-evidence format, checked by different TypeScript and Python/OpenSSL
+implementations with receiver-supplied trust. This proves local cross-runtime
+verification, not acceptance by another organization, and not that BESA's
+evidence is superior to a buyer's native audit records. If a recipient accepts
+native gateway/IAM controls and their evidence at equal or lower integration
+and operating cost, BESA adds no demonstrated value for that workflow. Direct
+resource-route exclusivity remains an operator networking and credential
+boundary, regardless of which policy engine is selected.
