@@ -16,6 +16,40 @@
     "valid": true,
     "reasonCode": "ICS2_RESPONSE_V3_20_RULES_VALID"
   },
+  "conformanceCases": [
+    {
+      "caseId": "valid-synthetic-response",
+      "mutation": "none",
+      "expected": {
+        "python": { "valid": true, "reasonCode": "ICS2_RESPONSE_V3_20_RULES_VALID" },
+        "typescript": { "valid": true, "reasonCode": "ICS2_RESPONSE_SCHEMA_AND_CORRELATION_VALID" }
+      }
+    },
+    {
+      "caseId": "unsupported-receiver-schema-version",
+      "mutation": "pin-version-v2",
+      "expected": {
+        "python": { "valid": false, "reasonCode": "ICS2_RESPONSE_SCHEMA_PIN_UNSUPPORTED" },
+        "typescript": { "valid": false, "reasonCode": "ICS2_RESPONSE_SCHEMA_PIN_UNSUPPORTED" }
+      }
+    },
+    {
+      "caseId": "functional-reference-substitution",
+      "mutation": "expected-reference-substitution",
+      "expected": {
+        "python": { "valid": false, "reasonCode": "ICS2_RESPONSE_CORRELATION_MISMATCH" },
+        "typescript": { "valid": false, "reasonCode": "ICS2_RESPONSE_CORRELATION_MISMATCH" }
+      }
+    },
+    {
+      "caseId": "doctype-rejected-before-parse",
+      "mutation": "doctype-prefix",
+      "expected": {
+        "python": { "valid": false, "reasonCode": "ICS2_RESPONSE_PAYLOAD_REJECTED" },
+        "typescript": { "valid": false, "reasonCode": "ICS2_RESPONSE_PAYLOAD_REJECTED" }
+      }
+    }
+  ],
   "checks": [
     "receiver_schema_pin",
     "V3_namespace_and_IE3N12_root",

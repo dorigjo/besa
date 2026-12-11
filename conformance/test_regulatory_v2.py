@@ -289,17 +289,24 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
         self.assertEqual(vector["schemaPin"], ICS2_IE3N12_V3_PIN)
         expected = {"valid": True, "reasonCode": "ICS2_RESPONSE_V3_20_RULES_VALID"}
         self.assertEqual(vector["expected"], expected)
-        self.assertEqual(verify_ics2_ie3n12_v320_structure(
-            payload, ICS2_IE3N12_V3_PIN, "SYNTH-FUNC-N12"), expected)
-        self.assertEqual(verify_ics2_ie3n12_v320_structure(
-            payload, {**ICS2_IE3N12_V3_PIN, "version": "V2"}, "SYNTH-FUNC-N12")["reasonCode"],
-            "ICS2_RESPONSE_SCHEMA_PIN_UNSUPPORTED")
+        for case in vector["conformanceCases"]:
+            case_payload = payload
+            case_pin = dict(ICS2_IE3N12_V3_PIN)
+            expected_functional_reference = "SYNTH-FUNC-N12"
+            if case["mutation"] == "pin-version-v2":
+                case_pin["version"] = "V2"
+            elif case["mutation"] == "expected-reference-substitution":
+                expected_functional_reference = "SUBSTITUTED-FUNCTION"
+            elif case["mutation"] == "doctype-prefix":
+                case_payload = "<!DOCTYPE IE3N12>" + payload
+            elif case["mutation"] != "none":
+                self.fail(f"unknown frozen cross-language mutation: {case['mutation']}")
+            self.assertEqual(verify_ics2_ie3n12_v320_structure(
+                case_payload, case_pin, expected_functional_reference), case["expected"]["python"],
+                case["caseId"])
         self.assertEqual(verify_ics2_ie3n12_v320_structure(
             payload.replace("urn:wco:datamodel:eu:ics2:3", "urn:wco:datamodel:eu:ics2:2"),
             ICS2_IE3N12_V3_PIN, "SYNTH-FUNC-N12")["reasonCode"], "ICS2_RESPONSE_MESSAGE_MISMATCH")
-        self.assertEqual(verify_ics2_ie3n12_v320_structure(
-            payload, ICS2_IE3N12_V3_PIN, "SUBSTITUTED-FUNCTION")["reasonCode"],
-            "ICS2_RESPONSE_CORRELATION_MISMATCH")
         self.assertEqual(verify_ics2_ie3n12_v320_structure(
             payload.replace("<code>RFI</code>", "<code>BAD</code>"),
             ICS2_IE3N12_V3_PIN, "SYNTH-FUNC-N12")["reasonCode"], "ICS2_RESPONSE_CODELIST_INVALID")

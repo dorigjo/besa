@@ -21,6 +21,7 @@ const schemaDirectory = resolve(root, "examples/commercial-verifier/schemas/carf
 const ics2Vector = JSON.parse(await readFile(resolve(root, "conformance/ics2-air-ie3f20.json"), "utf8"));
 const ics2F20 = await readFile(resolve(root, "conformance/fixtures/ics2-air-ie3f20.xml"), "utf8");
 const ics2N12V320 = await readFile(resolve(root, "conformance/fixtures/ics2-air-ie3n12-v320.xml"), "utf8");
+const ics2N12V320Vector = JSON.parse(await readFile(resolve(root, "conformance/ics2-air-ie3n12-v320.json"), "utf8"));
 const ics2SchemaSkip = process.env.BESA_ICS2_SCHEMA_ROOT ? false
   : "Provision the BMF ICS2 IE3F20 XSD locally; the schema files are not redistributed by this repository.";
 const dac7SchemaSkip = process.env.BESA_DAC7_SCHEMA_ROOT && process.env.BESA_DAC7_SAMPLE_PATH ? false
@@ -401,6 +402,20 @@ test("ICS2 IE3N12 V3 validates the pinned XSD, v3.20 subset, correlation, and co
   assert.equal(result.dataDictionaryRuleSet, "BMF_ICS2_IE3N12_V3_20_BOUNDED_SUBSET");
   assert.equal(result.customsDecision, "NOT_AUTHENTICATED");
   assert.equal(result.authorityAcceptance, "NOT_ESTABLISHED");
+
+  for (const vectorCase of ics2N12V320Vector.conformanceCases) {
+    let casePin = pin;
+    let caseXml = xml;
+    let caseCorrelation = correlation;
+    if (vectorCase.mutation === "pin-version-v2") casePin = { ...pin, version: "V2" };
+    else if (vectorCase.mutation === "expected-reference-substitution") {
+      caseCorrelation = { functionalReference: "SUBSTITUTED-FUNCTION" };
+    } else if (vectorCase.mutation === "doctype-prefix") caseXml = `<!DOCTYPE IE3N12>${xml}`;
+    else assert.equal(vectorCase.mutation, "none", `unknown frozen vector mutation: ${vectorCase.mutation}`);
+    const vectorResult = await validateOfficialIcs2Response(casePin, caseXml, caseCorrelation);
+    assert.deepEqual({ valid: vectorResult.valid, reasonCode: vectorResult.reasonCode },
+      vectorCase.expected.typescript, vectorCase.caseId);
+  }
 
   const changedCode = xml.replace("<code>RFI</code>", "<code>BAD</code>");
   assert.equal((await validateOfficialIcs2Response(pin, changedCode, correlation)).reasonCode,
