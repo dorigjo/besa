@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { fileURLToPath } from "node:url";
 import { analyzeSurveillance } from "./container-surveillance-summary.mjs";
+import { resolveLatestPublishedDigest } from "./container-image-resolver.mjs";
 
 const sbom = { bomFormat: "CycloneDX", components: [{ name: "synthetic" }] };
 const cleanReport = { SchemaVersion: 2, Results: [{ Target: "alpine", Vulnerabilities: [] }] };
@@ -70,6 +71,21 @@ const immutable = analyzeSurveillance({
 assert.equal(immutable.passed, true);
 assert.equal(immutable.publishedImageAvailable, true);
 
+const oldDigest = `sha256:${"a".repeat(64)}`;
+const currentDigest = `sha256:${"b".repeat(64)}`;
+assert.equal(resolveLatestPublishedDigest([
+  { name: currentDigest, created_at: "2026-12-11T00:00:00Z", metadata: { container: { tags: [] } } },
+  { name: oldDigest, created_at: "2026-12-10T00:00:00Z", metadata: { container: { tags: ["1.6.0"] } } },
+]), oldDigest, "a newer untagged digest must not replace the latest still-published image");
+assert.equal(resolveLatestPublishedDigest([
+  { name: oldDigest, created_at: "2026-12-10T00:00:00Z", metadata: { container: { tags: [] } } },
+]), undefined, "untagged historical versions are not published images");
+assert.throws(() => resolveLatestPublishedDigest([{ name: "latest", created_at: "2026-12-11T00:00:00Z",
+  metadata: { container: { tags: ["latest"] } } }]), /immutable sha256 digest/,
+"tagged records without immutable digests must fail closed");
+assert.throws(() => resolveLatestPublishedDigest([{ name: oldDigest, created_at: "invalid",
+  metadata: { container: { tags: ["1.6.0"] } } }]), /invalid container version record/);
+
 const workflowPath = fileURLToPath(new URL("../.github/workflows/container-security-surveillance.yml", import.meta.url));
 const workflowText = readFileSync(workflowPath, "utf8");
 const workflow = parse(workflowText);
@@ -78,6 +94,9 @@ assert.ok(workflow.on.workflow_dispatch, "manual workflow dispatch is required")
 assert.equal(workflow.permissions.packages, "read");
 assert.equal(workflow.permissions.issues, "write");
 const steps = workflow.jobs.scan.steps;
+const resolverStep = steps.find((step) => step.id === "resolve_published");
+assert.ok(resolverStep?.run?.includes("scripts/container-image-resolver.mjs"),
+  "workflow must use the tested immutable tagged-digest resolver");
 const trivySteps = steps.filter((step) => step.uses?.startsWith("aquasecurity/trivy-action@"));
 assert.equal(trivySteps.length, 4, "both images need an SBOM and vulnerability report");
 assert.ok(trivySteps.every((step) => step.uses === "aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8"));
@@ -92,4 +111,4 @@ assert.ok(steps.some((step) => step.name?.includes("Notify repository owner once
 assert.ok(!/\b(?:npm publish|docker push|gh pr merge|kubectl apply)\b/i.test(workflowText),
   "surveillance must not publish, merge, or deploy");
 
-process.stdout.write("Container surveillance tests passed (6 summary scenarios and workflow contract).\n");
+process.stdout.write("Container surveillance tests passed (6 summary scenarios, 4 digest-resolution scenarios, and workflow contract).\n");

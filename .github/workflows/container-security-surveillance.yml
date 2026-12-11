@@ -72,30 +72,7 @@ jobs:
             exit 1
           fi
 
-          digest=$(node --input-type=module -e '
-            import { readFileSync } from "node:fs";
-            const versions = JSON.parse(readFileSync(process.argv[1], "utf8"));
-            if (!Array.isArray(versions)) throw new Error("package versions response is not an array");
-            const immutable = versions.filter((version) => /^sha256:[0-9a-f]{64}$/.test(version.name ?? ""));
-            if (immutable.length === 0) {
-              console.log("NO_TAGGED_DIGEST");
-            } else {
-              immutable.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-              console.log(immutable[0].name);
-            }
-          ' "$response")
-          if [[ "$digest" == 'NO_TAGGED_DIGEST' ]]; then
-            echo 'available=false' >> "$GITHUB_OUTPUT"
-            echo 'The GHCR package has no immutable image digest to scan.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo 'The package API returned an invalid immutable image digest' >&2
-            exit 1
-          fi
-          echo 'available=true' >> "$GITHUB_OUTPUT"
-          echo "image=${image}@${digest}" >> "$GITHUB_OUTPUT"
-          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          node scripts/container-image-resolver.mjs "$response" "$GITHUB_OUTPUT"
 
       - name: Build current default-branch image
         id: build_current
