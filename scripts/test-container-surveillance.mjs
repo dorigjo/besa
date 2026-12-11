@@ -91,8 +91,11 @@ const workflowText = readFileSync(workflowPath, "utf8");
 const workflow = parse(workflowText);
 assert.equal(workflow.on.schedule[0].cron, "17 4 * * *", "daily schedule must include all weekdays and weekends");
 assert.ok(workflow.on.workflow_dispatch, "manual workflow dispatch is required");
-assert.equal(workflow.permissions.packages, "read");
-assert.equal(workflow.permissions.issues, "write");
+assert.equal(workflow.permissions, undefined, "token permissions must not be inherited globally");
+assert.equal(workflow.jobs.scan.permissions.contents, "read");
+assert.equal(workflow.jobs.scan.permissions.packages, "read");
+assert.equal(workflow.jobs.scan.permissions.issues, "write");
+assert.deepEqual(Object.keys(workflow.jobs.scan.permissions).sort(), ["contents", "issues", "packages"]);
 const steps = workflow.jobs.scan.steps;
 assert.equal(workflow.jobs.scan.if,
   "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
