@@ -1,3 +1,4 @@
 conformance/*.json text eol=lf
 conformance/fixtures/*.xml text eol=lf
 examples/commercial-verifier/schemas/**/*.xsd text eol=lf
+Dockerfile text eol=lf
