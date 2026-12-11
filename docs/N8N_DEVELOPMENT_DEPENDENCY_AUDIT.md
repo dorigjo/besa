@@ -156,3 +156,23 @@ does not make the CI dependency risk zero. No compatible, coverage-preserving
 remediation was verified in this recheck. Do not remove the n8n community
 lint preset, downgrade it, or add an override to make the audit green. Recheck
 when n8n publishes compatible parser, CSS parser, or Zod dependency updates.
+
+## Registry and Dependabot Recheck: 2026-12-12
+
+The authorized GitHub API reports open default-branch alerts #69
+(`GHSA-g3hv-75wg-m249`) and #72 (`GHSA-c859-jr93-m5j4`) against
+`n8n-nodes-besa/package-lock.json`. Both resolve to the nested
+`minimatch@10.2.6` above. GitHub lists first patched versions `11.0.1` and
+`11.0.8`, respectively; the actual parent dependency range is
+`^10.2.2`, so those patches are not semver-compatible with the parser pinned
+by the latest published community lint plugin.
+
+With TLS verification enabled and the host system CA enabled, the current
+registry still reports `@n8n/eslint-plugin-community-nodes@1.6.1` as latest,
+and `n8n-workflow@3.5.3` as the current workflow package. The minimatch 10.x
+registry line still ends at `10.2.6`; the separate `minimatch@11.0.10` already
+used by another dependency does not replace the nested 10.x copy. A fresh
+`npm audit --json --prefix n8n-nodes-besa` again reports 9 aggregate entries
+(4 high, 5 moderate, 0 critical; 6 unique advisories). No compatible,
+coverage-preserving update was identified; do not force the major replacement,
+add an override, or dismiss the two alerts.
