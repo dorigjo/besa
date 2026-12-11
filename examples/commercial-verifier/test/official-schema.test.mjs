@@ -288,6 +288,7 @@ test("official schema validation rejects DTDs, oversize XML and untrusted pins b
 test("XML complexity limits run before optional XSD loading for submissions and authority responses", async () => {
   const atDepthLimit = `<root>${"<n>".repeat(63)}x${"</n>".repeat(63)}</root>`;
   const deepXml = `<root>${"<n>".repeat(64)}x${"</n>".repeat(64)}</root>`;
+  const atNodeLimit = validMessage.replace("</carf:CARF_OECD>", `${"<n/>".repeat(9_991)}</carf:CARF_OECD>`);
   const manyNodesXml = `<root>${"<n/>".repeat(10_000)}</root>`;
   assert.equal((await validateOfficialRegulatoryPayload(pin, atDepthLimit)).reasonCode,
     "OFFICIAL_SCHEMA_PAYLOAD_INVALID", "exactly 64 nested elements pass preflight and reach XSD validation");
@@ -295,6 +296,8 @@ test("XML complexity limits run before optional XSD loading for submissions and 
     "OFFICIAL_SCHEMA_PAYLOAD_REJECTED");
   assert.equal((await validateOfficialRegulatoryPayload(pin, manyNodesXml)).reasonCode,
     "OFFICIAL_SCHEMA_PAYLOAD_REJECTED");
+  assert.equal((await validateOfficialRegulatoryPayload(pin, atNodeLimit)).reasonCode,
+    "OFFICIAL_SCHEMA_PAYLOAD_INVALID", "exactly 10,000 elements pass preflight and reach XSD validation");
 
   const ics2Pin = { schemaId: "ICS2_IE3R01_V2", version: "V2",
     sha256: ICS2_RESPONSE_SCHEMA_PINS.ICS2_IE3R01_V2.sha256 };
