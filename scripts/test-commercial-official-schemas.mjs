@@ -89,6 +89,6 @@ if (pythonXsd.stdout) process.stdout.write(pythonXsd.stdout);
 if (pythonXsd.stderr) process.stderr.write(pythonXsd.stderr);
 if (pythonXsd.error) throw pythonXsd.error;
 assert.equal(pythonXsd.status, 0, `independent Python XSD verifier exited ${pythonXsd.status}`);
-assert.match(`${pythonXsd.stdout}\n${pythonXsd.stderr}`, /Ran 9 tests[\s\S]*OK/u,
+assert.match(`${pythonXsd.stdout}\n${pythonXsd.stderr}`, /Ran 10 tests[\s\S]*OK/u,
   "Independent Python XSD test summary missing");
-console.log("INDEPENDENT PYTHON XSD GATE PASS: 9 tests; 0 skipped.");
+console.log("INDEPENDENT PYTHON XSD GATE PASS: 10 tests; 0 skipped.");

@@ -42,6 +42,13 @@ ICS2_FILES = {
     "stypes.xsd": "b8828a266edd10459f3e56228f665e85a38d79b2dd68a6884e410810ce6f8f91",
 }
 ICS2_BUNDLE = "405e014cec0ba219f0be66b181c05387107be760012b707553ad2afb35957c7e"
+ICS2_V3_FILES = {
+    "IE3N12.xsd": "596c180c412c4829c38da660222183d31bf4f9aab7c2b77e83833a0b66d6a962",
+    "ctypes.xsd": "88c6dcd0ae361bec5ad9545c25b963b7ac9345b6e7ffcee3d833715ecefb20bf",
+    "htypes.xsd": "8e26629680c8f548bac13a4d091a2b2ba2512a691ad693a3433c92694a440481",
+    "stypes.xsd": "7b2c3996f5d48a7f8c2ba61011c63994e3784384d271390979fa6725dbd97d8a",
+}
+ICS2_V3_BUNDLE = "9b4d05810a700d48bf88c912033ba07cc119cab8e852c004992bd33bf8b937fe"
 DAC7_FILES = {
     "DPIXML_v1.0.xsd": "b618b5ac35b5fd52da51ee3f3249b4ca0cb97e6e8707165253cbce0b617c8e08",
     "isodpitypes_v1.0.xsd": "188cf3ec0a7ff4e482851424b50802e6260514972e4f9c7fb5875c583f745b21",
@@ -215,6 +222,8 @@ class OfficialXsdIndependentTests(unittest.TestCase):
                 raise RuntimeError("operator-provisioned ICS2 schema directory is required")
             _verify_files(ICS2_ROOT, ICS2_FILES, ICS2_BUNDLE)
             cls.ics2 = _load_schema(ICS2_ROOT / "IE3F20.xsd")
+            _verify_files(ICS2_ROOT / "V3", ICS2_V3_FILES, ICS2_V3_BUNDLE)
+            cls.ics2_v3 = _load_schema(ICS2_ROOT / "V3" / "IE3N12.xsd")
             for label, root, files, bundle in (
                 ("DAC7", DAC7_ROOT, DAC7_FILES, DAC7_BUNDLE),
                 ("UPU", UPU_ROOT, UPU_FILES, UPU_BUNDLE),
@@ -255,6 +264,13 @@ class OfficialXsdIndependentTests(unittest.TestCase):
         with self.assertRaises(XMLSchemaValidationError):
             mutated = fixture.replace(b"<IE3F20 ", b"<WrongRoot ").replace(b"</IE3F20>", b"</WrongRoot>")
             _validate(self.ics2, mutated)
+
+    def test_ics2_pinned_synthetic_ie3n12_v3(self):
+        fixture = (ROOT / "conformance" / "fixtures" / "ics2-air-ie3n12-v320.xml").read_bytes()
+        _validate(self.ics2_v3, fixture)
+        with self.assertRaises(XMLSchemaValidationError):
+            _validate(self.ics2_v3, fixture.replace(b"urn:wco:datamodel:eu:ics2:3",
+                                                     b"urn:wco:datamodel:eu:ics2:2"))
 
     def test_slovak_dac7_official_sample_and_mutations(self):
         sample = DAC7_SAMPLE.read_bytes()
