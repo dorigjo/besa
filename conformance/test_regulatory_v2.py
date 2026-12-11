@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 import csv
+import hashlib
 import io
 import os
 from pathlib import Path
@@ -14,7 +15,8 @@ from datetime import datetime, timezone
 from verify_regulatory_v2 import (canonical_json, digest, evaluate, load, matches_privacy_reference_policy,
                                   parse_js_number, utc, valid_privacy_reference_policy,
                                   valid_regulatory_submission_envelope, verify_bundle as verify_external_bundle,
-                                  verify_ics2_ie3f20_structure)
+                                  verify_ics2_ie3f20_structure, verify_ics2_ie3n12_v320_structure,
+                                  ICS2_IE3N12_V3_PIN)
 from verify_emir_aar import PIN as EMIR_AAR_PIN, validate_emir_aar_payload
 
 
@@ -276,6 +278,44 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                          "SYNTHETIC-LRN-20")["reasonCode"], "ICS2_XML_REJECTED")
         self.assertEqual(verify_ics2_ie3f20_structure(" " * 1_048_577, pin,
                          "SYNTHETIC-LRN-20")["reasonCode"], "ICS2_XML_REJECTED")
+
+    def test_independent_ics2_ie3n12_v320_subset_matches_frozen_synthetic_fixture(self):
+        fixture_path = ROOT / "fixtures" / "ics2-air-ie3n12-v320.xml"
+        payload = fixture_path.read_text(encoding="utf-8")
+        vector = load(ROOT / "ics2-air-ie3n12-v320.json")
+        self.assertEqual(vector["vectorId"], "ICS2_IE3N12_V3_20_STRUCTURAL_SUBSET")
+        self.assertEqual(hashlib.sha256(fixture_path.read_bytes()).hexdigest(),
+                         vector["syntheticFixtureSha256"])
+        self.assertEqual(vector["schemaPin"], ICS2_IE3N12_V3_PIN)
+        expected = {"valid": True, "reasonCode": "ICS2_RESPONSE_V3_20_RULES_VALID"}
+        self.assertEqual(vector["expected"], expected)
+        self.assertEqual(verify_ics2_ie3n12_v320_structure(
+            payload, ICS2_IE3N12_V3_PIN, "SYNTH-FUNC-N12"), expected)
+        self.assertEqual(verify_ics2_ie3n12_v320_structure(
+            payload, {**ICS2_IE3N12_V3_PIN, "version": "V2"}, "SYNTH-FUNC-N12")["reasonCode"],
+            "ICS2_RESPONSE_SCHEMA_PIN_UNSUPPORTED")
+        self.assertEqual(verify_ics2_ie3n12_v320_structure(
+            payload.replace("urn:wco:datamodel:eu:ics2:3", "urn:wco:datamodel:eu:ics2:2"),
+            ICS2_IE3N12_V3_PIN, "SYNTH-FUNC-N12")["reasonCode"], "ICS2_RESPONSE_MESSAGE_MISMATCH")
+        self.assertEqual(verify_ics2_ie3n12_v320_structure(
+            payload, ICS2_IE3N12_V3_PIN, "SUBSTITUTED-FUNCTION")["reasonCode"],
+            "ICS2_RESPONSE_CORRELATION_MISMATCH")
+        self.assertEqual(verify_ics2_ie3n12_v320_structure(
+            payload.replace("<code>RFI</code>", "<code>BAD</code>"),
+            ICS2_IE3N12_V3_PIN, "SYNTH-FUNC-N12")["reasonCode"], "ICS2_RESPONSE_CODELIST_INVALID")
+        self.assertEqual(verify_ics2_ie3n12_v320_structure(
+            payload.replace("<type>N740</type>", "<type>N74</type>"),
+            ICS2_IE3N12_V3_PIN, "SYNTH-FUNC-N12")["reasonCode"], "ICS2_RESPONSE_V3_20_FIELD_INVALID")
+        self.assertEqual(verify_ics2_ie3n12_v320_structure(
+            payload.replace("<referralRequestReference>SYNTH-REF</referralRequestReference>",
+                            "<referralRequestReference>                 </referralRequestReference>"),
+            ICS2_IE3N12_V3_PIN, "SYNTH-FUNC-N12")["reasonCode"], "ICS2_RESPONSE_V3_20_FIELD_INVALID")
+        self.assertEqual(verify_ics2_ie3n12_v320_structure(
+            payload.replace("2026-12-11T00:00:00Z", "2026-02-31T00:00:00Z"),
+            ICS2_IE3N12_V3_PIN, "SYNTH-FUNC-N12")["reasonCode"], "ICS2_RESPONSE_V3_20_FIELD_INVALID")
+        self.assertEqual(verify_ics2_ie3n12_v320_structure(
+            "<!DOCTYPE IE3N12 [<!ENTITY x SYSTEM 'file:///not-a-real-secret'>]>" + payload,
+            ICS2_IE3N12_V3_PIN, "SYNTH-FUNC-N12")["reasonCode"], "ICS2_RESPONSE_PAYLOAD_REJECTED")
 
     @unittest.skipUnless(os.environ.get("BESA_EMIR_AAR_TEMPLATE_ROOT"),
                          "Provision the official ESMA AAR templates to run independent Python payload conformance")

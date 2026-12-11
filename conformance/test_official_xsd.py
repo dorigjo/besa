@@ -9,9 +9,11 @@ import os
 import unittest
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+from unittest.mock import patch
 
 import xmlschema
 from xmlschema import XMLResource
+from xmlschema.resources import xml_resource
 from xmlschema.validators.exceptions import XMLSchemaValidationError
 
 
@@ -140,7 +142,8 @@ def _safe_resource(payload):
 
 def _load_schema(path, uri_mapper=None):
     resource = XMLResource(str(path), allow="sandbox", defuse="always", timeout=2, uri_mapper=uri_mapper)
-    return xmlschema.XMLSchema(resource, use_fallback=False, timeout=2)
+    return xmlschema.XMLSchema(resource, use_fallback=False, timeout=2, allow="sandbox",
+                               defuse="always", uri_mapper=uri_mapper)
 
 
 def _validate(schema, payload):
@@ -177,13 +180,21 @@ class OfficialXsdIndependentTests(unittest.TestCase):
     def setUpClass(cls):
         if xmlschema.__version__ != "4.3.2":
             raise RuntimeError(f"qualified xmlschema 4.3.2 required, got {xmlschema.__version__}")
-        _verify_files(CARF_ROOT, CARF_FILES, CARF_BUNDLE)
-        cls.carf = _load_schema(CARF_ROOT / "carf.xsd")
-        cls.eudr = {key: _eudr_schema(*key) for key in EUDR_BUNDLES}
-        if not str(ICS2_ROOT) or not ICS2_ROOT.is_dir():
-            raise RuntimeError("operator-provisioned ICS2 schema directory is required")
-        _verify_files(ICS2_ROOT, ICS2_FILES, ICS2_BUNDLE)
-        cls.ics2 = _load_schema(ICS2_ROOT / "IE3F20.xsd")
+        original_urlopen = xml_resource.urlopen
+
+        def reject_remote_schema(uri, *args, **kwargs):
+            if urlsplit(str(uri)).scheme in {"http", "https", "ftp", "ftps"}:
+                raise AssertionError(f"network schema fetch forbidden in offline verifier: {uri}")
+            return original_urlopen(uri, *args, **kwargs)
+
+        with patch.object(xml_resource, "urlopen", side_effect=reject_remote_schema):
+            _verify_files(CARF_ROOT, CARF_FILES, CARF_BUNDLE)
+            cls.carf = _load_schema(CARF_ROOT / "carf.xsd")
+            cls.eudr = {key: _eudr_schema(*key) for key in EUDR_BUNDLES}
+            if not str(ICS2_ROOT) or not ICS2_ROOT.is_dir():
+                raise RuntimeError("operator-provisioned ICS2 schema directory is required")
+            _verify_files(ICS2_ROOT, ICS2_FILES, ICS2_BUNDLE)
+            cls.ics2 = _load_schema(ICS2_ROOT / "IE3F20.xsd")
 
     def test_carf_positive_and_schema_mutations(self):
         _validate(self.carf, CARF_XML)

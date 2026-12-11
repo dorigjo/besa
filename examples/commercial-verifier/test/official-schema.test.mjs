@@ -20,6 +20,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const schemaDirectory = resolve(root, "examples/commercial-verifier/schemas/carf-dac8-2025-2263");
 const ics2Vector = JSON.parse(await readFile(resolve(root, "conformance/ics2-air-ie3f20.json"), "utf8"));
 const ics2F20 = await readFile(resolve(root, "conformance/fixtures/ics2-air-ie3f20.xml"), "utf8");
+const ics2N12V320 = await readFile(resolve(root, "conformance/fixtures/ics2-air-ie3n12-v320.xml"), "utf8");
 const ics2SchemaSkip = process.env.BESA_ICS2_SCHEMA_ROOT ? false
   : "Provision the BMF ICS2 IE3F20 XSD locally; the schema files are not redistributed by this repository.";
 const dac7SchemaSkip = process.env.BESA_DAC7_SCHEMA_ROOT && process.env.BESA_DAC7_SAMPLE_PATH ? false
@@ -386,29 +387,28 @@ test("ICS2 V2 response schemas validate and correlate without asserting authorit
   assert.equal(consultation.authorityAcceptance, "NOT_ESTABLISHED");
 });
 
-test("ICS2 IE3N12 V3 validates the pinned XSD, CL768 values, correlation, and conservative DNL handling",
+test("ICS2 IE3N12 V3 validates the pinned XSD, v3.20 subset, correlation, and conservative DNL handling",
   { skip: ics2SchemaSkip }, async () => {
   const schema = ICS2_RESPONSE_SCHEMA_PINS.ICS2_IE3N12_V3;
   const pin = { schemaId: schema.schemaId, version: schema.version, sha256: schema.sha256 };
   const correlation = { functionalReference: "SYNTH-FUNC-N12" };
-  const xml = `<IE3N12 xmlns="urn:wco:datamodel:eu:ics2:3"><functionalReference>SYNTH-FUNC-N12</functionalReference>` +
-    `<documentIssueDate><DateTime>2026-12-11T00:00:00Z</DateTime></documentIssueDate><preLoadingRiskAssessmentStatus>` +
-    `<receptacle><receptacleIdentificationNumber>SYNTH-RECEPTACLE</receptacleIdentificationNumber></receptacle>` +
-    `<houseConsignmentStatusInformation><transportDocumentHouseLevel><documentNumber>SYNTH-HOUSE-AWB</documentNumber>` +
-    `<type>N740</type></transportDocumentHouseLevel><houseConsignmentStatus><code>DNL</code></houseConsignmentStatus>` +
-    `</houseConsignmentStatusInformation></preLoadingRiskAssessmentStatus></IE3N12>`;
+  const xml = ics2N12V320;
   const result = await validateOfficialIcs2Response(pin, xml, correlation);
   assert.equal(result.valid, true, result.reasonCode);
-  assert.deepEqual(result.reportedRiskAssessmentStatusCodes, ["DNL"]);
-  assert.equal(result.reportedDoNotLoad, true);
-  assert.equal(result.requiresOperatorStop, true);
+  assert.deepEqual(result.reportedRiskAssessmentStatusCodes, ["RFI"]);
+  assert.equal(result.reportedDoNotLoad, false);
+  assert.equal(result.requiresOperatorStop, false);
   assert.equal(result.dataDictionaryRuleSet, "BMF_ICS2_IE3N12_V3_20_BOUNDED_SUBSET");
   assert.equal(result.customsDecision, "NOT_AUTHENTICATED");
   assert.equal(result.authorityAcceptance, "NOT_ESTABLISHED");
 
-  const changedCode = xml.replace("<code>DNL</code>", "<code>BAD</code>");
+  const changedCode = xml.replace("<code>RFI</code>", "<code>BAD</code>");
   assert.equal((await validateOfficialIcs2Response(pin, changedCode, correlation)).reasonCode,
     "ICS2_RESPONSE_CODELIST_INVALID");
+  assert.equal((await validateOfficialIcs2Response(pin,
+    xml.replace("<type>N740</type>", "<type>N74</type>"), correlation)).valid, false);
+  assert.equal((await validateOfficialIcs2Response(pin,
+    xml.replace("SYNTH-REF", "R".repeat(18)), correlation)).valid, false);
   assert.equal((await validateOfficialIcs2Response(pin, xml, { functionalReference: "OTHER" })).reasonCode,
     "ICS2_RESPONSE_CORRELATION_MISMATCH");
   assert.equal((await validateOfficialIcs2Response(pin, xml, correlation, new Date("2025-05-05T23:59:59Z"))).reasonCode,

@@ -1,0 +1,36 @@
+{
+  "vectorId": "ICS2_IE3N12_V3_20_STRUCTURAL_SUBSET",
+  "profileId": "ICS2_AIR",
+  "messageType": "IE3N12",
+  "source": "https://www.bmf.gv.at/themen/zoll/ACCS/ics2-import-control-system/ICS2-Spezifikationen.html",
+  "dataDictionaryArchiveSha256": "9deeceb8a7825ee2e565821b5a851e2526b4ae8aeea2d049f2b66786bb0f5338",
+  "messageWorkbookSha256": "0eef1fe5c9fb911255145512df2edce236d3e15bacf3e42cf05b30419bdb4117",
+  "schemaPin": {
+    "schemaId": "ICS2_IE3N12_V3",
+    "version": "V3",
+    "sha256": "9b4d05810a700d48bf88c912033ba07cc119cab8e852c004992bd33bf8b937fe"
+  },
+  "syntheticFixture": "fixtures/ics2-air-ie3n12-v320.xml",
+  "syntheticFixtureSha256": "5d70d4cdaa392c6fe72667c527d934a49e214388de6f5a3607af4de061124740",
+  "expected": {
+    "valid": true,
+    "reasonCode": "ICS2_RESPONSE_V3_20_RULES_VALID"
+  },
+  "checks": [
+    "receiver_schema_pin",
+    "V3_namespace_and_IE3N12_root",
+    "functional_reference_binding_and_length",
+    "UTC_issue_date_format_and_calendar_validity",
+    "v3_20_cardinalities_and_selected_field_lengths",
+    "per_status_referral_reference_placement_and_cardinality",
+    "pinned_CL768_values",
+    "bounded_DTD_free_XML"
+  ],
+  "notEstablished": [
+    "full_v3_20_data_dictionary_conformance",
+    "official_XSD_validation_by_this_Python_vector",
+    "AS4_transport_or_sender_authenticity",
+    "customs_authority_acceptance_or_clearance",
+    "legal_applicability_or_compliance"
+  ]
+}

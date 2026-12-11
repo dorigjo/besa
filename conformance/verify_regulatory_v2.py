@@ -273,6 +273,13 @@ ICS2_IE3F20_PIN = {
     "sha256": "405e014cec0ba219f0be66b181c05387107be760012b707553ad2afb35957c7e",
 }
 ICS2_NAMESPACE = "urn:wco:datamodel:eu:ics2:2"
+ICS2_IE3N12_V3_NAMESPACE = "urn:wco:datamodel:eu:ics2:3"
+ICS2_IE3N12_V3_PIN = {
+    "schemaId": "ICS2_IE3N12_V3",
+    "version": "V3",
+    "sha256": "9b4d05810a700d48bf88c912033ba07cc119cab8e852c004992bd33bf8b937fe",
+}
+ICS2_CL768_V3_20 = frozenset(("ASC", "RFI", "RFS", "AMD", "ONG", "DNL"))
 
 
 def verify_ics2_ie3f20_structure(payload, receiver_pin, expected_lrn):
@@ -306,6 +313,80 @@ def verify_ics2_ie3f20_structure(payload, receiver_pin, expected_lrn):
     except (InvalidOperation, ValueError):
         return {"valid": False, "reasonCode": "ICS2_MASS_INVALID"}
     return {"valid": True, "reasonCode": "ICS2_STRUCTURAL_SUBSET_VALID"}
+
+
+def verify_ics2_ie3n12_v320_structure(payload, receiver_pin, expected_functional_reference):
+    """Independent XML check for the documented IE3N12 v3.20 subset, not full XSD validation."""
+    if not isinstance(payload, str) or receiver_pin != ICS2_IE3N12_V3_PIN or \
+            not isinstance(expected_functional_reference, str) or \
+            not re.fullmatch(r"[A-Za-z0-9._/-]{1,35}", expected_functional_reference):
+        return {"valid": False, "reasonCode": "ICS2_RESPONSE_SCHEMA_PIN_UNSUPPORTED"}
+    try:
+        raw = payload.encode("utf-8", errors="strict")
+    except UnicodeEncodeError:
+        return {"valid": False, "reasonCode": "ICS2_RESPONSE_PAYLOAD_REJECTED"}
+    if not raw or len(raw) > 1_048_576 or re.search(br"<!\s*(DOCTYPE|ENTITY)", raw, re.IGNORECASE):
+        return {"valid": False, "reasonCode": "ICS2_RESPONSE_PAYLOAD_REJECTED"}
+    try:
+        root = ElementTree.fromstring(raw)
+    except (ElementTree.ParseError, RecursionError, ValueError):
+        return {"valid": False, "reasonCode": "ICS2_RESPONSE_PAYLOAD_REJECTED"}
+    ns = f"{{{ICS2_IE3N12_V3_NAMESPACE}}}"
+    if root.tag != f"{ns}IE3N12":
+        return {"valid": False, "reasonCode": "ICS2_RESPONSE_MESSAGE_MISMATCH"}
+
+    def children(parent, name):
+        return parent.findall(f"{ns}{name}")
+
+    def field(parent, name, maximum, minimum=1):
+        values = children(parent, name)
+        value = (values[0].text or "").strip() if len(values) == 1 else ""
+        return len(values) == 1 and minimum <= len(value) <= maximum
+
+    if not field(root, "functionalReference", 35):
+        return {"valid": False, "reasonCode": "ICS2_RESPONSE_V3_20_FIELD_INVALID"}
+    functional = (children(root, "functionalReference")[0].text or "").strip()
+    if functional != expected_functional_reference:
+        return {"valid": False, "reasonCode": "ICS2_RESPONSE_CORRELATION_MISMATCH"}
+
+    issue_dates = children(root, "documentIssueDate")
+    date_values = children(issue_dates[0], "DateTime") if len(issue_dates) == 1 else []
+    issue_date = (date_values[0].text or "").strip() if len(date_values) == 1 else ""
+    try:
+        parsed_date = datetime.strptime(issue_date, "%Y-%m-%dT%H:%M:%SZ")
+        date_valid = parsed_date.strftime("%Y-%m-%dT%H:%M:%SZ") == issue_date
+    except ValueError:
+        date_valid = False
+    if not date_valid:
+        return {"valid": False, "reasonCode": "ICS2_RESPONSE_V3_20_FIELD_INVALID"}
+
+    risk_statuses = children(root, "preLoadingRiskAssessmentStatus")
+    if not 1 <= len(risk_statuses) <= 999:
+        return {"valid": False, "reasonCode": "ICS2_RESPONSE_V3_20_CARDINALITY_INVALID"}
+    for risk in risk_statuses:
+        receptacles = children(risk, "receptacle")
+        if len(receptacles) != 1 or not field(receptacles[0], "receptacleIdentificationNumber", 35):
+            return {"valid": False, "reasonCode": "ICS2_RESPONSE_V3_20_FIELD_INVALID"}
+        information = children(risk, "houseConsignmentStatusInformation")
+        if len(information) > 999:
+            return {"valid": False, "reasonCode": "ICS2_RESPONSE_V3_20_CARDINALITY_INVALID"}
+        for item in information:
+            documents = children(item, "transportDocumentHouseLevel")
+            statuses = children(item, "houseConsignmentStatus")
+            if len(documents) != 1 or not 1 <= len(statuses) <= 9:
+                return {"valid": False, "reasonCode": "ICS2_RESPONSE_V3_20_CARDINALITY_INVALID"}
+            if not field(documents[0], "documentNumber", 70) or not field(documents[0], "type", 4, 4):
+                return {"valid": False, "reasonCode": "ICS2_RESPONSE_V3_20_FIELD_INVALID"}
+            if children(item, "referralRequestReference"):
+                return {"valid": False, "reasonCode": "ICS2_RESPONSE_V3_20_FIELD_INVALID"}
+            for status in statuses:
+                codes = children(status, "code")
+                if len(codes) != 1 or (codes[0].text or "").strip() not in ICS2_CL768_V3_20:
+                    return {"valid": False, "reasonCode": "ICS2_RESPONSE_CODELIST_INVALID"}
+                referrals = children(status, "referralRequestReference")
+                if len(referrals) > 1 or any(not 1 <= len((ref.text or "").strip()) <= 17 for ref in referrals):
+                    return {"valid": False, "reasonCode": "ICS2_RESPONSE_V3_20_FIELD_INVALID"}
+    return {"valid": True, "reasonCode": "ICS2_RESPONSE_V3_20_RULES_VALID"}
 
 
 def valid_regulatory_submission_envelope(value):
