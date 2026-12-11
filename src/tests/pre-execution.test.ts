@@ -50,13 +50,16 @@ const BEFORE = "2026-10-03T11:00:00.000Z";
 const EXPIRY = "2026-10-03T12:05:00.000Z";
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-function fixture() {
+function fixture(now = NOW) {
+  const before = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
+  const expiresAt = new Date(now.getTime() + 5 * 60 * 1000).toISOString();
+  const authorityExpiresAt = new Date(now.getTime() + 60 * 60 * 1000).toISOString();
   const issuer = generateKeyPair();
   const normalizer = generateKeyPair();
   const recorder = generateKeyPair();
-  const trust = addTrustAnchor(addTrustAnchor(emptyTrustStore(), issuer.publicKeyDer, BEFORE),
-    recorder.publicKeyDer, BEFORE);
-  const authorityTrust = addTrustAnchor(emptyTrustStore(), normalizer.publicKeyDer, BEFORE);
+  const trust = addTrustAnchor(addTrustAnchor(emptyTrustStore(), issuer.publicKeyDer, before),
+    recorder.publicKeyDer, before);
+  const authorityTrust = addTrustAnchor(emptyTrustStore(), normalizer.publicKeyDer, before);
   const policy: ActionPolicyV1 = {
     version: 1, policyId: "release-v1", delegationRequired: false,
     rules: [{ ruleId: "release", principals: ["principal:platform"], agents: ["agent:release"],
@@ -69,22 +72,22 @@ function fixture() {
     audience: "https://mcp.example", principalId: "principal:platform", agentId: "agent:release",
     tools: ["deployment.release"], operations: ["delete", "deploy"],
     resources: ["database:production", "environment:staging"], scopes: ["deployment:write"],
-    constraints: { exact: {}, maximums: {} }, notBefore: BEFORE,
-    expiresAt: "2026-10-03T13:00:00.000Z", assertionDigest: hashAuthorityAssertion("sensitive-bearer-credential"),
+    constraints: { exact: {}, maximums: {} }, notBefore: before,
+    expiresAt: authorityExpiresAt, assertionDigest: hashAuthorityAssertion("sensitive-bearer-credential"),
     delegationChainHash: null,
   };
   const signAuthority = (changes: Partial<ExternalAuthorityClaimsV1> = {}): ExternalAuthorityV1 =>
     createExternalAuthority({ ...claims, ...changes },
-      { id: "normalizer:enterprise", keyPair: normalizer, issuedAt: BEFORE });
+      { id: "normalizer:enterprise", keyPair: normalizer, issuedAt: before });
   const parameters = { commit: "abc123", environment: "staging" };
   const context = { channel: "ci", workflow: "release" };
   const input: PreExecutionAdmissionInput = {
     request: { requestVersion: 1, parameters, context, audience: claims.audience,
-      requestedAt: NOW.toISOString(), policy: { id: policy.policyId, version: 1, hash: hashActionPolicy(policy) },
+      requestedAt: now.toISOString(), policy: { id: policy.policyId, version: 1, hash: hashActionPolicy(policy) },
       action: { artifactVersion: 1, principalId: claims.principalId, agentId: claims.agentId,
         authority: claims.issuer, tool: "deployment.release", operation: "deploy", resource: "environment:staging",
         requestHash: hashRequest(parameters), scopes: ["deployment:write"], constraints: copy(parameters),
-        expiresAt: EXPIRY, nonce: "admission_0123456789abcdef", riskClass: "high", contextHash: hashRequest(context) } },
+        expiresAt, nonce: "admission_0123456789abcdef", riskClass: "high", contextHash: hashRequest(context) } },
     authority: signAuthority(),
   };
   const admissionConfig: PreExecutionAdmissionConfig = {
@@ -96,11 +99,11 @@ function fixture() {
   const runtime: PreExecutionRuntimeConfig = {
     ...admissionConfig, replayStore: new InMemoryReplayStore(), evidenceKeyPair: recorder,
     evidenceSink: { async append(record) { records.push(record); } },
-    recorderId: "besa:recorder", executorId: "tool:deploy", clock: () => new Date(NOW),
-    resolveAdmission: (request) => admitPreExecution(request, admissionConfig, NOW),
+    recorderId: "besa:recorder", executorId: "tool:deploy", clock: () => new Date(now),
+    resolveAdmission: (request) => admitPreExecution(request, admissionConfig, now),
     admissionSink: { async append(receipt) { receipts.push(receipt); } },
   };
-  return { input, claims, issuer, normalizer, recorder, policy, admissionConfig, runtime,
+  return { input, claims, issuer, normalizer, recorder, policy, admissionConfig, runtime, now, before, expiresAt,
     signAuthority, receipts, records };
 }
 
@@ -163,6 +166,25 @@ test("admission is signed and persisted before execution; independent evidence v
   assert.equal(verifyPreExecutionAdmission(result.receipt, f.input, f.admissionConfig, later).authorized, false);
   assert.equal(verifyPreExecutionAdmission(result.receipt, f.input, f.admissionConfig, later, "audit").valid, true);
   assert.equal(verifyPreExecutionAdmission(result.receipt, f.input, f.admissionConfig, later, "audit").authorized, false);
+});
+
+test("receiver max action lifetime is enforced at issuance and independently during verification", () => {
+  const f = fixture();
+  const bounded = { ...f.admissionConfig, maxActionLifetimeMs: 120_000 };
+  assert.equal(admitPreExecution(f.input, bounded, NOW).reasonCode,
+    "ADMISSION_ACTION_LIFETIME_EXCEEDS_POLICY");
+
+  const shortInput = copy(f.input);
+  shortInput.request.action.expiresAt = new Date(NOW.getTime() + 120_000).toISOString();
+  const receipt = admitPreExecution(shortInput, bounded, NOW);
+  assert.equal(receipt.decision, "allow");
+  assert.equal(verifyPreExecutionAdmission(receipt, shortInput, bounded, NOW).authorized, true);
+
+  const previouslyIssued = admitPreExecution(f.input, f.admissionConfig, NOW);
+  assert.equal(verifyPreExecutionAdmission(previouslyIssued, f.input, bounded, NOW).reasonCode,
+    "ADMISSION_ACTION_LIFETIME_EXCEEDS_POLICY");
+  assert.equal(admitPreExecution(f.input, { ...f.admissionConfig, maxActionLifetimeMs: 0 }, NOW).reasonCode,
+    "ADMISSION_MAX_ACTION_LIFETIME_INVALID");
 });
 
 test("receiver classification rejects approval-required actions before admission or execution", async () => {
@@ -1471,11 +1493,14 @@ test("EUDR admission binds the V4 operator access identifier to a receiver-pinne
   const regulatoryPolicy = { ...a.baseConfig.regulatoryPolicy, profiles: [{ profileId: "eudr-receiver",
     framework: "EUDR" as const, jurisdiction: "EU", entityCategory: "large-medium-operator", controlIds: [controlId] }],
     rules: a.baseConfig.regulatoryPolicy.rules.map((rule) => ({ ...rule, controlId })) };
-  const actionType = `${a.input.request.action.tool}.${a.input.request.action.operation}`;
+  const actionType = "eudr.dds.submit";
+  const eudrPin = { schemaId: "EUDR_DDS_V4_ACCEPTANCE", version: "V4",
+    sha256: "33c74e21a0eacfe0fe442333b3f5199620a73c6ce3ae206348a57769ef33c888" } as const;
   const receiverProfiles = { EUDR: { entityReference: "operator:legal-entity", destination: a.input.request.audience,
     jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"], actionTypes: [actionType],
-    operatorAccessBinding: { operatorAccessIdentifier, principalId } } };
+    operatorAccessBinding: { operatorAccessIdentifier, principalId }, officialPayloadSchema: eudrPin } };
   const envelope = { version: 2, profileId: "EUDR", schemaVersion: "v1", actionType,
+    payloadValidation: { kind: "schema" as const, pin: eudrPin },
     entityReference: "operator:legal-entity", destination: a.input.request.audience, reportingPeriod: null,
     payloadDigest: hashRequest(payload), authorizationReference: "authorization:eudr-fixture",
     evidenceReferences: ["evidence:eudr-fixture"], attributes: {
@@ -1486,7 +1511,8 @@ test("EUDR admission binds the V4 operator access identifier to a receiver-pinne
   let calls = 0;
   const run = withRegulatorySubmissionAdmission({ ...a.baseConfig, regulatoryPolicy }, receiverProfiles,
     () => { calls++; return "executed"; });
-  const input = { ...a.input, request: { ...a.input.request, parameters: {
+  const input = { ...a.input, request: { ...a.input.request,
+    action: { ...a.input.request.action, tool: "eudr.dds", operation: "submit" }, parameters: {
     ...a.input.request.parameters, submissionPayload: payload, besaRegulatorySubmissionV2: envelope,
   } } };
   const changedIdentifier = structuredClone(input);
@@ -1498,7 +1524,8 @@ test("EUDR admission binds the V4 operator access identifier to a receiver-pinne
   assert.equal(calls, 0);
   const noIdentityContext = withRegulatorySubmissionAdmission({ ...a.baseConfig, regulatoryPolicy }, {
     EUDR: { entityReference: "operator:legal-entity", destination: a.input.request.audience,
-      jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"], actionTypes: [actionType] },
+      jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"], actionTypes: [actionType],
+      officialPayloadSchema: eudrPin },
   }, () => "unreachable");
   await assert.rejects(noIdentityContext(input as never), /REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED/);
 });
@@ -1547,6 +1574,177 @@ test("regulatory submission gate binds the declared digest to the actual handler
   } } } as never),
     /REGULATORY_SUBMISSION_PAYLOAD_INVALID/);
   assert.equal(calls, 0);
+});
+
+test("FDA prior-notice timing denial prevents the protected handler from running", async () => {
+  const a = approvalAdmissionFixture();
+  const controlId = "FDA-21CFR-1-279";
+  const regulatoryPolicy = { ...a.baseConfig.regulatoryPolicy,
+    profiles: [{ profileId: "fda-receiver", framework: "FDA_PRIOR_NOTICE" as const,
+      jurisdiction: "US", entityCategory: "prior-notice-submitter", controlIds: [controlId] }],
+    rules: a.baseConfig.regulatoryPolicy.rules.map((rule) => ({ ...rule, controlId })) };
+  const actionType = `${a.input.request.action.tool}.${a.input.request.action.operation}`;
+  const payload = { synthetic: true };
+  const receiverProfiles = { FDA_PRIOR_NOTICE: { entityReference: "submitter:receiver",
+    destination: a.input.request.audience, jurisdiction: "US", payloadParameter: "submissionPayload",
+    schemaVersions: ["v1"], actionTypes: [actionType], submissionMethod: "ACE" as const } };
+  const envelope = { version: 2, profileId: "FDA_PRIOR_NOTICE", schemaVersion: "v1", actionType,
+    entityReference: "submitter:receiver", destination: a.input.request.audience, reportingPeriod: null,
+    payloadDigest: hashRequest(payload), authorizationReference: "authorization:fda-fixture",
+    evidenceReferences: ["evidence:fda-fixture"], attributes: {
+      submitterReference: "submitter:receiver", shipmentReference: "shipment:synthetic",
+      submissionMethod: "ACE", arrivalMode: "AIR",
+      arrivalAt: new Date(NOW.getTime() + 60 * 60 * 1000).toISOString(),
+    } };
+  let protectedCalls = 0;
+  const run = withRegulatorySubmissionAdmission({ ...a.baseConfig, regulatoryPolicy }, receiverProfiles,
+    () => { protectedCalls++; return "executed"; });
+  const input = { ...a.input, request: { ...a.input.request, parameters: {
+    ...a.input.request.parameters, submissionPayload: payload, besaRegulatorySubmissionV2: envelope,
+  } } };
+  await assert.rejects(run(input as never), /FDA_PRIOR_NOTICE_MINIMUM_NOTICE_NOT_MET/);
+  const substitutedMethod = structuredClone(input);
+  substitutedMethod.request.parameters.besaRegulatorySubmissionV2.attributes.submissionMethod = "PNSI";
+  await assert.rejects(run(substitutedMethod as never), /FDA_PRIOR_NOTICE_METHOD_NOT_ACCEPTED/);
+  assert.equal(protectedCalls, 0);
+});
+
+test("FDA prior-notice timing is rechecked at the protected handler after admission delay", async () => {
+  const fdaNow = new Date("2026-12-11T12:00:00.000Z");
+  const f = fixture(fdaNow);
+  const controlId = "FDA-21CFR-1-279";
+  const actionType = `${f.input.request.action.tool}.${f.input.request.action.operation}`;
+  const audience = f.input.request.audience;
+  const payload = { synthetic: true, shipment: "shipment:timing-boundary" };
+  const submission = {
+    version: 2,
+    profileId: "FDA_PRIOR_NOTICE",
+    schemaVersion: "v1",
+    actionType,
+    entityReference: "submitter:receiver",
+    destination: audience,
+    reportingPeriod: null,
+    payloadDigest: hashRequest(payload),
+    authorizationReference: "authorization:fda-timing-fixture",
+    evidenceReferences: ["evidence:fda-timing-fixture"],
+    attributes: {
+      submitterReference: "submitter:receiver",
+      shipmentReference: "shipment:timing-boundary",
+      submissionMethod: "ACE",
+      arrivalMode: "AIR",
+      arrivalAt: new Date(f.now.getTime() + 4 * 60 * 60 * 1000 + 30_000).toISOString(),
+    },
+  };
+  const parameters = { ...f.input.request.parameters, submissionPayload: payload,
+    besaRegulatorySubmissionV2: submission };
+  const request = { ...f.input.request, parameters, action: { ...f.input.request.action,
+    requestHash: hashRequest(parameters) } };
+  const regulatoryPolicy: RegulatoryPolicyBundleV2 = {
+    version: 2,
+    policyId: "fda-prior-notice-policy",
+    effectiveFrom: f.before,
+    expiresAt: null,
+    profiles: [{ profileId: "fda-receiver", framework: "FDA_PRIOR_NOTICE", jurisdiction: "US",
+      entityCategory: "prior-notice-submitter", controlIds: [controlId] }],
+    rules: [{ ruleId: "fda-submit", controlId, tools: [request.action.tool],
+      operations: [request.action.operation], resources: [request.action.resource], outcome: "ALLOW",
+      required: true, approvalRoles: [], minApprovers: 0, separationFromAgent: false }],
+  };
+  const config = {
+    ...f.runtime,
+    regulatoryPolicy,
+    regulatoryTrustStore: f.admissionConfig.trustStore,
+    regulatoryTenantId: "tenant:fda",
+    regulatoryIssuerId: "regulatory:receiver",
+    regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer),
+    trustedApprovers: [],
+  };
+  const bound = bindRegulatoryPolicyToRequest({ ...f.input, request }, config);
+  const evaluation = evaluateRegulatoryPolicyV2(bound.request.action, regulatoryPolicy, f.now);
+  const regulatoryEvidence = createRegulatoryEvidenceV2({
+    requestDigest: hashPreExecutionRequest(bound.request),
+    evaluation,
+    approvalDigests: [],
+    tenantId: config.regulatoryTenantId,
+    audience,
+    issuedAt: f.now.toISOString(),
+    executorId: f.runtime.executorId,
+    validUntil: f.expiresAt,
+    issuerId: config.regulatoryIssuerId,
+  }, f.issuer);
+  const input = { ...bound, regulatoryEvidence, approvals: [] };
+  const receiverProfiles = { FDA_PRIOR_NOTICE: { entityReference: "submitter:receiver", destination: audience,
+    jurisdiction: "US", payloadParameter: "submissionPayload", schemaVersions: ["v1"], actionTypes: [actionType],
+    submissionMethod: "ACE" as const } };
+  let now = new Date(f.now);
+  let protectedCalls = 0;
+  const run = withRegulatorySubmissionAdmission({ ...config, clock: () => new Date(now),
+    async resolveAdmission(admissionInput) {
+      const receipt = admitPreExecution(admissionInput, f.admissionConfig, f.now);
+      now = new Date(f.now.getTime() + 60_000);
+      return receipt;
+    },
+  }, receiverProfiles, () => { protectedCalls++; return "executed"; });
+
+  await assert.rejects(run(input), (error: unknown) =>
+    error instanceof BesaAdmissionError && error.reasonCode === "FDA_PRIOR_NOTICE_MINIMUM_NOTICE_NOT_MET");
+  assert.equal(protectedCalls, 0);
+});
+
+test("receiver-pinned official payload validation runs before admission and fails closed", async () => {
+  const a = approvalAdmissionFixture();
+  const payload = { synthetic: true, report: "schema-bound-fixture" };
+  const actionType = `${a.input.request.action.tool}.${a.input.request.action.operation}`;
+  const policy = { ...a.baseConfig.regulatoryPolicy, profiles: [{ profileId: "carf-receiver",
+    framework: "CARF_DAC8" as const, jurisdiction: "EU", entityCategory: "reporting-entity",
+    controlIds: ["CARF-DAC8-2023-2226-ART8AD"] }] };
+  const receiverProfiles = { CARF_DAC8: { entityReference: "entity:reporter", destination: a.input.request.audience,
+    jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"],
+    actionTypes: [actionType, "carf.report.submit"],
+    officialPayloadSchema: { schemaId: "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3" as const, version: "1.3",
+      sha256: "a6c22af18d72dc94244cbe7941b30bb7bd0fa3976e832e774f710ec3ba47215c" },
+    officialPayloadBindings: { transmittingCountry: "DE", receivingCountry: "FR", reportingPeriod: "2026-12-31" },
+  } };
+  const submission = { version: 2, profileId: "CARF_DAC8", schemaVersion: "v1", actionType,
+    entityReference: "entity:reporter", destination: a.input.request.audience, reportingPeriod: "2026",
+    payloadDigest: hashRequest(payload), authorizationReference: "authorization:synthetic-carf",
+    evidenceReferences: ["evidence:synthetic-carf"], payloadValidation: { kind: "schema" as const,
+      pin: receiverProfiles.CARF_DAC8.officialPayloadSchema }, attributes: { reportingEntityReference: "entity:reporter",
+      jurisdiction: "EU", reportingPeriod: "2026", reportDigest: "a".repeat(64) } };
+  const input = { ...a.input, request: { ...a.input.request, parameters: {
+    ...a.input.request.parameters, submissionPayload: payload, besaRegulatorySubmissionV2: submission,
+  } } };
+  let protectedCalls = 0;
+  const handler = () => { protectedCalls++; return "executed"; };
+  const run = (validatePayload?: NonNullable<Parameters<typeof withRegulatorySubmissionAdmission>[3]>["validatePayload"]) =>
+    withRegulatorySubmissionAdmission({ ...a.baseConfig, regulatoryPolicy: policy }, receiverProfiles, handler,
+      validatePayload ? { validatePayload } : undefined);
+
+  await assert.rejects(run()(input as never), /REGULATORY_OFFICIAL_PAYLOAD_VALIDATOR_UNAVAILABLE/);
+  await assert.rejects(run(async (validation, actual, actualAction, at, receiver, submitted) => {
+    assert.equal(validation.kind, "schema");
+    assert.equal(validation.pin.schemaId, "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3");
+    assert.deepEqual(actual, payload);
+    assert.equal(actualAction, actionType);
+    assert.ok(at instanceof Date);
+    assert.equal(receiver?.entityReference, "entity:reporter");
+    assert.equal(submitted?.profileId, "CARF_DAC8");
+    return { valid: false };
+  })(input as never), /REGULATORY_OFFICIAL_PAYLOAD_INVALID/);
+  const missingPin = structuredClone(input);
+  delete (missingPin.request.parameters.besaRegulatorySubmissionV2 as Record<string, unknown>).payloadValidation;
+  await assert.rejects(run(async () => ({ valid: true }))(missingPin as never),
+    /REGULATORY_SUBMISSION_VALIDATOR_PIN_MISMATCH/);
+  const changedPin = structuredClone(input);
+  const changedSubmission = changedPin.request.parameters.besaRegulatorySubmissionV2 as {
+    payloadValidation: { pin: { sha256: string } };
+  };
+  changedSubmission.payloadValidation.pin.sha256 = "f".repeat(64);
+  await assert.rejects(run(async () => ({ valid: true }))(changedPin as never),
+    /REGULATORY_SUBMISSION_SCHEMA_INVALID/);
+  await assert.rejects(run(async () => { throw new Error("validator unavailable"); })(input as never),
+    /REGULATORY_OFFICIAL_PAYLOAD_VALIDATION_UNAVAILABLE/);
+  assert.equal(protectedCalls, 0);
 });
 
 test("regulatory submission gate separates filing entity from principal and binds receiver action and policy", async () => {

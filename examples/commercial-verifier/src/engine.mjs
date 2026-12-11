@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { performance } from "node:perf_hooks";
+import { validateCarfExchangePayloadBinding, validateEmirAarBundleV2, validateGermanIntrastatProfile } from "./official-schema.mjs";
 import {
   canonicalize,
   classifyAction,
@@ -18,6 +19,7 @@ import {
   validateRegulatorySubmissionV2,
   validateReceiverSubmissionProfilesV2,
 } from "@dorigjo/besa";
+import { validateCpscEfilingApiV4Payload, validateOfficialRegulatoryPayload } from "./official-schema.mjs";
 
 const KEY_HASH = /^[a-f0-9]{64}$/;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9._:-]{16,128}$/;
@@ -86,7 +88,7 @@ function validRegulatoryVerifierConfig(config) {
       validateReceiverSubmissionProfilesV2(config.submissionProfiles, config.policy));
 }
 
-export function verifyTenantRegulatorySubmissionBinding(input, regulatoryConfig, audience) {
+export async function verifyTenantRegulatorySubmissionBinding(input, regulatoryConfig, audience, now = new Date()) {
   const parameters = input?.request?.parameters;
   const submitted = parameters?.besaRegulatorySubmissionV2;
   const pinnedProfiles = regulatoryConfig?.submissionProfiles;
@@ -101,12 +103,30 @@ export function verifyTenantRegulatorySubmissionBinding(input, regulatoryConfig,
   const pinned = pinnedProfiles[submitted.profileId];
   const profile = REGULATORY_SUBMISSION_PROFILES_V2[submitted.profileId];
   const action = input.request.action;
+  const pinnedSchema = pinned?.officialPayloadSchemas?.[submitted.actionType] ?? pinned?.officialPayloadSchema;
+  if (submitted.profileId === "CARF_DAC8" &&
+      pinnedSchema?.schemaId !== "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3") {
+    return { valid: false, reasonCode: "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED" };
+  }
+  const expectedPayloadValidation = pinnedSchema
+    ? { kind: "schema", pin: pinnedSchema }
+    : pinned?.officialPayloadContract
+      ? { kind: "contract", pin: pinned.officialPayloadContract }
+      : undefined;
+  const requiredDoraSchema = submitted.profileId === "DORA_ROI" && submitted.actionType === "dora.roi.submit" &&
+    expectedPayloadValidation === undefined;
+  const validationPinMatches = expectedPayloadValidation === undefined
+    ? submitted.payloadValidation === undefined
+    : submitted.payloadValidation !== undefined &&
+      canonicalize(submitted.payloadValidation) === canonicalize(expectedPayloadValidation);
   if (!pinned || submitted.entityReference !== pinned.entityReference || submitted.destination !== pinned.destination ||
       submitted.destination !== audience || !pinned.schemaVersions.includes(submitted.schemaVersion) ||
       !pinned.actionTypes.includes(submitted.actionType) ||
+      !validationPinMatches || requiredDoraSchema ||
       (profile.jurisdictionAttribute !== null && submitted.attributes[profile.jurisdictionAttribute] !== pinned.jurisdiction) ||
       submitted.actionType !== `${action.tool}.${action.operation}`) {
-    return { valid: false, reasonCode: "REGULATORY_SUBMISSION_PROFILE_BINDING_MISMATCH" };
+    return { valid: false, reasonCode: requiredDoraSchema ? "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED" :
+      validationPinMatches ? "REGULATORY_SUBMISSION_PROFILE_BINDING_MISMATCH" : "REGULATORY_SUBMISSION_VALIDATOR_PIN_MISMATCH" };
   }
   if (submitted.profileId === "ICS2_AIR" &&
       (action.principalId !== pinned.technicalSenderBinding?.principalId ||
@@ -120,6 +140,10 @@ export function verifyTenantRegulatorySubmissionBinding(input, regulatoryConfig,
         (submitted.attributes.operatorAccessIdentifier !== undefined && !pinned.operatorAccessBinding))) {
     return { valid: false, reasonCode: "REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED" };
   }
+  if (submitted.profileId === "FDA_PRIOR_NOTICE" &&
+      submitted.attributes.submissionMethod !== pinned.submissionMethod) {
+    return { valid: false, reasonCode: "FDA_PRIOR_NOTICE_METHOD_NOT_ACCEPTED" };
+  }
   const policyProfile = regulatoryConfig.policy.profiles.find((item) => item.framework === profile.framework &&
     item.jurisdiction === pinned.jurisdiction);
   if (!policyProfile || !Object.hasOwn(parameters, pinned.payloadParameter)) {
@@ -131,6 +155,54 @@ export function verifyTenantRegulatorySubmissionBinding(input, regulatoryConfig,
     }
   } catch {
     return { valid: false, reasonCode: "REGULATORY_SUBMISSION_PAYLOAD_INVALID" };
+  }
+  if (pinnedSchema !== undefined) {
+    const schema = await validateOfficialRegulatoryPayload(pinnedSchema,
+      parameters[pinned.payloadParameter], now, submitted.actionType);
+    if (!schema.valid) return schema;
+    if (submitted.profileId === "DORA_ROI" && submitted.actionType === "dora.roi.submit" &&
+        (schema.reportingEntityReference !== pinned.entityReference ||
+          submitted.attributes.reportingEntityReference !== schema.reportingEntityReference ||
+          typeof schema.referenceDate !== "string" ||
+          submitted.reportingPeriod !== schema.referenceDate.slice(0, 4) ||
+          submitted.attributes.reportingPeriod !== submitted.reportingPeriod)) {
+      return { valid: false, reasonCode: "DORA_REPORT_ENTITY_OR_PERIOD_MISMATCH" };
+    }
+    if (submitted.profileId === "CARF_DAC8" && submitted.actionType === "carf.report.submit") {
+      const expected = pinned.officialPayloadBindings;
+      if (!expected || submitted.reportingPeriod !== expected.reportingPeriod.slice(0, 4) ||
+          submitted.attributes.reportingPeriod !== submitted.reportingPeriod) {
+        return { valid: false, reasonCode: "CARF_RECEIVER_BINDING_MISMATCH" };
+      }
+      const binding = validateCarfExchangePayloadBinding(parameters[pinned.payloadParameter], expected);
+      if (!binding.valid) return binding;
+    }
+    if (submitted.profileId === "INTRASTAT_DE") {
+      const domain = validateGermanIntrastatProfile(parameters[pinned.payloadParameter], {
+        entityReference: pinned.entityReference,
+        reportingPeriod: submitted.reportingPeriod,
+        flow: submitted.attributes.flow,
+        jurisdiction: pinned.jurisdiction,
+      });
+      if (!domain.valid) return domain;
+    }
+    if (submitted.profileId === "EU_EMIR" && submitted.actionType === "emir.aar.submit") {
+      const domain = validateEmirAarBundleV2(parameters[pinned.payloadParameter], {
+        entityReference: pinned.entityReference,
+        reportingDate: submitted.attributes.reportingDate,
+        jurisdiction: pinned.jurisdiction,
+        representativenessRequired: pinned.representativenessRequired,
+      });
+      if (!domain.valid) return domain;
+    }
+  }
+  if (pinned.officialPayloadContract !== undefined) {
+    if (submitted.profileId !== "CPSC" || submitted.actionType !== "cpsc.certificate.submit") {
+      return { valid: false, reasonCode: "OFFICIAL_PAYLOAD_CONTRACT_ACTION_MISMATCH" };
+    }
+    const contract = validateCpscEfilingApiV4Payload(pinned.officialPayloadContract,
+      parameters[pinned.payloadParameter]);
+    if (!contract.valid) return contract;
   }
   return { valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED" };
 }
@@ -326,7 +398,8 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
               typeof tenant.verification.audience !== "string") {
             regulatoryEvidence = { valid: false, reasonCode: "REGULATORY_VERIFIER_NOT_CONFIGURED" };
           } else {
-            const submission = verifyTenantRegulatorySubmissionBinding(body.input, configured, tenant.verification.audience);
+            const submission = await verifyTenantRegulatorySubmissionBinding(body.input, configured,
+              tenant.verification.audience, clock());
             if (!submission.valid) {
               regulatoryEvidence = { valid: false, reasonCode: submission.reasonCode };
             } else {
@@ -342,12 +415,21 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
                 approvals: body.regulatory.approvals,
                 trustedApprovers: configured.trustedApprovers,
               }, configured.trustStore, checkedAt, "verify");
+              let submissionStatus = {};
+              if (submission.reasonCode === "REGULATORY_SUBMISSION_BINDING_VERIFIED") {
+                const submitted = body.input.request.parameters?.besaRegulatorySubmissionV2;
+                const receiverProfile = configured.submissionProfiles?.[submitted?.profileId];
+                const schemaPin = receiverProfile?.officialPayloadSchemas?.[submitted?.actionType] ??
+                  receiverProfile?.officialPayloadSchema;
+                submissionStatus = { submissionBinding: submission.reasonCode,
+                  payloadValidationStatus: schemaPin ? "OFFICIAL_SCHEMA_VALIDATED" :
+                    receiverProfile?.officialPayloadContract ? "DOCUMENTED_CONTRACT_VALIDATED" : "NOT_PERFORMED" };
+              }
               regulatoryEvidence = { valid: result.valid, reasonCode: result.reasonCode,
                 ...(result.evidence ? { outcome: result.evidence.outcome,
                   policyDigest: result.evidence.evaluation.policyDigest,
                   controls: result.evidence.evaluation.controls } : {}),
-                ...(submission.reasonCode === "REGULATORY_SUBMISSION_BINDING_VERIFIED"
-                  ? { submissionBinding: submission.reasonCode } : {}) };
+                ...submissionStatus };
             }
           }
         }

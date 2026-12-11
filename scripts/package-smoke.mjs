@@ -89,10 +89,10 @@ try {
   } else {
     runNpm("pack", ["pack", "--silent", "--pack-destination", workspace], repositoryRoot);
     packageSource = readdirSync(workspace)
-      .filter((entry) => entry.endsWith(".tgz"))
+      .filter((entry) => entry === `dorigjo-besa-${expectedVersion}.tgz`)
       .map((entry) => join(workspace, entry))
       .at(0);
-    if (!packageSource) throw new Error("npm pack did not create a tarball");
+    if (!packageSource) throw new Error(`npm pack did not create the expected ${expectedVersion} tarball`);
   }
 
   runNpm(

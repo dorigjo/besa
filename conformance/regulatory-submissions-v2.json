@@ -1,18 +1,34 @@
 {
   "format": "besa-regulatory-submission-envelope-v2",
-  "schemaVersion": 1,
-  "scope": "Strict submission-intent envelope schema only; not official regulatory schema validation or legal applicability.",
+  "schemaVersion": 2,
+  "scope": "Strict submission-intent envelope schema and receiver-selected validator identity only; not a validation result, legal applicability, official acceptance, or compliance.",
   "cases": [
+    { "profileId": "DORA_ROI", "entityAttribute": "reportingEntityReference", "jurisdictionAttribute": "jurisdiction", "payloadParameter": "submissionPayload", "attributeFormats": { "reportDigest": "sha256" }, "requiredAttributes": ["reportingEntityReference", "jurisdiction", "reportingPeriod", "reportDigest"] },
     { "profileId": "CRA", "entityAttribute": "manufacturerReference", "jurisdictionAttribute": null, "payloadParameter": "submissionPayload", "requiredAttributes": ["manufacturerReference", "productReference", "incidentOrChangeReference", "reportingStage"] },
     { "profileId": "CARF_DAC8", "entityAttribute": "reportingEntityReference", "jurisdictionAttribute": "jurisdiction", "payloadParameter": "submissionPayload", "attributeFormats": { "reportDigest": "sha256" }, "requiredAttributes": ["reportingEntityReference", "jurisdiction", "reportingPeriod", "reportDigest"] },
-    { "profileId": "EU_EMIR", "entityAttribute": "reportingCounterpartyReference", "jurisdictionAttribute": null, "payloadParameter": "submissionPayload", "requiredAttributes": ["reportingCounterpartyReference", "tradeRepositoryReference", "transactionReference", "lifecycleEvent"] },
+    { "profileId": "EU_EMIR", "entityAttribute": "reportingCounterpartyReference", "jurisdictionAttribute": null, "payloadParameter": "submissionPayload", "requiredAttributes": ["reportingCounterpartyReference", "tradeRepositoryReference", "transactionReference", "lifecycleEvent"], "actionRequirements": { "emir.aar.submit": ["reportingCounterpartyReference", "reportingDate"] } },
     { "profileId": "ICS2_AIR", "entityAttribute": "filingPartyReference", "jurisdictionAttribute": null, "payloadParameter": "submissionPayload", "requiredAttributes": ["filingPartyReference", "technicalSenderReference", "shipmentReference", "airWaybillReference", "filingStage"] },
     { "profileId": "EUDR", "entityAttribute": "operatorReference", "jurisdictionAttribute": null, "payloadParameter": "submissionPayload", "attributeFormats": { "geolocationEvidenceDigest": "sha256" }, "optionalAttributes": ["operatorAccessIdentifier"], "requiredAttributes": ["operatorReference", "productClassification", "dueDiligenceStatementReference", "geolocationEvidenceDigest"] },
     { "profileId": "CPSC", "entityAttribute": "responsiblePartyReference", "jurisdictionAttribute": null, "payloadParameter": "submissionPayload", "requiredAttributes": ["responsiblePartyReference", "productReference", "certificateReference", "testingEvidenceReference"] },
     { "profileId": "DAC7", "entityAttribute": "platformOperatorReference", "jurisdictionAttribute": "submissionJurisdiction", "payloadParameter": "submissionPayload", "attributeFormats": { "sellerDataDigest": "sha256" }, "requiredAttributes": ["platformOperatorReference", "reportingPeriod", "sellerDataDigest", "submissionJurisdiction"] },
     { "profileId": "INTRASTAT_DE", "entityAttribute": "reportingEntityReference", "jurisdictionAttribute": "country", "payloadParameter": "submissionPayload", "attributeFormats": { "country": "iso3166-alpha2" }, "requiredAttributes": ["reportingEntityReference", "country", "flow", "commodityCode", "reportingPeriod"] },
-    { "profileId": "FDA_PRIOR_NOTICE", "entityAttribute": "submitterReference", "jurisdictionAttribute": null, "payloadParameter": "submissionPayload", "attributeFormats": { "arrivalAt": "utc-iso8601" }, "requiredAttributes": ["submitterReference", "shipmentReference", "arrivalMode", "arrivalAt"] },
+    { "profileId": "FDA_PRIOR_NOTICE", "entityAttribute": "submitterReference", "jurisdictionAttribute": null, "payloadParameter": "submissionPayload", "attributeFormats": { "arrivalAt": "utc-iso8601", "shipmentSentAt": "utc-iso8601", "arrivalMode": "fda-arrival-mode", "submissionMethod": "fda-submission-method" }, "optionalAttributes": ["shipmentSentAt"], "requiredAttributes": ["submitterReference", "shipmentReference", "submissionMethod", "arrivalMode", "arrivalAt"] },
     { "profileId": "POSTAL_CUSTOMS", "entityAttribute": "postalOperatorReference", "jurisdictionAttribute": "destinationCountry", "payloadParameter": "submissionPayload", "attributeFormats": { "destinationCountry": "iso3166-alpha2", "declarationDigest": "sha256" }, "requiredAttributes": ["postalOperatorReference", "itemReference", "destinationCountry", "messageType", "declarationDigest"] }
+  ],
+  "payloadValidationPins": [
+    { "profileId": "DORA_ROI", "kind": "schema", "pin": { "schemaId": "EBA_DORA_ROI_XBRLCSV_4_0", "version": "4.0.0.0", "sha256": "fc84e496bc46e1b679ef4c2584ea7440dfc74bdaa5f5ed86b68d82fe2700288a" } },
+    { "profileId": "CARF_DAC8", "kind": "schema", "pin": { "schemaId": "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3", "version": "1.3", "sha256": "a6c22af18d72dc94244cbe7941b30bb7bd0fa3976e832e774f710ec3ba47215c" } },
+    { "profileId": "EUDR", "kind": "schema", "pin": { "schemaId": "EUDR_DDS_V4_ACCEPTANCE", "version": "V4", "sha256": "33c74e21a0eacfe0fe442333b3f5199620a73c6ce3ae206348a57769ef33c888" } },
+    { "profileId": "EUDR", "kind": "schema", "pin": { "schemaId": "EUDR_DDS_V4_PRODUCTION", "version": "V4", "sha256": "816af5a0e7d0d129e107059bd0d7d7b40f12a2911dad8b7a457e7b501e49704b" } },
+    { "profileId": "EUDR", "kind": "schema", "pin": { "schemaId": "EUDR_SD_V4_ACCEPTANCE", "version": "V4", "sha256": "8f30b1d2d6dbfa3ea3a64d5f9307d1ec91b9a1808f4222f00252708eb3a0a93a" } },
+    { "profileId": "EUDR", "kind": "schema", "pin": { "schemaId": "EUDR_SD_V4_PRODUCTION", "version": "V4", "sha256": "13469ff1dae054b5240b395540eb9788adfab652c93bdb57cc6e14fe41c30231" } },
+    { "profileId": "ICS2_AIR", "kind": "schema", "pin": { "schemaId": "ICS2_AIR_IE3F20_XSD", "version": "V2", "sha256": "405e014cec0ba219f0be66b181c05387107be760012b707553ad2afb35957c7e" } },
+    { "profileId": "DAC7", "kind": "schema", "pin": { "schemaId": "DAC7_SK_DPI_OECD_V1_0", "version": "1.0", "sha256": "5bff87ee8216923a75c750f54545b20b0921d677fb4833f3081a16476c5df638" } },
+    { "profileId": "POSTAL_CUSTOMS", "kind": "schema", "pin": { "schemaId": "UPU_M33_ITMATT_V1_6_STRICT", "version": "1.6.0", "sha256": "95bf584b759c8224e8c296f83666bd2e07287917c4297fbdd674efb23614037f" } },
+    { "profileId": "INTRASTAT_DE", "kind": "schema", "pin": { "schemaId": "INTRASTAT_DE_INSTAT_XML_6_2", "version": "6.2", "sha256": "709140613eb99f727f6503b61b275d39c61baf6002e877eccae7092a06ca75f2" } },
+    { "profileId": "EU_EMIR", "kind": "schema", "pin": { "schemaId": "EU_EMIR_ART9_INCOMING_DATTAR_1_1_0", "version": "1.1.0", "sha256": "cdff94d4b4de8dc5b6981190c2130622b68a77c26cda0bf813fd4c1f2fd06a7a" } },
+    { "profileId": "EU_EMIR", "kind": "schema", "pin": { "schemaId": "EU_EMIR_ART7B_AAR_CSV_2026_04", "version": "2026-04", "sha256": "aa2366d61e0c41bd25219e530ff8dcea81addf9c8fb1260068c05462fd6ea319" } },
+    { "profileId": "CPSC", "kind": "contract", "pin": { "contractId": "CPSC_EFILING_API_V4_IMPORT", "version": "4.0", "sha256": "327d4b2c337427e33287e7bed6fc04fcdbb347be26327c0503e54093fa81fa52" } }
   ],
   "negativeCases": [
     "unknown-profile",
@@ -27,6 +43,7 @@
     "oversized-reference",
     "bad-profile-digest-format",
     "bad-country-format",
-    "bad-utc-timestamp-format"
+    "bad-utc-timestamp-format",
+    "unsupported-payload-validation-pin"
   ]
 }

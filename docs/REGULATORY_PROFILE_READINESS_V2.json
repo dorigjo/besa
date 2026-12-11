@@ -5,26 +5,57 @@
   "schemaValidation": {
     "register": "docs/REGULATORY_SCHEMA_SUPPORT_V2.md",
     "besaEnvelope": "IMPLEMENTED_AND_INDEPENDENTLY_TESTED",
-    "officialSubmissionPayloads": "NOT_IMPLEMENTED",
+    "officialSubmissionPayloads": "PARTIALLY_IMPLEMENTED_EBA_DORA_ROI_EU_CARF_EXCHANGE_EUDR_OPERATOR_API_V4_ICS2_IE3F20_V2_AND_IE3N12_V3_SK_DAC7_DPI_UPU_ITMATT_DE_INSTAT_XML_6_2_AND_EMIR_ART7B_AAR_TEMPLATES",
     "profiles": {
       "EU_AI_ACT": "NO_SINGLE_EXECUTION_PAYLOAD_SCHEMA_IDENTIFIED",
-      "DORA": "OFFICIAL_INCIDENT_TEMPLATE_EXISTS_NOT_VALIDATED",
+      "DORA": "INCIDENT_TEMPLATE_HAS_NO_UNIVERSAL_SERIALIZATION; EBA_ROI_4_0_FULL_TAXONOMY_SYNTHETIC_POSITIVE_AND_NEGATIVE_FIXTURES_LOCALLY_VALIDATED",
       "PSD2_SCA": "PROVIDER_SPECIFIC_SCHEMA_NOT_INTEGRATED",
       "GDPR": "NO_UNIVERSAL_EXECUTION_PAYLOAD_SCHEMA_IDENTIFIED",
       "NIS2_BSIG": "NATIONAL_OR_SECTOR_SPECIFIC_FORMATS_NOT_VALIDATED",
-      "CRA": "SINGLE_REPORTING_PLATFORM_SPECIFICATION_NOT_INTEGRATED",
-      "CARF_DAC8": "EU_MEMBER_STATE_EXCHANGE_XSD_V1_3_AND_OECD_XSD_V1_5_IDENTIFIED_NOT_INTEGRATED_DOMESTIC_SCHEMA_JURISDICTION_SPECIFIC",
-      "EU_EMIR": "ESMA_ART9_XSD_REVIEWED_NOT_REDISTRIBUTABLE_VALIDATOR_NOT_APPROVED_ART7B_AAR_2026_CSV_TEMPLATES_NOT_VALIDATED",
-      "ICS2_AIR": "RELEASE_SPECIFIC_SCHEMA_NOT_INTEGRATED",
-      "EUDR": "OPERATOR_API_V4_XSD_HASHES_CAPTURED_ACCEPTANCE_PRODUCTION_DIVERGE_NOT_INTEGRATED",
-      "CPSC": "API_V4_2026_01_SPECIFICATION_HASHED_JSON_MODULE_CONTRACT_NO_MACHINE_SCHEMA_OR_VALIDATOR",
-      "DAC7": "NATIONAL_FILING_SCHEMA_NOT_VALIDATED",
-      "INTRASTAT_DE": "NATIONAL_FORMATS_NOT_VALIDATED",
-      "FDA_PRIOR_NOTICE": "PNSI_OR_ACE_FORMAT_NOT_VALIDATED",
-      "POSTAL_CUSTOMS": "UPU_M33_AND_DESTINATION_RULES_NOT_VALIDATED"
+      "CRA": "SRP_V1_3_NO_PUBLIC_API_OR_MACHINE_SCHEMA_NO_ADAPTER",
+      "CARF_DAC8": "EU_MEMBER_STATE_EXCHANGE_XSD_V1_3_PINNED_AND_LOCALLY_VALIDATED_DOMESTIC_SCHEMA_JURISDICTION_SPECIFIC_OECD_V1_5_NOT_INTEGRATED",
+      "EU_EMIR": "ESMA_ART9_INCOMING_DATTAR_1_1_0_RECEIVER_PINNED_LICENSED_XSD_POSITIVE_INSTANCE_BLOCKED; ESMA_ART7B_AAR_2026_04_TEMPLATES_HASH_PINNED_AND_LOCAL_SYNTHETIC_STRUCTURE_TESTED; APPLICABILITY_AND_AUTHORITY_ACCEPTANCE_UNVERIFIED",
+      "ICS2_AIR": "IE3F20_AND_SELECTED_IE3_RESPONSE_SCHEMAS_V2_PLUS_IE3N12_V3_LOCALLY_HASH_PINNED; CL768_V3_20_VALUES_PINNED; NOT_FULL_RELEASE_3_CONFORMANCE_OR_AUTHENTICATED_AUTHORITY_INTEROPERABILITY",
+      "EUDR": "DDS_SD_OPERATOR_API_V4_ACCEPTANCE_AND_PRODUCTION_XSDS_PINNED_AND_LOCALLY_VALIDATED_REQUEST_AND_RESPONSE_BODIES_ONLY",
+      "CPSC": "API_V4_SPECIFICATION_HASHED_SUPPORTED_IMPORT_SUBSET_VALIDATED_NO_OFFICIAL_MACHINE_SCHEMA",
+      "DAC7": "SK_NATIONAL_DPI_OECD_SCHEMA_V1_0_LOCALLY_HASH_PINNED_AND_VALIDATED_OTHER_NATIONAL_RULES_NOT_INTEGRATED",
+      "INTRASTAT_DE": "DESTATIS_INSTAT_XML_6_2_BASE_XSD_PINNED_AND_LOCALLY_VALIDATED_GERMAN_EXTENDED_FIELD_CHECKS_PARTIAL",
+      "FDA_PRIOR_NOTICE": "FDA_21CFR_TIMING_POLICY_IMPLEMENTED; CBP_ACE_PGA_GUIDE_2_5_13_REVIEWED; NO_SELF_CONTAINED_MACHINE_SCHEMA_OR_PARSER",
+      "POSTAL_CUSTOMS": "UPU_M33_ITMATT_1_6_LOCAL_STRUCTURAL_VALIDATION_PRESENT; DESTINATION_CUSTOMS_EAD_RULES_NOT_VALIDATED"
     }
   },
   "schemaObservations": {
+    "EU_EMIR_ART7B_AAR": {
+      "observedAt": "2026-12-11",
+      "legalSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+      "technicalSource": "https://www.esma.europa.eu/data-reporting/emir-reporting",
+      "templatesUrl": "https://www.esma.europa.eu/sites/default/files/2026-04/AAR_reporting_templates.zip",
+      "instructionsUrl": "https://www.esma.europa.eu/sites/default/files/2026-04/ESMA12-2121844265-5312_-_AAR_template_instructions.xlsx",
+      "schemaVersion": "ESMA AAR templates 2026-04; instructions snapshot July 2026",
+      "effectiveFrom": "2026-02-26",
+      "templatesSha256": "aa2366d61e0c41bd25219e530ff8dcea81addf9c8fb1260068c05462fd6ea319",
+      "instructionsSha256": "f2646b94fad809d7029e75f698d01fa029499f02fea35e1df3e32a10f9031401",
+      "repositoryValidator": "RECEIVER_PINNED_BOUNDED_CSV_STRUCTURE_AND_SELECTED_DOMAIN_RULES; SYNTHETIC_TESTS_PASS",
+      "authoritySandbox": "NOT_TESTED",
+      "limitation": "This checks the ESMA template form and selected fields only. Representativeness applicability, report content truth, submission, NCA acknowledgement, acceptance, and legal compliance are not verified."
+    },
+    "EU_CARF_MEMBER_STATE_EXCHANGE": {
+      "observedAt": "2026-12-11",
+      "legalSource": "https://eur-lex.europa.eu/eli/reg_impl/2025/2263/oj",
+      "sourceRetrieval": "Official EUR-Lex CELLAR Formex via documented data-extraction endpoint; archive SHA-256 aabb30cb564de81897b5d48e3b4c86da1c6e05fd9ecc19b14132d9388003b329",
+      "scope": "Member State exchange format under Directive 2011/16/EU Article 8ad(6), Annex XVIII; not a universal RCASP domestic filing format",
+      "schemaVersion": "CARF 1.3; ISO CARF types 1.1; OECD CARF STF types 5.0",
+      "effectiveFrom": "2026-01-01",
+      "bundleSha256": "a6c22af18d72dc94244cbe7941b30bb7bd0fa3976e832e774f710ec3ba47215c",
+      "moduleSha256": {
+        "carf.xsd": "3b9557e176c445a690de537045b67a0351b2d0f85038ad9cbccf41347991a8cb",
+        "isocarftypes_v1.1.xsd": "d0344203fb94dd7cfba6fd57d2b5f0182b227c29557ed0e50537dbe31543c2b8",
+        "oecdcarftypes_v5.0.xsd": "4b12554aa234b439e9c45ba7a23fa27579df82d377a2280ec28454fc7b262e3e"
+      },
+      "repositoryValidator": "PRIVATE_COMMERCIAL_VERIFIER_RECEIVER_PINNED_LOCAL_XSD; SYNTHETIC_POSITIVE_NEGATIVE_TESTED",
+      "authoritySandbox": "NOT_TESTED",
+      "limitation": "No domestic reporting schema, reportability decision, tax-data truth, competent-authority submission, acknowledgement or acceptance is verified. OECD v1.5 archive was inaccessible and is not included."
+    },
     "DORA_INCIDENT_REPORTING": {
       "observedAt": "2026-12-10",
       "legalSource": "https://eur-lex.europa.eu/eli/reg_impl/2025/302/oj",
@@ -35,6 +66,22 @@
       "nationalPortalSerialization": "NOT_VERIFIED",
       "repositoryValidator": "NOT_IMPLEMENTED",
       "limitation": "The legal reporting template does not itself specify a universal XML/JSON serialization. Portal-specific validation, incident classification, entity scope and legal reporting obligations remain outside this check."
+    },
+    "DORA_REGISTER_OF_INFORMATION": {
+      "observedAt": "2026-12-11",
+      "legalSource": "https://eur-lex.europa.eu/eli/reg_impl/2024/2956/oj",
+      "technicalSource": "https://www.eba.europa.eu/activities/direct-supervision-and-oversight/digital-operational-resilience-act/preparation-dora-application",
+      "ebaFaq": "https://www.eba.europa.eu/sites/default/files/2025-02/5276b0df-4711-443f-a900-61b8a680ff67/20250214%20-%20DORA%20RoI%20reporting%20FAQ.pdf",
+      "ebaReportingFramework": "4.0; DORA module 4.0; applicability of report-level technical package depends on the competent-authority reporting channel",
+      "submissionFormat": "PLAIN_CSV_AND_ZIP_PER_EBA_STAFF_FAQ; XBRL_JSON_METADATA_MAY_BE_USED_TO_VALIDATE_CSV",
+      "faqStatus": "BEST_EFFORT_ESA_STAFF_INFORMATION_NOT_BINDING_LEGAL_INTERPRETATION",
+      "sampleArchiveSha256": "2183cdd27898d6ed95de2962b0ae4c54b4037ccb9ff668b00cf9db15d0d8ecac",
+      "outerTaxonomyArchiveSha256": "2cf8a0fe6aadee36a5bf07403d7bd63a43cab96f98fad8251c31938e8242e2fb",
+      "repositoryValidator": "COMMERCIAL_VERIFIER_RECEIVER_PINNED_OFFLINE_ARELLE_2_48_1_FULL_TAXONOMY",
+      "officialSchemaPin": { "schemaId": "EBA_DORA_ROI_XBRLCSV_4_0", "version": "4.0.0.0", "sha256": "fc84e496bc46e1b679ef4c2584ea7440dfc74bdaa5f5ed86b68d82fe2700288a", "publishedOn": "2024-12-19", "effectiveFrom": "2025-03-31", "actionType": "dora.roi.submit", "envelopeProfileId": "DORA_ROI" },
+      "localValidatorInvestigation": "The pinned offline Arelle adapter rejected the unmodified public EBA sample_documents.zip (SHA-256 2183cdd27898d6ed95de2962b0ae4c54b4037ccb9ff668b00cf9db15d0d8ecac), containing sample DUMMYLEI123456789012.CON_FR_DORA010100_DORA_2024-12-31_20241213174803429.zip (SHA-256 646ff6581cf63cf5de9578f2fddd0677ac22ea9e6280e85e55561f9f51431438): 93 assertions, 162 satisfied, 2 not satisfied, 2 warnings, 0 errors. A repository-contained synthetic positive receiver-bound fixture now passes all 93 assertions (164 satisfied; zero not satisfied, warnings, or errors); its paired unknown-header mutation is rejected. `node --test examples/commercial-verifier/test/dora-roi.test.mjs` exercised both through receiver-bound submission validation with 2 passed and 0 skipped when operator-provisioned EBA packages and Arelle 2.48.1 were configured. Fixture SHA-256 values and limits are in conformance/fixtures/dora-roi/README.md. This validates only the pinned XBRL-CSV taxonomy contract; it does not establish a national authority upload format, acceptance, applicability or legal compliance.",
+      "authoritySandbox": "NOT_TESTED",
+      "limitation": "This RoI is distinct from DORA major-incident reporting. The adapter validates an EBA 4.0 report package, but does not implement a competent-authority-specific upload route, authenticate authority responses or establish acceptance. The API has a 1 MiB request cap; larger filing packages need a separately secured staging/object-input path. Arelle is an operator-installed optional dependency with measured local latency around 45 seconds per synthetic package. No authority sandbox, national channel, legal applicability or production interoperability has been verified. No claim is made that this package is accepted by every competent authority."
     },
     "CRA_SINGLE_REPORTING_PLATFORM": {
       "observedAt": "2026-12-10",
@@ -63,24 +110,83 @@
       "format": "Product Registry JSON modules documented in PDF; no standalone machine-readable schema identified",
       "responseLifecycle": "import returns an importId and Attempting to upload; getImportStatus reports Uploading, Complete, or Failed; getImportLog supplies validations/errors",
       "testAccess": "CPSC Software Development Account requested from CPSC; documentation says use developer accounts, not actual importer business accounts",
-      "repositoryValidator": "NOT_IMPLEMENTED",
-      "repositoryIntegration": "NOT_IMPLEMENTED",
+      "repositoryValidator": "PRIVATE_COMMERCIAL_VERIFIER_RECEIVER_PINNED_API_V4_IMPORT_SUBSET; SYNTHETIC_POSITIVE_NEGATIVE_TESTED",
+      "repositoryIntegration": "SUBMISSION_ENVELOPE_BINDING_TO_EXACT_IMPORT_PAYLOAD; NO_CPSC_API_CLIENT",
       "authoritySubmission": "NOT_PERFORMED",
-      "limitation": "A 200 response/importId is not completion or certificate acceptance. The API token has the user account's access rights and updates affect authorized resources. No CPSC credentials or development account are available; no live API was called."
+      "supportedSubset": "productList with coreProduct/directives module pairs; documented field types, lengths, enumerations, date formats, lab/exemption presence, selected identifier and update-directive conditions; local payload cap of 100 products",
+      "officialSchema": "NO_MACHINE_READABLE_SCHEMA_PUBLISHED_IN_THE_REVIEWED_V4_SPECIFICATION",
+      "limitation": "The code validates a documented subset derived from the PDF, not an official JSON Schema, CPSC implementation, or complete validation of Product Registry behavior. A 200 response/importId is not completion or certificate acceptance. The API token has the user account's access rights and updates affect authorized resources. No CPSC credentials or developer account are available; no live API was called."
     },
     "ICS2_RELEASE_SPECIFICATIONS": {
       "observedAt": "2026-12-10",
       "officialOverview": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
       "officialFAQ": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2/faq_en",
-      "publishedTechnicalArtifacts": ["Common Technical System Specifications", "Harmonised Trader Interface Control Document", "Release 2/3 self-conformance test materials"],
+      "currentBmfSpecifications": "https://www.bmf.gv.at/themen/zoll/ACCS/ics2-import-control-system/ICS2-Spezifikationen.html",
+      "latestDocumentVersionObserved": "ICS2-CFSS and IE data dictionary v3.20 dated 2026-09-01; BMF lists IE3 XSD ZIP dated 2025-04-01 (download filename 2025-05-06)",
+      "publishedTechnicalArtifacts": ["Common Technical System Specifications; BMF page lists CFSS Main/Definitions/Process/Information Exchange Specifications v3.20 dated 2026-09-01", "ICS2_IEs_XLS_v3.20 data dictionary dated 2026-09-01", "ICS2_IEs_XSDs archive listed 2025-04-01", "Harmonised Trader Interface Control Document", "Release 2/3 self-conformance test materials"],
       "releaseModel": "RELEASE_SPECIFIC",
       "roleFinding": "Technical Sender/ITSP is distinct from legal Declarant; sender certificate registration is required for direct STI exchange",
-      "artifactVersionsAndHashes": "NOT_VERIFIED",
-      "reuseTerms": "NOT_VERIFIED",
-      "repositoryValidator": "NOT_IMPLEMENTED",
-      "repositoryIntegration": "NOT_IMPLEMENTED",
+      "artifactVersionsAndHashes": "BMF_IE_XLS_V3_20_ARCHIVE_SHA256_9DEECEB8A7825EE2E565821B5A851E2526B4AE8AEEA2D049F2B66786BB0F5338; BMF_IE3_XSD_ARCHIVE_SHA256_7B8D5F0B58627504F5D7B0CE0DBA43E816D1D3C3BB0FCC70B55326F7BF7DAF64; IE3F20_AND_EIGHT_SELECTED_AIR_RESPONSE_MESSAGES_NAMESPACE_RELEASE_V2_PINNED; IE3N12_NAMESPACE_RELEASE_V3_PINNED",
+      "officialDataDictionary": {
+        "source": "https://www.bmf.gv.at/themen/zoll/ACCS/ics2-import-control-system/ICS2-Spezifikationen.html",
+        "archiveUrl": "https://www.bmf.gv.at/dam/jcr%3A87acf508-f5f2-4aab-9cb4-cdda9ea04f42/ICS2%20IEs%20XLS%20v3.20.2026-09-01-11-12-58.zip",
+        "archiveSha256": "9deeceb8a7825ee2e565821b5a851e2526b4ae8aeea2d049f2b66786bb0f5338",
+        "ie3f20WorkbookSha256": "05da25473e6306977d7696277340f2e7ab65767cb519d1b4164f0ca3f59f92f2",
+        "purpose": "MACHINE_READABLE_MESSAGE_DATA_DICTIONARY_NOT_A_PAYLOAD_VALIDATOR",
+        "ie3n12WorkbookSha256": "0eef1fe5c9fb911255145512df2edce236d3e15bacf3e42cf05b30419bdb4117",
+        "fieldRulesApplied": "IE3N12_REQUIRED_SHAPE_CROSSCHECKED_AND_CL768_V3_20_ENUMERATION_PINNED; FULL_DICTIONARY_RULES_NOT_IMPLEMENTED"
+      },
+      "officialCodeListV3_20": {
+        "source": "https://www.bmf.gv.at/themen/zoll/ACCS/ics2-import-control-system/ICS2-Spezifikationen.html",
+        "directArtifact": "https://www.bmf.gv.at/dam/jcr%3A735d6147-05de-48ed-b0d3-b7e5fd30e4b5/7.%20ICS2-CFSS-CL-%282026-06-30%29-v3.20.2026-09-01-08-02-24.xlsx",
+        "sha256": "77fcd537246381c0075b3d7cb7c50bfc3a1502de9d6226a144a40658e6155fc8",
+        "cl768": ["ASC", "RFI", "RFS", "AMD", "ONG", "DNL"],
+        "repositoryUse": "CL768_VALUES_PINNED_FOR_IE3N12_RESPONSE_INTERPRETATION; OTHER_CODE_LISTS_NOT_FULLY_APPLIED"
+      },
+      "reuseTerms": "BMF_SITE_STATES_REPUBLICATION_ONLY_OUTSIDE_COMMERCIAL_PURPOSES_WITH_SOURCE_ATTRIBUTION; NO_REPOSITORY_REDISTRIBUTION",
+      "repositoryValidator": "PRIVATE_COMMERCIAL_VERIFIER_LOCAL_XERCES_WASM_VALIDATES_SYNTHETIC_IE3F20_AND_SELECTED_RESPONSE_BODIES_WITH_OPERATOR_PROVISIONED_PINNED_FILES",
+      "repositoryIntegration": "RECEIVER_OWNED_SCHEMA_PIN_AND_EXACT_ICS2_SUBMISSION_ENVELOPE_VALIDATION",
       "authoritySubmission": "NOT_PERFORMED",
-      "limitation": "The Commission points to a public CIRCABC library; the linked library returned HTTP 404 through ordinary unauthenticated access on 2026-12-11. No schema bytes, conformance test, credentials or customs response were obtained, and no alternate access path was attempted."
+      "ie3f20": {
+        "source": "https://www.bmf.gv.at/themen/zoll/ACCS/ics2-import-control-system/ICS2-Spezifikationen.html",
+        "archiveUrl": "https://www.bmf.gv.at/dam/jcr%3A1afcf07c-6eec-4573-8f0d-0c4b3b96e595/IE3-XSDs.2025-05-06-14-28-51.zip",
+        "archiveSha256": "7b8d5f0b58627504f5d7b0ce0dba43e816d1d3c3bb0fcc70b55326f7bf7daf64",
+        "message": "IE3F20 complete ENS data lodged pre-loading; air cargo general",
+        "namespace": "urn:wco:datamodel:eu:ics2:2",
+        "namespaceRelease": "V2",
+        "snapshotAvailableFrom": "2025-05-06",
+        "bundleSha256": "405e014cec0ba219f0be66b181c05387107be760012b707553ad2afb35957c7e",
+        "fileSha256": {
+          "IE3F20.xsd": "bc1e0bd411925224b61c0ca001cd9c8059b1510c8e358b896c254b32a540a672",
+          "ctypes.xsd": "9d3b685fe47089da7b33c55441dceff6d6576dc1042f46a5bb48803c8b5a68f2",
+          "htypes.xsd": "ee4b2d42f701281d2411d093bc05fa7d5d3c0db3e281218a7d8a52a6b6379043",
+          "stypes.xsd": "b8828a266edd10459f3e56228f665e85a38d79b2dd68a6884e410810ce6f8f91"
+        },
+        "validation": "SYNTHETIC_POSITIVE_AND_MUTATION_NEGATIVE_TESTED_LOCALLY",
+        "officialSelfConformance": "NOT_RUN",
+        "reuseTerms": "BMF_SITE_COPYRIGHT_NOTICE_RESTRICTS_COMMERCIAL_REDISTRIBUTION; OPERATOR_MUST_CONFIRM_RIGHTS",
+        "provisioning": "scripts/provision-ics2-ie3f20-xsd.ps1 verifies V2 files; scripts/provision-ics2-ie3n12-xsd.ps1 verifies the V3 IE3N12 schema and dependencies; no schema bytes stored in repository"
+      },
+      "responseMessages": {
+        "source": "https://www.bmf.gv.at/themen/zoll/ACCS/ics2-import-control-system/ICS2-Spezifikationen.html",
+        "officialMessageRoles": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2/faq_en",
+        "archiveSha256": "7b8d5f0b58627504f5d7b0ce0dba43e816d1d3c3bb0fcc70b55326f7bf7daf64",
+        "messages": {
+          "IE3R01": { "meaning": "ENS registration response", "bundleSha256": "3803809821572f0a7ecdcd146e5d1800c6fc5e7381d83f9734348036545fc35e" },
+          "IE3N01": { "meaning": "Lifecycle validation error", "bundleSha256": "450126db1254ffc3f063686bc692041b4bda8fded268f33a14c7de5566d998c9" },
+          "IE3N99": { "meaning": "Technical error", "bundleSha256": "4341f9737a6ae3434f73cca0c19e9b43ee4b49f08279d441ef85914ce70b2678" },
+          "IE3N03": { "meaning": "Assessment complete notice", "bundleSha256": "245b90a3fd8030ff29b07a879d887c9f2bfd3e6e82764bf139614578893b8032" },
+          "IE3Q01": { "meaning": "Do-not-load request", "bundleSha256": "e80a142a486e6d73be9f808b3b6a13371ce632ef095fba73c9569ea469ef4c0f" },
+          "IE3N10": { "meaning": "Amendment notification", "bundleSha256": "49dd59e8985c4a060049a1666954ba9c78560dbfeb6bd8f7f36a0d9776f364e4" },
+          "IE3R07": { "meaning": "Invalidation acceptance response", "bundleSha256": "2ffb6e285e207889600175c64989d8b17d93b05a9c9d8f42b6f3154827541bd2" },
+          "IE3R08": { "meaning": "ENS consultation results", "bundleSha256": "bf92a2c1aa449c33520f7e2afb543b6e14a20ab5fd3df83dbf2a00a938a98d09" },
+          "IE3N12": { "meaning": "Pre-loading risk assessment status", "namespaceRelease": "V3", "schemaVersion": "BMF_IE3_XSD_SNAPSHOT_2025-05-06", "schemaBundleSha256": "9b4d05810a700d48bf88c912033ba07cc119cab8e852c004992bd33bf8b937fe", "schemaFileSha256": { "IE3N12.xsd": "596c180c412c4829c38da660222183d31bf4f9aab7c2b77e83833a0b66d6a962", "ctypes.xsd": "88c6dcd0ae361bec5ad9545c25b963b7ac9345b6e7ffcee3d833715ecefb20bf", "htypes.xsd": "8e26629680c8f548bac13a4d091a2b2ba2512a691ad693a3433c92694a440481", "stypes.xsd": "7b2c3996f5d48a7f8c2ba61011c63994e3784384d271390979fa6725dbd97d8a" }, "codeList": "CL768_BMF_CFSS_V3_20", "codeListValues": ["ASC", "RFI", "RFS", "AMD", "ONG", "DNL"], "codeListWorkbookSha256": "77fcd537246381c0075b3d7cb7c50bfc3a1502de9d6226a144a40658e6155fc8" }
+        },
+        "validation": "V2_SELECTED_RESPONSE_XSD_AND_IE3N12_V3_XSD_CL768_CORRELATION_TESTS_ADDED; SYNTHETIC_TESTS_REQUIRE_OPERATOR_PROVISIONED_SCHEMA_FILES",
+        "trustBoundary": "RESPONSE_ORIGIN_TRANSPORT_SIGNATURE_SENDER_IDENTITY_AND_CUSTOMS_DECISION_NOT_AUTHENTICATED_BY_LOCAL_INTERPRETER",
+        "provisioning": "V2 files via scripts/provision-ics2-ie3f20-xsd.ps1; V3 IE3N12 via scripts/provision-ics2-ie3n12-xsd.ps1; no schema bytes stored in repository"
+      },
+      "limitation": "The official 2025 XSD archive does contain IE3N12 under namespace release V3; earlier notes that it was absent were incorrect and are superseded. The V3 schema is described as generated from a baseline release. IE3N12 is checked against the BMF v3.20 data-dictionary shape and pinned CL768 values, but no explicit mapping establishes full conformance of the 2025 snapshot to the 2026-09-01 CFSS/HTI v3.20 contract. Other dictionary cardinalities, code lists and rules are not comprehensively applied. Local response parsing and correlation do not authenticate AS4/XML signatures, sender or authority identity, transport provenance, customs decision, acknowledgement, rejection, referral, hold state or clearance. The Commission requires release-specific self-conformance before direct go-live; it was not run. No sender certificate/EORI validation, authority sandbox submission or production interoperability was tested."
     },
     "OECD_CARF": {
       "observedAt": "2026-12-10",
@@ -95,6 +201,24 @@
       "repositoryValidator": "NOT_IMPLEMENTED",
       "limitation": "The OECD archive returned HTTP 403 and access controls were not bypassed. The OECD v1.5 schema is not presumed to be a domestic DAC8 filing schema or the distinct EU exchange format."
     },
+    "DAC7_SK_DPI": {
+      "observedAt": "2026-12-11",
+      "officialAuthorityPage": "https://www.financnasprava.sk/sk/infoservis/avi",
+      "schemaArchiveUrl": "https://www.financnasprava.sk/_img/pfsedit/Dokumenty_PFS/Infoservis/AVI/2023/2023.04.13_DPIXML_v1.0.zip",
+      "schemaVersion": "OECD DPI XML v1.0",
+      "sourceSnapshotDate": "2023-04-13",
+      "schemaArchiveSha256": "fde6e9ed4315db4a26fb96a09b7f68f7c5167bcb15163a0411e24d3adbf57611",
+      "bundleSha256": "5bff87ee8216923a75c750f54545b20b0921d677fb4833f3081a16476c5df638",
+      "files": {
+        "DPIXML_v1.0.xsd": "b618b5ac35b5fd52da51ee3f3249b4ca0cb97e6e8707165253cbce0b617c8e08",
+        "isodpitypes_v1.0.xsd": "188cf3ec0a7ff4e482851424b50802e6260514972e4f9c7fb5875c583f745b21",
+        "oecddpitypes_v1.0.xsd": "89a8915792eef3602805c302dff2c042235b6b356b07286441c096c91e1a29c0"
+      },
+      "officialExampleArchiveSha256": "80b6e4bee8a056fc8d89e1ed5d616a28f6d15183c929c0d544f24552e9aa51e3",
+      "repositoryValidator": "PRIVATE_COMMERCIAL_VERIFIER_SK_ONLY_RECEIVER_PINNED_OPERATOR_PROVISIONED_XSD",
+      "validation": "OFFICIAL_PUBLISHED_OECD1_SAMPLE_PASS; ENUMERATION_NAMESPACE_ACTION_DATE_BOUNDARY_AND_DTD_NEGATIVES_PASS_LOCALLY",
+      "limitations": "XSD is structural only; national business rules, reportability, seller/tax facts, authority transport/receipt/status and legal applicability are not verified. Snapshot date is technical provenance, not a law effective date. Not a generic EU domestic filing schema."
+    },
     "EU_DAC8_EXCHANGE_FORMAT": {
       "observedAt": "2026-12-11",
       "legalSource": "https://eur-lex.europa.eu/eli/reg_impl/2025/2263/oj",
@@ -104,10 +228,10 @@
       "schemaVersion": "1.3 (embedded CARF XSD)",
       "appliesFrom": "2026-01-01",
       "sourceFinding": "EUR-Lex official PDF exposes Annex XVIII computerised format and XSD declaration; the act specifies the standard format for Member State automatic exchange.",
-      "machineReadableStandaloneArchive": "NOT_ACQUIRED",
-      "repositoryValidator": "NOT_IMPLEMENTED",
+      "machineReadableStandaloneArchive": "ANNEX_XVIII_XSD_EXTRACTED_AND_HASH_PINNED_IN_REPOSITORY",
+      "repositoryValidator": "PRIVATE_COMMERCIAL_VERIFIER_RECEIVER_PINNED_LOCAL_VALIDATION",
       "domesticRCASPFormat": "JURISDICTION_SPECIFIC_AND_NOT_INFERRED_FROM_MEMBER_STATE_EXCHANGE_XSD",
-      "limitation": "No standalone schema archive, checksum or local XSD validation was obtained."
+      "limitation": "Local validation covers the EU Member State automatic-exchange format only; not OECD v1.5 or national RCASP domestic reporting."
     },
     "EUDR_OPERATOR_API": {
       "observedAt": "2026-12-11",
@@ -172,12 +296,39 @@
         "syntheticizedOfficialSampleValidatedAgainstAcceptance": true,
         "mutatedIntegerRejected": true,
         "doctypeRejectedWithSecureXmlReader": true,
-        "repositoryIntegration": "NOT_IMPLEMENTED",
+        "repositoryIntegration": "PRIVATE_COMMERCIAL_VERIFIER_RECEIVER_PINNED_DDS_AND_SD_V4_BODY_VALIDATION",
+        "repositoryTests": "SYNTHETIC_DDS_AND_SD_POSITIVE_NEGATIVE_TESTED_FOR_ACCEPTANCE_AND_PRODUCTION_PINS",
         "authoritySubmission": "NOT_PERFORMED"
       },
       "apiLifecycle": "V4 is documented as the current operator API for DDS and simplified declarations. The official sample documentation shows submit operations returning a UUID; status/reference information is obtained separately with get operations. AVAILABLE and WITHDRAWN are documented examples; a submission UUID or referenceNumberInfo such as 'Under system analysis' or 'Under Competent Authority review' is not treated as an acceptance/clearance result by BESA.",
-      "retrieval": "DDS and simplified-declaration WSDLs and xsd=1..7 were retrieved from official ACCEPTANCE and PRODUCTION hosts on 2026-12-11 using HTTPS certificate validation and no redirect following. Hashes match the previously captured DDS V4 values; simplified-declaration hashes are recorded separately.",
-      "limitation": "Acceptance and production differ in XSD 1, 4 and 5 for DDS; simplified-declaration service schemas are also environment-specific. This inventory does not establish a stable release-to-schema mapping, legal applicability, substantive compliance or authority acceptance. No XSD files are redistributed and BESA does not invoke an XSD validator."
+      "retrieval": "DDS and simplified-declaration WSDLs and xsd=1..7 were retrieved from official ACCEPTANCE and PRODUCTION hosts on 2026-12-11 using HTTPS certificate validation and no redirect following. Each response-body SHA-256 is checked by the reproducible fetch script; bundles are stored separately by service/environment.",
+      "repositorySnapshots": "examples/commercial-verifier/schemas/eudr-operator-api-v4; source attribution and individual hashes in NOTICE.md and this registry",
+      "repositoryValidator": "PRIVATE_COMMERCIAL_VERIFIER_XERCES_WASM_VALIDATES_RECEIVER_PINNED_DDS_SD_REQUEST_AND_RESPONSE_BODIES; PUBLIC_SDK_UNCHANGED",
+      "validatedOperations": ["SubmitDdsRequest / eudr.dds.submit", "AmendDdsRequest / eudr.dds.amend", "WithdrawDdsRequest / eudr.dds.withdraw", "SubmitSdRequest / eudr.sd.submit", "UpdateSdRequest / eudr.sd.update", "WithdrawSdRequest / eudr.sd.withdraw", "SubmitDdsResponse", "SubmitSdResponse", "AmendDdsResponse", "UpdateSdResponse", "WithdrawDdsResponse", "WithdrawSdResponse", "GetDdsResponse", "GetSdResponse"],
+      "authoritySubmission": "NOT_PERFORMED",
+      "responseVerification": "SYNTHETIC_RESPONSE_BODY_XSD_VALIDATION_AND_UUID_STATUS_INTERPRETATION; TRANSPORT_AND_AUTHORITY_PROVENANCE_NOT_VERIFIED",
+      "responseSemantics": "Submission identifier, modification status, and UUID-bound overview status only; `AVAILABLE` is not treated as legal compliance or downstream clearance. Parsed response status remains unauthenticated reported content.",
+      "domainRules": "DDS groupedDeclarations are rejected on amend (official V4 docs state grouping is initial-submit-only). Current AVAILABLE state, 72-hour deadline or competent-authority extension, and active-check eligibility are not inferred without authenticated authority state.",
+      "apiDocumentUpdate": "The Commission announced operator API document v1.4 with technical fixes for selected DDS/SD retrieval and verification calls (release 8.2.3, November 2026). This does not itself establish a payload-XSD change; all 28 endpoint resources were hash-verified on 2026-12-11.",
+      "limitation": "Acceptance and production XSDs differ, and environment-specific hashes are required. The validator accepts only the XML operation body, not SOAP envelope/header; no SOAP UsernameToken, TLS/request-response authentication, authority provenance, operator eligibility, content truth, legal applicability or substantive compliance is verified. Public API documentation describes V4 as current but subject to change. XSD-specific reuse rights were not separately established; source attribution is retained and legal review is required before distribution."
+    },
+    "INTRASTAT_DE_INSTAT_XML_6_2": {
+      "observedAt": "2026-12-11",
+      "sourcePage": "https://erhebungsportal.estatistik.de/Erhebungsportal/informationen/informationen-zur-meldungsabgabe-3749",
+      "sourceContentId": 3962,
+      "sourceModifiedAt": "2026-09-17T14:55:59Z",
+      "archiveUrl": "https://erhebungsportal.estatistik.de/Erhebungsportal/api/assets/files?downloadId=e9bdf11f6d194fb1a61844093381da3d",
+      "archiveSha256": "0d38cbe30b99bdee3ac0bc86a14d80d45993b506382d3710ced9477e6bf30679",
+      "schemaVersion": "INSTAT/XML 6.2 base XSD",
+      "schemaFileSha256": "77ac585bb748ba3191289a620555e51eddedf4b4e505ab10752deb6aa4a75712",
+      "receiverBundlePinSha256": "709140613eb99f727f6503b61b275d39c61baf6002e877eccae7092a06ca75f2",
+      "implementationGuide": "https://erhebungsportal.estatistik.de/Erhebungsportal/api/assets/files?downloadId=261869abe0d74aac8f4987cc34d010e3",
+      "implementationGuideFinding": "The 2025 German guide states XSD structural validity is only the technical base; Germany-specific required fields require additional checks. INSRES/XML acknowledgements/error protocols are currently unsupported by the German process.",
+      "repositoryValidator": "PRIVATE_COMMERCIAL_VERIFIER_OPERATOR_PROVISIONED_RECEIVER_PINNED_XERCES_WASM_BASE_XSD_PLUS_LIMITED_GERMAN_FIELD_CHECKS",
+      "repositoryTests": "SYNTHETIC_XSD_AND_RECEIVER_ENTITY_PERIOD_FLOW_BINDING; GERMAN_FUNCTION_CURRENCY_REQUIRED_ITEM_FIELDS_CHECKED",
+      "authoritySubmission": "NOT_PERFORMED",
+      "responseVerification": "NOT_IMPLEMENTED",
+      "limitations": "No German extended-field/key-list validation, period threshold/reportability decision, IDEV/.CORE transport, official acknowledgement/status, or legal compliance claim."
     }
   },
   "verificationLevels": {
@@ -196,46 +347,47 @@
     },
     "profileLevels": {
       "EU_AI_ACT": 5,
-      "DORA": 5,
+      "DORA": 6,
       "PSD2_SCA": 5,
       "GDPR": 5,
       "NIS2_BSIG": 5,
       "CRA": 5,
-      "CARF_DAC8": 5,
+      "CARF_DAC8": 6,
       "EU_EMIR": 5,
-      "ICS2_AIR": 5,
-      "EUDR": 5,
+      "ICS2_AIR": 6,
+      "EUDR": 6,
       "CPSC": 5,
-      "DAC7": 5,
-      "INTRASTAT_DE": 5,
+      "DAC7": 6,
+      "INTRASTAT_DE": 6,
       "FDA_PRIOR_NOTICE": 5,
-      "POSTAL_CUSTOMS": 5
+      "POSTAL_CUSTOMS": 6
     },
     "levelLimitations": [
       "Levels describe only local technical evidence; they do not represent legal applicability or compliance.",
-      "The independent Python/OpenSSL verifier validates the ten additional envelope schemas, explicit receiver entity expectations, action/audience/policy bindings and signed payload digests; it independently recomputes EUDR category-to-control lifecycle and effective-date behavior. It does not validate official submission schemas, legal applicability or external authority results.",
-      "No profile has repository-integrated official schema validation, regulator-sandbox verification, independent third-party operation, commercial validation, production validation, or legal validation. EUDR has a separately recorded local XSD research check, not an integrated BESA validator."
+      "Current verification run on 2026-12-11: npm test passed 451 main tests and 7 supplementary tests with zero failures/skips; npm run conformance passed 58 Node vectors plus 26 independent Python/OpenSSL/package-binding tests (25 passed, 1 optional ESMA AAR test skipped without its operator-provisioned templates). Re-running the 21-test Python verifier with BESA_EMIR_AAR_TEMPLATE_ROOT set passed 21/21 with zero skips; the DORA-specific Python validator passed 5/5. The full commercial-verifier suite passed 96/96 tests with zero failures and zero skips, using locally provisioned, hash-verified official schema snapshots for EBA DORA RoI, EU CARF exchange, EUDR Operator API V4, selected ICS2 V2/V3 messages and CL768 values, Slovak DAC7 DPI, UPU M33 ITMATT, Destatis INSTAT/XML 6.2, and ESMA AAR templates. These checks are local structural/domain validation only; they do not establish authority acceptance. The EMIR Article 9 licensed XSD positive-validation path remains blocked because an operator-provisioned licensed schema and valid instance are unavailable; fail-closed and digest-mismatch cases are tested. Docs proof, example compilation, package surface, package smoke, and SBOM generation completed. Root production audit found 0 vulnerabilities; n8n audit still has 9 development-path entries. PostgreSQL Replay E2E and Agentgateway 1.7.0 E2E passed locally on 2026-12-11 with Docker Engine 29.10.1; no production deployment occurred.",
+      "The independent Python/OpenSSL verifier validates the ten additional envelope schemas, explicit receiver entity expectations, action/audience/policy bindings and signed payload digests; it independently recomputes EUDR category-to-control lifecycle and effective-date behavior. A standard-library XML parser additionally checks the synthetic ICS2 IE3F20 root namespace, fixed receiver pin, expected LRN, required F20 indicator, positive gross mass and bounded DTD-free input. This is a structural subset only; Python does not execute official XSD/contract validators, prove they ran, establish legal applicability or verify authority results. DORA is level 6 only for the pinned EBA DORA RoI XBRL-CSV full-taxonomy schema path; national transport, authority acknowledgement, legal applicability and compliance remain unverified. These are local results, not external reproduction.",
+      "CARF_DAC8 and EUDR are level 6 based on local synthetic structural tests in this checkout, limited respectively to EU Member State exchange XSD 1.3 and receiver-pinned DDS/SD V4 bodies; neither establishes domestic filing, authority acceptance, legal applicability or compliance. ICS2_AIR level 6 covers the tested IE3F20 and selected response bodies, IE3N12 V3 plus pinned CL768 values, but not full CFSS/HTI v3.20 conformance or authenticated authority interoperability. DAC7 level 6 is limited to the Slovak DPI schema, not other Member State domestic filings. INTRASTAT_DE level 6 is limited to INSTAT/XML 6.2 base XSD plus the tested German subset. POSTAL_CUSTOMS level 6 is limited to UPU M33 ITMATT structure, not destination customs filing. No profile has regulator-sandbox verification, independent third-party operation, commercial validation, production validation or legal validation."
     ]
   },
   "profiles": [
     { "id": "EU_AI_ACT", "status": "INTERNALLY_VERIFIED", "evidence": "Synthetic exact-action admission and offline evidence in npm run regulatory:packs.", "remaining": ["Complete provider/deployer and system risk classification evidence", "Real human intervention and stop-control integration", "Legal applicability review"] },
-    { "id": "DORA", "status": "INTERNALLY_VERIFIED", "evidence": "Synthetic change-reference approval and exact deployment binding in npm run regulatory:packs.", "remaining": ["Ticket-system and emergency workflow integration", "Segregation-of-duties operating evidence", "Legal review"] },
+    { "id": "DORA", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic change-reference approval and exact deployment binding are exercised by npm run regulatory:packs. The receiver-pinned Arelle/EBA RoI path passes the repository's synthetic positive and malformed-header negative fixtures when the operator provisions the exact EBA packages and Arelle 2.48.1. This is local full-taxonomy schema validation only.", "remaining": ["Ticket-system and emergency workflow integration", "Segregation-of-duties operating evidence", "DORA incident-template and national portal serialization validation", "Competent-authority channel/acknowledgement integration", "External reproduction", "Legal review"] },
     { "id": "PSD2_SCA", "status": "INTERNALLY_VERIFIED", "evidence": "Synthetic trusted-provider evidence binds a payment intent to amount, payee, tenant, audience and action.", "remaining": ["Authorized PSP integration and real SCA evidence", "Settlement confirmation", "Legal review"] },
     { "id": "GDPR", "status": "INTERNALLY_VERIFIED", "evidence": "Synthetic purpose/resource references are bound to exact admission; raw personal data is not used.", "remaining": ["Lawful basis and applicability remain external", "Retention/deletion/transfer outcome evidence", "Legal review"] },
     { "id": "NIS2_BSIG", "status": "INTERNALLY_VERIFIED", "evidence": "Synthetic privileged network-change admission, approvals and replay rejection.", "remaining": ["Entity/sector scope and national implementation evidence", "Incident and emergency workflow integration", "Legal review"] },
     { "id": "CRA", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected execution, receiver-pinned submission envelope, mutation/replay rejection, and frozen independent signed-evidence vector pass in npm run regulatory:packs and npm run test:regulatory:independent.", "remaining": ["Single Reporting Platform/schema validation and authority acknowledgement", "External manufacturer scope, reportability and incident facts", "Legal review"] },
-    { "id": "CARF_DAC8", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected report execution, exact report digest binding, mutation/replay rejection and independent signed-evidence vector pass. EUR-Lex Implementing Regulation (EU) 2025/2263 Annex XVIII was verified to define the DAC8 Article 8ad(6) Member State exchange format (embedded CARF XSD version 1.3, applicable from 2026-01-01); OECD separately lists CARF XSD 1.5. The OECD ZIP returned HTTP 403 and neither schema is integrated or validated by BESA.", "remaining": ["Obtain a legitimate machine-readable schema artifact with provenance and rights; validate the applicable Member State exchange format only where it is the receiver's required format", "Domestic jurisdictional schema/filing integration and authority receipt", "Reporting-entity and reportability evidence", "Legal review"] },
-    { "id": "EU_EMIR", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected report execution, exact payload/action binding, mutation/replay rejection and independent signed-evidence vector pass. ESMA Article 9 XSD artifact was inspected and compiled locally; the schema's embedded SWIFT/MyStandards notice restricts redistribution, no valid report instance was validated, and no parser dependency is approved.", "remaining": ["Obtain redistribution rights or require a customer-supplied licensed schema; approve an XML parser with explicit DTD/entity/resource controls; validate an authorized positive report fixture", "ESMA/TR business-rule validation and trade-repository sandbox", "Reporting-responsibility and transaction truth", "Legal review"] },
-    { "id": "ICS2_AIR", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected ENS-intent execution, receiver-pinned envelope, technical-sender-to-authenticated-principal mapping, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["ICS2 filing/referral state machine, official schema and authority integration", "EORI/certificate validation and carrier/filer applicability evidence", "Legal review"] },
-    { "id": "EUDR", "status": "PARTIALLY_IMPLEMENTED", "evidence": "EUDR control lifecycle is represented separately for 30 December 2026 (large/medium and micro/small covered by EUTR), 30 June 2027 (other qualifying micro/small), and 30 December 2027 (products added to Annex I by Delegated Regulation (EU) 2026/2102). SDK policy validation rejects an EUDR entity category not allowed for its selected lifecycle control; boundary tests cover each effective date. Receiver-pinned OperatorAccessIdentifier-to-principal binding is tested. Official DDS API V4 ACCEPTANCE/PRODUCTION XSD research remains a separate local experiment and is not integrated into BESA.", "remaining": ["Operator size, establishment date, EUTR qualification and product classification require external evidence/legal review; BESA does not decide applicability", "Establish stable official schema release mapping and reuse rights; implement maintained bounded validator and environment-specific receiver pins", "Reproducible repository schema tests and acceptance-environment integration require authorized synthetic credentials", "Evidence truth and TRACES/authority acknowledgement remain external", "Legal review"] },
-    { "id": "CPSC", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected certificate-submission intent, exact digest binding, mutation/replay rejection and independent signed-evidence vector pass. Official eFiling API specification V4 (2026-01-20) was retrieved and SHA-256 recorded; it documents JSON modules and asynchronous import/status/log responses, but no machine-readable JSON Schema.", "remaining": ["No repository validator for CPSC Product Registry JSON modules or asynchronous status/log responses", "CPSC Software Development Account and integration test credentials required for sandbox; none available", "Certificate authenticity/testing evidence remains external", "Legal review"] },
-    { "id": "DAC7", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected report execution, reporting period/payload binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["National XML/schema and tax-authority integration", "Platform/reportable-seller scope remains external", "Legal review"] },
-    { "id": "INTRASTAT_DE", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected report execution, flow and payload binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["Current German reporting schema, period-specific threshold logic and Destatis integration", "Reporting obligation remains external", "Legal review"] },
-    { "id": "FDA_PRIOR_NOTICE", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected shipment notice intent, exact payload binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["PNSI/ACE connector, transport-window evaluator and FDA confirmation verification", "Legal review"] },
-    { "id": "POSTAL_CUSTOMS", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected postal declaration intent, exact declaration digest binding, mutation/replay rejection and independent signed-evidence vector pass.", "remaining": ["Destination-specific UPU EAD schema/message transport", "Customs response, hold and do-not-load integration", "Legal review"] }
+    { "id": "CARF_DAC8", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected report execution, exact report digest binding, mutation/replay rejection and independent signed-evidence vector pass. EUR-Lex Implementing Regulation (EU) 2025/2263 Annex XVIII Formex XSD modules are pinned by archive/module SHA-256 and locally validated through the tenant receiver-pinned commercial verifier; synthetic positive, enum/date mutation, malformed XML, DTD, oversized payload, unsupported pin and tenant-profile tests pass. Schema is EU Member State exchange format 1.3, effective 2026-01-01, not a universal RCASP domestic filing format. OECD v1.5 archive remains unverified.", "remaining": ["Domestic jurisdictional schema/filing integration and authority receipt", "Reporting-entity scope, reportability and tax facts", "Parser CPU/depth stress qualification before hostile production traffic", "Legal review"] },
+    {"id":"EU_EMIR","status":"PARTIALLY_IMPLEMENTED","evidence":"Synthetic protected report execution, exact payload/action binding, mutation/replay rejection and independent signed-evidence vector pass. On 2026-12-11, ESMA-linked incoming/outgoing archives were retrieved with TLS verification (archive SHA-256 82ecf7e201da8ee92e965a681da5422382208d2af6555fa4f446b298de7b5e92 and 9d3c7ad67807df2b27360efd720cd0a7271e14cf03961da82d8cb112c486bfff); archive roots identify V1.1.0 although linked filenames say v1.0.0. Receiver profiles now pin only the ESMA Article 9 incoming DATTAR 1.1.0 schema and the commercial verifier supports loading its exact operator-provisioned file after digest verification. No licensed file was available here, so no valid EMIR instance was XSD-validated. The XSD is not checked into the repository. Article 7b local validation was added on 2026-12-11: pinned ESMA 2026-04 four-template archive and July instructions, synthetic structural/domain tests, receiver-owned reporting date/entity and representativeness-required configuration; no authority submission or acceptance is verified.","remaining":["A licensed operator-provisioned schema and positive/negative instance fixture are required to run the EMIR XSD validator tests","ESMA/TR business-rule validation and trade-repository sandbox","AAR applicability and representativeness decision must be independently established; no NCA submission, acknowledgement, or acceptance is integrated","Reporting-responsibility and transaction truth","Legal review"]},
+    { "id": "ICS2_AIR", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected ENS intent binds the receiver-pinned technical sender to the authenticated principal and legal filing-party reference separately. The private verifier locally validates synthetic IE3F20 and eight selected IE3 V2 bodies against the pinned BMF archive, plus IE3N12 under the pinned V3 namespace. IE3N12 is checked against the exact functional-reference correlation and the six CL768 values in the hash-pinned BMF v3.20 code-list workbook. Positive/negative XSD, code-list, effective-date and correlation tests pass with operator-provisioned schemas. A reported DNL requests an operator stop but remains unauthenticated content. The interpreter does not authenticate response origin, AS4/XML signatures, sender or customs decision. This validates only selected message schemas, not the complete or current CFSS/HTI v3.20 contract.", "remaining": ["Official ICS2 self-conformance suite and exact schema mapping to CFSS/HTI v3.20 Release 3 contract", "Other v3.20 data-dictionary cardinalities, code lists and rules are not comprehensively applied", "Sender certificate/EORI and filing-party scope evidence", "AS4/ICS2 exchange, signed transport-message correlation and authenticated authority acknowledgement/rejection/referral/hold-state verification", "BMF schema commercial redistribution/use rights review", "Legal review"] },
+    { "id": "EUDR", "status": "PARTIALLY_IMPLEMENTED", "evidence": "EUDR control lifecycle is represented separately for its documented application categories; SDK policy validation rejects an EUDR entity category not allowed for its selected lifecycle control, with date-boundary tests. Receiver-pinned OperatorAccessIdentifier-to-principal binding is tested. The private commercial verifier validates synthetic DDS/SD V4 submit, amend/update, and withdraw request bodies against all four official service/environment XSD bundles, binds each action to its exact root, and enforces the documented DDS grouping-on-amend restriction. Response fixtures cover submission identifiers, UUID-bound modification status, and UUID-bound overview status. This is structural local validation and interpretation, not authenticated authority evidence.", "remaining": ["Operator size, establishment date, EUTR qualification and product classification require external evidence/legal review; BESA does not decide applicability", "Current AVAILABLE status, amendment deadline/extension, and active competent-authority checks need authenticated authority state, which is not integrated", "XSD-specific redistribution rights were not separately established; legal review before distribution", "SOAP/WS-Security, authenticated TRACES exchange and authority-response provenance are not implemented", "No EUDR Acceptance or Production API call was made; authorized synthetic credentials and official sandbox interoperability remain external", "Due-diligence evidence truth and substantive compliance are not validated", "Legal review"] },
+    { "id": "CPSC", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected certificate-submission intent, exact digest binding, mutation/replay rejection and independent signed-evidence vector pass. A private receiver-pinned validator checks a documented subset of the official API V4 /import JSON module contract. A local response interpreter verifies documented queue/status/log field shapes, imports only when the row-level log is consistent, and binds returned product/type/version keys to the submitted batch. Synthetic tests cover queue, pending, complete, failed, malformed, contradictory and substituted responses. The official PDF is pinned by SHA-256; no official machine-readable JSON Schema exists in reviewed sources.", "remaining": ["Response interpreter does not authenticate TLS/API transport or establish that a response came from CPSC; caller must preserve authenticated request-response correlation", "CPSC API payload validator remains a subset, not complete server-side validation", "CPSC Software Development Account and integration test credentials required for sandbox; none available", "Certificate authenticity/testing evidence and customs outcomes remain external", "Legal review"] },
+    { "id": "DAC7", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected report execution, reporting period/payload binding, mutation/replay rejection and independent signed-evidence vector pass. The private commercial verifier locally validates a published Slovak authority OECD DPI v1.0 sample against the exact operator-provisioned XSD bundle through an SK-only receiver pin; invalid enum/namespace, DTD, action mismatch, stale snapshot reference time and changed-but-redigested payload reject.", "remaining": ["Slovak national business-rule validation and authority portal receipt/status are not integrated", "Other Member State domestic filing schemas are not inferred from the SK schema", "Platform/reportable-seller scope and tax facts remain external", "Legal review"] },
+    { "id": "INTRASTAT_DE", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected report execution, official base-XSD validation, receiver reporter-ID / period / flow binding, selected German guide field checks, mutation/replay rejection and independent signed-evidence vector pass. All schema files are locally provisioned from the exact official archive and hash-pinned.", "remaining": ["Complete German field/key-code/business-rule validation remains absent; the implementation checks only the documented subset", "No IDEV/.CORE connection, authority sandbox, or receipt/status integration; Destatis guide states INSRES/XML acknowledgements/error reports are currently unsupported", "Period-specific threshold logic, entity/reporting obligation and legal applicability remain external", "Legal review"] },
+    { "id": "FDA_PRIOR_NOTICE", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Receiver-bound synthetic intent; fail-closed SDK timing-window evaluation for ACE/PNSI, road/rail/air/water and mail dispatch; the configured runtime clock is checked initially and again inside the protected handler after admission/replay work. A delayed-admission regression proves the handler remains uninvoked when the minimum notice window closes. FDA guidance confirms confirmation is facial completeness for review only.", "remaining": ["Official ACE PE/PGA filing payload validator; CBP guide section 8 is not self-contained and references separate CATAIR entry-level records", "PNSI/ACE integration and authenticated FDA receipt/hold response verification", "Shipment eligibility and current applicable guidance/legal review"] },
+    { "id": "POSTAL_CUSTOMS", "status": "PARTIALLY_IMPLEMENTED", "evidence": "Synthetic protected postal declaration intent and independent signed-evidence vector pass. The private commercial verifier adds receiver-pinned local structural validation for the official UPU M33 ITMATT 1.6.0 strict schema from operator-provisioned, hash-pinned source material. The published sample's empty optional variant element is rejected; a derived synthetic sample without it validates.", "remaining": ["M33 ITMATT is item-data exchange, not a customs filing/EAD contract; destination-specific submission schema and transport remain unimplemented", "No authority acknowledgement, customs response, hold, do-not-load or release-state verification", "Source artifact redistribution rights and legal review"] }
   ],
-  "sharedTechnicalControls": {
-    "implemented": ["Bounded strict envelope parsing", "Receiver-owned entity, destination, jurisdiction, schema-version, action-type and payload-parameter pinning", "Envelope destination and action type are matched to the actual audience and tool/operation; authenticated principal remains separately bound by the existing signed admission", "An active receiver policy profile for the pinned jurisdiction is required", "Payload digest is recomputed over the exact canonical request value before admission", "Existing V2 signed exact-action request and replay boundary is reused by wrapper", "Synthetic protected execution packs for all ten additional profiles", "Independent Python/OpenSSL signed-evidence vectors for all fifteen profiles", "Independent domain-envelope schema validation vectors with expected receiver entity input"],
-    "notEstablished": ["Official schema conformance", "Legal compliance", "Authority acknowledgement", "External action outcome", "Production deployment", "Independent third-party reproduction"]
+      "sharedTechnicalControls": {
+        "implemented": ["Bounded strict envelope parsing", "Receiver-owned entity, destination, jurisdiction, schema-version, action-type and payload-parameter pinning", "When official payload validation is receiver-pinned, the supported schema/contract ID, version and digest are included in the signed submission envelope and checked against receiver configuration before admission", "The trusted admission callback performs the pinned payload check before authorization; missing, mismatched, invalid or unavailable validation fails closed", "Envelope destination and action type are matched to the actual audience and tool/operation; authenticated principal remains separately bound by the existing signed admission", "An active receiver policy profile for the pinned jurisdiction is required", "Payload digest is recomputed over the exact canonical request value before admission", "Existing V2 signed exact-action request and replay boundary is reused by wrapper", "XSD-backed XML paths reject DTDs and inputs above 1 MiB and preflight reject depth above 64 or element count above 10,000 before Xerces parsing", "Synthetic protected execution packs for all ten additional profiles", "Independent Python/OpenSSL signed-evidence vectors for all fifteen profiles", "Independent domain-envelope schema validation vectors with expected receiver entity input", "Receiver-pinned, hash-verified EU CARF Member State exchange XSD 1.3 structural validation in the private commercial verifier", "Receiver-pinned, hash-verified EUDR V4 DDS and SD submit/amend/update/withdraw request and supported response body validation for Acceptance and Production; DDS grouping-on-amend rule checked", "Receiver-pinned ICS2 V2 structural response validation plus IE3N12 V3 XSD validation, exact functional-reference correlation and pinned CL768 v3.20 code values; response source/authenticity remains unverified", "SK-only receiver-pinned operator-provisioned DAC7 DPI OECD XML schema v1.0 validation in the private commercial verifier", "Receiver-pinned, operator-provisioned UPU M33 ITMATT 1.6 strict XSD structural validation in the private commercial verifier", "Receiver-pinned, operator-provisioned Destatis INSTAT/XML 6.2 base-XSD validation and selected German guide field/entity/period/flow checks in the private commercial verifier", "CPSC API V4 local import-acknowledgement, batch-status and row-level import-log response interpretation with strict submitted-record identity matching"],
+    "notEstablished": ["The independent Python/OpenSSL verifier validates pin identity and signed linkage, but does not execute official schema/contract validators or prove they ran", "Official schema validation for remaining applicable profiles, full ICS2 v3.20 business rules and other message bodies, CARF domestic/OECD formats, other DAC7 national filings, or destination-specific postal customs filings", "EUDR operation preconditions requiring authenticated AVAILABLE/current status, deadline/extension evidence or competent-authority active-check state", "Authenticated provenance of CPSC and ICS2 responses (the interpreter validates structure and bindings only)", "SOAP/WS-Security transport and authority response verification", "Regulator acceptance or interoperability", "Legal compliance", "Authority acknowledgement", "External action outcome", "Production deployment", "Independent third-party reproduction"]
   }
 }

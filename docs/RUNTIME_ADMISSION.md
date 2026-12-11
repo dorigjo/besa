@@ -151,6 +151,16 @@ verification after expiry. Audit validity is never permission to execute.
 Audit always returns `authorized: false`; inspect the signed receipt's decision
 to establish historical admission.
 
+Receivers that require short-lived grants can configure the optional
+`maxActionLifetimeMs` on `PreExecutionVerificationConfig`. It must be a positive
+safe integer; the check limits `action.expiresAt - receipt.issuedAt` both when
+issuing and when verifying the receipt. Invalid limits deny with
+`ADMISSION_MAX_ACTION_LIFETIME_INVALID`; an overlong action denies with
+`ADMISSION_ACTION_LIFETIME_EXCEEDS_POLICY`. Omission preserves existing V1
+behavior, so deployments that require a TTL ceiling must configure it at the
+issuer and every protected verifier. This does not replace expiry checking at
+the execution boundary.
+
 ### Minimal wrapper configuration
 
 ```ts

@@ -1,16 +1,21 @@
 """Frozen positive and negative tests for the independent regulatory verifier."""
 
 from copy import deepcopy
+import csv
+import io
 import os
 from pathlib import Path
 import re
 import shutil
 import unittest
 import json
+from datetime import datetime, timezone
 
 from verify_regulatory_v2 import (canonical_json, digest, evaluate, load, matches_privacy_reference_policy,
                                   parse_js_number, utc, valid_privacy_reference_policy,
-                                  valid_regulatory_submission_envelope, verify_bundle)
+                                  valid_regulatory_submission_envelope, verify_bundle as verify_external_bundle,
+                                  verify_ics2_ie3f20_structure)
+from verify_emir_aar import PIN as EMIR_AAR_PIN, validate_emir_aar_payload
 
 
 ROOT = Path(__file__).parent
@@ -18,9 +23,25 @@ VECTOR = load(ROOT / "regulatory-v2-approval.json")
 FRAMEWORKS = load(ROOT / "regulatory-v2-frameworks.json")
 PRIVACY = load(ROOT / "privacy-reference-v2.json")
 SUBMISSIONS = load(ROOT / "regulatory-submissions-v2.json")
+ICS2_IE3F20 = load(ROOT / "ics2-air-ie3f20.json")
 BOUNDARY = json.loads((ROOT / "json-boundary-v1.json").read_text(encoding="utf-8"))
 OPENSSL = os.environ.get("BESA_OPENSSL") or shutil.which("openssl") or str(
     Path("C:/Program Files/Git/usr/bin/openssl.exe"))
+FIXTURE_CONTEXTS = {
+    (case["evidence"]["evidenceId"], case["evidence"]["signature"]): {
+        "trustStore": deepcopy(case["trustStore"]),
+        "trustedApprovers": deepcopy(case["trustedApprovers"]),
+        "expected": deepcopy(case["expected"]),
+    }
+    for case in [VECTOR, *FRAMEWORKS["cases"]]
+}
+
+
+def verify_bundle(openssl, bundle, receiver_context=None):
+    """Use trust and receiver expectations kept outside the submitted bundle."""
+    evidence = bundle.get("evidence") or {}
+    context = receiver_context or FIXTURE_CONTEXTS.get((evidence.get("evidenceId"), evidence.get("signature")))
+    return verify_external_bundle(openssl, bundle, context)
 
 
 class TestRegulatoryEvidenceV2(unittest.TestCase):
@@ -29,7 +50,7 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
         cases = {item["profileId"]: item for item in SUBMISSIONS["cases"]}
         keys = {"version", "profileId", "schemaVersion", "actionType", "entityReference", "destination",
                 "reportingPeriod", "payloadDigest", "authorizationReference", "evidenceReferences", "attributes"}
-        if not isinstance(value, dict) or set(value) != keys or value.get("version") != 2:
+        if not isinstance(value, dict) or set(value) not in (keys, keys | {"payloadValidation"}) or value.get("version") != 2:
             return False
         profile = value.get("profileId")
         if profile not in cases:
@@ -61,11 +82,26 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
             return False
         if attrs[profile_case["entityAttribute"]] != value["entityReference"]:
             return False
+        if profile == "DORA_ROI":
+            lei = value["entityReference"]
+            if not re.fullmatch(r"[A-Z0-9]{18}[0-9]{2}", lei) or attrs.get("jurisdiction") != "EU" or value["actionType"] != "dora.roi.submit":
+                return False
+            remainder = 0
+            for char in lei[:18]:
+                expanded = str(ord(char) - 55) if "A" <= char <= "Z" else char
+                for digit in expanded:
+                    remainder = (remainder * 10 + int(digit)) % 97
+            for digit in lei[18:]:
+                remainder = (remainder * 10 + int(digit)) % 97
+            if remainder != 1:
+                return False
         if "reportingPeriod" in required_attributes and (
                 not isinstance(period, str) or attrs["reportingPeriod"] != period):
             return False
         for key, format_name in profile_case.get("attributeFormats", {}).items():
-            candidate = attrs[key]
+            candidate = attrs.get(key)
+            if candidate is None and key in profile_case.get("optionalAttributes", []):
+                continue
             if format_name == "sha256" and not re.fullmatch(r"[a-f0-9]{64}", candidate):
                 return False
             if format_name == "iso3166-alpha2" and not re.fullmatch(r"[A-Z]{2}", candidate):
@@ -80,25 +116,34 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
 
     def test_domain_envelope_positive_negative_vectors_match_independent_python_parser(self):
         for case in SUBMISSIONS["cases"]:
+            entity = "BESA0000000000000054" if case["profileId"] == "DORA_ROI" else "entity:synthetic"
             value = {
                 "version": 2,
                 "profileId": case["profileId"],
                 "schemaVersion": "v1",
-                "actionType": "report.submit",
-                "entityReference": "entity:synthetic",
+                "actionType": "dora.roi.submit" if case["profileId"] == "DORA_ROI" else "report.submit",
+                "entityReference": entity,
                 "destination": "authority:synthetic",
-                "reportingPeriod": "2026" if "reportingPeriod" in case["requiredAttributes"] else None,
+                "reportingPeriod": "2024" if case["profileId"] == "DORA_ROI" else
+                                   "2026" if "reportingPeriod" in case["requiredAttributes"] else None,
                 "payloadDigest": "a" * 64,
                 "authorizationReference": "authorization:synthetic",
                 "evidenceReferences": ["evidence:synthetic"],
-                "attributes": {key: ("entity:synthetic" if key == case["entityAttribute"] else
+                "attributes": {key: (entity if key == case["entityAttribute"] else
+                                      "EU" if case["profileId"] == "DORA_ROI" and key == "jurisdiction" else
+                                      "2024" if case["profileId"] == "DORA_ROI" and key == "reportingPeriod" else
                                       "2026" if key == "reportingPeriod" else
                                       "a" * 64 if case.get("attributeFormats", {}).get(key) == "sha256" else
                                       "DE" if case.get("attributeFormats", {}).get(key) == "iso3166-alpha2" else
+                                      "AIR" if case.get("attributeFormats", {}).get(key) == "fda-arrival-mode" else
+                                      "ACE" if case.get("attributeFormats", {}).get(key) == "fda-submission-method" else
                                       "2026-10-10T12:00:00.000Z" if case.get("attributeFormats", {}).get(key) == "utc-iso8601" else
                                       "reference:" + key)
                                for index, key in enumerate(case["requiredAttributes"])},
             }
+            if case["profileId"] == "DORA_ROI":
+                value["payloadValidation"] = {"kind": "schema", "pin": next(
+                    item["pin"] for item in SUBMISSIONS["payloadValidationPins"] if item["profileId"] == "DORA_ROI")}
             self.assertTrue(self.valid_submission_envelope(value), case["profileId"])
             self.assertTrue(valid_regulatory_submission_envelope(value), case["profileId"])
             mutations = []
@@ -131,12 +176,12 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
         self.assertFalse(valid_regulatory_submission_envelope({"profileId": []}))
 
     def test_new_domain_envelope_registry_is_frozen_for_independent_implementations(self):
-        expected = ["CRA", "CARF_DAC8", "EU_EMIR", "ICS2_AIR", "EUDR", "CPSC",
+        expected = ["DORA_ROI", "CRA", "CARF_DAC8", "EU_EMIR", "ICS2_AIR", "EUDR", "CPSC",
                     "DAC7", "INTRASTAT_DE", "FDA_PRIOR_NOTICE", "POSTAL_CUSTOMS"]
         self.assertEqual(SUBMISSIONS["format"], "besa-regulatory-submission-envelope-v2")
         self.assertEqual([case["profileId"] for case in SUBMISSIONS["cases"]], expected)
-        self.assertEqual(len(set(expected)), 10)
-        self.assertEqual(len(SUBMISSIONS["negativeCases"]), 13)
+        self.assertEqual(len(set(expected)), 11)
+        self.assertEqual(len(SUBMISSIONS["negativeCases"]), 14)
         for case in SUBMISSIONS["cases"]:
             with self.subTest(profile=case["profileId"]):
                 self.assertTrue(all(isinstance(name, str) and name.isidentifier()
@@ -146,6 +191,200 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                 self.assertTrue(all(isinstance(name, str) and name.isidentifier() for name in optional))
                 self.assertEqual(len(set(optional)), len(optional))
                 self.assertTrue(set(optional).isdisjoint(case["requiredAttributes"]))
+
+    def test_receiver_selected_validator_pins_are_strict_and_profile_bound(self):
+        self.assertEqual(len(SUBMISSIONS["payloadValidationPins"]), 13)
+        for pin in SUBMISSIONS["payloadValidationPins"]:
+            case = next(item for item in SUBMISSIONS["cases"] if item["profileId"] == pin["profileId"])
+            action = {
+                "DORA_ROI": "dora.roi.submit",
+                "CARF_DAC8": "report.submit", "EUDR": {
+                    "EUDR_DDS_V4_ACCEPTANCE": "eudr.dds.submit", "EUDR_DDS_V4_PRODUCTION": "eudr.dds.submit",
+                    "EUDR_SD_V4_ACCEPTANCE": "eudr.sd.submit", "EUDR_SD_V4_PRODUCTION": "eudr.sd.submit",
+                }.get(pin["pin"].get("schemaId"), "report.submit"),
+                "ICS2_AIR": "ics2.ens.submit", "DAC7": "dac7.submit", "POSTAL_CUSTOMS": "postal.itmatt.exchange",
+                "INTRASTAT_DE": "intrastat.report.submit",
+                "EU_EMIR": "emir.aar.submit" if pin["pin"].get("schemaId") == "EU_EMIR_ART7B_AAR_CSV_2026_04" else "emir.report.submit",
+                "CPSC": "cpsc.certificate.submit",
+            }[pin["profileId"]]
+            aar = action == "emir.aar.submit"
+            entity = "BESA0000000000000054" if aar or pin["profileId"] == "DORA_ROI" else "1234567890123456" if pin["profileId"] == "INTRASTAT_DE" else "entity:synthetic"
+            required_attributes = case.get("actionRequirements", {}).get(action, case["requiredAttributes"])
+            period = "2026" if "reportingPeriod" in required_attributes else None
+            value = {
+                "version": 2, "profileId": pin["profileId"], "schemaVersion": "v1",
+                "actionType": action,
+                "entityReference": entity,
+                "destination": "authority:synthetic", "reportingPeriod": period,
+                "payloadDigest": "a" * 64, "authorizationReference": "authorization:synthetic",
+                "evidenceReferences": ["evidence:synthetic"], "payloadValidation": {
+                    "kind": pin["kind"], "pin": deepcopy(pin["pin"])},
+                "attributes": {key: (entity if key == case["entityAttribute"] else
+                                      "EU" if pin["profileId"] == "DORA_ROI" and key == "jurisdiction" else
+                                      "2026-07-31" if key == "reportingDate" else
+                                      period if key == "reportingPeriod" else
+                                      "DE" if key in (case.get("attributeFormats", {})) and
+                                      case["attributeFormats"][key] == "iso3166-alpha2" else
+                                      "AIR" if case.get("attributeFormats", {}).get(key) == "fda-arrival-mode" else
+                                      "ACE" if case.get("attributeFormats", {}).get(key) == "fda-submission-method" else
+                                      "a" * 64 if case.get("attributeFormats", {}).get(key) == "sha256" else
+                                      "A" if pin["profileId"] == "INTRASTAT_DE" and key == "flow" else
+                                      "reference:" + key) for key in required_attributes},
+            }
+            self.assertTrue(valid_regulatory_submission_envelope(value), pin["profileId"])
+            changed = deepcopy(value)
+            changed["payloadValidation"]["pin"]["sha256"] = "f" * 64
+            self.assertFalse(valid_regulatory_submission_envelope(changed), pin["profileId"])
+            changed = deepcopy(value)
+            changed["payloadValidation"]["pin"]["schemaId"] = "unknown-schema"
+            self.assertFalse(valid_regulatory_submission_envelope(changed), pin["profileId"])
+            if pin["profileId"] == "EU_EMIR":
+                changed = deepcopy(value)
+                changed["actionType"] = "emir.report.correct" if not aar else "emir.report.submit"
+                self.assertFalse(valid_regulatory_submission_envelope(changed))
+
+    def test_ics2_ie3f20_payload_digest_matches_the_frozen_node_vector(self):
+        payload = (ROOT / "fixtures" / "ics2-air-ie3f20.xml").read_text(encoding="utf-8")
+        self.assertEqual(digest("besa:request:v1", payload), ICS2_IE3F20["payloadDigest"])
+        self.assertFalse(ICS2_IE3F20["externalAcceptanceVerified"])
+        self.assertFalse(ICS2_IE3F20["customsClearanceVerified"])
+        self.assertNotEqual(digest("besa:request:v1", payload.replace("<totalGrossMass>1", "<totalGrossMass>2", 1)),
+                            ICS2_IE3F20["payloadDigest"])
+
+    def test_independent_ics2_parser_enforces_receiver_pin_exact_action_root_fields_and_bounds(self):
+        payload = (ROOT / "fixtures" / "ics2-air-ie3f20.xml").read_text(encoding="utf-8")
+        expected = {"valid": True, "reasonCode": "ICS2_STRUCTURAL_SUBSET_VALID"}
+        pin = {
+            "schemaId": ICS2_IE3F20["schemaId"], "version": ICS2_IE3F20["schemaVersion"],
+            "sha256": ICS2_IE3F20["schemaBundleSha256"],
+        }
+        self.assertEqual(verify_ics2_ie3f20_structure(payload, pin, "SYNTHETIC-LRN-20"), expected)
+        self.assertEqual(verify_ics2_ie3f20_structure(payload.replace("urn:wco:datamodel:eu:ics2:2", "urn:attacker"),
+                         pin, "SYNTHETIC-LRN-20")["reasonCode"], "ICS2_ROOT_MISMATCH")
+        self.assertEqual(verify_ics2_ie3f20_structure(payload, {**pin, "version": "V3"},
+                         "SYNTHETIC-LRN-20")["reasonCode"], "ICS2_RECEIVER_PIN_INVALID")
+        self.assertEqual(verify_ics2_ie3f20_structure(payload, pin,
+                         "SYNTHETIC-SUBSTITUTED-LRN")["reasonCode"], "ICS2_LRN_BINDING_MISMATCH")
+        self.assertEqual(verify_ics2_ie3f20_structure(payload.replace("<SpecificCircumstanceIndicator>F20",
+                         "<SpecificCircumstanceIndicator>F21"), pin,
+                         "SYNTHETIC-LRN-20")["reasonCode"], "ICS2_REQUIRED_FIELD_INVALID")
+        self.assertEqual(verify_ics2_ie3f20_structure(payload.replace("<totalGrossMass>1", "<totalGrossMass>-1", 1),
+                         pin, "SYNTHETIC-LRN-20")["reasonCode"], "ICS2_MASS_INVALID")
+        self.assertEqual(verify_ics2_ie3f20_structure("<!DOCTYPE x [<!ENTITY x 'boom'>]>" + payload,
+                         pin, "SYNTHETIC-LRN-20")["reasonCode"], "ICS2_XML_REJECTED")
+        self.assertEqual(verify_ics2_ie3f20_structure(payload + "\ud800", pin,
+                         "SYNTHETIC-LRN-20")["reasonCode"], "ICS2_XML_REJECTED")
+        self.assertEqual(verify_ics2_ie3f20_structure(" " * 1_048_577, pin,
+                         "SYNTHETIC-LRN-20")["reasonCode"], "ICS2_XML_REJECTED")
+
+    @unittest.skipUnless(os.environ.get("BESA_EMIR_AAR_TEMPLATE_ROOT"),
+                         "Provision the official ESMA AAR templates to run independent Python payload conformance")
+    def test_independent_python_emir_aar_validator_matches_positive_and_adversarial_contract(self):
+        root = Path(os.environ["BESA_EMIR_AAR_TEMPLATE_ROOT"])
+        templates = {}
+        source_names = {
+            "counterpartyInformation": "3163", "activitiesRiskExposures": "3164",
+            "operationalConditions": "3165", "representativeness": "3166",
+        }
+        source_headers = {}
+        for key, token in source_names.items():
+            matches = [path for path in root.glob("*.csv") if token in path.name]
+            self.assertEqual(len(matches), 1, token)
+            with matches[0].open(encoding="utf-8-sig", newline="") as source:
+                source_headers[key] = next(csv.reader(source, delimiter=";", strict=True))
+
+        def csv_text(rows):
+            output = io.StringIO(newline="")
+            writer = csv.writer(output, delimiter=";", lineterminator="\n", quoting=csv.QUOTE_MINIMAL)
+            writer.writerows(rows)
+            return output.getvalue()
+
+        def lei(seed):
+            body = f"BESA{seed:014d}"
+            remainder = 0
+            for char in body:
+                expanded = str(ord(char) - 55) if char.isalpha() else char
+                for digit in expanded:
+                    remainder = (remainder * 10 + int(digit)) % 97
+            for check in range(100):
+                if (remainder * 100 + check) % 97 == 1:
+                    return body + f"{check:02d}"
+            self.fail("failed to create synthetic LEI")
+
+        reporting_lei = lei(54)
+        templates["counterpartyInformation"] = csv_text([
+            source_headers["counterpartyInformation"],
+            ["2026-07-31", reporting_lei, "FC", reporting_lei, reporting_lei, reporting_lei, "Y"],
+        ])
+        risk_header = source_headers["activitiesRiskExposures"]
+        templates["activitiesRiskExposures"] = csv_text([risk_header] + [
+            [lei(index)] + ["1.00"] * (len(risk_header) - 1) for index in range(1, 4)
+        ])
+        templates["operationalConditions"] = csv_text([
+            source_headers["operationalConditions"], [reporting_lei] + ["Y"] * 8,
+        ])
+        repr_header = source_headers["representativeness"]
+        representativeness_path = next(path for path in root.glob("*.csv") if "3166" in path.name)
+        with representativeness_path.open(encoding="utf-8-sig", newline="") as source:
+            original_representativeness = list(csv.reader(source, delimiter=";", strict=True))
+        templates["representativeness"] = csv_text([repr_header] + [
+            row[:3] + ["2025-06-25 - 2026-06-30", "1.00", "1.00"]
+            for row in original_representativeness[1:]
+        ])
+        self.assertEqual(len(original_representativeness) - 1, 46)
+
+        now = datetime(2026, 7, 31, tzinfo=timezone.utc)
+        expected = {"entityReference": reporting_lei, "reportingDate": "2026-07-31",
+                    "jurisdiction": "EU", "representativenessRequired": True}
+
+        def bundle(files):
+            return json.dumps({"files": files}, ensure_ascii=False, separators=(",", ":"))
+
+        payload = bundle(templates)
+        self.assertEqual(validate_emir_aar_payload(payload, EMIR_AAR_PIN, "emir.aar.submit", now, expected),
+                         {"valid": True, "reasonCode": "EMIR_AAR_BUNDLE_VALID",
+                          "reportingDate": "2026-07-31", "reportingEntityLei": reporting_lei})
+        three_files = {key: value for key, value in templates.items() if key != "representativeness"}
+        self.assertTrue(validate_emir_aar_payload(bundle(three_files), EMIR_AAR_PIN, "emir.aar.submit", now,
+                                                  {**expected, "representativenessRequired": False})["valid"])
+
+        self.assertEqual(validate_emir_aar_payload(payload, {**EMIR_AAR_PIN, "sha256": "0" * 64},
+                         "emir.aar.submit", now, expected)["reasonCode"], "OFFICIAL_SCHEMA_PIN_UNSUPPORTED")
+        self.assertEqual(validate_emir_aar_payload(payload, EMIR_AAR_PIN, "emir.report.submit", now, expected)["reasonCode"],
+                         "OFFICIAL_SCHEMA_ACTION_MISMATCH")
+        self.assertEqual(validate_emir_aar_payload(payload, EMIR_AAR_PIN, "emir.aar.submit",
+                         datetime(2026, 2, 25, 23, 59, tzinfo=timezone.utc), expected)["reasonCode"],
+                         "OFFICIAL_SCHEMA_NOT_EFFECTIVE")
+        self.assertEqual(validate_emir_aar_payload(payload, EMIR_AAR_PIN, "emir.aar.submit", now,
+                         {**expected, "entityReference": lei(4)})["reasonCode"],
+                         "EMIR_AAR_REPORTING_ENTITY_MISMATCH")
+        self.assertEqual(validate_emir_aar_payload(payload, EMIR_AAR_PIN, "emir.aar.submit", now,
+                         {**expected, "reportingDate": "2027-01-31"})["reasonCode"],
+                         "EMIR_AAR_REPORTING_DATE_MISMATCH")
+        self.assertEqual(validate_emir_aar_payload(payload, EMIR_AAR_PIN, "emir.aar.submit", now,
+                         {**expected, "jurisdiction": "US"})["reasonCode"],
+                         "EMIR_AAR_RECEIVER_CONTEXT_INVALID")
+        self.assertEqual(validate_emir_aar_payload(payload, EMIR_AAR_PIN, "emir.aar.submit", now,
+                         {key: value for key, value in expected.items() if key != "reportingDate"})["reasonCode"],
+                         "EMIR_AAR_RECEIVER_CONTEXT_INVALID")
+        self.assertEqual(validate_emir_aar_payload(payload, EMIR_AAR_PIN, "emir.aar.submit", now,
+                         {**expected, "representativenessRequired": False})["reasonCode"],
+                         "EMIR_AAR_APPLICABILITY_CONFIGURATION_MISMATCH")
+
+        mutated = deepcopy(templates)
+        mutated["activitiesRiskExposures"] = mutated["activitiesRiskExposures"].replace("1.00", "-1.00", 1)
+        self.assertEqual(validate_emir_aar_payload(bundle(mutated), EMIR_AAR_PIN, "emir.aar.submit", now, expected)["reasonCode"],
+                         "EMIR_AAR_RISK_EXPOSURE_INVALID")
+        mutated = deepcopy(templates)
+        mutated["counterpartyInformation"] = mutated["counterpartyInformation"].replace("2026-07-31", "2026-06-30", 1)
+        self.assertEqual(validate_emir_aar_payload(bundle(mutated), EMIR_AAR_PIN, "emir.aar.submit", now, expected)["reasonCode"],
+                         "EMIR_AAR_COUNTERPARTY_INFORMATION_INVALID")
+        mutated = deepcopy(templates)
+        mutated["representativeness"] = mutated["representativeness"].replace("0-5Y", "0-6Y", 1)
+        self.assertEqual(validate_emir_aar_payload(bundle(mutated), EMIR_AAR_PIN, "emir.aar.submit", now, expected)["reasonCode"],
+                         "EMIR_AAR_REPRESENTATIVENESS_INVALID")
+        self.assertEqual(validate_emir_aar_payload('{"files":{},"files":{}}', EMIR_AAR_PIN,
+                         "emir.aar.submit", now, expected)["reasonCode"], "EMIR_AAR_BUNDLE_INVALID")
 
     def test_python_parser_matches_every_frozen_javascript_json_boundary_vector(self):
         def parse(source):
@@ -190,6 +429,8 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                          b'{"0":0,"4294967294":1,"01":2,"4294967295":3,"a":4}')
 
     def test_signed_multi_control_approval_vector_verifies_offline(self):
+        with self.assertRaisesRegex(ValueError, "EXTERNAL_RECEIVER_CONTEXT_REQUIRED"):
+            verify_external_bundle(OPENSSL, VECTOR, None)
         self.assertEqual(verify_bundle(OPENSSL, VECTOR), {
             "valid": True,
             "scope": "regulatory-evidence-v2",
@@ -198,6 +439,62 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
             "legalComplianceVerified": False,
             "externalEffectVerified": False,
         })
+
+    def test_external_receiver_context_cannot_be_substituted_by_bundle_contents(self):
+        changed = deepcopy(VECTOR)
+        changed["expected"]["audience"] = "https://attacker.example"
+        with self.assertRaisesRegex(ValueError, "RECEIVER_CONTEXT_MISMATCH"):
+            verify_bundle(OPENSSL, changed)
+
+        changed = deepcopy(VECTOR)
+        changed["trustStore"]["keys"][0]["status"] = "revoked"
+        with self.assertRaisesRegex(ValueError, "RECEIVER_CONTEXT_MISMATCH"):
+            verify_bundle(OPENSSL, changed)
+
+    def test_retired_key_verifies_historical_evidence_only_until_retirement(self):
+        historical = deepcopy(VECTOR)
+        context = deepcopy(FIXTURE_CONTEXTS[(historical["evidence"]["evidenceId"],
+                                             historical["evidence"]["signature"])])
+        anchor = next(key for key in context["trustStore"]["keys"]
+                      if key["publicKeyId"] == historical["evidence"]["issuerPublicKeyId"])
+        anchor["status"] = "retired"
+        anchor["retiredAt"] = "2026-12-01T12:01:00.000Z"
+        historical["trustStore"] = deepcopy(context["trustStore"])
+        self.assertTrue(verify_bundle(OPENSSL, historical, context)["valid"])
+
+        anchor["retiredAt"] = "2026-12-01T11:59:59.999Z"
+        historical["trustStore"] = deepcopy(context["trustStore"])
+        with self.assertRaisesRegex(ValueError, "UNTRUSTED_SIGNER"):
+            verify_bundle(OPENSSL, historical, context)
+
+    def test_independent_verifier_rejects_malformed_action_and_request_shapes(self):
+        mutations = []
+        changed = deepcopy(VECTOR)
+        changed["action"]["unknown"] = "extension"
+        changed["request"]["action"]["unknown"] = "extension"
+        mutations.append(changed)
+        changed = deepcopy(VECTOR)
+        changed["action"]["scopes"] = ["deployment:write", "deployment:write"]
+        changed["request"]["action"] = deepcopy(changed["action"])
+        mutations.append(changed)
+        changed = deepcopy(VECTOR)
+        changed["action"]["nonce"] = "short"
+        changed["request"]["action"] = deepcopy(changed["action"])
+        mutations.append(changed)
+        changed = deepcopy(VECTOR)
+        changed["action"]["artifactVersion"] = 2
+        changed["request"]["action"] = deepcopy(changed["action"])
+        mutations.append(changed)
+        changed = deepcopy(VECTOR)
+        changed["request"]["unexpected"] = True
+        mutations.append(changed)
+        changed = deepcopy(VECTOR)
+        changed["request"].pop("requestedAt")
+        mutations.append(changed)
+        for index, changed in enumerate(mutations):
+            with self.subTest(mutation=index), self.assertRaisesRegex(
+                    ValueError, "PRE_EXECUTION_REQUEST_SCHEMA_INVALID|REQUEST_ACTION_MISMATCH"):
+                verify_bundle(OPENSSL, changed)
 
     def test_signed_policy_evidence_vectors_verify_independently_for_all_frameworks(self):
         expected_frameworks = ["DORA", "PSD2", "EU_AI_ACT", "NIS2_BSIG", "GDPR", "CRA",
@@ -336,7 +633,11 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
 
             if framework in {item["profileId"] for item in SUBMISSIONS["cases"]}:
                 changed = deepcopy(original)
-                changed["request"]["parameters"]["submissionPayload"]["syntheticFixture"] = "substituted"
+                payload = changed["request"]["parameters"]["submissionPayload"]
+                if isinstance(payload, dict):
+                    payload["syntheticFixture"] = "substituted"
+                else:
+                    changed["request"]["parameters"]["submissionPayload"] = payload + " "
                 with self.subTest(framework=framework, mutation="submission-payload"), \
                         self.assertRaisesRegex(ValueError, "ACTION_REQUEST_BINDING_MISMATCH"):
                     verify_bundle(OPENSSL, changed)
@@ -352,18 +653,29 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                 changed = deepcopy(original)
                 changed["expected"]["entityReference"] = "entity:untrusted"
                 with self.subTest(framework=framework, mutation="receiver-entity-expectation"), \
-                        self.assertRaisesRegex(ValueError, "REGULATORY_SUBMISSION_BINDING_MISMATCH"):
+                        self.assertRaisesRegex(ValueError, "RECEIVER_CONTEXT_MISMATCH"):
                     verify_bundle(OPENSSL, changed)
+
+                if "payloadValidation" in changed["request"]["parameters"]["besaRegulatorySubmissionV2"]:
+                    changed = deepcopy(original)
+                    changed["expected"]["payloadValidation"] = {
+                        **changed["expected"]["payloadValidation"],
+                        "pin": {**changed["expected"]["payloadValidation"]["pin"], "sha256": "f" * 64},
+                    }
+                    with self.subTest(framework=framework, mutation="validator-pin-expectation"), \
+                            self.assertRaisesRegex(ValueError, "RECEIVER_CONTEXT_MISMATCH"):
+                        verify_bundle(OPENSSL, changed)
 
     def test_tampered_signature_and_cross_tenant_replay_fail_closed(self):
         changed = deepcopy(VECTOR)
         changed["evidence"]["signature"] = "A" * 88
         with self.assertRaisesRegex(ValueError, "INVALID_SIGNATURE"):
-            verify_bundle(OPENSSL, changed)
+            verify_bundle(OPENSSL, changed, FIXTURE_CONTEXTS[(VECTOR["evidence"]["evidenceId"],
+                                                              VECTOR["evidence"]["signature"])])
 
         changed = deepcopy(VECTOR)
         changed["expected"]["tenantId"] = "tenant:other"
-        with self.assertRaisesRegex(ValueError, "EVIDENCE_BINDING_MISMATCH"):
+        with self.assertRaisesRegex(ValueError, "RECEIVER_CONTEXT_MISMATCH"):
             verify_bundle(OPENSSL, changed)
 
     def test_action_request_context_and_constraints_are_bound(self):

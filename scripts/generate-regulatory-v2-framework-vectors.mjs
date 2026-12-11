@@ -35,6 +35,13 @@ function fixedPair(seedHex) {
 
 const issuer = fixedPair("4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60");
 const approver = fixedPair("6162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80");
+const CARF_SCHEMA_PIN = Object.freeze({ schemaId: "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3", version: "1.3",
+  sha256: "a6c22af18d72dc94244cbe7941b30bb7bd0fa3976e832e774f710ec3ba47215c" });
+const CARF_SAMPLE = `<carf:CARF_OECD xmlns:carf="urn:oecd:ties:carf:v1" version="1.3"><carf:MessageSpec>` +
+  `<carf:TransmittingCountry>DE</carf:TransmittingCountry><carf:ReceivingCountry>FR</carf:ReceivingCountry>` +
+  `<carf:MessageType>CARF</carf:MessageType><carf:MessageRefId>synthetic-conformance-1</carf:MessageRefId>` +
+  `<carf:MessageTypeIndic>CARF703</carf:MessageTypeIndic><carf:ReportingPeriod>2027-12-31</carf:ReportingPeriod>` +
+  `<carf:Timestamp>2026-01-01T00:00:00Z</carf:Timestamp></carf:MessageSpec></carf:CARF_OECD>`;
 const frameworks = [
   { framework: "DORA", jurisdiction: "EU", entityCategory: "synthetic-financial-entity",
     controls: ["DORA-2024-1774-ART17"], tool: "deployment.release", operation: "deploy",
@@ -59,7 +66,9 @@ const frameworks = [
     submissionProfile: "CRA", parameters: { reportReference: "report:synthetic-cra", payloadDigest: "a".repeat(64), destination: "csirt:synthetic" }, scope: "cra:report" },
   { framework: "CARF_DAC8", jurisdiction: "EU", entityCategory: "reporting-crypto-asset-service-provider",
     controls: ["CARF-DAC8-2023-2226-ART8AD"], tool: "tax-report.submit", operation: "submit", resource: "report:synthetic-carf",
-    submissionProfile: "CARF_DAC8", parameters: { reportReference: "report:synthetic-carf", payloadDigest: "b".repeat(64), reportingPeriod: "2027" }, scope: "tax-report:submit" },
+    submissionProfile: "CARF_DAC8", submissionPayload: CARF_SAMPLE,
+    payloadValidation: { kind: "schema", pin: CARF_SCHEMA_PIN },
+    parameters: { reportReference: "report:synthetic-carf", payloadDigest: "b".repeat(64), reportingPeriod: "2027" }, scope: "tax-report:submit" },
   { framework: "EU_EMIR", jurisdiction: "EU", entityCategory: "EMIR-reporting-counterparty-or-entity",
     controls: ["EMIR-2012-648-ART9"], tool: "emir.report", operation: "submit", resource: "trade:synthetic-01",
     submissionProfile: "EU_EMIR", parameters: { transactionReference: "trade:synthetic-01", payloadDigest: "c".repeat(64), lifecycleEvent: "NEW" }, scope: "emir:report" },
@@ -98,7 +107,7 @@ function makeVector(spec, index) {
   if (spec.submissionProfile) {
     const submissionProfile = REGULATORY_SUBMISSION_PROFILES_V2[spec.submissionProfile];
     const reportingPeriod = submissionProfile.requiredAttributes.includes("reportingPeriod") ? "2027" : null;
-    const submissionPayload = { syntheticFixture: spec.submissionProfile, sequence: index + 1 };
+    const submissionPayload = spec.submissionPayload ?? { syntheticFixture: spec.submissionProfile, sequence: index + 1 };
     parameters.submissionPayload = submissionPayload;
     parameters.besaRegulatorySubmissionV2 = {
       version: 2,
@@ -111,8 +120,10 @@ function makeVector(spec, index) {
       payloadDigest: hashRequest(submissionPayload),
       authorizationReference: `authorization:${spec.submissionProfile.toLowerCase()}`,
       evidenceReferences: [`evidence:${spec.submissionProfile.toLowerCase()}`],
+      ...(spec.payloadValidation ? { payloadValidation: spec.payloadValidation } : {}),
       attributes: Object.fromEntries([...submissionProfile.requiredAttributes,
-        ...(submissionProfile.optionalAttributes ?? [])].map((name) => [name,
+        ...(submissionProfile.optionalAttributes ?? []).filter((name) =>
+          !(spec.submissionProfile === "FDA_PRIOR_NOTICE" && name === "shipmentSentAt"))].map((name) => [name,
         name === "technicalSenderReference" ? "sender:synthetic-ics2-itsp" :
           name === "operatorAccessIdentifier" ? "operator-access:synthetic-eudr" :
           name === submissionProfile.entityAttribute ? entityReference :
@@ -120,8 +131,11 @@ function makeVector(spec, index) {
             name === "reportingPeriod" ? reportingPeriod :
               submissionProfile.attributeFormats?.[name] === "sha256" ? "a".repeat(64) :
                 submissionProfile.attributeFormats?.[name] === "iso3166-alpha2" ? "DE" :
-                  submissionProfile.attributeFormats?.[name] === "utc-iso8601" ? "2027-01-15T12:00:00.000Z" :
-                    `reference:${name}`])),
+                submissionProfile.attributeFormats?.[name] === "utc-iso8601"
+                  ? name === "arrivalAt" ? "2027-01-15T12:00:00.000Z" : "2027-01-15T11:00:00.000Z" :
+                  submissionProfile.attributeFormats?.[name] === "fda-arrival-mode" ? "AIR" :
+                    submissionProfile.attributeFormats?.[name] === "fda-submission-method" ? "ACE" :
+                      `reference:${name}`])),
     };
   }
   const executionPolicy = {
@@ -208,6 +222,7 @@ function makeVector(spec, index) {
     approvals: [approval],
     expected: { framework: spec.framework, tenantId, audience, executorId, issuerId,
       ...(spec.submissionProfile ? { entityReference } : {}),
+      ...(spec.payloadValidation ? { payloadValidation: spec.payloadValidation } : {}),
       issuerPublicKeyId: publicKeyId(issuer.publicKeyDer) },
   };
   return vector;

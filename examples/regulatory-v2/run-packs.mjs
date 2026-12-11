@@ -171,7 +171,8 @@ function policyFor(pack, action) {
 
 async function runPack(pack) {
   const principalId = "principal:synthetic-operator";
-  const reportingEntityReference = `entity:${pack.framework.toLowerCase()}-reporting-unit`;
+  const reportingEntityReference = pack.framework === "INTRASTAT_DE"
+    ? "1234567890123456" : `entity:${pack.framework.toLowerCase()}-reporting-unit`;
   const agentId = "agent:synthetic-writer";
   const tenantId = `tenant:${pack.framework.toLowerCase()}`;
   const audience = "https://receiver.example/tools";
@@ -185,16 +186,22 @@ async function runPack(pack) {
     parameters.submissionPayload = { syntheticFixture: pack.parameters.payloadLabel };
     const submissionProfile = REGULATORY_SUBMISSION_PROFILES_V2[pack.submissionProfile];
     const reportingPeriod = submissionProfile.requiredAttributes.includes("reportingPeriod") ? "2026" : null;
+    const arrivalAt = new Date(EVALUATION_TIME.getTime() + 24 * 60 * 60 * 1000).toISOString();
     const attributes = Object.fromEntries([...submissionProfile.requiredAttributes,
-      ...(submissionProfile.optionalAttributes ?? [])].map((name) => [name,
+      ...(submissionProfile.optionalAttributes ?? []).filter((name) =>
+        !(pack.submissionProfile === "FDA_PRIOR_NOTICE" && name === "shipmentSentAt"))].map((name) => [name,
       name === "technicalSenderReference" ? "sender:synthetic-ics2-itsp" :
         name === "operatorAccessIdentifier" ? "operator-access:synthetic-eudr" :
         name === submissionProfile.entityAttribute ? reportingEntityReference :
         name === submissionProfile.jurisdictionAttribute ? pack.jurisdiction :
+          pack.framework === "INTRASTAT_DE" && name === "flow" ? "A" :
+          pack.framework === "INTRASTAT_DE" && name === "commodityCode" ? "12345678" :
           name === "reportingPeriod" ? reportingPeriod :
             submissionProfile.attributeFormats?.[name] === "sha256" ? "a".repeat(64) :
               submissionProfile.attributeFormats?.[name] === "iso3166-alpha2" ? "DE" :
-                submissionProfile.attributeFormats?.[name] === "utc-iso8601" ? "2026-10-10T12:00:00.000Z" :
+                submissionProfile.attributeFormats?.[name] === "utc-iso8601" ? arrivalAt :
+                  submissionProfile.attributeFormats?.[name] === "fda-arrival-mode" ? "AIR" :
+                    submissionProfile.attributeFormats?.[name] === "fda-submission-method" ? "ACE" :
                   "reference:" + name]));
     parameters.besaRegulatorySubmissionV2 = {
       version: 2,
@@ -393,6 +400,7 @@ async function runPack(pack) {
           ...(pack.submissionProfile === "EUDR" ? { operatorAccessBinding: {
             operatorAccessIdentifier: "operator-access:synthetic-eudr", principalId,
           } } : {}),
+          ...(pack.submissionProfile === "FDA_PRIOR_NOTICE" ? { submissionMethod: "ACE" } : {}),
         },
       }, handler)
     : withRegulatoryPreExecutionAdmission(config, handler);

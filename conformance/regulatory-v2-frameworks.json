@@ -568,7 +568,7 @@
             "RCASP scope, due-diligence/reportable-user facts, local transposition, national domestic filing schema and competent-authority receipt"
           ],
           "limitations": [
-            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. The OECD ZIP could not be retrieved here; BESA does not validate XSD payloads, determine reportability or validate tax facts."
+            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. Only the private commercial-verifier reference validates EU exchange XSD 1.3; OECD v1.5 and domestic schemas are not validated. BESA does not determine reportability or validate tax facts."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -589,6 +589,26 @@
           ],
           "limitations": [
             "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EMIR-2012-648-ART7B",
+          "framework": "EU_EMIR",
+          "regulationId": "EU 648/2012 as amended; Delegated Regulation (EU) 2026/305",
+          "article": "7b; RTS Article 10 and Annexes II-III",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+          "sourceVersion": "OJ 2026/305 in force 2026-02-26; ESMA AAR templates 2026-04 and instructions snapshot July 2026",
+          "appliesFrom": "2026-02-26T00:00:00.000Z",
+          "entityCategories": [
+            "counterparty-subject-to-EMIR-Article-7a-active-account-obligation"
+          ],
+          "technicalMapping": "Bind the exact four-template AAR report bundle, receiver-owned reporting counterparty, reporting date, selected representativeness-template applicability, and policy to a single-use protected submit action.",
+          "externalEvidence": [
+            "Whether the counterparty is subject to Article 7a/7b, whether Annex III representativeness reporting applies, source exposure data, reporting entity LEI registration, competent-authority destination and any filing acknowledgement"
+          ],
+          "limitations": [
+            "The local validator checks pinned ESMA template structure and selected field constraints only. It does not determine applicability, calculate exposures, submit the report, or authenticate/verify NCA acknowledgement or acceptance."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -929,7 +949,7 @@
           "version": 2,
           "policyId": "regulatory-dora-fixture-v1",
           "policyDigest": "83261486f399bd12fd25f55a632392159ae118fa43ddf531814b34a251bfcbe4",
-          "catalogDigest": "36c9df3904c95b6d31c63962d915034bea49a3aa769f26e7a55f086cd882ab09",
+          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
           "actionDigest": "bb19c1e6bcd05c039b3f903d6bda0fdb4555b1b3b22cb4e144c884b7db089312",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -966,7 +986,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "OTY6t6r9gZfB4W7c9crF9Pd9xgCBLr2+L3pHDEQel8tMBbf9mbYtwolkaAelf644v5zgwqb1rovR/DD3dQilBw=="
+        "signature": "G6vNeg7hf1zzN7tQv2OSWpLdwEWXbx0Tc0aQX9NUCmt/YgYRhpUswmR5jz8yaV8ZF60Cfdzf7WCqBuzIy581BQ=="
       },
       "trustStore": {
         "version": 1,
@@ -1615,7 +1635,7 @@
             "RCASP scope, due-diligence/reportable-user facts, local transposition, national domestic filing schema and competent-authority receipt"
           ],
           "limitations": [
-            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. The OECD ZIP could not be retrieved here; BESA does not validate XSD payloads, determine reportability or validate tax facts."
+            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. Only the private commercial-verifier reference validates EU exchange XSD 1.3; OECD v1.5 and domestic schemas are not validated. BESA does not determine reportability or validate tax facts."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -1636,6 +1656,26 @@
           ],
           "limitations": [
             "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EMIR-2012-648-ART7B",
+          "framework": "EU_EMIR",
+          "regulationId": "EU 648/2012 as amended; Delegated Regulation (EU) 2026/305",
+          "article": "7b; RTS Article 10 and Annexes II-III",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+          "sourceVersion": "OJ 2026/305 in force 2026-02-26; ESMA AAR templates 2026-04 and instructions snapshot July 2026",
+          "appliesFrom": "2026-02-26T00:00:00.000Z",
+          "entityCategories": [
+            "counterparty-subject-to-EMIR-Article-7a-active-account-obligation"
+          ],
+          "technicalMapping": "Bind the exact four-template AAR report bundle, receiver-owned reporting counterparty, reporting date, selected representativeness-template applicability, and policy to a single-use protected submit action.",
+          "externalEvidence": [
+            "Whether the counterparty is subject to Article 7a/7b, whether Annex III representativeness reporting applies, source exposure data, reporting entity LEI registration, competent-authority destination and any filing acknowledgement"
+          ],
+          "limitations": [
+            "The local validator checks pinned ESMA template structure and selected field constraints only. It does not determine applicability, calculate exposures, submit the report, or authenticate/verify NCA acknowledgement or acceptance."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -1976,7 +2016,7 @@
           "version": 2,
           "policyId": "regulatory-psd2-fixture-v1",
           "policyDigest": "07f9b97e4ef45a5a9eea3749c673497b014925afba4e749124dc52a3a8d2cff7",
-          "catalogDigest": "36c9df3904c95b6d31c63962d915034bea49a3aa769f26e7a55f086cd882ab09",
+          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
           "actionDigest": "0cf5b70c585827e3367f0d3eb853f42d55c1399fb314d3792016796c7b2f0d4f",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -2025,7 +2065,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "UvZHwClvwdO2qWcA7Nv05JMTuO0w+f4j/p3QFxaKbTFN3/WB6lxkKfcoyZbk04Z035qvKg+3rr9G6OmjUldaCw=="
+        "signature": "vB6citmE8ptj6oWERNnS+UV9L9Jq9owKAXhY1FUznEd52iTeVgjVtN027OrlbC/9ZYnbsY2xjozFrkVwZTaoBQ=="
       },
       "trustStore": {
         "version": 1,
@@ -2668,7 +2708,7 @@
             "RCASP scope, due-diligence/reportable-user facts, local transposition, national domestic filing schema and competent-authority receipt"
           ],
           "limitations": [
-            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. The OECD ZIP could not be retrieved here; BESA does not validate XSD payloads, determine reportability or validate tax facts."
+            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. Only the private commercial-verifier reference validates EU exchange XSD 1.3; OECD v1.5 and domestic schemas are not validated. BESA does not determine reportability or validate tax facts."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -2689,6 +2729,26 @@
           ],
           "limitations": [
             "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EMIR-2012-648-ART7B",
+          "framework": "EU_EMIR",
+          "regulationId": "EU 648/2012 as amended; Delegated Regulation (EU) 2026/305",
+          "article": "7b; RTS Article 10 and Annexes II-III",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+          "sourceVersion": "OJ 2026/305 in force 2026-02-26; ESMA AAR templates 2026-04 and instructions snapshot July 2026",
+          "appliesFrom": "2026-02-26T00:00:00.000Z",
+          "entityCategories": [
+            "counterparty-subject-to-EMIR-Article-7a-active-account-obligation"
+          ],
+          "technicalMapping": "Bind the exact four-template AAR report bundle, receiver-owned reporting counterparty, reporting date, selected representativeness-template applicability, and policy to a single-use protected submit action.",
+          "externalEvidence": [
+            "Whether the counterparty is subject to Article 7a/7b, whether Annex III representativeness reporting applies, source exposure data, reporting entity LEI registration, competent-authority destination and any filing acknowledgement"
+          ],
+          "limitations": [
+            "The local validator checks pinned ESMA template structure and selected field constraints only. It does not determine applicability, calculate exposures, submit the report, or authenticate/verify NCA acknowledgement or acceptance."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -3029,7 +3089,7 @@
           "version": 2,
           "policyId": "regulatory-eu_ai_act-fixture-v1",
           "policyDigest": "4f1f35f19ce40c7675376312fe9b1fc625d36862e978e91f6c93faa0253956e9",
-          "catalogDigest": "36c9df3904c95b6d31c63962d915034bea49a3aa769f26e7a55f086cd882ab09",
+          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
           "actionDigest": "af36f9ed052eac68357128e62ca99fc49915318e1ad3ea36b977a0ade30bf75b",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -3078,7 +3138,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "1z4aA/s2/TQAx4YSNV15No7SRLOcmRYA6y+1LQJd2kgOTpqRG+N7bIW82m7RHz2bljMGIYF2jSwat5Xtx24UDA=="
+        "signature": "9WOuR1wLk7+x9M6LE2IJa0dcx3KQYpHtV2Iwsy67YYeez+ek60xXMCO2TjQwzGIL26I6oYj1M0vNnHKFA8feDg=="
       },
       "trustStore": {
         "version": 1,
@@ -3750,7 +3810,7 @@
             "RCASP scope, due-diligence/reportable-user facts, local transposition, national domestic filing schema and competent-authority receipt"
           ],
           "limitations": [
-            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. The OECD ZIP could not be retrieved here; BESA does not validate XSD payloads, determine reportability or validate tax facts."
+            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. Only the private commercial-verifier reference validates EU exchange XSD 1.3; OECD v1.5 and domestic schemas are not validated. BESA does not determine reportability or validate tax facts."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -3771,6 +3831,26 @@
           ],
           "limitations": [
             "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EMIR-2012-648-ART7B",
+          "framework": "EU_EMIR",
+          "regulationId": "EU 648/2012 as amended; Delegated Regulation (EU) 2026/305",
+          "article": "7b; RTS Article 10 and Annexes II-III",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+          "sourceVersion": "OJ 2026/305 in force 2026-02-26; ESMA AAR templates 2026-04 and instructions snapshot July 2026",
+          "appliesFrom": "2026-02-26T00:00:00.000Z",
+          "entityCategories": [
+            "counterparty-subject-to-EMIR-Article-7a-active-account-obligation"
+          ],
+          "technicalMapping": "Bind the exact four-template AAR report bundle, receiver-owned reporting counterparty, reporting date, selected representativeness-template applicability, and policy to a single-use protected submit action.",
+          "externalEvidence": [
+            "Whether the counterparty is subject to Article 7a/7b, whether Annex III representativeness reporting applies, source exposure data, reporting entity LEI registration, competent-authority destination and any filing acknowledgement"
+          ],
+          "limitations": [
+            "The local validator checks pinned ESMA template structure and selected field constraints only. It does not determine applicability, calculate exposures, submit the report, or authenticate/verify NCA acknowledgement or acceptance."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -4111,7 +4191,7 @@
           "version": 2,
           "policyId": "regulatory-nis2_bsig-fixture-v1",
           "policyDigest": "a3ae4bdc44ac68a9b87ef5c23c285125ed9d85a02f81140bf9a11a84e976875b",
-          "catalogDigest": "36c9df3904c95b6d31c63962d915034bea49a3aa769f26e7a55f086cd882ab09",
+          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
           "actionDigest": "d5f26f5fc0491edd271b85ae7cacdd6e06a810b9cd0f6a9cb87e92a5573388ae",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -4173,7 +4253,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "9JOY/NxBcgFCiQyyc1LUywVwLdzjZwFsGC7saHnhkVbXcQRKegl2faiDAbur5ahFz1wMVfrPoE/t7rPPFkCiDw=="
+        "signature": "Uvj1VrSLwaWm40X8GgXmjx7llQhlRcLBHn7SreHX6+PiuB9O0H4CRJN3KmjNATkD+bJBw3oDVHGOA423MM+TBQ=="
       },
       "trustStore": {
         "version": 1,
@@ -4798,7 +4878,7 @@
             "RCASP scope, due-diligence/reportable-user facts, local transposition, national domestic filing schema and competent-authority receipt"
           ],
           "limitations": [
-            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. The OECD ZIP could not be retrieved here; BESA does not validate XSD payloads, determine reportability or validate tax facts."
+            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. Only the private commercial-verifier reference validates EU exchange XSD 1.3; OECD v1.5 and domestic schemas are not validated. BESA does not determine reportability or validate tax facts."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -4819,6 +4899,26 @@
           ],
           "limitations": [
             "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EMIR-2012-648-ART7B",
+          "framework": "EU_EMIR",
+          "regulationId": "EU 648/2012 as amended; Delegated Regulation (EU) 2026/305",
+          "article": "7b; RTS Article 10 and Annexes II-III",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+          "sourceVersion": "OJ 2026/305 in force 2026-02-26; ESMA AAR templates 2026-04 and instructions snapshot July 2026",
+          "appliesFrom": "2026-02-26T00:00:00.000Z",
+          "entityCategories": [
+            "counterparty-subject-to-EMIR-Article-7a-active-account-obligation"
+          ],
+          "technicalMapping": "Bind the exact four-template AAR report bundle, receiver-owned reporting counterparty, reporting date, selected representativeness-template applicability, and policy to a single-use protected submit action.",
+          "externalEvidence": [
+            "Whether the counterparty is subject to Article 7a/7b, whether Annex III representativeness reporting applies, source exposure data, reporting entity LEI registration, competent-authority destination and any filing acknowledgement"
+          ],
+          "limitations": [
+            "The local validator checks pinned ESMA template structure and selected field constraints only. It does not determine applicability, calculate exposures, submit the report, or authenticate/verify NCA acknowledgement or acceptance."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -5159,7 +5259,7 @@
           "version": 2,
           "policyId": "regulatory-gdpr-fixture-v1",
           "policyDigest": "6b901b46499e8aa8cfc8c087584e66df8ca0d08d11edbc93c3edf4b83739cfa5",
-          "catalogDigest": "36c9df3904c95b6d31c63962d915034bea49a3aa769f26e7a55f086cd882ab09",
+          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
           "actionDigest": "3341b2809ec1b0af49d6773e05cdf4ed998be0e95833e4c2571a7ddba8c8ba7b",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -5196,7 +5296,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "z1YLCLoIXEaFrJA1z40e6085Yv6TkmfBc7VV0aJkU0NcPEeFYS4qrV0fRNiM839BPmhp1KWS81w79/JVP8KABg=="
+        "signature": "JTHDaF4ZAeeHtw91s/jp2PXyUkFA6CUryxeTiDFT48BUYXDRZHqk55OShv2uWK1H8ck3zRlQmLCJ2MjLD+ccAQ=="
       },
       "trustStore": {
         "version": 1,
@@ -5893,7 +5993,7 @@
             "RCASP scope, due-diligence/reportable-user facts, local transposition, national domestic filing schema and competent-authority receipt"
           ],
           "limitations": [
-            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. The OECD ZIP could not be retrieved here; BESA does not validate XSD payloads, determine reportability or validate tax facts."
+            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. Only the private commercial-verifier reference validates EU exchange XSD 1.3; OECD v1.5 and domestic schemas are not validated. BESA does not determine reportability or validate tax facts."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -5914,6 +6014,26 @@
           ],
           "limitations": [
             "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EMIR-2012-648-ART7B",
+          "framework": "EU_EMIR",
+          "regulationId": "EU 648/2012 as amended; Delegated Regulation (EU) 2026/305",
+          "article": "7b; RTS Article 10 and Annexes II-III",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+          "sourceVersion": "OJ 2026/305 in force 2026-02-26; ESMA AAR templates 2026-04 and instructions snapshot July 2026",
+          "appliesFrom": "2026-02-26T00:00:00.000Z",
+          "entityCategories": [
+            "counterparty-subject-to-EMIR-Article-7a-active-account-obligation"
+          ],
+          "technicalMapping": "Bind the exact four-template AAR report bundle, receiver-owned reporting counterparty, reporting date, selected representativeness-template applicability, and policy to a single-use protected submit action.",
+          "externalEvidence": [
+            "Whether the counterparty is subject to Article 7a/7b, whether Annex III representativeness reporting applies, source exposure data, reporting entity LEI registration, competent-authority destination and any filing acknowledgement"
+          ],
+          "limitations": [
+            "The local validator checks pinned ESMA template structure and selected field constraints only. It does not determine applicability, calculate exposures, submit the report, or authenticate/verify NCA acknowledgement or acceptance."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -6254,7 +6374,7 @@
           "version": 2,
           "policyId": "regulatory-cra-fixture-v1",
           "policyDigest": "45e523e102579f3cfce66f534e105c00de5d3a7de92e2817a8b51c9c4e5c1e10",
-          "catalogDigest": "36c9df3904c95b6d31c63962d915034bea49a3aa769f26e7a55f086cd882ab09",
+          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
           "actionDigest": "0bb0702aa82ccd400dce5723b3264076a5fed7447bb0c08756eeb3d33c751860",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -6291,7 +6411,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "hldOY/BniVMGrLQwaePmIxOr1vJHPTv5ycvTCFdCI7iAcjpctkSumkClKiBeHDfFycBEPg6l88MOlF8wSw8UAA=="
+        "signature": "A6sJtI+EawuMknRG8AclblDzBYDauGMmQtOWw42QGxbqez/s7R1OTEfDAUF61rZNzlMSH3+wg2cYCsjx5JBTBw=="
       },
       "trustStore": {
         "version": 1,
@@ -6362,7 +6482,7 @@
         "tool": "tax-report.submit",
         "operation": "submit",
         "resource": "report:synthetic-carf",
-        "requestHash": "a5d5934ad049d8c46f6443c3de28323c61bd05a71b105773f26482ae9b601e58",
+        "requestHash": "531077a5a9de3c0cb39645b495ab803e0d44629f8288510b09021e5d68eab7fa",
         "scopes": [
           "tax-report:submit"
         ],
@@ -6370,10 +6490,7 @@
           "reportReference": "report:synthetic-carf",
           "payloadDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
           "reportingPeriod": "2027",
-          "submissionPayload": {
-            "syntheticFixture": "CARF_DAC8",
-            "sequence": 7
-          },
+          "submissionPayload": "<carf:CARF_OECD xmlns:carf=\"urn:oecd:ties:carf:v1\" version=\"1.3\"><carf:MessageSpec><carf:TransmittingCountry>DE</carf:TransmittingCountry><carf:ReceivingCountry>FR</carf:ReceivingCountry><carf:MessageType>CARF</carf:MessageType><carf:MessageRefId>synthetic-conformance-1</carf:MessageRefId><carf:MessageTypeIndic>CARF703</carf:MessageTypeIndic><carf:ReportingPeriod>2027-12-31</carf:ReportingPeriod><carf:Timestamp>2026-01-01T00:00:00Z</carf:Timestamp></carf:MessageSpec></carf:CARF_OECD>",
           "besaRegulatorySubmissionV2": {
             "version": 2,
             "profileId": "CARF_DAC8",
@@ -6382,11 +6499,19 @@
             "entityReference": "entity:carf_dac8-reporting-unit",
             "destination": "https://receiver.example/tools",
             "reportingPeriod": "2027",
-            "payloadDigest": "3987b6c61f08e0536eea529ac4a98c4beb98230b063e3aa697c2906c8cd45982",
+            "payloadDigest": "5d78baf005a88cae7c7fa1c9488a3a26e270b38fc7eada1552253c147d23b353",
             "authorizationReference": "authorization:carf_dac8",
             "evidenceReferences": [
               "evidence:carf_dac8"
             ],
+            "payloadValidation": {
+              "kind": "schema",
+              "pin": {
+                "schemaId": "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3",
+                "version": "1.3",
+                "sha256": "a6c22af18d72dc94244cbe7941b30bb7bd0fa3976e832e774f710ec3ba47215c"
+              }
+            },
             "attributes": {
               "reportingEntityReference": "entity:carf_dac8-reporting-unit",
               "jurisdiction": "EU",
@@ -6410,7 +6535,7 @@
           "tool": "tax-report.submit",
           "operation": "submit",
           "resource": "report:synthetic-carf",
-          "requestHash": "a5d5934ad049d8c46f6443c3de28323c61bd05a71b105773f26482ae9b601e58",
+          "requestHash": "531077a5a9de3c0cb39645b495ab803e0d44629f8288510b09021e5d68eab7fa",
           "scopes": [
             "tax-report:submit"
           ],
@@ -6418,10 +6543,7 @@
             "reportReference": "report:synthetic-carf",
             "payloadDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "reportingPeriod": "2027",
-            "submissionPayload": {
-              "syntheticFixture": "CARF_DAC8",
-              "sequence": 7
-            },
+            "submissionPayload": "<carf:CARF_OECD xmlns:carf=\"urn:oecd:ties:carf:v1\" version=\"1.3\"><carf:MessageSpec><carf:TransmittingCountry>DE</carf:TransmittingCountry><carf:ReceivingCountry>FR</carf:ReceivingCountry><carf:MessageType>CARF</carf:MessageType><carf:MessageRefId>synthetic-conformance-1</carf:MessageRefId><carf:MessageTypeIndic>CARF703</carf:MessageTypeIndic><carf:ReportingPeriod>2027-12-31</carf:ReportingPeriod><carf:Timestamp>2026-01-01T00:00:00Z</carf:Timestamp></carf:MessageSpec></carf:CARF_OECD>",
             "besaRegulatorySubmissionV2": {
               "version": 2,
               "profileId": "CARF_DAC8",
@@ -6430,11 +6552,19 @@
               "entityReference": "entity:carf_dac8-reporting-unit",
               "destination": "https://receiver.example/tools",
               "reportingPeriod": "2027",
-              "payloadDigest": "3987b6c61f08e0536eea529ac4a98c4beb98230b063e3aa697c2906c8cd45982",
+              "payloadDigest": "5d78baf005a88cae7c7fa1c9488a3a26e270b38fc7eada1552253c147d23b353",
               "authorizationReference": "authorization:carf_dac8",
               "evidenceReferences": [
                 "evidence:carf_dac8"
               ],
+              "payloadValidation": {
+                "kind": "schema",
+                "pin": {
+                  "schemaId": "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3",
+                  "version": "1.3",
+                  "sha256": "a6c22af18d72dc94244cbe7941b30bb7bd0fa3976e832e774f710ec3ba47215c"
+                }
+              },
               "attributes": {
                 "reportingEntityReference": "entity:carf_dac8-reporting-unit",
                 "jurisdiction": "EU",
@@ -6452,10 +6582,7 @@
           "reportReference": "report:synthetic-carf",
           "payloadDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
           "reportingPeriod": "2027",
-          "submissionPayload": {
-            "syntheticFixture": "CARF_DAC8",
-            "sequence": 7
-          },
+          "submissionPayload": "<carf:CARF_OECD xmlns:carf=\"urn:oecd:ties:carf:v1\" version=\"1.3\"><carf:MessageSpec><carf:TransmittingCountry>DE</carf:TransmittingCountry><carf:ReceivingCountry>FR</carf:ReceivingCountry><carf:MessageType>CARF</carf:MessageType><carf:MessageRefId>synthetic-conformance-1</carf:MessageRefId><carf:MessageTypeIndic>CARF703</carf:MessageTypeIndic><carf:ReportingPeriod>2027-12-31</carf:ReportingPeriod><carf:Timestamp>2026-01-01T00:00:00Z</carf:Timestamp></carf:MessageSpec></carf:CARF_OECD>",
           "besaRegulatorySubmissionV2": {
             "version": 2,
             "profileId": "CARF_DAC8",
@@ -6464,11 +6591,19 @@
             "entityReference": "entity:carf_dac8-reporting-unit",
             "destination": "https://receiver.example/tools",
             "reportingPeriod": "2027",
-            "payloadDigest": "3987b6c61f08e0536eea529ac4a98c4beb98230b063e3aa697c2906c8cd45982",
+            "payloadDigest": "5d78baf005a88cae7c7fa1c9488a3a26e270b38fc7eada1552253c147d23b353",
             "authorizationReference": "authorization:carf_dac8",
             "evidenceReferences": [
               "evidence:carf_dac8"
             ],
+            "payloadValidation": {
+              "kind": "schema",
+              "pin": {
+                "schemaId": "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3",
+                "version": "1.3",
+                "sha256": "a6c22af18d72dc94244cbe7941b30bb7bd0fa3976e832e774f710ec3ba47215c"
+              }
+            },
             "attributes": {
               "reportingEntityReference": "entity:carf_dac8-reporting-unit",
               "jurisdiction": "EU",
@@ -6488,7 +6623,7 @@
         "policy": {
           "id": "execution-carf_dac8-v1",
           "version": 1,
-          "hash": "ebc13ddc95387f38607b992608942b7861da3a988575c4b71c26bceb35c95797"
+          "hash": "bd1f6da8f90554f45ba4cb674380e4cf2ea701688d35e27c813b446f298097f3"
         },
         "requestedAt": "2028-08-03T12:00:00.000Z"
       },
@@ -6989,7 +7124,7 @@
             "RCASP scope, due-diligence/reportable-user facts, local transposition, national domestic filing schema and competent-authority receipt"
           ],
           "limitations": [
-            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. The OECD ZIP could not be retrieved here; BESA does not validate XSD payloads, determine reportability or validate tax facts."
+            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. Only the private commercial-verifier reference validates EU exchange XSD 1.3; OECD v1.5 and domestic schemas are not validated. BESA does not determine reportability or validate tax facts."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -7010,6 +7145,26 @@
           ],
           "limitations": [
             "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EMIR-2012-648-ART7B",
+          "framework": "EU_EMIR",
+          "regulationId": "EU 648/2012 as amended; Delegated Regulation (EU) 2026/305",
+          "article": "7b; RTS Article 10 and Annexes II-III",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+          "sourceVersion": "OJ 2026/305 in force 2026-02-26; ESMA AAR templates 2026-04 and instructions snapshot July 2026",
+          "appliesFrom": "2026-02-26T00:00:00.000Z",
+          "entityCategories": [
+            "counterparty-subject-to-EMIR-Article-7a-active-account-obligation"
+          ],
+          "technicalMapping": "Bind the exact four-template AAR report bundle, receiver-owned reporting counterparty, reporting date, selected representativeness-template applicability, and policy to a single-use protected submit action.",
+          "externalEvidence": [
+            "Whether the counterparty is subject to Article 7a/7b, whether Annex III representativeness reporting applies, source exposure data, reporting entity LEI registration, competent-authority destination and any filing acknowledgement"
+          ],
+          "limitations": [
+            "The local validator checks pinned ESMA template structure and selected field constraints only. It does not determine applicability, calculate exposures, submit the report, or authenticate/verify NCA acknowledgement or acceptance."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -7345,13 +7500,13 @@
       "evidence": {
         "artifactVersion": 2,
         "evidenceId": "rge_00000000-0000-4000-8000-000000000007",
-        "requestDigest": "6bcf70d33524508c4a4b85d2dfb4ef9c471ea3c7e850e45e23d7ba6171bb52fc",
+        "requestDigest": "0c36f7d3bee9860ecd051e2fef37198278179317dcb36ffe79257d1500374cc7",
         "evaluation": {
           "version": 2,
           "policyId": "regulatory-carf_dac8-fixture-v1",
           "policyDigest": "e314d1b78906bc6145190c7d8dc16cd83580cea15b77d2edc9459db516004e25",
-          "catalogDigest": "36c9df3904c95b6d31c63962d915034bea49a3aa769f26e7a55f086cd882ab09",
-          "actionDigest": "579411c7aa83a264f0aaad4f36a0fab747878ceb817e35ebdea1f456812b39b2",
+          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "actionDigest": "8d0bc9391e8f6bb2639da545539ae25340226fb7a7f7c53cbdc09f2be95a3463",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
           "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
@@ -7376,7 +7531,7 @@
         "outcome": "REQUIRE_APPROVAL",
         "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
         "approvalDigests": [
-          "5f283da56cb31fb3d05d60b0aeef44fe80fb3054479d5c66a7f45a9b85ee35c1"
+          "9622b8993c0d13f106b53882c2cf233fb7f29e727de8dcff29189e80b806e80a"
         ],
         "tenantId": "tenant:carf_dac8",
         "audience": "https://receiver.example/tools",
@@ -7387,7 +7542,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "R7gvJf9H9Y0EyGWi7qTjiieqaXXRWSctQLf/LuhsNtiJf7eUfCLsNmDd7cl22f8CqUTz1jsn9uQ9BqMbJD2dCA=="
+        "signature": "+0Vq356lgUzr/AP0QFwKxEa/5EmvZGnnAq7VehlG41616Tly0AxkFKAd1OZ4piE8Y0LRdqfys82WdSph/+w9Cg=="
       },
       "trustStore": {
         "version": 1,
@@ -7420,7 +7575,7 @@
         {
           "artifactVersion": 2,
           "approvalId": "apv_00000000-0000-4000-8000-000000000007",
-          "actionDigest": "579411c7aa83a264f0aaad4f36a0fab747878ceb817e35ebdea1f456812b39b2",
+          "actionDigest": "8d0bc9391e8f6bb2639da545539ae25340226fb7a7f7c53cbdc09f2be95a3463",
           "decision": "APPROVE",
           "approverId": "person:synthetic-reviewer",
           "authorityReference": "org:synthetic-approval-authority",
@@ -7434,7 +7589,7 @@
           "issuerPublicKey": "MCowBQYDK2VwAyEAiC0Oo7KGTnpYfz5pjOpEWZmDEuZV4F+l6LURnYuqyM0=",
           "issuerPublicKeyId": "24f18e63eb66164f6b53db24fe45a520c23aa5d8a13bc91780f075fdbded00b3",
           "algorithm": "ed25519",
-          "signature": "BZS8xUOEnsfLYhfTDGXCXDrWPhQhJV1uU6eUwlgUQ/dbASIVFczfqawVW68hfHKN4ywP/KnnNeidA9WF09hlCQ=="
+          "signature": "my7DaroHbAHleylc/KRNIr8sDx9rWsY+bYZfVtsEsxtCIFVI9rAw7yF/6fXa/lFOudol5XLlAXkbIaUovSXsBQ=="
         }
       ],
       "expected": {
@@ -7444,6 +7599,14 @@
         "executorId": "executor:synthetic-protected-tool",
         "issuerId": "receiver:regulatory",
         "entityReference": "entity:carf_dac8-reporting-unit",
+        "payloadValidation": {
+          "kind": "schema",
+          "pin": {
+            "schemaId": "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3",
+            "version": "1.3",
+            "sha256": "a6c22af18d72dc94244cbe7941b30bb7bd0fa3976e832e774f710ec3ba47215c"
+          }
+        },
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5"
       }
     },
@@ -8085,7 +8248,7 @@
             "RCASP scope, due-diligence/reportable-user facts, local transposition, national domestic filing schema and competent-authority receipt"
           ],
           "limitations": [
-            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. The OECD ZIP could not be retrieved here; BESA does not validate XSD payloads, determine reportability or validate tax facts."
+            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. Only the private commercial-verifier reference validates EU exchange XSD 1.3; OECD v1.5 and domestic schemas are not validated. BESA does not determine reportability or validate tax facts."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -8106,6 +8269,26 @@
           ],
           "limitations": [
             "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EMIR-2012-648-ART7B",
+          "framework": "EU_EMIR",
+          "regulationId": "EU 648/2012 as amended; Delegated Regulation (EU) 2026/305",
+          "article": "7b; RTS Article 10 and Annexes II-III",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+          "sourceVersion": "OJ 2026/305 in force 2026-02-26; ESMA AAR templates 2026-04 and instructions snapshot July 2026",
+          "appliesFrom": "2026-02-26T00:00:00.000Z",
+          "entityCategories": [
+            "counterparty-subject-to-EMIR-Article-7a-active-account-obligation"
+          ],
+          "technicalMapping": "Bind the exact four-template AAR report bundle, receiver-owned reporting counterparty, reporting date, selected representativeness-template applicability, and policy to a single-use protected submit action.",
+          "externalEvidence": [
+            "Whether the counterparty is subject to Article 7a/7b, whether Annex III representativeness reporting applies, source exposure data, reporting entity LEI registration, competent-authority destination and any filing acknowledgement"
+          ],
+          "limitations": [
+            "The local validator checks pinned ESMA template structure and selected field constraints only. It does not determine applicability, calculate exposures, submit the report, or authenticate/verify NCA acknowledgement or acceptance."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -8446,7 +8629,7 @@
           "version": 2,
           "policyId": "regulatory-eu_emir-fixture-v1",
           "policyDigest": "0426e7e5fca124c04f914f495746c178061a86a463d9049c62b823a08a57846a",
-          "catalogDigest": "36c9df3904c95b6d31c63962d915034bea49a3aa769f26e7a55f086cd882ab09",
+          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
           "actionDigest": "4e6eddce4e6859cc77dce68bf8ce4384820f90328f3a54484c39451e17e9e291",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -8483,7 +8666,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "eiLfGhouC0FW04JEyz51fi6k7x6BKaTqOT94fyNGLu32jq3pmoV1eZNwMZHFPB5UC0qH0+zo5Ud/Tn0jgNoMDg=="
+        "signature": "a1h2YB8T4IG4Ua5P3nNfZXXxc5YbkOihyR/W8IQ5FGXpD6ZxAfK6SSU6VEpk7rdi0DfkmJnSJWVdaaSmj5SWBw=="
       },
       "trustStore": {
         "version": 1,
@@ -9184,7 +9367,7 @@
             "RCASP scope, due-diligence/reportable-user facts, local transposition, national domestic filing schema and competent-authority receipt"
           ],
           "limitations": [
-            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. The OECD ZIP could not be retrieved here; BESA does not validate XSD payloads, determine reportability or validate tax facts."
+            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. Only the private commercial-verifier reference validates EU exchange XSD 1.3; OECD v1.5 and domestic schemas are not validated. BESA does not determine reportability or validate tax facts."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -9205,6 +9388,26 @@
           ],
           "limitations": [
             "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EMIR-2012-648-ART7B",
+          "framework": "EU_EMIR",
+          "regulationId": "EU 648/2012 as amended; Delegated Regulation (EU) 2026/305",
+          "article": "7b; RTS Article 10 and Annexes II-III",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+          "sourceVersion": "OJ 2026/305 in force 2026-02-26; ESMA AAR templates 2026-04 and instructions snapshot July 2026",
+          "appliesFrom": "2026-02-26T00:00:00.000Z",
+          "entityCategories": [
+            "counterparty-subject-to-EMIR-Article-7a-active-account-obligation"
+          ],
+          "technicalMapping": "Bind the exact four-template AAR report bundle, receiver-owned reporting counterparty, reporting date, selected representativeness-template applicability, and policy to a single-use protected submit action.",
+          "externalEvidence": [
+            "Whether the counterparty is subject to Article 7a/7b, whether Annex III representativeness reporting applies, source exposure data, reporting entity LEI registration, competent-authority destination and any filing acknowledgement"
+          ],
+          "limitations": [
+            "The local validator checks pinned ESMA template structure and selected field constraints only. It does not determine applicability, calculate exposures, submit the report, or authenticate/verify NCA acknowledgement or acceptance."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -9545,7 +9748,7 @@
           "version": 2,
           "policyId": "regulatory-ics2_air-fixture-v1",
           "policyDigest": "c5109cd2c3be8f1ff2dbac475c9f2134bee65a3d51b1d54cbea4eb69f22329f7",
-          "catalogDigest": "36c9df3904c95b6d31c63962d915034bea49a3aa769f26e7a55f086cd882ab09",
+          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
           "actionDigest": "97156422006588a6ae8c703387d38d2e931e34e8a7923b1985ced602beeed52d",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -9582,7 +9785,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "cjig9G2ftopPlqslAKEpOh+ly0JJP2zKk0QkOSaojuVQzYuZfPgt2NJAyR022S/HDGseIDimtB+8MdCUF75oDw=="
+        "signature": "g5dLKM+RTQLy8MTnJYubhJD9VakIBRvHn+4JPnLMgovv4a9d1DeeTZxjKdIKORFx79ClzfPv55FcFAL4J53lAg=="
       },
       "trustStore": {
         "version": 1,
@@ -10283,7 +10486,7 @@
             "RCASP scope, due-diligence/reportable-user facts, local transposition, national domestic filing schema and competent-authority receipt"
           ],
           "limitations": [
-            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. The OECD ZIP could not be retrieved here; BESA does not validate XSD payloads, determine reportability or validate tax facts."
+            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. Only the private commercial-verifier reference validates EU exchange XSD 1.3; OECD v1.5 and domestic schemas are not validated. BESA does not determine reportability or validate tax facts."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -10304,6 +10507,26 @@
           ],
           "limitations": [
             "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EMIR-2012-648-ART7B",
+          "framework": "EU_EMIR",
+          "regulationId": "EU 648/2012 as amended; Delegated Regulation (EU) 2026/305",
+          "article": "7b; RTS Article 10 and Annexes II-III",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+          "sourceVersion": "OJ 2026/305 in force 2026-02-26; ESMA AAR templates 2026-04 and instructions snapshot July 2026",
+          "appliesFrom": "2026-02-26T00:00:00.000Z",
+          "entityCategories": [
+            "counterparty-subject-to-EMIR-Article-7a-active-account-obligation"
+          ],
+          "technicalMapping": "Bind the exact four-template AAR report bundle, receiver-owned reporting counterparty, reporting date, selected representativeness-template applicability, and policy to a single-use protected submit action.",
+          "externalEvidence": [
+            "Whether the counterparty is subject to Article 7a/7b, whether Annex III representativeness reporting applies, source exposure data, reporting entity LEI registration, competent-authority destination and any filing acknowledgement"
+          ],
+          "limitations": [
+            "The local validator checks pinned ESMA template structure and selected field constraints only. It does not determine applicability, calculate exposures, submit the report, or authenticate/verify NCA acknowledgement or acceptance."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -10644,7 +10867,7 @@
           "version": 2,
           "policyId": "regulatory-eudr-fixture-v1",
           "policyDigest": "e86ce1a7a2866d45f181f0862fa46d6152cc1e32936e426deed5829bfa1fd492",
-          "catalogDigest": "36c9df3904c95b6d31c63962d915034bea49a3aa769f26e7a55f086cd882ab09",
+          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
           "actionDigest": "398cf09d9094eff9abd5af6a89f51cef14b1eef6ee1f5953f82ab85f7fbaeb6b",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -10681,7 +10904,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "qNiwEFjrRyZUhQLZr4mq9t4z++QAMITkVGB02hNJhS5QRTE6DDxL78HvpgDNYSLmWe1El9G2lSG/uNTWgpU/Bw=="
+        "signature": "nVZ21rpG9Z58HnRjsrWov9al9Or0wkuPS9CQU/HH/xGXyoq+TGEA5Y0UzxTDIMD+xsJTB2cpD1CDJEA/XfzbBA=="
       },
       "trustStore": {
         "version": 1,
@@ -11379,7 +11602,7 @@
             "RCASP scope, due-diligence/reportable-user facts, local transposition, national domestic filing schema and competent-authority receipt"
           ],
           "limitations": [
-            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. The OECD ZIP could not be retrieved here; BESA does not validate XSD payloads, determine reportability or validate tax facts."
+            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. Only the private commercial-verifier reference validates EU exchange XSD 1.3; OECD v1.5 and domestic schemas are not validated. BESA does not determine reportability or validate tax facts."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -11400,6 +11623,26 @@
           ],
           "limitations": [
             "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EMIR-2012-648-ART7B",
+          "framework": "EU_EMIR",
+          "regulationId": "EU 648/2012 as amended; Delegated Regulation (EU) 2026/305",
+          "article": "7b; RTS Article 10 and Annexes II-III",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+          "sourceVersion": "OJ 2026/305 in force 2026-02-26; ESMA AAR templates 2026-04 and instructions snapshot July 2026",
+          "appliesFrom": "2026-02-26T00:00:00.000Z",
+          "entityCategories": [
+            "counterparty-subject-to-EMIR-Article-7a-active-account-obligation"
+          ],
+          "technicalMapping": "Bind the exact four-template AAR report bundle, receiver-owned reporting counterparty, reporting date, selected representativeness-template applicability, and policy to a single-use protected submit action.",
+          "externalEvidence": [
+            "Whether the counterparty is subject to Article 7a/7b, whether Annex III representativeness reporting applies, source exposure data, reporting entity LEI registration, competent-authority destination and any filing acknowledgement"
+          ],
+          "limitations": [
+            "The local validator checks pinned ESMA template structure and selected field constraints only. It does not determine applicability, calculate exposures, submit the report, or authenticate/verify NCA acknowledgement or acceptance."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -11740,7 +11983,7 @@
           "version": 2,
           "policyId": "regulatory-cpsc-fixture-v1",
           "policyDigest": "26028224ee94a2bbf3b6cc9f77dc76eb2d6c2288afe2ece5d03007965700dd7c",
-          "catalogDigest": "36c9df3904c95b6d31c63962d915034bea49a3aa769f26e7a55f086cd882ab09",
+          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
           "actionDigest": "aa7a041c193ba9b067a148705e726e60713b7f7021f1fbdd856e436917ea6223",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -11777,7 +12020,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "o87DuBmfcezb2H94u8UG+CbjdYvsR3slbW/KUtUxuSxaneRo67JG06roKkLt+rYYqAGBMNIeM5TtdtMn9K70Dw=="
+        "signature": "JCbzVQ6Ky5IGscNJRIy/+RwZ+qOfrkTdM3byDyczETUZ6DRvCPLNM9nje9EXoK0mWvjUQW5GK4MtDBxuAiGVCA=="
       },
       "trustStore": {
         "version": 1,
@@ -12475,7 +12718,7 @@
             "RCASP scope, due-diligence/reportable-user facts, local transposition, national domestic filing schema and competent-authority receipt"
           ],
           "limitations": [
-            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. The OECD ZIP could not be retrieved here; BESA does not validate XSD payloads, determine reportability or validate tax facts."
+            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. Only the private commercial-verifier reference validates EU exchange XSD 1.3; OECD v1.5 and domestic schemas are not validated. BESA does not determine reportability or validate tax facts."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -12496,6 +12739,26 @@
           ],
           "limitations": [
             "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EMIR-2012-648-ART7B",
+          "framework": "EU_EMIR",
+          "regulationId": "EU 648/2012 as amended; Delegated Regulation (EU) 2026/305",
+          "article": "7b; RTS Article 10 and Annexes II-III",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+          "sourceVersion": "OJ 2026/305 in force 2026-02-26; ESMA AAR templates 2026-04 and instructions snapshot July 2026",
+          "appliesFrom": "2026-02-26T00:00:00.000Z",
+          "entityCategories": [
+            "counterparty-subject-to-EMIR-Article-7a-active-account-obligation"
+          ],
+          "technicalMapping": "Bind the exact four-template AAR report bundle, receiver-owned reporting counterparty, reporting date, selected representativeness-template applicability, and policy to a single-use protected submit action.",
+          "externalEvidence": [
+            "Whether the counterparty is subject to Article 7a/7b, whether Annex III representativeness reporting applies, source exposure data, reporting entity LEI registration, competent-authority destination and any filing acknowledgement"
+          ],
+          "limitations": [
+            "The local validator checks pinned ESMA template structure and selected field constraints only. It does not determine applicability, calculate exposures, submit the report, or authenticate/verify NCA acknowledgement or acceptance."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -12836,7 +13099,7 @@
           "version": 2,
           "policyId": "regulatory-dac7-fixture-v1",
           "policyDigest": "1e2cec40960c822e2cdf6873c3c41d4d655c4c0c200c7abf7bd8eabc11507b43",
-          "catalogDigest": "36c9df3904c95b6d31c63962d915034bea49a3aa769f26e7a55f086cd882ab09",
+          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
           "actionDigest": "4cfbfa2367bc264e3dc0a51ca0bfa2767a4a64af870ee5d1bb37b24190f8778d",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -12873,7 +13136,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "6s0hyUjVowco4EaArjogS3GvIKyleGGG+FMBVFXZhL9+eBzeDPgI51UMhTSc8ZR3eUaXl0xDKwWZt4nVxwzEDw=="
+        "signature": "PU/9/M/MxHNzY0UiQB4UbSalwk5qKV9HZtpd3LkSzzlu7W3vDD0H/OaH9jN/SFqVBEqtZ1fxOEokDCoj0HThDA=="
       },
       "trustStore": {
         "version": 1,
@@ -13574,7 +13837,7 @@
             "RCASP scope, due-diligence/reportable-user facts, local transposition, national domestic filing schema and competent-authority receipt"
           ],
           "limitations": [
-            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. The OECD ZIP could not be retrieved here; BESA does not validate XSD payloads, determine reportability or validate tax facts."
+            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. Only the private commercial-verifier reference validates EU exchange XSD 1.3; OECD v1.5 and domestic schemas are not validated. BESA does not determine reportability or validate tax facts."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -13595,6 +13858,26 @@
           ],
           "limitations": [
             "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EMIR-2012-648-ART7B",
+          "framework": "EU_EMIR",
+          "regulationId": "EU 648/2012 as amended; Delegated Regulation (EU) 2026/305",
+          "article": "7b; RTS Article 10 and Annexes II-III",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+          "sourceVersion": "OJ 2026/305 in force 2026-02-26; ESMA AAR templates 2026-04 and instructions snapshot July 2026",
+          "appliesFrom": "2026-02-26T00:00:00.000Z",
+          "entityCategories": [
+            "counterparty-subject-to-EMIR-Article-7a-active-account-obligation"
+          ],
+          "technicalMapping": "Bind the exact four-template AAR report bundle, receiver-owned reporting counterparty, reporting date, selected representativeness-template applicability, and policy to a single-use protected submit action.",
+          "externalEvidence": [
+            "Whether the counterparty is subject to Article 7a/7b, whether Annex III representativeness reporting applies, source exposure data, reporting entity LEI registration, competent-authority destination and any filing acknowledgement"
+          ],
+          "limitations": [
+            "The local validator checks pinned ESMA template structure and selected field constraints only. It does not determine applicability, calculate exposures, submit the report, or authenticate/verify NCA acknowledgement or acceptance."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -13935,7 +14218,7 @@
           "version": 2,
           "policyId": "regulatory-intrastat_de-fixture-v1",
           "policyDigest": "fff86372d30ec7ee9c4d5e4a7495511c3645a3bcb829af59bbb16597564287d3",
-          "catalogDigest": "36c9df3904c95b6d31c63962d915034bea49a3aa769f26e7a55f086cd882ab09",
+          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
           "actionDigest": "98c0139f2736c978687afa09b458b7fb77e28319aac4c3af983a7d1f2cccab12",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -13972,7 +14255,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "3sd4mgMDOIxokGpmo0rCU6w+GHNf7uGIm3IlYPffSiKkzjCsD5wUxECB9ezcA8g03F/lBpamBJv8XVeU2qHQDg=="
+        "signature": "G1VfaCdxzZRY5FugfKVkOOJ/KulLBNeRHlse32JZ+C4g9AXUnmugn1RJYC2scC/AS/JX0au0iu0CKsVNQQr0AA=="
       },
       "trustStore": {
         "version": 1,
@@ -14043,7 +14326,7 @@
         "tool": "fda.prior-notice",
         "operation": "submit",
         "resource": "shipment:synthetic-food",
-        "requestHash": "5245c35dab95aa11a7abe59e2a0eaeba16427fcc129b829fbdd433a16d2f07cc",
+        "requestHash": "f0dc01b6ab8d746ef73137b6999049012ccf06ab9d820a47a266326388e2075d",
         "scopes": [
           "fda:prior-notice"
         ],
@@ -14071,7 +14354,8 @@
             "attributes": {
               "submitterReference": "entity:fda_prior_notice-reporting-unit",
               "shipmentReference": "reference:shipmentReference",
-              "arrivalMode": "reference:arrivalMode",
+              "submissionMethod": "ACE",
+              "arrivalMode": "AIR",
               "arrivalAt": "2027-01-15T12:00:00.000Z"
             }
           }
@@ -14091,7 +14375,7 @@
           "tool": "fda.prior-notice",
           "operation": "submit",
           "resource": "shipment:synthetic-food",
-          "requestHash": "5245c35dab95aa11a7abe59e2a0eaeba16427fcc129b829fbdd433a16d2f07cc",
+          "requestHash": "f0dc01b6ab8d746ef73137b6999049012ccf06ab9d820a47a266326388e2075d",
           "scopes": [
             "fda:prior-notice"
           ],
@@ -14119,7 +14403,8 @@
               "attributes": {
                 "submitterReference": "entity:fda_prior_notice-reporting-unit",
                 "shipmentReference": "reference:shipmentReference",
-                "arrivalMode": "reference:arrivalMode",
+                "submissionMethod": "ACE",
+                "arrivalMode": "AIR",
                 "arrivalAt": "2027-01-15T12:00:00.000Z"
               }
             }
@@ -14153,7 +14438,8 @@
             "attributes": {
               "submitterReference": "entity:fda_prior_notice-reporting-unit",
               "shipmentReference": "reference:shipmentReference",
-              "arrivalMode": "reference:arrivalMode",
+              "submissionMethod": "ACE",
+              "arrivalMode": "AIR",
               "arrivalAt": "2027-01-15T12:00:00.000Z"
             }
           }
@@ -14169,7 +14455,7 @@
         "policy": {
           "id": "execution-fda_prior_notice-v1",
           "version": 1,
-          "hash": "1f08893800baf269f1044e3494f962cd5f8a378d8e41eeb1db9c6bb1f904828e"
+          "hash": "b038282177c2c1919de7fb2edaa90ef7b2cfb8b08da2dfe00a1cfcf8c85fc079"
         },
         "requestedAt": "2028-08-03T12:00:00.000Z"
       },
@@ -14670,7 +14956,7 @@
             "RCASP scope, due-diligence/reportable-user facts, local transposition, national domestic filing schema and competent-authority receipt"
           ],
           "limitations": [
-            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. The OECD ZIP could not be retrieved here; BESA does not validate XSD payloads, determine reportability or validate tax facts."
+            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. Only the private commercial-verifier reference validates EU exchange XSD 1.3; OECD v1.5 and domestic schemas are not validated. BESA does not determine reportability or validate tax facts."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -14691,6 +14977,26 @@
           ],
           "limitations": [
             "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EMIR-2012-648-ART7B",
+          "framework": "EU_EMIR",
+          "regulationId": "EU 648/2012 as amended; Delegated Regulation (EU) 2026/305",
+          "article": "7b; RTS Article 10 and Annexes II-III",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+          "sourceVersion": "OJ 2026/305 in force 2026-02-26; ESMA AAR templates 2026-04 and instructions snapshot July 2026",
+          "appliesFrom": "2026-02-26T00:00:00.000Z",
+          "entityCategories": [
+            "counterparty-subject-to-EMIR-Article-7a-active-account-obligation"
+          ],
+          "technicalMapping": "Bind the exact four-template AAR report bundle, receiver-owned reporting counterparty, reporting date, selected representativeness-template applicability, and policy to a single-use protected submit action.",
+          "externalEvidence": [
+            "Whether the counterparty is subject to Article 7a/7b, whether Annex III representativeness reporting applies, source exposure data, reporting entity LEI registration, competent-authority destination and any filing acknowledgement"
+          ],
+          "limitations": [
+            "The local validator checks pinned ESMA template structure and selected field constraints only. It does not determine applicability, calculate exposures, submit the report, or authenticate/verify NCA acknowledgement or acceptance."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -15026,13 +15332,13 @@
       "evidence": {
         "artifactVersion": 2,
         "evidenceId": "rge_00000000-0000-4000-8000-000000000014",
-        "requestDigest": "f7ddf08ce6a0566b67ae360fa5eaa581f52b2a1334b6314c2896cabb1618fda7",
+        "requestDigest": "b665b98f77657345543cd4bd8ae03546d556cf58f0785a982218dc7714188d2c",
         "evaluation": {
           "version": 2,
           "policyId": "regulatory-fda_prior_notice-fixture-v1",
           "policyDigest": "de9c699e582b0cbf5640d1313f8461965b20290c3cf357d0d4d5eb946821a35f",
-          "catalogDigest": "36c9df3904c95b6d31c63962d915034bea49a3aa769f26e7a55f086cd882ab09",
-          "actionDigest": "563821b4d43f57c38d2159e0981c276670685cc9c56c61108e5cbe65aea574d0",
+          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "actionDigest": "0ea80546681347297035d75b2647715a99d3835e7f7c49cee394c976d7bbfaea",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
           "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
@@ -15057,7 +15363,7 @@
         "outcome": "REQUIRE_APPROVAL",
         "reasonCode": "REGULATORY_APPROVAL_REQUIRED",
         "approvalDigests": [
-          "cbafcbd6aa172df5f555be5d50573d3f27c67146451d4324a9a9568afe17df52"
+          "68179c56cab9ed63b9b6283b143d0881d41876ea7ddd7c20e9f24a5c82aae6b2"
         ],
         "tenantId": "tenant:fda_prior_notice",
         "audience": "https://receiver.example/tools",
@@ -15068,7 +15374,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "2/ILMF+SxKlJ9qAcmYO2mjN2LbunnqMSO7Rb3nzIeZQQFNv8lSVAug+8Lb8UxrENIpWG0mQI6JLFigra4Vb6Bw=="
+        "signature": "ccLIcSAE/DmxwAvU03rvdM5Q4QIHxQEF+Uwrrx5IeuEkHt71q3r3qLZNzZ0s1CzXCnChoReCHF/GPqkz3xqBBg=="
       },
       "trustStore": {
         "version": 1,
@@ -15101,7 +15407,7 @@
         {
           "artifactVersion": 2,
           "approvalId": "apv_00000000-0000-4000-8000-000000000014",
-          "actionDigest": "563821b4d43f57c38d2159e0981c276670685cc9c56c61108e5cbe65aea574d0",
+          "actionDigest": "0ea80546681347297035d75b2647715a99d3835e7f7c49cee394c976d7bbfaea",
           "decision": "APPROVE",
           "approverId": "person:synthetic-reviewer",
           "authorityReference": "org:synthetic-approval-authority",
@@ -15115,7 +15421,7 @@
           "issuerPublicKey": "MCowBQYDK2VwAyEAiC0Oo7KGTnpYfz5pjOpEWZmDEuZV4F+l6LURnYuqyM0=",
           "issuerPublicKeyId": "24f18e63eb66164f6b53db24fe45a520c23aa5d8a13bc91780f075fdbded00b3",
           "algorithm": "ed25519",
-          "signature": "066J5w+J27qe/OugZMXjJ/ULwB23L/QKYAsC/aDfOdWWmIOQ3elgAAgZk2gbulu/DEs5h3V+Jo+Llgh+HEhOBA=="
+          "signature": "8HAnQxb/MTNsSyROq/5n+2axKBkEBXbaUxEvPRLpsRrMbkFl86DKlCZHRDxaTsextv59m8uoJWeKGxXz0y3KCw=="
         }
       ],
       "expected": {
@@ -15769,7 +16075,7 @@
             "RCASP scope, due-diligence/reportable-user facts, local transposition, national domestic filing schema and competent-authority receipt"
           ],
           "limitations": [
-            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. The OECD ZIP could not be retrieved here; BESA does not validate XSD payloads, determine reportability or validate tax facts."
+            "Annex XVIII specifies the Member State automatic exchange format, not a universal RCASP domestic submission format. Only the private commercial-verifier reference validates EU exchange XSD 1.3; OECD v1.5 and domestic schemas are not validated. BESA does not determine reportability or validate tax facts."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -15790,6 +16096,26 @@
           ],
           "limitations": [
             "BESA does not evaluate economic correctness or validate the official EMIR XML schemas and TR validation rules."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
+          "controlId": "EMIR-2012-648-ART7B",
+          "framework": "EU_EMIR",
+          "regulationId": "EU 648/2012 as amended; Delegated Regulation (EU) 2026/305",
+          "article": "7b; RTS Article 10 and Annexes II-III",
+          "officialSource": "https://eur-lex.europa.eu/eli/reg_del/2026/305/oj",
+          "sourceVersion": "OJ 2026/305 in force 2026-02-26; ESMA AAR templates 2026-04 and instructions snapshot July 2026",
+          "appliesFrom": "2026-02-26T00:00:00.000Z",
+          "entityCategories": [
+            "counterparty-subject-to-EMIR-Article-7a-active-account-obligation"
+          ],
+          "technicalMapping": "Bind the exact four-template AAR report bundle, receiver-owned reporting counterparty, reporting date, selected representativeness-template applicability, and policy to a single-use protected submit action.",
+          "externalEvidence": [
+            "Whether the counterparty is subject to Article 7a/7b, whether Annex III representativeness reporting applies, source exposure data, reporting entity LEI registration, competent-authority destination and any filing acknowledgement"
+          ],
+          "limitations": [
+            "The local validator checks pinned ESMA template structure and selected field constraints only. It does not determine applicability, calculate exposures, submit the report, or authenticate/verify NCA acknowledgement or acceptance."
           ],
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
@@ -16130,7 +16456,7 @@
           "version": 2,
           "policyId": "regulatory-postal_customs-fixture-v1",
           "policyDigest": "662914c1899e16dde8eca8a65a0877ba76fe254bfe2ce36f79a11e5136edb559",
-          "catalogDigest": "36c9df3904c95b6d31c63962d915034bea49a3aa769f26e7a55f086cd882ab09",
+          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
           "actionDigest": "9f2c2f064d9169a5c06ac87ebe056771051ee94a648779c4aa6c44cc1e5607eb",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -16167,7 +16493,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "t7YVVcfQafJ0iUAVT+QdqGZHId4BgGawog4MKcbW6dtpBkVk9rL2iEp5iUXK9lDz5AlJk1IiLOv7SkShllPeCg=="
+        "signature": "lE1XJLUahvI7bic6ZUbdcBVxfIcCnAk+o8zKtv3Igz+J0/pwbK0EjPT8MWOYwQ2KdzBnrhRo560yvJtMnDZ/DQ=="
       },
       "trustStore": {
         "version": 1,

@@ -18,13 +18,14 @@
     "build": "tsc",
     "test": "npm run build && node dist/tests/run.js && node --test scripts/bounded-process.test.mjs scripts/credential-isolation.test.mjs scripts/external-evaluation.test.mjs scripts/regulatory-e2e.test.mjs",
     "conformance": "npm run build && node scripts/generate-regulatory-v2-vector.mjs --check && node scripts/generate-regulatory-v2-framework-vectors.mjs --check && node scripts/generate-regulatory-v2-privacy-vectors.mjs --check && node --test dist/tests/golden.test.js dist/tests/conformance-v11.test.js dist/tests/conformance-v12.test.js dist/tests/json-boundary.test.js && npm run test:regulatory:independent",
-    "test:regulatory:independent": "python -B conformance/test_regulatory_v2.py",
+    "test:regulatory:independent": "python -B conformance/test_regulatory_v2.py && python -B -m unittest conformance.test_dora_roi_validator",
     "demo": "npm run build && node dist/demo.js",
     "demo:receiver": "npm run build && node examples/cross-operator-proof.mjs",
     "demo:credential-isolation": "npm run build && node examples/credential-isolation-proof.mjs",
     "demo:credential-isolation:container": "npm run build && node examples/credential-isolation-proof.mjs --docker-agent",
     "test:receiver-audit": "npm run build && node scripts/receiver-audit-e2e.mjs",
     "test:commercial-verifier": "npm run build && npm ci --ignore-scripts --prefix examples/commercial-verifier && npm test --prefix examples/commercial-verifier",
+    "test:commercial-verifier:official-schemas": "npm run build && npm ci --ignore-scripts --prefix examples/commercial-verifier && node scripts/test-commercial-official-schemas.mjs",
     "test:commercial-verifier:postgres": "npm run test:postgres --prefix examples/commercial-verifier",
     "commercial:evaluate": "npm run build && npm ci --ignore-scripts --prefix examples/commercial-verifier && npm run evaluate --prefix examples/commercial-verifier",
     "adoption:evaluate": "node scripts/external-evaluation.mjs",
@@ -72,6 +73,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "fflate": "0.8.4",
     "pg": "^8.16.3",
     "typescript": "^5.6.2"
   },

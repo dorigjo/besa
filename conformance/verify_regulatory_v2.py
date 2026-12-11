@@ -5,13 +5,16 @@ not determine legal applicability or verify that an operator's policy is sound.
 """
 
 import base64
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import hashlib
 import json
 import math
 from pathlib import Path
 import re
 import subprocess
+import unicodedata
+from decimal import Decimal, InvalidOperation
+from xml.etree import ElementTree
 
 from check_pre_execution_v1 import require, verify
 
@@ -264,18 +267,93 @@ def digest(domain, value):
     return hashlib.sha256(domain.encode("ascii") + b"\0" + canonical_json(value)).hexdigest()
 
 
+ICS2_IE3F20_PIN = {
+    "schemaId": "ICS2_AIR_IE3F20_XSD",
+    "version": "V2",
+    "sha256": "405e014cec0ba219f0be66b181c05387107be760012b707553ad2afb35957c7e",
+}
+ICS2_NAMESPACE = "urn:wco:datamodel:eu:ics2:2"
+
+
+def verify_ics2_ie3f20_structure(payload, receiver_pin, expected_lrn):
+    """Independent bounded structural subset; this does not replace official XSD validation."""
+    if not isinstance(payload, str) or not isinstance(receiver_pin, dict) or \
+            receiver_pin != ICS2_IE3F20_PIN or not isinstance(expected_lrn, str) or \
+            not re.fullmatch(r"[A-Za-z0-9._/-]{1,35}", expected_lrn):
+        return {"valid": False, "reasonCode": "ICS2_RECEIVER_PIN_INVALID"}
+    try:
+        raw = payload.encode("utf-8", errors="strict")
+    except UnicodeEncodeError:
+        return {"valid": False, "reasonCode": "ICS2_XML_REJECTED"}
+    if len(raw) > 1_048_576 or re.search(br"<!\s*DOCTYPE", raw, re.IGNORECASE):
+        return {"valid": False, "reasonCode": "ICS2_XML_REJECTED"}
+    try:
+        root = ElementTree.fromstring(raw)
+    except (ElementTree.ParseError, RecursionError, ValueError):
+        return {"valid": False, "reasonCode": "ICS2_XML_REJECTED"}
+    if root.tag != f"{{{ICS2_NAMESPACE}}}IE3F20":
+        return {"valid": False, "reasonCode": "ICS2_ROOT_MISMATCH"}
+    lrns = root.findall(f"{{{ICS2_NAMESPACE}}}LRN")
+    indicators = root.findall(f"{{{ICS2_NAMESPACE}}}SpecificCircumstanceIndicator")
+    masses = root.findall(f".//{{{ICS2_NAMESPACE}}}totalGrossMass")
+    if len(lrns) != 1 or (lrns[0].text or "").strip() != expected_lrn:
+        return {"valid": False, "reasonCode": "ICS2_LRN_BINDING_MISMATCH"}
+    if len(indicators) != 1 or (indicators[0].text or "").strip() != "F20" or not masses:
+        return {"valid": False, "reasonCode": "ICS2_REQUIRED_FIELD_INVALID"}
+    try:
+        if any(not (Decimal((mass.text or "").strip()) > 0) for mass in masses):
+            return {"valid": False, "reasonCode": "ICS2_MASS_INVALID"}
+    except (InvalidOperation, ValueError):
+        return {"valid": False, "reasonCode": "ICS2_MASS_INVALID"}
+    return {"valid": True, "reasonCode": "ICS2_STRUCTURAL_SUBSET_VALID"}
+
+
 def valid_regulatory_submission_envelope(value):
     schema = load(Path(__file__).with_name("regulatory-submissions-v2.json"))
     cases = {item["profileId"]: item for item in schema["cases"]}
     keys = {"version", "profileId", "schemaVersion", "actionType", "entityReference", "destination",
             "reportingPeriod", "payloadDigest", "authorizationReference", "evidenceReferences", "attributes"}
-    if not isinstance(value, dict) or set(value) != keys or value.get("version") != 2:
+    if not isinstance(value, dict) or set(value) not in (keys, keys | {"payloadValidation"}) or value.get("version") != 2:
         return False
     profile_id = value.get("profileId")
     if not isinstance(profile_id, str):
         return False
     case = cases.get(profile_id)
     if case is None:
+        return False
+    if "payloadValidation" in value:
+        validation = value["payloadValidation"]
+        if not isinstance(validation, dict) or set(validation) != {"kind", "pin"}:
+            return False
+        matches = [item for item in schema.get("payloadValidationPins", [])
+                   if item.get("profileId") == profile_id and item.get("kind") == validation.get("kind") and
+                   same_json(item.get("pin"), validation.get("pin"))]
+        if len(matches) != 1:
+            return False
+        schema_actions = {
+            "EBA_DORA_ROI_XBRLCSV_4_0": {"dora.roi.submit"},
+            "EUDR_DDS_V4_ACCEPTANCE": {"eudr.dds.submit", "eudr.dds.amend", "eudr.dds.withdraw"},
+            "EUDR_DDS_V4_PRODUCTION": {"eudr.dds.submit", "eudr.dds.amend", "eudr.dds.withdraw"},
+            "EUDR_SD_V4_ACCEPTANCE": {"eudr.sd.submit", "eudr.sd.update", "eudr.sd.withdraw"},
+            "EUDR_SD_V4_PRODUCTION": {"eudr.sd.submit", "eudr.sd.update", "eudr.sd.withdraw"},
+            "ICS2_AIR_IE3F20_XSD": {"ics2.ens.submit"},
+            "DAC7_SK_DPI_OECD_V1_0": {"dac7.submit"},
+            "UPU_M33_ITMATT_V1_6_STRICT": {"postal.itmatt.exchange"},
+            "INTRASTAT_DE_INSTAT_XML_6_2": {"intrastat.report.submit"},
+            "EU_EMIR_ART9_INCOMING_DATTAR_1_1_0": {"emir.report.submit"},
+            "EU_EMIR_ART7B_AAR_CSV_2026_04": {"emir.aar.submit"},
+        }
+        if validation.get("kind") == "schema":
+            allowed_actions = schema_actions.get(validation["pin"].get("schemaId"))
+            if allowed_actions is not None and value.get("actionType") not in allowed_actions:
+                return False
+    aar = value.get("profileId") == "EU_EMIR" and value.get("actionType") == "emir.aar.submit"
+    dora_roi = value.get("profileId") == "DORA_ROI" and value.get("actionType") == "dora.roi.submit"
+    if dora_roi and ("payloadValidation" not in value or
+                     value["payloadValidation"].get("pin", {}).get("schemaId") != "EBA_DORA_ROI_XBRLCSV_4_0"):
+        return False
+    if aar and ("payloadValidation" not in value or value["payloadValidation"].get("pin", {}).get("schemaId") !=
+                "EU_EMIR_ART7B_AAR_CSV_2026_04"):
         return False
     ident = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$")
     if not all(isinstance(value.get(key), str) and ident.fullmatch(value[key])
@@ -294,8 +372,9 @@ def valid_regulatory_submission_envelope(value):
             not all(isinstance(ref, str) and ident.fullmatch(ref) for ref in refs) or len(set(refs)) != len(refs):
         return False
     attributes = value.get("attributes")
-    allowed_attributes = set(case["requiredAttributes"]) | set(case.get("optionalAttributes", []))
-    if not isinstance(attributes, dict) or not set(case["requiredAttributes"]).issubset(attributes) or \
+    required_attributes = case.get("actionRequirements", {}).get(value.get("actionType"), case["requiredAttributes"])
+    allowed_attributes = set(required_attributes) | set(case.get("optionalAttributes", []))
+    if not isinstance(attributes, dict) or set(attributes) not in (set(required_attributes), allowed_attributes) or \
             not set(attributes).issubset(allowed_attributes) or \
             not all(isinstance(item, str) and ident.fullmatch(item) for item in attributes.values()):
         return False
@@ -303,12 +382,46 @@ def valid_regulatory_submission_envelope(value):
         return False
     if case["jurisdictionAttribute"] and not attributes.get(case["jurisdictionAttribute"]):
         return False
-    if "reportingPeriod" in case["requiredAttributes"] and (
+    if profile_id == "DORA_ROI":
+        lei = value["entityReference"]
+        if not re.fullmatch(r"[A-Z0-9]{18}[0-9]{2}", lei) or attributes.get("jurisdiction") != "EU":
+            return False
+        remainder = 0
+        for char in lei[:18]:
+            expanded = str(ord(char) - 55) if "A" <= char <= "Z" else char
+            for digit in expanded:
+                remainder = (remainder * 10 + int(digit)) % 97
+        for digit in lei[18:]:
+            remainder = (remainder * 10 + int(digit)) % 97
+        if remainder != 1:
+            return False
+    if "reportingPeriod" in required_attributes and (
             not isinstance(period, str) or attributes.get("reportingPeriod") != period):
         return False
+    if aar:
+        lei = value["entityReference"]
+        if not re.fullmatch(r"[A-Z0-9]{18}[0-9]{2}", lei):
+            return False
+        remainder = 0
+        for char in lei[:18]:
+            expanded = str(ord(char) - 55) if "A" <= char <= "Z" else char
+            for digit in expanded:
+                remainder = (remainder * 10 + int(digit)) % 97
+        for digit in lei[18:]:
+            remainder = (remainder * 10 + int(digit)) % 97
+        if remainder != 1 or attributes.get("reportingCounterpartyReference") != lei:
+            return False
+        try:
+            report_date = date.fromisoformat(attributes.get("reportingDate", ""))
+            if report_date.isoformat() != attributes.get("reportingDate") or (report_date.month, report_date.day) not in ((1, 31), (7, 31)):
+                return False
+        except ValueError:
+            return False
     formats = case.get("attributeFormats", {})
     for key, format_name in formats.items():
         value = attributes.get(key)
+        if value is None and key in case.get("optionalAttributes", []):
+            continue
         if not isinstance(value, str):
             return False
         if format_name == "sha256" and not re.fullmatch(r"[a-f0-9]{64}", value):
@@ -323,7 +436,17 @@ def valid_regulatory_submission_envelope(value):
                     return False
             except ValueError:
                 return False
-        if format_name not in {"sha256", "iso3166-alpha2", "utc-iso8601"}:
+        if format_name == "fda-arrival-mode" and value not in ("ROAD", "RAIL", "AIR", "WATER", "INTERNATIONAL_MAIL"):
+            return False
+        if format_name == "fda-submission-method" and value not in ("ACE", "PNSI"):
+            return False
+        if format_name not in {"sha256", "iso3166-alpha2", "utc-iso8601", "fda-arrival-mode", "fda-submission-method"}:
+            return False
+    if profile_id == "FDA_PRIOR_NOTICE":
+        if attributes.get("arrivalMode") == "INTERNATIONAL_MAIL":
+            if not isinstance(attributes.get("shipmentSentAt"), str):
+                return False
+        elif "shipmentSentAt" in attributes:
             return False
     return True
 
@@ -360,8 +483,87 @@ def trusted_key(store, key_id, public_der, signed_at):
     matches = [anchor for anchor in store["keys"] if anchor.get("publicKeyId") == key_id]
     require(len(matches) == 1, "UNTRUSTED_SIGNER")
     anchor = matches[0]
-    require(anchor.get("publicKey") == public_der and anchor.get("status") == "active" and
-            utc(anchor.get("addedAt")) <= utc(signed_at), "UNTRUSTED_SIGNER")
+    status = anchor.get("status")
+    signing_time = utc(signed_at)
+    require(anchor.get("publicKey") == public_der and utc(anchor.get("addedAt")) <= signing_time,
+            "UNTRUSTED_SIGNER")
+    if status == "retired":
+        require("retiredAt" in anchor and signing_time <= utc(anchor["retiredAt"]), "UNTRUSTED_SIGNER")
+    else:
+        require(status == "active", "UNTRUSTED_SIGNER")
+
+
+def bounded_text(value, maximum):
+    return (isinstance(value, str) and 0 < len(value) <= maximum and value == value.strip() and
+            unicodedata.normalize("NFC", value) == value and
+            not any(ord(character) < 0x20 or ord(character) == 0x7f for character in value))
+
+
+def safe_integer(value, minimum=0):
+    return (type(value) in (int, float) and math.isfinite(value) and value.is_integer() if isinstance(value, float)
+            else type(value) is int) and minimum <= value <= 9_007_199_254_740_991
+
+
+def valid_action(action):
+    required = {"artifactVersion", "principalId", "agentId", "authority", "tool", "operation", "resource",
+                "requestHash", "scopes", "constraints", "expiresAt", "nonce", "riskClass"}
+    allowed = required | {"contextHash"}
+    if not isinstance(action, dict) or set(action) - allowed or not required.issubset(action):
+        return False
+    if not safe_integer(action["artifactVersion"]) or action["artifactVersion"] != 1:
+        return False
+    if not all(bounded_text(action.get(key), 512) for key in ("principalId", "agentId", "authority")):
+        return False
+    name = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$")
+    if not all(isinstance(action.get(key), str) and name.fullmatch(action[key]) for key in ("tool", "operation")):
+        return False
+    if not bounded_text(action.get("resource"), 2048) or not re.fullmatch(r"[a-f0-9]{64}", action.get("requestHash", "")):
+        return False
+    scopes = action.get("scopes")
+    if (not isinstance(scopes, list) or len(scopes) > 64 or
+            not all(bounded_text(item, 256) for item in scopes) or len(scopes) != len(set(scopes)) or
+            scopes != sorted(scopes, key=lambda item: item.encode("utf-16-be"))):
+        return False
+    constraints = action.get("constraints")
+    if not isinstance(constraints, dict):
+        return False
+    try:
+        canonical_json(constraints)
+    except (TypeError, ValueError):
+        return False
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", action.get("nonce", "")):
+        return False
+    if action.get("riskClass") not in ("low", "medium", "high"):
+        return False
+    if "contextHash" in action and not re.fullmatch(r"[a-f0-9]{64}", action["contextHash"]):
+        return False
+    try:
+        if utc(action.get("expiresAt")).isoformat(timespec="milliseconds").replace("+00:00", "Z") != action["expiresAt"]:
+            return False
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def valid_request(request):
+    fields = {"requestVersion", "action", "parameters", "context", "audience", "policy", "requestedAt"}
+    if (not isinstance(request, dict) or set(request) != fields or
+            not safe_integer(request.get("requestVersion")) or request.get("requestVersion") != 1):
+        return False
+    if not valid_action(request.get("action")) or not isinstance(request.get("parameters"), dict) or not isinstance(request.get("context"), dict):
+        return False
+    if not bounded_text(request.get("audience"), 512):
+        return False
+    policy = request.get("policy")
+    if (not isinstance(policy, dict) or set(policy) != {"id", "version", "hash"} or
+            not bounded_text(policy.get("id"), 512) or not safe_integer(policy.get("version"), 1) or
+            not re.fullmatch(r"[a-f0-9]{64}", policy.get("hash", ""))):
+        return False
+    try:
+        timestamp = request.get("requestedAt")
+        return utc(timestamp).isoformat(timespec="milliseconds").replace("+00:00", "Z") == timestamp
+    except (TypeError, ValueError):
+        return False
 
 
 def evaluate(action, policy, catalog, at):
@@ -489,14 +691,22 @@ def approvals_check(openssl, approvals, requirements, action, policy_digest, ten
     return sorted(digest("besa:regulatory-human-approval:v2", approval) for approval in verified)
 
 
-def verify_bundle(openssl, bundle):
+def verify_bundle(openssl, bundle, receiver_context):
+    context_fields = {"trustStore", "trustedApprovers", "expected"}
+    require(isinstance(receiver_context, dict) and set(receiver_context) == context_fields,
+            "EXTERNAL_RECEIVER_CONTEXT_REQUIRED")
     require(isinstance(bundle, dict) and bundle.get("format") == "besa-regulatory-evidence-v2" and
             set(bundle) == {"format", "verificationTime", "action", "request", "policy", "catalog", "evidence",
                             "trustStore", "trustedApprovers", "approvals", "expected"}, "UNSUPPORTED_BUNDLE")
     at = utc(bundle["verificationTime"])
     action, request, policy, catalog, evidence = (bundle[name] for name in
                                                     ("action", "request", "policy", "catalog", "evidence"))
-    expected = bundle["expected"]
+    expected = receiver_context["expected"]
+    trust_store = receiver_context["trustStore"]
+    trusted_approvers = receiver_context["trustedApprovers"]
+    require(same_json(bundle["expected"], expected) and same_json(bundle["trustStore"], trust_store) and
+            same_json(bundle["trustedApprovers"], trusted_approvers), "RECEIVER_CONTEXT_MISMATCH")
+    require(valid_request(request), "PRE_EXECUTION_REQUEST_SCHEMA_INVALID")
     parameters = request.get("parameters") if isinstance(request, dict) else None
     require(isinstance(parameters, dict), "ACTION_REQUEST_BINDING_MISMATCH")
     require(request["action"] == action, "REQUEST_ACTION_MISMATCH")
@@ -516,6 +726,9 @@ def verify_bundle(openssl, bundle):
         matching_profiles = [profile for profile in policy_profiles if isinstance(profile, dict) and
                              profile.get("framework") == expected_profile] if isinstance(policy_profiles, list) else []
         require(valid_regulatory_submission_envelope(submission), "REGULATORY_SUBMISSION_SCHEMA_INVALID")
+        expected_payload_validation = expected.get("payloadValidation")
+        require(same_json(submission.get("payloadValidation"), expected_payload_validation),
+                "REGULATORY_SUBMISSION_VALIDATOR_PIN_MISMATCH")
         require(isinstance(action_tool, str) and isinstance(action_operation, str) and
                 profile_schema["payloadParameter"] in parameters and
                 submission["profileId"] == expected_profile and
@@ -534,7 +747,7 @@ def verify_bundle(openssl, bundle):
     request_digest = digest("besa:pre-execution-request:v1", request)
     evaluation = evidence["evaluation"]
     issuer_id = signed(openssl, evidence, "besa:regulatory-evidence-v2", "issuerPublicKey")
-    trusted_key(bundle["trustStore"], issuer_id, evidence["issuerPublicKey"], evidence["issuedAt"])
+    trusted_key(trust_store, issuer_id, evidence["issuerPublicKey"], evidence["issuedAt"])
     require(expected["issuerPublicKeyId"] == issuer_id and expected["issuerId"] == evidence["issuerId"] and
             evidence["requestDigest"] == request_digest and evidence["tenantId"] == expected["tenantId"] and
             evidence["audience"] == expected["audience"] and evidence["executorId"] == expected["executorId"],
@@ -549,7 +762,7 @@ def verify_bundle(openssl, bundle):
     requirements = [control for control in evaluation["controls"] if control["outcome"] == "REQUIRE_APPROVAL"]
     approval_hashes = approvals_check(openssl, bundle["approvals"], requirements, action,
         evaluation["policyDigest"], expected["tenantId"], expected["audience"],
-        bundle["trustedApprovers"], bundle["trustStore"], at)
+        trusted_approvers, trust_store, at)
     require(evidence["outcome"] == evaluation["outcome"] and evidence["reasonCode"] == evaluation["reasonCode"] and
             evaluation["actionDigest"] == digest("besa:action-envelope:v1", action) and
             evaluation["policyDigest"] == digest("besa:regulatory-policy-bundle:v2", policy) and

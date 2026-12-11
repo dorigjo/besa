@@ -15,6 +15,7 @@ import {
 } from "@dorigjo/besa";
 import { createVerificationEngine, tenantApiKeyHash,
   verifyTenantRegulatorySubmissionBinding } from "../src/engine.mjs";
+import { CPSC_EFILING_API_V4_CONTRACT } from "../src/official-schema.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const apiKey = "test_api_key_for_commercial_engine_0001";
@@ -61,7 +62,7 @@ class MemoryUsageStore {
   }
 }
 
-test("commercial verifier binds submission envelopes to tenant-owned receiver policy", () => {
+test("commercial verifier binds submission envelopes to tenant-owned receiver policy", async () => {
   const audience = "https://receiver.example.test/tools";
   const policy = { version: 2, policyId: "regulatory:tenant-cra", effectiveFrom: "2026-01-01T00:00:00.000Z",
     expiresAt: null, profiles: [{ profileId: "cra-de", framework: "CRA", jurisdiction: "EU",
@@ -81,23 +82,49 @@ test("commercial verifier binds submission envelopes to tenant-owned receiver po
   } };
   const input = { request: { action: { principalId: "principal:filing-agent", agentId: "agent:reporter",
     tool: "cra.report", operation: "submit" }, audience, parameters } };
-  assert.deepEqual(verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
     valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
   });
   const altered = structuredClone(input);
   altered.request.parameters.submissionPayload.syntheticReportReference = "report:changed";
-  assert.equal(verifyTenantRegulatorySubmissionBinding(altered, regulatory, audience).reasonCode,
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(altered, regulatory, audience)).reasonCode,
     "REGULATORY_SUBMISSION_PAYLOAD_DIGEST_MISMATCH");
   const substituted = structuredClone(input);
   substituted.request.parameters.besaRegulatorySubmissionV2.entityReference = "manufacturer:tenant-b";
-  assert.equal(verifyTenantRegulatorySubmissionBinding(substituted, regulatory, audience).valid, false);
-  const wrongAudience = verifyTenantRegulatorySubmissionBinding(input, regulatory, "https://other.example.test");
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(substituted, regulatory, audience)).valid, false);
+  const wrongAudience = await verifyTenantRegulatorySubmissionBinding(input, regulatory, "https://other.example.test");
   assert.equal(wrongAudience.reasonCode, "REGULATORY_SUBMISSION_PROFILE_BINDING_MISMATCH");
-  assert.equal(verifyTenantRegulatorySubmissionBinding(input, { policy }, audience).reasonCode,
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(input, { policy }, audience)).reasonCode,
     "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED");
 });
 
-test("commercial verifier requires tenant-pinned ICS2 sender and authenticated principal binding", () => {
+test("commercial verifier pins the FDA filing method to receiver-owned configuration", async () => {
+  const audience = "https://receiver.example.test/fda";
+  const policy = { version: 2, policyId: "regulatory:fda-us", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "fda-us", framework: "FDA_PRIOR_NOTICE", jurisdiction: "US",
+      entityCategory: "operator-configured", controlIds: ["FDA-21CFR-1-279"] }], rules: [] };
+  const regulatory = { policy, submissionProfiles: { FDA_PRIOR_NOTICE: { entityReference: "submitter:synthetic",
+    destination: audience, payloadParameter: "submissionPayload", jurisdiction: "US", schemaVersions: ["v1"],
+    actionTypes: ["fda.prior-notice.submit"], submissionMethod: "ACE" } } };
+  const payload = { syntheticFixture: "FDA_PRIOR_NOTICE" };
+  const submission = { version: 2, profileId: "FDA_PRIOR_NOTICE", schemaVersion: "v1",
+    actionType: "fda.prior-notice.submit", entityReference: "submitter:synthetic", destination: audience,
+    reportingPeriod: null, payloadDigest: hashRequest(payload), authorizationReference: "authorization:fda",
+    evidenceReferences: ["evidence:fda"], attributes: { submitterReference: "submitter:synthetic",
+      shipmentReference: "shipment:synthetic", submissionMethod: "ACE", arrivalMode: "AIR",
+      arrivalAt: "2027-01-15T12:00:00.000Z" } };
+  const input = { request: { action: { principalId: "principal:fda", tool: "fda.prior-notice", operation: "submit" },
+    audience, parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: submission } } };
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+    valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
+  });
+  const substituted = structuredClone(input);
+  substituted.request.parameters.besaRegulatorySubmissionV2.attributes.submissionMethod = "PNSI";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(substituted, regulatory, audience)).reasonCode,
+    "FDA_PRIOR_NOTICE_METHOD_NOT_ACCEPTED");
+});
+
+test("commercial verifier requires tenant-pinned ICS2 sender and authenticated principal binding", async () => {
   const audience = "https://receiver.example.test/tools";
   const principalId = "principal:ics2-sender";
   const senderReference = "sender:ics2-itsp";
@@ -118,36 +145,48 @@ test("commercial verifier requires tenant-pinned ICS2 sender and authenticated p
         shipmentReference: "shipment:fixture", airWaybillReference: "awb:fixture", filingStage: "PRE_LOADING",
       },
     } } } };
-  assert.deepEqual(verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
     valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
   });
   const otherSender = structuredClone(input);
   otherSender.request.parameters.besaRegulatorySubmissionV2.attributes.technicalSenderReference = "sender:other";
-  assert.equal(verifyTenantRegulatorySubmissionBinding(otherSender, regulatory, audience).reasonCode,
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(otherSender, regulatory, audience)).reasonCode,
     "REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED");
   const otherPrincipal = structuredClone(input);
   otherPrincipal.request.action.principalId = "principal:other";
-  assert.equal(verifyTenantRegulatorySubmissionBinding(otherPrincipal, regulatory, audience).reasonCode,
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(otherPrincipal, regulatory, audience)).reasonCode,
     "REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED");
   const unpinned = structuredClone(regulatory);
   delete unpinned.submissionProfiles.ICS2_AIR.technicalSenderBinding;
   assert.equal(validateReceiverSubmissionProfilesV2(unpinned.submissionProfiles, policy), false);
 });
 
-test("commercial verifier binds EUDR V4 operator context to a tenant-pinned authenticated principal", () => {
+test("commercial verifier binds EUDR V4 operator context to a tenant-pinned authenticated principal", async () => {
   const audience = "https://receiver.example.test/tools";
   const principalId = "principal:eudr-service";
   const operatorAccessIdentifier = "operator-access:eudr-tenant";
+  const schema = { schemaId: "EUDR_DDS_V4_ACCEPTANCE", version: "V4",
+    sha256: "33c74e21a0eacfe0fe442333b3f5199620a73c6ce3ae206348a57769ef33c888" };
   const policy = { version: 2, policyId: "regulatory:tenant-eudr", effectiveFrom: "2026-01-01T00:00:00.000Z",
     expiresAt: null, profiles: [{ profileId: "eudr-eu", framework: "EUDR", jurisdiction: "EU",
       entityCategory: "large-medium-operator", controlIds: ["EUDR-2023-1115-ART4"] }], rules: [] };
   const regulatory = { policy, submissionProfiles: { EUDR: { entityReference: "operator:tenant-a",
     destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU", schemaVersions: ["v1"],
-    actionTypes: ["eudr.dds.submit"], operatorAccessBinding: { operatorAccessIdentifier, principalId } } } };
-  const payload = { syntheticStatement: "dds:fixture" };
+    actionTypes: ["eudr.dds.submit"], operatorAccessBinding: { operatorAccessIdentifier, principalId },
+    officialPayloadSchema: schema } } };
+  const payload = `<dds:SubmitDdsRequest xmlns:dds="http://ec.europa.eu/tracesnt/certificate/eudr/due-diligence-statement/v4" xmlns:eudrCommon="http://ec.europa.eu/tracesnt/certificate/eudr/common/v4">
+    <dds:operatorRole>OPERATOR</dds:operatorRole><dds:statement><dds:activityType>IMPORT</dds:activityType>
+    <dds:countryOfActivity>BE</dds:countryOfActivity><dds:borderCrossCountry>BE</dds:borderCrossCountry>
+    <dds:commodities><dds:descriptors><eudrCommon:descriptionOfGoods>Synthetic product</eudrCommon:descriptionOfGoods>
+    <eudrCommon:goodsMeasure><eudrCommon:netWeight>12</eudrCommon:netWeight></eudrCommon:goodsMeasure></dds:descriptors>
+    <dds:hsHeading>4410</dds:hsHeading><dds:producers><dds:country>FR</dds:country>
+    <dds:geometryGeojson>eyJ0eXBlIjoiUG9pbnQiLCJjb29yZGluYXRlcyI6WzAsMF19</dds:geometryGeojson></dds:producers>
+    </dds:commodities><dds:geoLocationConfidential>false</dds:geoLocationConfidential></dds:statement>
+    </dds:SubmitDdsRequest>`;
   const input = { request: { action: { principalId, agentId: "agent:eudr", tool: "eudr.dds", operation: "submit" },
     audience, parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: {
       version: 2, profileId: "EUDR", schemaVersion: "v1", actionType: "eudr.dds.submit",
+      payloadValidation: { kind: "schema", pin: schema },
       entityReference: "operator:tenant-a", destination: audience, reportingPeriod: null,
       payloadDigest: hashRequest(payload), authorizationReference: "authorization:eudr",
       evidenceReferences: ["evidence:eudr"], attributes: {
@@ -156,22 +195,221 @@ test("commercial verifier binds EUDR V4 operator context to a tenant-pinned auth
         geolocationEvidenceDigest: "a".repeat(64),
       },
     } } } };
-  assert.deepEqual(verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
     valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
   });
   const changedIdentifier = structuredClone(input);
   changedIdentifier.request.parameters.besaRegulatorySubmissionV2.attributes.operatorAccessIdentifier = "operator-access:other";
-  assert.equal(verifyTenantRegulatorySubmissionBinding(changedIdentifier, regulatory, audience).reasonCode,
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(changedIdentifier, regulatory, audience)).reasonCode,
     "REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED");
   const changedPrincipal = structuredClone(input);
   changedPrincipal.request.action.principalId = "principal:other";
-  assert.equal(verifyTenantRegulatorySubmissionBinding(changedPrincipal, regulatory, audience).reasonCode,
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(changedPrincipal, regulatory, audience)).reasonCode,
     "REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED");
   const unpinned = structuredClone(regulatory);
   delete unpinned.submissionProfiles.EUDR.operatorAccessBinding;
   assert.equal(validateReceiverSubmissionProfilesV2(unpinned.submissionProfiles, policy), true);
-  assert.equal(verifyTenantRegulatorySubmissionBinding(input, unpinned, audience).reasonCode,
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(input, unpinned, audience)).reasonCode,
     "REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED");
+});
+
+test("commercial verifier validates EUDR official DDS body only against the tenant-pinned environment schema", async () => {
+  const audience = "https://receiver.example.test/eudr";
+  const payload = `<dds:SubmitDdsRequest xmlns:dds="http://ec.europa.eu/tracesnt/certificate/eudr/due-diligence-statement/v4" xmlns:eudrCommon="http://ec.europa.eu/tracesnt/certificate/eudr/common/v4">
+    <dds:operatorRole>OPERATOR</dds:operatorRole><dds:statement><dds:activityType>IMPORT</dds:activityType>
+    <dds:countryOfActivity>BE</dds:countryOfActivity><dds:borderCrossCountry>BE</dds:borderCrossCountry>
+    <dds:commodities><dds:descriptors><eudrCommon:descriptionOfGoods>Synthetic product</eudrCommon:descriptionOfGoods>
+    <eudrCommon:goodsMeasure><eudrCommon:netWeight>12</eudrCommon:netWeight></eudrCommon:goodsMeasure></dds:descriptors>
+    <dds:hsHeading>4410</dds:hsHeading><dds:producers><dds:country>FR</dds:country>
+    <dds:geometryGeojson>eyJ0eXBlIjoiUG9pbnQiLCJjb29yZGluYXRlcyI6WzAsMF19</dds:geometryGeojson></dds:producers>
+    </dds:commodities><dds:geoLocationConfidential>false</dds:geoLocationConfidential></dds:statement>
+    </dds:SubmitDdsRequest>`;
+  const schema = { schemaId: "EUDR_DDS_V4_ACCEPTANCE", version: "V4",
+    sha256: "33c74e21a0eacfe0fe442333b3f5199620a73c6ce3ae206348a57769ef33c888" };
+  const policy = { version: 2, policyId: "regulatory:eudr-eu", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "eudr-eu", framework: "EUDR", jurisdiction: "EU",
+      entityCategory: "operator-configured", controlIds: ["EUDR-2023-1115-ART4"] }], rules: [] };
+  const regulatory = { policy, submissionProfiles: { EUDR: { entityReference: "operator:synthetic",
+    destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU", schemaVersions: ["v1"],
+    actionTypes: ["eudr.dds.submit"], officialPayloadSchema: schema } } };
+  const submission = { version: 2, profileId: "EUDR", schemaVersion: "v1", actionType: "eudr.dds.submit",
+    payloadValidation: { kind: "schema", pin: schema },
+    entityReference: "operator:synthetic", destination: audience, reportingPeriod: null,
+    payloadDigest: hashRequest(payload), authorizationReference: "authorization:eudr", evidenceReferences: ["evidence:eudr"],
+    attributes: { operatorReference: "operator:synthetic", productClassification: "product:synthetic",
+      dueDiligenceStatementReference: "dds:synthetic", geolocationEvidenceDigest: "a".repeat(64) } };
+  const input = { request: { action: { principalId: "principal:eudr", agentId: "agent:eudr",
+    tool: "eudr.dds", operation: "submit" }, audience,
+    parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: submission } } };
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+    valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
+  });
+  const missingSchemaPin = structuredClone(input);
+  delete missingSchemaPin.request.parameters.besaRegulatorySubmissionV2.payloadValidation;
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(missingSchemaPin, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_VALIDATOR_PIN_MISMATCH");
+  const invalid = structuredClone(input);
+  invalid.request.parameters.submissionPayload = payload.replace("<dds:countryOfActivity>BE", "<dds:countryOfActivity>XX");
+  invalid.request.parameters.besaRegulatorySubmissionV2.payloadDigest = hashRequest(
+    invalid.request.parameters.submissionPayload);
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(invalid, regulatory, audience)).reasonCode,
+    "OFFICIAL_SCHEMA_PAYLOAD_INVALID");
+});
+
+test("commercial verifier applies receiver-pinned EU CARF XSD validation to the exact submitted payload", async () => {
+  const audience = "https://receiver.example.test/carf";
+  const payload = `<carf:CARF_OECD xmlns:carf="urn:oecd:ties:carf:v1" version="1.3">
+    <carf:MessageSpec><carf:TransmittingCountry>DE</carf:TransmittingCountry>
+    <carf:ReceivingCountry>FR</carf:ReceivingCountry><carf:MessageType>CARF</carf:MessageType>
+    <carf:MessageRefId>synthetic-receiver-test</carf:MessageRefId><carf:MessageTypeIndic>CARF703</carf:MessageTypeIndic>
+    <carf:ReportingPeriod>2025-12-31</carf:ReportingPeriod><carf:Timestamp>2026-01-01T00:00:00Z</carf:Timestamp>
+    </carf:MessageSpec></carf:CARF_OECD>`;
+  const schema = { schemaId: "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3", version: "1.3",
+    sha256: "a6c22af18d72dc94244cbe7941b30bb7bd0fa3976e832e774f710ec3ba47215c" };
+  const policy = { version: 2, policyId: "regulatory:carf-eu", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "carf-eu-exchange", framework: "CARF_DAC8", jurisdiction: "EU",
+      entityCategory: "operator-configured", controlIds: ["CARF-DAC8-2023-2226-ART8AD"] }], rules: [] };
+  const regulatory = { policy, submissionProfiles: { CARF_DAC8: { entityReference: "reporter:synthetic",
+    destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU", schemaVersions: ["v1"],
+    actionTypes: ["carf.report.submit"], officialPayloadSchema: schema,
+    officialPayloadBindings: { transmittingCountry: "DE", receivingCountry: "FR", reportingPeriod: "2025-12-31" } } } };
+  const submissionPayload = payload;
+  const input = { request: { action: { principalId: "principal:reporter", agentId: "agent:reporter",
+    tool: "carf.report", operation: "submit" }, audience, parameters: { submissionPayload,
+    besaRegulatorySubmissionV2: { version: 2, profileId: "CARF_DAC8", schemaVersion: "v1",
+      payloadValidation: { kind: "schema", pin: schema },
+      actionType: "carf.report.submit", entityReference: "reporter:synthetic", destination: audience,
+      reportingPeriod: "2025", payloadDigest: hashRequest(submissionPayload),
+      authorizationReference: "authorization:synthetic", evidenceReferences: ["evidence:synthetic"],
+      attributes: { reportingEntityReference: "reporter:synthetic", jurisdiction: "EU",
+        reportingPeriod: "2025", reportDigest: hashRequest(submissionPayload) } } } } };
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+    valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
+  });
+  const missingSchemaPin = structuredClone(input);
+  delete missingSchemaPin.request.parameters.besaRegulatorySubmissionV2.payloadValidation;
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(missingSchemaPin, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_VALIDATOR_PIN_MISMATCH");
+  const invalidXml = structuredClone(input);
+  invalidXml.request.parameters.submissionPayload = payload.replace("CARF703", "CARF999");
+  invalidXml.request.parameters.besaRegulatorySubmissionV2.payloadDigest = hashRequest(
+    invalidXml.request.parameters.submissionPayload);
+  invalidXml.request.parameters.besaRegulatorySubmissionV2.attributes.reportDigest = hashRequest(
+    invalidXml.request.parameters.submissionPayload);
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(invalidXml, regulatory, audience)).reasonCode,
+    "OFFICIAL_SCHEMA_PAYLOAD_INVALID");
+  const wrongReceiver = structuredClone(input);
+  wrongReceiver.request.parameters.submissionPayload = payload.replace("<carf:ReceivingCountry>FR",
+    "<carf:ReceivingCountry>BE");
+  wrongReceiver.request.parameters.besaRegulatorySubmissionV2.payloadDigest = hashRequest(
+    wrongReceiver.request.parameters.submissionPayload);
+  wrongReceiver.request.parameters.besaRegulatorySubmissionV2.attributes.reportDigest = hashRequest(
+    wrongReceiver.request.parameters.submissionPayload);
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(wrongReceiver, regulatory, audience)).reasonCode,
+    "CARF_RECEIVER_BINDING_MISMATCH");
+  const noSchemaPin = structuredClone(regulatory);
+  delete noSchemaPin.submissionProfiles.CARF_DAC8.officialPayloadSchema;
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(input, noSchemaPin, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED");
+  const unsupportedReceiverPin = structuredClone(regulatory);
+  unsupportedReceiverPin.submissionProfiles.CARF_DAC8.officialPayloadSchema.sha256 = "f".repeat(64);
+  assert.equal(validateReceiverSubmissionProfilesV2(unsupportedReceiverPin.submissionProfiles, policy), false);
+});
+
+test("commercial verifier accepts only the receiver-pinned EMIR incoming schema and fails closed without licensed XSD", {
+  skip: process.env.BESA_EMIR_SCHEMA_ROOT
+    ? "A licensed operator schema is provisioned; use an authorized EMIR sample for the positive instance test."
+    : false,
+}, async () => {
+  const audience = "https://tr.example.test/emir";
+  const schema = { schemaId: "EU_EMIR_ART9_INCOMING_DATTAR_1_1_0", version: "1.1.0",
+    sha256: "cdff94d4b4de8dc5b6981190c2130622b68a77c26cda0bf813fd4c1f2fd06a7a" };
+  const policy = { profiles: [{ framework: "EU_EMIR", jurisdiction: "EU" }] };
+  const profile = { entityReference: "counterparty:synthetic", destination: audience,
+    payloadParameter: "submissionPayload", jurisdiction: "EU", schemaVersions: ["v1"],
+    actionTypes: ["emir.report.submit"], officialPayloadSchema: schema };
+  assert.equal(validateReceiverSubmissionProfilesV2({ EU_EMIR: profile }, policy), true);
+  assert.equal(validateReceiverSubmissionProfilesV2({ EU_EMIR: { ...profile, jurisdiction: "US" } },
+    { profiles: [{ framework: "EU_EMIR", jurisdiction: "US" }] }), false);
+  assert.equal(validateReceiverSubmissionProfilesV2({ EU_EMIR: { ...profile,
+    actionTypes: ["emir.report.correct"] } }, policy), false);
+  assert.equal(validateReceiverSubmissionProfilesV2({ EU_EMIR: { ...profile,
+    officialPayloadSchema: { ...schema, sha256: "0".repeat(64) } } }, policy), false);
+
+  const payload = "<Document/>";
+  const submission = { version: 2, profileId: "EU_EMIR", schemaVersion: "v1",
+    actionType: "emir.report.submit", payloadValidation: { kind: "schema", pin: schema },
+    entityReference: profile.entityReference, destination: audience, reportingPeriod: "2026-Q4",
+    payloadDigest: hashRequest(payload), authorizationReference: "authorization:synthetic-emir",
+    evidenceReferences: ["evidence:synthetic-emir"], attributes: {
+      reportingCounterpartyReference: profile.entityReference,
+      tradeRepositoryReference: "repository:synthetic", transactionReference: "transaction:synthetic",
+      lifecycleEvent: "event:synthetic",
+    } };
+  const input = { request: { action: { principalId: "principal:emir", agentId: "agent:emir",
+    tool: "emir.report", operation: "submit" }, audience,
+    parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: submission } } };
+  const result = await verifyTenantRegulatorySubmissionBinding(input,
+    { policy, submissionProfiles: { EU_EMIR: profile } }, audience);
+  assert.equal(result.valid, false);
+  assert.equal(result.reasonCode, "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE");
+
+  const changedAction = structuredClone(input);
+  changedAction.request.parameters.besaRegulatorySubmissionV2.actionType = "emir.report.correct";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(changedAction,
+    { policy, submissionProfiles: { EU_EMIR: profile } }, audience)).reasonCode,
+  "REGULATORY_SUBMISSION_SCHEMA_INVALID");
+});
+
+test("commercial verifier validates the exact CPSC API V4 payload under receiver-owned contract pin", async () => {
+  const audience = "https://receiver.example.test/cpsc";
+  const contract = { contractId: CPSC_EFILING_API_V4_CONTRACT.contractId,
+    version: CPSC_EFILING_API_V4_CONTRACT.version, sha256: CPSC_EFILING_API_V4_CONTRACT.sha256 };
+  const policy = { version: 2, policyId: "regulatory:cpsc-us", effectiveFrom: "2026-07-08T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "cpsc-us", framework: "CPSC", jurisdiction: "US",
+      entityCategory: "operator-configured", controlIds: ["CPSC-CPSA-14"] }], rules: [] };
+  const regulatory = { policy, submissionProfiles: { CPSC: { entityReference: "certifier:synthetic",
+    destination: audience, payloadParameter: "submissionPayload", jurisdiction: "US", schemaVersions: ["v1"],
+    actionTypes: ["cpsc.certificate.submit"], officialPayloadContract: contract } } };
+  const payload = { productList: [{ coreProduct: {
+    versionId: "V1", primaryProductId: "SYNTHETIC-PRODUCT-1", primaryProductIdType: "Alternate ID",
+    certificateType: "GCC", name: "Synthetic household item", manufacturer: {
+      alternateId: "synthetic-maker", name: "Synthetic Maker", addressLine1: "Example Street 1",
+    }, manufactureDate: "01/2026", lastTestDate: "01/15/2026", labs: [{
+      type: "LAB", alternateId: "synthetic-lab", citationCodes: ["SYNTHETIC-CITATION"], isComponent: false,
+    }], poc: { type: "Manufacturer" },
+  }, directives: { productUpdate: "N", manufacturer: { isNew: "N" },
+    labs: [{ isNew: "N" }], poc: { isNew: "N" } } }] };
+  const submission = { version: 2, profileId: "CPSC", schemaVersion: "v1", actionType: "cpsc.certificate.submit",
+    payloadValidation: { kind: "contract", pin: contract },
+    entityReference: "certifier:synthetic", destination: audience, reportingPeriod: null,
+    payloadDigest: hashRequest(payload), authorizationReference: "authorization:cpsc",
+    evidenceReferences: ["evidence:cpsc"], attributes: {
+      responsiblePartyReference: "certifier:synthetic", productReference: "product:synthetic",
+      certificateReference: "certificate:synthetic", testingEvidenceReference: "test-report:synthetic",
+    } };
+  const input = { request: { action: { principalId: "principal:cpsc", agentId: "agent:cpsc",
+    tool: "cpsc.certificate", operation: "submit" }, audience,
+    parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: submission } } };
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+    valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
+  });
+  const missingContractPin = structuredClone(input);
+  delete missingContractPin.request.parameters.besaRegulatorySubmissionV2.payloadValidation;
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(missingContractPin, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_VALIDATOR_PIN_MISMATCH");
+  const changed = structuredClone(input);
+  changed.request.parameters.submissionPayload.productList[0].coreProduct.certificateType = "CPC";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(changed, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_PAYLOAD_DIGEST_MISMATCH");
+  changed.request.parameters.submissionPayload.productList[0].coreProduct.lastTestDate = "02/30/2026";
+  changed.request.parameters.besaRegulatorySubmissionV2.payloadDigest = hashRequest(
+    changed.request.parameters.submissionPayload);
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(changed, regulatory, audience)).reasonCode,
+    "OFFICIAL_PAYLOAD_CONTRACT_INVALID");
+  const wrongContract = structuredClone(regulatory);
+  wrongContract.submissionProfiles.CPSC.officialPayloadContract.sha256 = "f".repeat(64);
+  assert.equal(validateReceiverSubmissionProfilesV2(wrongContract.submissionProfiles, policy), false);
 });
 
 test("commercial verifier rejects a missing submission envelope after verifying admission", async (t) => {
