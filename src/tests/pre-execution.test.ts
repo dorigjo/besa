@@ -24,6 +24,7 @@ import {
   withBesaMcp, withPreExecutionAdmission,
   withRegulatoryPreExecutionAdmission, bindRegulatoryPolicyToRequest,
   withRegulatorySubmissionAdmission,
+  validateReceiverSubmissionProfilesV2,
   bindPaymentAuthorizationToRequest,
   verifyRegulatoryEvidenceV2,
   type ActionClassificationPolicyV1, type ActionPolicyV1,
@@ -1323,12 +1324,14 @@ test("known revoked intermediate and leaf keys cannot retain delegated authority
 
 // Approval-nonce acceptance on the real regulatory admission path. Each run gets a fresh action replay
 // store so that only the approval-nonce namespace can block a second execution.
-function approvalAdmissionFixture() {
-  const f = fixture();
+function approvalAdmissionFixture(now = NOW) {
+  const before = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
+  const expiry = new Date(now.getTime() + 5 * 60 * 1000).toISOString();
+  const f = fixture(now);
   const approver = generateKeyPair();
-  const trust = addTrustAnchor(f.admissionConfig.trustStore, approver.publicKeyDer, BEFORE);
+  const trust = addTrustAnchor(f.admissionConfig.trustStore, approver.publicKeyDer, before);
   const regulatoryPolicy = {
-    version: 2 as const, policyId: "regulated-release", effectiveFrom: BEFORE, expiresAt: null,
+    version: 2 as const, policyId: "regulated-release", effectiveFrom: before, expiresAt: null,
     profiles: [{ profileId: "dora-prod", framework: "DORA" as const, jurisdiction: "EU",
       entityCategory: "financial-entity", controlIds: ["DORA-2022-2554-ART9-2", "DORA-2024-1774-ART17"] }],
     rules: [{ ruleId: "prod-release-approval", controlId: "DORA-2022-2554-ART9-2",
@@ -1348,10 +1351,10 @@ function approvalAdmissionFixture() {
   const approval = createHumanApprovalV2({ actionDigest: evaluation.actionDigest, decision: "APPROVE",
     approverId: "person:alice", authorityReference: "org:change-manager", role: "change-approver",
     tenantId: "tenant:one", audience: f.claims.audience, policyDigest: evaluation.policyDigest,
-    approvedAt: NOW.toISOString(), expiresAt: EXPIRY, nonce: "approval_nonce_0123456789" }, approver);
+    approvedAt: now.toISOString(), expiresAt: expiry, nonce: "approval_nonce_0123456789" }, approver);
   const evidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request),
     evaluation, approvalDigests: [hashHumanApprovalV2(approval)], tenantId: "tenant:one", audience: f.claims.audience,
-    issuedAt: NOW.toISOString(), executorId: f.runtime.executorId, validUntil: EXPIRY, issuerId: "regulatory:receiver" }, f.issuer);
+    issuedAt: now.toISOString(), executorId: f.runtime.executorId, validUntil: expiry, issuerId: "regulatory:receiver" }, f.issuer);
   const trustedApprovers = [{ publicKeyId: publicKeyId(approver.publicKeyDer), approverId: "person:alice",
     authorityReference: "org:change-manager", roles: ["change-approver"] }];
   const baseConfig = { ...f.runtime, regulatoryPolicy, regulatoryTrustStore: trust,
@@ -1437,17 +1440,21 @@ test("regulatory submission gate rejects caller-selected profiles and malformed 
 });
 
 test("ICS2 admission binds the technical sender reference to a receiver-pinned authenticated principal", async () => {
-  const a = approvalAdmissionFixture();
+  const ics2Now = new Date("2026-12-11T12:00:00.000Z");
+  const ics2Before = "2026-12-11T11:00:00.000Z";
+  const ics2Expiry = "2026-12-11T12:05:00.000Z";
+  const a = approvalAdmissionFixture(ics2Now);
+  const f = a.f;
   const payload = { synthetic: true, shipment: "shipment:ics2-fixture" };
-  const principalId = a.input.request.action.principalId;
+  const principalId = f.claims.principalId;
   const senderBinding = { senderReference: "sender:receiver-approved", principalId };
   const envelope = {
     version: 2,
     profileId: "ICS2_AIR",
     schemaVersion: "v1",
-    actionType: `${a.input.request.action.tool}.${a.input.request.action.operation}`,
+    actionType: "ics2.ens.submit",
     entityReference: "entity:filing-party",
-    destination: a.input.request.audience,
+    destination: f.claims.audience,
     reportingPeriod: null,
     payloadDigest: hashRequest(payload),
     authorizationReference: "authorization:ics2-fixture",
@@ -1460,27 +1467,79 @@ test("ICS2 admission binds the technical sender reference to a receiver-pinned a
       filingStage: "PRE_LOADING",
     },
   };
+  const parameters = { ...f.input.request.parameters, submissionPayload: payload,
+    besaRegulatorySubmissionV2: envelope };
+  const action = { ...f.input.request.action, tool: "ics2.ens", operation: "submit",
+    resource: "shipment:ics2-fixture", scopes: ["customs:submit"],
+    requestHash: hashRequest(parameters), constraints: structuredClone(parameters) };
+  const policy: ActionPolicyV1 = { version: 1, policyId: "ics2-test", delegationRequired: false,
+    rules: [{ ruleId: "ics2-submit", principals: [principalId], agents: [f.claims.agentId],
+      tools: ["ics2.ens"], operations: ["submit"], resources: ["shipment:ics2-fixture"],
+      allowedScopes: ["customs:submit"], maxRisk: "high", constraints: { exact: parameters, maximums: {} } }] };
+  const regulatoryPolicy: RegulatoryPolicyBundleV2 = { version: 2, policyId: "ics2-test-policy",
+    effectiveFrom: BEFORE, expiresAt: null,
+    profiles: [{ profileId: "ics2-test", framework: "ICS2_AIR", jurisdiction: "EU",
+      entityCategory: "economic-operator-with-ENS-duty-or-authority", controlIds: ["ICS2-UCC-952-2013-ART127"] }],
+    rules: [{ ruleId: "ics2-admit", controlId: "ICS2-UCC-952-2013-ART127", tools: ["ics2.ens"],
+      operations: ["submit"], resources: ["shipment:ics2-fixture"], outcome: "ALLOW", required: true,
+      approvalRoles: [], minApprovers: 0, separationFromAgent: false }] };
+  const regulatoryTrustStore = addTrustAnchor(f.admissionConfig.trustStore, f.issuer.publicKeyDer, ics2Before);
+  const config = { ...a.baseConfig, policy, regulatoryPolicy, regulatoryTrustStore,
+    regulatoryTenantId: "tenant:ics2", regulatoryIssuerId: "regulatory:ics2",
+    regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), trustedApprovers: [] };
+  const authority = f.signAuthority({ tools: ["ics2.ens"], operations: ["submit"],
+    resources: ["shipment:ics2-fixture"], scopes: ["customs:submit"], constraints: { exact: {}, maximums: {} } });
+  const rawInput = { ...f.input, authority,
+    request: { ...f.input.request, action, parameters,
+      policy: { id: policy.policyId, version: 1 as const, hash: hashActionPolicy(policy) } } };
+  const bound = bindRegulatoryPolicyToRequest(rawInput, config);
+  const evaluation = evaluateRegulatoryPolicyV2(bound.request.action, regulatoryPolicy, ics2Now);
+  const evidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request),
+    evaluation, approvalDigests: [], tenantId: "tenant:ics2", audience: f.claims.audience,
+    issuedAt: ics2Now.toISOString(), executorId: f.runtime.executorId, validUntil: ics2Expiry,
+    issuerId: "regulatory:ics2" }, f.issuer);
+  const input = { ...bound, regulatoryEvidence: evidence, approvals: [] };
+  const admissionConfig = { ...f.admissionConfig, policy };
+  const runtime = { ...config,
+    resolveAdmission: (request: PreExecutionAdmissionInput) => admitPreExecution(request, admissionConfig, ics2Now) };
   const receiverProfile = {
-    ICS2_AIR: { entityReference: "entity:filing-party", destination: a.input.request.audience,
+    ICS2_AIR: { entityReference: "entity:filing-party", destination: f.claims.audience,
       jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"],
-      actionTypes: [envelope.actionType], technicalSenderBinding: senderBinding },
+      actionTypes: [envelope.actionType], payloadValidationMode: "ENVELOPE_ONLY" as const, technicalSenderBinding: senderBinding },
   };
   let calls = 0;
-  const run = withRegulatorySubmissionAdmission(a.baseConfig, receiverProfile, () => { calls++; return "executed"; });
-  const input = { ...a.input, request: { ...a.input.request, parameters: {
-    ...a.input.request.parameters, submissionPayload: payload, besaRegulatorySubmissionV2: envelope,
-  } } };
+  const run = withRegulatorySubmissionAdmission(runtime, receiverProfile, () => { calls++; return "executed"; });
+  const implicitMode = structuredClone(receiverProfile);
+  delete (implicitMode.ICS2_AIR as { payloadValidationMode?: string }).payloadValidationMode;
+  assert.equal(validateReceiverSubmissionProfilesV2(implicitMode), false);
+  const amendmentOnly = structuredClone(receiverProfile);
+  amendmentOnly.ICS2_AIR.actionTypes = ["ics2.ens.amend"];
+  delete (amendmentOnly.ICS2_AIR as { payloadValidationMode?: string }).payloadValidationMode;
+  assert.equal(validateReceiverSubmissionProfilesV2(amendmentOnly), false);
+  const amendmentEnvelopeOnly = structuredClone(amendmentOnly);
+  amendmentEnvelopeOnly.ICS2_AIR.payloadValidationMode = "ENVELOPE_ONLY";
+  assert.equal(validateReceiverSubmissionProfilesV2(amendmentEnvelopeOnly), true);
+  const amendmentSchemaMode = { ICS2_AIR: { ...amendmentEnvelopeOnly.ICS2_AIR,
+    payloadValidationMode: "OFFICIAL_SCHEMA" as const,
+    officialPayloadSchema: { schemaId: "ICS2_AIR_IE3F20_XSD", version: "V2",
+      sha256: "405e014cec0ba219f0be66b181c05387107be760012b707553ad2afb35957c7e" } } };
+  assert.equal(validateReceiverSubmissionProfilesV2(amendmentSchemaMode), false);
   const wrongSender = structuredClone(input);
-  wrongSender.request.parameters.besaRegulatorySubmissionV2.attributes.technicalSenderReference = "sender:attacker";
+  wrongSender.request.parameters.besaRegulatorySubmissionV2 = { ...envelope,
+    attributes: { ...envelope.attributes, technicalSenderReference: "sender:attacker" } };
   await assert.rejects(run(wrongSender as never), /REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED/);
   const wrongPrincipal = structuredClone(input);
   wrongPrincipal.request.action.principalId = "principal:attacker";
   await assert.rejects(run(wrongPrincipal as never), /REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED/);
   assert.equal(calls, 0);
-  assert.throws(() => withRegulatorySubmissionAdmission(a.baseConfig, {
-    ICS2_AIR: { entityReference: "entity:filing-party", destination: a.input.request.audience,
+  const admitted = await run(input as never);
+  assert.equal(admitted.result, "executed");
+  assert.equal(admitted.receipt.decision, "allow");
+  assert.equal(calls, 1);
+  assert.throws(() => withRegulatorySubmissionAdmission(runtime, {
+    ICS2_AIR: { entityReference: "entity:filing-party", destination: f.claims.audience,
       jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"],
-      actionTypes: [envelope.actionType] },
+      actionTypes: [envelope.actionType], payloadValidationMode: "ENVELOPE_ONLY" as const },
   }, () => "unreachable"), /receiver submission profile configuration is invalid/);
 });
 

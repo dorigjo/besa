@@ -441,6 +441,7 @@ test("ICS2 official schema is pinned by the receiver and applied to the exact te
   const regulatory = { policy, submissionProfiles: { ICS2_AIR: {
     entityReference: "declarant:synthetic", destination: audience, payloadParameter: "submissionPayload",
     jurisdiction: "EU", schemaVersions: ["v1"], actionTypes: ["ics2.ens.submit"],
+    payloadValidationMode: "OFFICIAL_SCHEMA",
     technicalSenderBinding: { senderReference, principalId },
     officialPayloadSchema: { schemaId: ICS2_AIR_IE3F20_SCHEMA.schemaId,
       version: ICS2_AIR_IE3F20_SCHEMA.version, sha256: ICS2_AIR_IE3F20_SCHEMA.sha256 },

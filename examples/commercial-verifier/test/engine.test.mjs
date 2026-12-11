@@ -133,7 +133,8 @@ test("commercial verifier requires tenant-pinned ICS2 sender and authenticated p
       entityCategory: "operator-configured", controlIds: ["ICS2-UCC-952-2013-ART127"] }], rules: [] };
   const regulatory = { policy, submissionProfiles: { ICS2_AIR: { entityReference: "declarant:tenant-a",
     destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU", schemaVersions: ["v1"],
-    actionTypes: ["ics2.ens.submit"], technicalSenderBinding: { senderReference, principalId } } } };
+    actionTypes: ["ics2.ens.submit"], payloadValidationMode: "ENVELOPE_ONLY",
+    technicalSenderBinding: { senderReference, principalId } } } };
   const payload = { syntheticShipment: "shipment:fixture" };
   const input = { request: { action: { principalId, agentId: "agent:ics2", tool: "ics2.ens", operation: "submit" },
     audience, parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: {
@@ -148,6 +149,17 @@ test("commercial verifier requires tenant-pinned ICS2 sender and authenticated p
   assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
     valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
   });
+  const implicitMode = structuredClone(regulatory);
+  delete implicitMode.submissionProfiles.ICS2_AIR.payloadValidationMode;
+  assert.equal(validateReceiverSubmissionProfilesV2(implicitMode.submissionProfiles, policy), false);
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(input, implicitMode, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED");
+  const amendmentOnly = structuredClone(regulatory.submissionProfiles);
+  amendmentOnly.ICS2_AIR.actionTypes = ["ics2.ens.amend"];
+  delete amendmentOnly.ICS2_AIR.payloadValidationMode;
+  assert.equal(validateReceiverSubmissionProfilesV2(amendmentOnly, policy), false);
+  amendmentOnly.ICS2_AIR.payloadValidationMode = "ENVELOPE_ONLY";
+  assert.equal(validateReceiverSubmissionProfilesV2(amendmentOnly, policy), true);
   const otherSender = structuredClone(input);
   otherSender.request.parameters.besaRegulatorySubmissionV2.attributes.technicalSenderReference = "sender:other";
   assert.equal((await verifyTenantRegulatorySubmissionBinding(otherSender, regulatory, audience)).reasonCode,
@@ -159,6 +171,21 @@ test("commercial verifier requires tenant-pinned ICS2 sender and authenticated p
   const unpinned = structuredClone(regulatory);
   delete unpinned.submissionProfiles.ICS2_AIR.technicalSenderBinding;
   assert.equal(validateReceiverSubmissionProfilesV2(unpinned.submissionProfiles, policy), false);
+  const amendmentWithoutMode = structuredClone(regulatory);
+  amendmentWithoutMode.submissionProfiles.ICS2_AIR.actionTypes = ["ics2.ens.amend"];
+  delete amendmentWithoutMode.submissionProfiles.ICS2_AIR.payloadValidationMode;
+  const amendmentInput = structuredClone(input);
+  amendmentInput.request.action.operation = "amend";
+  amendmentInput.request.parameters.besaRegulatorySubmissionV2.actionType = "ics2.ens.amend";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(amendmentInput, amendmentWithoutMode, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED");
+  const amendmentOfficialPin = structuredClone(amendmentWithoutMode);
+  amendmentOfficialPin.submissionProfiles.ICS2_AIR.payloadValidationMode = "OFFICIAL_SCHEMA";
+  amendmentOfficialPin.submissionProfiles.ICS2_AIR.officialPayloadSchema = {
+    schemaId: "ICS2_AIR_IE3F20_XSD", version: "V2",
+    sha256: "405e014cec0ba219f0be66b181c05387107be760012b707553ad2afb35957c7e",
+  };
+  assert.equal(validateReceiverSubmissionProfilesV2(amendmentOfficialPin.submissionProfiles, policy), false);
 });
 
 test("commercial verifier binds EUDR V4 operator context to a tenant-pinned authenticated principal", async () => {

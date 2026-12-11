@@ -188,6 +188,8 @@ export interface ReceiverSubmissionProfileV2 {
   operatorAccessBinding?: { operatorAccessIdentifier: string; principalId: string };
   /** Receiver-selected filing path; prevents a submitter choosing the more permissive timing window. */
   submissionMethod?: "ACE" | "PNSI";
+  /** ICS2 Air submission must explicitly select official-schema validation or envelope-only binding. */
+  payloadValidationMode?: "OFFICIAL_SCHEMA" | "ENVELOPE_ONLY";
   /** Required with the EMIR AAR CSV pin; supplied by the receiver after applicability review, never inferred by BESA. */
   representativenessRequired?: boolean;
   /** ICS2 technical sender identity is distinct from the legal filer/declarant. */
@@ -243,6 +245,7 @@ export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { 
         ...(profileId === "ICS2_AIR" ? ["technicalSenderBinding"] : []),
         ...(profileId === "EUDR" ? ["operatorAccessBinding"] : []),
         ...(profileId === "FDA_PRIOR_NOTICE" ? ["submissionMethod"] : []),
+        ...(profileId === "ICS2_AIR" ? ["payloadValidationMode"] : []),
         ...(aarPinned ? ["representativenessRequired"] : []),
         ...(profileId === "DORA_ROI" || profileId === "CARF_DAC8" || profileId === "EUDR" || profileId === "ICS2_AIR" || profileId === "DAC7" || profileId === "POSTAL_CUSTOMS" || profileId === "INTRASTAT_DE" || profileId === "EU_EMIR" ? ["officialPayloadSchema"] : []),
         ...(profileId === "EU_EMIR" ? ["officialPayloadSchemas"] : []),
@@ -275,6 +278,14 @@ export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { 
       if (profileId === "FDA_PRIOR_NOTICE") {
         if (profile.jurisdiction !== "US" || !["ACE", "PNSI"].includes(profile.submissionMethod as string)) return false;
       } else if (Object.hasOwn(profile, "submissionMethod")) return false;
+      if (profileId === "ICS2_AIR" && profileActions.some((action) => action.startsWith("ics2.ens."))) {
+        const hasSchemaPin = Object.hasOwn(profile, "officialPayloadSchema");
+        if ((profile.payloadValidationMode !== "OFFICIAL_SCHEMA" && profile.payloadValidationMode !== "ENVELOPE_ONLY") ||
+            (profile.payloadValidationMode === "OFFICIAL_SCHEMA" && !hasSchemaPin) ||
+            (profile.payloadValidationMode === "ENVELOPE_ONLY" && hasSchemaPin) ||
+            (profile.payloadValidationMode === "OFFICIAL_SCHEMA" &&
+              (profileActions.length !== 1 || profileActions[0] !== "ics2.ens.submit"))) return false;
+      } else if (Object.hasOwn(profile, "payloadValidationMode")) return false;
       if (profileId === "EUDR" && profileActions.some((action) =>
         ["eudr.dds.submit", "eudr.dds.amend", "eudr.dds.withdraw", "eudr.sd.submit", "eudr.sd.update", "eudr.sd.withdraw"].includes(action)) &&
           !Object.hasOwn(profile, "officialPayloadSchema")) return false;

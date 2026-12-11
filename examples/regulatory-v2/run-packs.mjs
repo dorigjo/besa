@@ -394,6 +394,7 @@ async function runPack(pack) {
           jurisdiction: pack.jurisdiction,
           schemaVersions: ["v1"],
           actionTypes: [pack.tool + "." + pack.operation],
+          ...(pack.submissionProfile === "ICS2_AIR" ? { payloadValidationMode: "ENVELOPE_ONLY" } : {}),
           ...(pack.submissionProfile === "ICS2_AIR" ? { technicalSenderBinding: {
             senderReference: "sender:synthetic-ics2-itsp", principalId,
           } } : {}),
