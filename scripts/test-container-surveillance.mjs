@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { parse } from "yaml";
+import { fileURLToPath } from "node:url";
+import { analyzeSurveillance } from "./container-surveillance-summary.mjs";
+
+const sbom = { bomFormat: "CycloneDX", components: [{ name: "synthetic" }] };
+const cleanReport = { SchemaVersion: 2, Results: [{ Target: "alpine", Vulnerabilities: [] }] };
+const base = {
+  defaultBranch: "main",
+  defaultBranchCommit: "a".repeat(40),
+  currentImage: "ghcr.io/dorigjo/besa:surveillance-test",
+  currentBuildOutcome: "success",
+  currentSbomOutcome: "success",
+  currentScanOutcome: "success",
+  resolveOutcome: "success",
+  publishedAvailable: false,
+  publishedSbomOutcome: "skipped",
+  publishedScanOutcome: "skipped",
+};
+const fixtures = new Map([
+  ["current-image.sbom.cdx.json", sbom],
+  ["current-image.trivy.json", cleanReport],
+]);
+const read = (path) => {
+  if (!fixtures.has(path)) throw new Error(`unexpected fixture path: ${path}`);
+  return JSON.stringify(fixtures.get(path));
+};
+
+fixtures.set("current-image.sbom.cdx.json", sbom);
+fixtures.set("current-image.trivy.json", cleanReport);
+const clean = analyzeSurveillance(base, read);
+assert.equal(clean.passed, true);
+assert.equal(clean.sboms.currentComponents, 1);
+assert.equal(clean.vulnerabilities.length, 0);
+assert.equal(analyzeSurveillance({ ...base, defaultBranchCommit: "c".repeat(40), currentImage: "image:next" }, read).fingerprint,
+  clean.fingerprint, "unchanged scan failures must not produce commit-specific duplicate notifications");
+
+fixtures.set("current-image.trivy.json", {
+  SchemaVersion: 2,
+  Results: [{ Target: "synthetic", Vulnerabilities: ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"]
+    .map((Severity, index) => ({
+      VulnerabilityID: `CVE-2099-${String(index).padStart(4, "0")}`,
+      PkgName: "fixture",
+      Severity,
+      FixedVersion: "",
+    })) }],
+});
+const unfixedLow = analyzeSurveillance(base, read);
+assert.equal(unfixedLow.passed, false, "unfixed findings at every severity must fail the gate");
+assert.equal(unfixedLow.vulnerabilities.length, 5);
+assert.match(unfixedLow.failures.join(" "), /vulnerabilities detected/);
+
+fixtures.set("current-image.trivy.json", cleanReport);
+const scannerFailure = analyzeSurveillance({ ...base, currentScanOutcome: "failure" }, read);
+assert.equal(scannerFailure.passed, false, "scanner failures must fail closed");
+
+const unavailableScanRan = analyzeSurveillance({ ...base, publishedScanOutcome: "success" }, read);
+assert.equal(unavailableScanRan.passed, false, "unexpected published scan steps must fail");
+
+fixtures.set("published-image.sbom.cdx.json", sbom);
+fixtures.set("published-image.trivy.json", cleanReport);
+const immutable = analyzeSurveillance({
+  ...base,
+  publishedAvailable: true,
+  publishedImage: "ghcr.io/dorigjo/besa@sha256:" + "b".repeat(64),
+  publishedSbomOutcome: "success",
+  publishedScanOutcome: "success",
+}, read);
+assert.equal(immutable.passed, true);
+assert.equal(immutable.publishedImageAvailable, true);
+
+const workflowPath = fileURLToPath(new URL("../.github/workflows/container-security-surveillance.yml", import.meta.url));
+const workflowText = readFileSync(workflowPath, "utf8");
+const workflow = parse(workflowText);
+assert.equal(workflow.on.schedule[0].cron, "17 4 * * *", "daily schedule must include all weekdays and weekends");
+assert.ok(workflow.on.workflow_dispatch, "manual workflow dispatch is required");
+assert.equal(workflow.permissions.packages, "read");
+assert.equal(workflow.permissions.issues, "write");
+const steps = workflow.jobs.scan.steps;
+const trivySteps = steps.filter((step) => step.uses?.startsWith("aquasecurity/trivy-action@"));
+assert.equal(trivySteps.length, 4, "both images need an SBOM and vulnerability report");
+assert.ok(trivySteps.every((step) => step.uses === "aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8"));
+assert.ok(trivySteps.every((step) => step.with.severity === "CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN"));
+assert.ok(trivySteps.every((step) => step.with["ignore-unfixed"] === false));
+assert.equal(trivySteps.filter((step) => step.with.format === "json").length, 2);
+assert.ok(trivySteps.filter((step) => step.with.format === "json").every((step) => step.with["exit-code"] === "1"));
+assert.ok(steps.some((step) => step.uses?.startsWith("actions/upload-artifact@") && step.with["retention-days"] === 90));
+assert.ok(steps.some((step) => step.name?.includes("Notify repository owner once per distinct failure")));
+assert.ok(!/\b(?:npm publish|docker push|gh pr merge|kubectl apply)\b/i.test(workflowText),
+  "surveillance must not publish, merge, or deploy");
+
+process.stdout.write("Container surveillance tests passed (6 summary scenarios and workflow contract).\n");

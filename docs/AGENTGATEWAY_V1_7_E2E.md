@@ -82,9 +82,22 @@ The v1.7.x documentation confirms that the MCP-specific `mcpAuthorization`
 hook cannot read tool arguments, but route-level HTTP `authorization` policies
 can inspect `mcp.tool.arguments` at request time. Therefore a protected
 Agentgateway route can enforce tool-argument conditions without BESA. This E2E
-does not benchmark or compare an equivalent native CEL policy configuration;
-its handler-count and evidence assertions establish only the BESA path's
-behavior.
+now runs both an equivalent native CEL guardrail and the BESA protected path
+against the same synthetic refund limits. The pinned 1.7.0 native configuration
+uses request-phase `mcpGuardrails` CEL, strict API-key authentication and
+receiver-owned amount/currency/recipient checks. It permits the exact amount
+once and rejects changed amount and recipient with no extra handler invocation.
+The BESA path likewise executes once, rejects missing/modified admission and
+replay, and produces admission plus execution evidence that a fresh process
+verifies offline. Neither path is tested as an independent company deployment.
+
+On the local Node 24.22.2 runner, a native guardrail denial returned the
+expected MCP `isError` JSON in an HTTP response that Node `fetch` reported as
+invalid chunk framing. The E2E captures only that exact denial payload and
+asserts its reason plus zero extra handler calls; this transport behavior is
+reported by the test and is not represented as a clean protocol success. The
+comparison does not test native backend network isolation, replay policy,
+portable evidence acceptance or third-party evidence acceptance.
 
 AWS Bedrock AgentCore Policy is a stronger native substitute than a generic
 tool-name gateway rule: its official authorization flow evaluates the actual

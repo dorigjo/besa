@@ -53,6 +53,10 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Validate scheduled container surveillance contract
+        if: matrix.node-version == 24
+        run: node scripts/test-container-surveillance.mjs
+
       - name: Pull pinned agentgateway v1.7 test image
         if: matrix.node-version == 24
         run: docker pull cr.agentgateway.dev/agentgateway@sha256:60216aafb03d37f94e952ff3d51d2f630a65b10ecaebdc0a864882f92610c45b
