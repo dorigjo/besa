@@ -25,7 +25,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache-${{ github.run_id }}
       TRIVY_SKIP_DB_UPDATE: 'false'
       TRIVY_SKIP_JAVA_DB_UPDATE: 'false'
     steps:
@@ -111,6 +110,7 @@ jobs:
         continue-on-error: true
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         env:
+          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache-${{ github.run_id }}
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ github.token }}
         with:
@@ -129,6 +129,7 @@ jobs:
         continue-on-error: true
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         env:
+          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache-${{ github.run_id }}
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ github.token }}
         with:
@@ -146,6 +147,8 @@ jobs:
         if: always() && steps.build_current.outcome == 'success'
         continue-on-error: true
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        env:
+          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache-${{ github.run_id }}
         with:
           image-ref: ghcr.io/dorigjo/besa:surveillance-${{ steps.checkout.outputs.commit }}
           format: cyclonedx
@@ -161,6 +164,8 @@ jobs:
         if: always() && steps.build_current.outcome == 'success'
         continue-on-error: true
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        env:
+          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache-${{ github.run_id }}
         with:
           image-ref: ghcr.io/dorigjo/besa:surveillance-${{ steps.checkout.outputs.commit }}
           format: json

@@ -81,6 +81,8 @@ const steps = workflow.jobs.scan.steps;
 const trivySteps = steps.filter((step) => step.uses?.startsWith("aquasecurity/trivy-action@"));
 assert.equal(trivySteps.length, 4, "both images need an SBOM and vulnerability report");
 assert.ok(trivySteps.every((step) => step.uses === "aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8"));
+assert.ok(trivySteps.every((step) => step.env.TRIVY_CACHE_DIR.includes("${{ runner.temp }}")),
+  "each scan must use a fresh per-run database cache");
 assert.ok(trivySteps.every((step) => step.with.severity === "CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN"));
 assert.ok(trivySteps.every((step) => step.with["ignore-unfixed"] === false));
 assert.equal(trivySteps.filter((step) => step.with.format === "json").length, 2);
