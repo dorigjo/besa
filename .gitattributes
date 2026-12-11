@@ -1,1 +1,2 @@
 conformance/*.json text eol=lf
+conformance/fixtures/*.xml text eol=lf

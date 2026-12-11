@@ -199,6 +199,10 @@ export function withRegulatoryPreExecutionAdmission<TResult>(
       const admittedAt = (receiverConfig.clock ?? (() => new Date()))();
       assertRegulatory(captured, receiverConfig, admittedAt);
       await consumeApprovalNoncesOrFail(captured.approvals, receiverConfig, admittedAt);
+      // The nonce store may be slow. Revalidate expiry and receiver policy after its await,
+      // immediately before handing control to the protected executor.
+      const executionAt = (receiverConfig.clock ?? (() => new Date()))();
+      assertRegulatory(captured, receiverConfig, executionAt);
       return execute(admissionInput);
     });
     return runAdmission({ request: captured.request, authority: captured.authority,

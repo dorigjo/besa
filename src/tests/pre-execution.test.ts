@@ -1936,6 +1936,31 @@ test("an approval store failure fails closed and never executes", async () => {
   assert.equal(calls, 0);
 });
 
+test("an approval that expires during nonce consumption is rechecked before execution", async () => {
+  const a = approvalAdmissionFixture();
+  let now = NOW;
+  const backingStore = new InMemoryReplayStore();
+  const delayedStore: ReplayStore = {
+    mode: "enforced",
+    async consume(key, expiresAt, consumedAt) {
+      const result = await backingStore.consume(key, expiresAt, consumedAt);
+      now = new Date(a.approval.expiresAt);
+      return result;
+    },
+  };
+  let calls = 0;
+  const run = withRegulatoryPreExecutionAdmission({
+    ...a.baseConfig,
+    clock: () => now,
+    replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: delayedStore,
+  }, () => { calls++; return "ok"; });
+
+  await assert.rejects(run(a.input));
+  assert.equal(now.toISOString(), a.approval.expiresAt);
+  assert.equal(calls, 0);
+});
+
 test("missing approval for a required control is denied and does not consume the approval nonce", async () => {
   const a = approvalAdmissionFixture();
   const approvalStore = new InMemoryReplayStore();
