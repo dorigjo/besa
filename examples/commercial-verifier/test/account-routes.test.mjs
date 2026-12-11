@@ -187,3 +187,35 @@ test("account routes ignore legacy unprefixed cookies that a sibling subdomain c
   assert.equal(response.status, 401);
   assert.equal(f.calls.length, 0);
 });
+
+test("account routes reject duplicate session, CSRF, and OIDC state cookies", async () => {
+  const f = harness();
+  const body = { name: "Pilot", policy: {}, audience: "https://receiver.example.test" };
+
+  const duplicateSession = f.response();
+  await f.route(f.request("/v1/tenants", body, { headers: {
+    cookie: `__Host-besa_session=attacker; __Host-besa_session=${sessionToken}; __Host-besa_csrf=${csrfToken}`,
+  } }), duplicateSession, { send: f.send, readBody: f.readBody });
+  assert.equal(duplicateSession.status, 401);
+
+  const duplicateCsrf = f.response();
+  await f.route(f.request("/v1/tenants", body, { headers: {
+    cookie: `__Host-besa_session=${sessionToken}; __Host-besa_csrf=${csrfToken}; __Host-besa_csrf=attacker`,
+  } }), duplicateCsrf, { send: f.send, readBody: f.readBody });
+  assert.equal(duplicateCsrf.status, 403);
+
+  const duplicateState = f.response();
+  await f.route({ method: "GET", url: "/v1/account/callback?code=code&state=state_value_abcdefghijklmnopqrstuvwxyz0123456789",
+    headers: { cookie: "__Host-besa_login_state=state_value_abcdefghijklmnopqrstuvwxyz0123456789; " +
+      "__Host-besa_login_state=attacker-state" } }, duplicateState,
+  { send: f.send, readBody: f.readBody });
+  assert.equal(duplicateState.status, 401);
+  assert.equal(f.calls.length, 0);
+
+  const malformedDuplicate = f.response();
+  await f.route(f.request("/v1/tenants", body, { headers: {
+    cookie: `__Host-besa_session=${sessionToken}; __Host-besa_session=malformed==; __Host-besa_csrf=${csrfToken}`,
+  } }), malformedDuplicate, { send: f.send, readBody: f.readBody });
+  assert.equal(malformedDuplicate.status, 401);
+  assert.equal(f.calls.length, 0);
+});

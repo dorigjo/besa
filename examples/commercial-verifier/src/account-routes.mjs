@@ -4,12 +4,18 @@ import { hashAccountToken } from "./oidc-account-auth.mjs";
 
 function cookies(header) {
   const result = Object.create(null);
+  const securityNames = new Set(["__Host-besa_session", "__Host-besa_csrf", "__Host-besa_login_state"]);
   for (const part of (header ?? "").split(";")) {
     const split = part.indexOf("=");
     if (split < 1) continue;
     const key = part.slice(0, split).trim();
     const value = part.slice(split + 1).trim();
-    if (/^[A-Za-z0-9_-]{1,40}$/.test(key) && /^[A-Za-z0-9._~-]{1,512}$/.test(value)) result[key] = value;
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(key)) continue;
+    if (securityNames.has(key) && !/^[A-Za-z0-9._~-]{1,512}$/.test(value)) {
+      result[key] = undefined;
+    } else if (/^[A-Za-z0-9._~-]{1,512}$/.test(value)) {
+      result[key] = Object.hasOwn(result, key) ? undefined : value;
+    }
   }
   return result;
 }
