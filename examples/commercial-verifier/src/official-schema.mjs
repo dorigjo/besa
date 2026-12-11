@@ -1217,8 +1217,10 @@ export function validateIcs2Ie3n12V320Fields(root) {
   const exactlyOne = (parent, name) => children(parent, name).length === 1;
   const boundedField = (parent, name, maximum, minimum = 1) => {
     const values = children(parent, name);
-    const value = values[0]?.text.trim();
-    return values.length === 1 && value.length >= minimum && value.length <= maximum;
+    const rawValue = values[0]?.text;
+    const value = typeof rawValue === "string" ? rawValue.trim() : undefined;
+    return values.length === 1 && value !== undefined &&
+      value.length >= minimum && value.length <= maximum;
   };
 
   if (!exactlyOne(root, "functionalReference") || !boundedField(root, "functionalReference", 35) ||
@@ -1254,7 +1256,8 @@ export function validateIcs2Ie3n12V320Fields(root) {
       if (documents.length !== 1 || statuses.length < 1 || statuses.length > 9) {
         return { valid: false, reasonCode: "ICS2_RESPONSE_V3_20_CARDINALITY_INVALID" };
       }
-      if (!boundedField(documents[0], "documentNumber", 70) || !boundedField(documents[0], "type", 4)) {
+      if (!boundedField(documents[0], "documentNumber", 70) ||
+          !boundedField(documents[0], "type", 4, 4)) {
         return { valid: false, reasonCode: "ICS2_RESPONSE_V3_20_FIELD_INVALID" };
       }
       for (const status of statuses) {
@@ -1262,9 +1265,15 @@ export function validateIcs2Ie3n12V320Fields(root) {
         if (codes.length !== 1 || !ICS2_CL768_CODES_V3_20.includes(codes[0].text.trim())) {
           return { valid: false, reasonCode: "ICS2_RESPONSE_CODELIST_INVALID" };
         }
+        const referrals = children(status, "referralRequestReference");
+        if (referrals.length > 1 || referrals.some((reference) => {
+          const value = typeof reference.text === "string" ? reference.text.trim() : "";
+          return value.length < 1 || value.length > 17;
+        })) {
+          return { valid: false, reasonCode: "ICS2_RESPONSE_V3_20_FIELD_INVALID" };
+        }
       }
-      const referrals = children(item, "referralRequestReference");
-      if (referrals.length > 1 || referrals.some((reference) => reference.text.trim().length > 17)) {
+      if (children(item, "referralRequestReference").length > 0) {
         return { valid: false, reasonCode: "ICS2_RESPONSE_V3_20_FIELD_INVALID" };
       }
     }

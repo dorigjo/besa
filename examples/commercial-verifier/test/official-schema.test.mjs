@@ -423,7 +423,9 @@ test("ICS2 IE3N12 V3 validates the pinned XSD, CL768 values, correlation, and co
 
 test("ICS2 IE3N12 applies the explicitly pinned v3.20 dictionary cardinalities and field bounds", () => {
   const node = (name, text = "", children = []) => ({ name, text, children });
-  const status = (code = "DNL") => node("houseConsignmentStatus", "", [node("code", code)]);
+  const status = (code = "DNL", referral) => node("houseConsignmentStatus", "", [
+    node("code", code), ...(referral === undefined ? [] : [node("referralRequestReference", referral)]),
+  ]);
   const info = (statuses = [status()]) => node("houseConsignmentStatusInformation", "", [
     node("transportDocumentHouseLevel", "", [node("documentNumber", "H-AWB-1"), node("type", "N740")]),
     ...statuses,
@@ -456,6 +458,9 @@ test("ICS2 IE3N12 applies the explicitly pinned v3.20 dictionary cardinalities a
   const longDocument = makeRoot();
   longDocument.children[2].children[1].children[0].children[0].text = "D".repeat(71);
   assert.equal(validateIcs2Ie3n12V320Fields(longDocument).reasonCode, "ICS2_RESPONSE_V3_20_FIELD_INVALID");
+  const shortDocumentType = makeRoot();
+  shortDocumentType.children[2].children[1].children[0].children[1].text = "N74";
+  assert.equal(validateIcs2Ie3n12V320Fields(shortDocumentType).reasonCode, "ICS2_RESPONSE_V3_20_FIELD_INVALID");
   const malformedDate = makeRoot();
   malformedDate.children[1].children[0].text = "2026-13-41T25:61:61Z";
   assert.equal(validateIcs2Ie3n12V320Fields(malformedDate).reasonCode, "ICS2_RESPONSE_V3_20_FIELD_INVALID");
@@ -464,11 +469,24 @@ test("ICS2 IE3N12 applies the explicitly pinned v3.20 dictionary cardinalities a
   assert.equal(validateIcs2Ie3n12V320Fields(normalizedInvalidDate).reasonCode, "ICS2_RESPONSE_V3_20_FIELD_INVALID");
   assert.equal(validateIcs2Ie3n12V320Fields(makeRoot([risk([info([status("BAD")])])])).reasonCode,
     "ICS2_RESPONSE_CODELIST_INVALID");
-  const longReferral = makeRoot([risk([node("houseConsignmentStatusInformation", "", [
-    node("transportDocumentHouseLevel", "", [node("documentNumber", "H-AWB-1"), node("type", "N740")]),
-    status(), node("referralRequestReference", "R".repeat(18)),
-  ])])]);
+  const validReferral = makeRoot([risk([info([status("RFI", "R".repeat(17))])])]);
+  assert.equal(validateIcs2Ie3n12V320Fields(validReferral).valid, true);
+  const longReferral = makeRoot([risk([info([status("RFI", "R".repeat(18))])])]);
   assert.equal(validateIcs2Ie3n12V320Fields(longReferral).reasonCode, "ICS2_RESPONSE_V3_20_FIELD_INVALID");
+  const emptyReferral = makeRoot([risk([info([status("RFI", " ")])])]);
+  assert.equal(validateIcs2Ie3n12V320Fields(emptyReferral).reasonCode, "ICS2_RESPONSE_V3_20_FIELD_INVALID");
+  const duplicateReferral = makeRoot([risk([info([node("houseConsignmentStatus", "", [
+    node("code", "RFI"), node("referralRequestReference", "REF-1"),
+    node("referralRequestReference", "REF-2"),
+  ])])])]);
+  assert.equal(validateIcs2Ie3n12V320Fields(duplicateReferral).reasonCode,
+    "ICS2_RESPONSE_V3_20_FIELD_INVALID");
+  const wrongLevelReferral = makeRoot([risk([node("houseConsignmentStatusInformation", "", [
+    node("transportDocumentHouseLevel", "", [node("documentNumber", "H-AWB-1"), node("type", "N740")]),
+    status(), node("referralRequestReference", "REF-1"),
+  ])])]);
+  assert.equal(validateIcs2Ie3n12V320Fields(wrongLevelReferral).reasonCode,
+    "ICS2_RESPONSE_V3_20_FIELD_INVALID");
 });
 
 test("ICS2 response verifier rejects unsupported pins, uncorrelated bodies, DTD and invalid XSD", { skip: ics2SchemaSkip }, async () => {
