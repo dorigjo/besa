@@ -134,12 +134,14 @@ jobs:
         run: docker build --pull --tag besa:ci .
 
       - name: Scan runtime image for known vulnerabilities
-        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
-          command: cves
-          image: local://besa:ci
-          only-severities: critical,high,medium,low,unspecified
-          exit-code: true
+          image-ref: besa:ci
+          format: table
+          exit-code: '1'
+          ignore-unfixed: false
+          vuln-type: os,library
+          severity: CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN
 
       - name: Verify isolated agent cannot reach the protected resource
         run: npm run demo:credential-isolation:container
