@@ -2,6 +2,36 @@
   "asOf": "2026-12-11",
   "legalReview": "NOT_PERFORMED",
   "externalIntegration": "NOT_PERFORMED",
+  "n8nDevelopmentAudit": {
+    "observedAt": "2026-12-11",
+    "summary": { "total": 9, "high": 4, "moderate": 5, "uniqueAdvisories": 6,
+      "ids": ["GHSA-g3hv-75wg-m249", "GHSA-c859-jr93-m5j4", "GHSA-4x64-245j-54h4",
+        "GHSA-2xp8-p559-r942", "GHSA-9j36-46c5-8qff", "GHSA-mrhx-c7xc-m3w5"] },
+    "paths": [
+      {
+        "package": "@n8n/eslint-plugin-community-nodes@1.6.1",
+        "findings": ["@typescript-eslint/typescript-estree@8.70.0 -> minimatch", "css-select@6.0.0 -> css-what"],
+        "limitation": "The published plugin pins the affected parser and selector lines; no newer compatible plugin release was available in the verified registry metadata."
+      },
+      {
+        "package": "n8n-workflow@2.50.9",
+        "findings": ["@n8n/expression-runtime@0.41.8 -> zod@3.25.76"],
+        "limitation": "The workflow package requires Zod 3.25.76; the advisory fix requires a major Zod line change."
+      }
+    ],
+    "remediationTrials": [
+      {
+        "change": "n8n-workflow 3.5.3 in an isolated copy",
+        "result": "Build and 33 tests passed; the audit remained at 9 findings."
+      },
+      {
+        "change": "@n8n/eslint-plugin-community-nodes 0.32.0 in an isolated copy",
+        "result": "Build, 33 tests and lint passed; audit fell to 6 findings, but the recommended preset shrank from 52 to 41 rules, removing 11 active checks. Rejected as a coverage regression."
+      }
+    ],
+    "disposition": "UNRESOLVED_UPSTREAM; no compatible coverage-preserving remediation verified",
+    "scope": "Development and CI dependencies only; no production dependency findings were reported by this audit."
+  },
   "schemaValidation": {
     "register": "docs/REGULATORY_SCHEMA_SUPPORT_V2.md",
     "besaEnvelope": "IMPLEMENTED_AND_INDEPENDENTLY_TESTED",
