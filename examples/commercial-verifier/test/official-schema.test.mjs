@@ -22,6 +22,7 @@ const ics2Vector = JSON.parse(await readFile(resolve(root, "conformance/ics2-air
 const ics2F20 = await readFile(resolve(root, "conformance/fixtures/ics2-air-ie3f20.xml"), "utf8");
 const ics2N12V320 = await readFile(resolve(root, "conformance/fixtures/ics2-air-ie3n12-v320.xml"), "utf8");
 const ics2N12V320Vector = JSON.parse(await readFile(resolve(root, "conformance/ics2-air-ie3n12-v320.json"), "utf8"));
+const syntheticIntrastatXml = await readFile(resolve(root, "conformance/fixtures/intrastat-de-instat-6.2.xml"), "utf8");
 const ics2SchemaSkip = process.env.BESA_ICS2_SCHEMA_ROOT ? false
   : "Provision the BMF ICS2 IE3F20 XSD locally; the schema files are not redistributed by this repository.";
 const dac7SchemaSkip = process.env.BESA_DAC7_SCHEMA_ROOT && process.env.BESA_DAC7_SAMPLE_PATH ? false
@@ -83,17 +84,6 @@ function makeAarBundle(files, lei = syntheticAarLei, reportingDate = "2026-07-31
     representativeness: representation.join("\n"),
   };
 }
-const syntheticIntrastatXml = `<?xml version="1.0" encoding="ISO-8859-1"?>
-<INSTAT><Envelope><envelopeId>SYNTHETIC-202601-20260203-1015</envelopeId><DateTime><date>2026-02-03</date><time>10:15:00</time></DateTime>
-<Party partyType="CC" partyRole="receiver"><partyId>00</partyId><partyName>Statistisches Bundesamt</partyName></Party>
-<Party partyType="PSI" partyRole="sender"><partyId>0100000000000001</partyId><partyName>Synthetic Reporting Entity</partyName></Party>
-<Declaration><declarationId>SYNTHETIC-DECLARATION-1</declarationId><DateTime><date>2026-02-03</date><time>10:15:00</time></DateTime><referencePeriod>2026-01</referencePeriod>
-<PSIId>0100000000000001</PSIId><Function><functionCode>O</functionCode><previousDeclarationId/></Function>
-<declarationTypeCode/><flowCode>A</flowCode><currencyCode>EUR</currencyCode><Item><itemNumber>1</itemNumber>
-<CN8><CN8Code>01012100</CN8Code></CN8><goodsDescription>Synthetic goods</goodsDescription>
-<MSConsDestCode>FR</MSConsDestCode><countryOfOriginCode>FR</countryOfOriginCode><netMass>1</netMass>
-<NatureOfTransaction><natureOfTransactionACode>1</natureOfTransactionACode><natureOfTransactionBCode>1</natureOfTransactionBCode></NatureOfTransaction>
-<modeOfTransportCode>3</modeOfTransportCode><regionCode>01</regionCode></Item></Declaration></Envelope></INSTAT>`;
 const cpscPin = { contractId: CPSC_EFILING_API_V4_CONTRACT.contractId,
   version: CPSC_EFILING_API_V4_CONTRACT.version, sha256: CPSC_EFILING_API_V4_CONTRACT.sha256 };
 const cpscImport = { productList: [{ coreProduct: {

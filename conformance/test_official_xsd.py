@@ -1,4 +1,4 @@
-"""Independent, offline XSD checks for the pinned CARF, EUDR and ICS2 profiles.
+"""Independent, offline XSD checks for pinned CARF, DAC7, EUDR, ICS2, UPU and INSTAT profiles.
 
 This verifies structure only. It does not establish legal applicability, factual
 accuracy, authority receipt, or acceptance. It intentionally shares no BESA TS code.
@@ -22,6 +22,11 @@ SCHEMAS = ROOT / "examples" / "commercial-verifier" / "schemas"
 CARF_ROOT = SCHEMAS / "carf-dac8-2025-2263"
 EUDR_ROOT = SCHEMAS / "eudr-operator-api-v4"
 ICS2_ROOT = Path(os.environ.get("BESA_ICS2_SCHEMA_ROOT", ""))
+DAC7_ROOT = Path(os.environ.get("BESA_DAC7_SCHEMA_ROOT", ""))
+DAC7_SAMPLE = Path(os.environ.get("BESA_DAC7_SAMPLE_PATH", ""))
+UPU_ROOT = Path(os.environ.get("BESA_UPU_SCHEMA_ROOT", ""))
+UPU_SAMPLE = Path(os.environ.get("BESA_UPU_SAMPLE_PATH", ""))
+INTRASTAT_ROOT = Path(os.environ.get("BESA_INTRASTAT_SCHEMA_ROOT", ""))
 MAX_XML_BYTES = 1_048_576
 
 CARF_FILES = {
@@ -37,6 +42,21 @@ ICS2_FILES = {
     "stypes.xsd": "b8828a266edd10459f3e56228f665e85a38d79b2dd68a6884e410810ce6f8f91",
 }
 ICS2_BUNDLE = "405e014cec0ba219f0be66b181c05387107be760012b707553ad2afb35957c7e"
+DAC7_FILES = {
+    "DPIXML_v1.0.xsd": "b618b5ac35b5fd52da51ee3f3249b4ca0cb97e6e8707165253cbce0b617c8e08",
+    "isodpitypes_v1.0.xsd": "188cf3ec0a7ff4e482851424b50802e6260514972e4f9c7fb5875c583f745b21",
+    "oecddpitypes_v1.0.xsd": "89a8915792eef3602805c302dff2c042235b6b356b07286441c096c91e1a29c0",
+}
+DAC7_BUNDLE = "5bff87ee8216923a75c750f54545b20b0921d677fb4833f3081a16476c5df638"
+UPU_FILES = {
+    "M33_ITMATT_all_in_one_strict_schema.xsd":
+        "eef9b5baf256dca4e6a99a6ac468ae7c8b4b88cd774f27ecbe59b3141838f271",
+}
+UPU_BUNDLE = "95bf584b759c8224e8c296f83666bd2e07287917c4297fbdd674efb23614037f"
+INTRASTAT_FILES = {
+    "instat6.2.xsd": "77ac585bb748ba3191289a620555e51eddedf4b4e505ab10752deb6aa4a75712",
+}
+INTRASTAT_BUNDLE = "709140613eb99f727f6503b61b275d39c61baf6002e877eccae7092a06ca75f2"
 EUDR_BUNDLES = {
     ("EUDRDueDiligenceStatementServiceV4", "acceptance"): (
         "33c74e21a0eacfe0fe442333b3f5199620a73c6ce3ae206348a57769ef33c888",
@@ -195,6 +215,19 @@ class OfficialXsdIndependentTests(unittest.TestCase):
                 raise RuntimeError("operator-provisioned ICS2 schema directory is required")
             _verify_files(ICS2_ROOT, ICS2_FILES, ICS2_BUNDLE)
             cls.ics2 = _load_schema(ICS2_ROOT / "IE3F20.xsd")
+            for label, root, files, bundle in (
+                ("DAC7", DAC7_ROOT, DAC7_FILES, DAC7_BUNDLE),
+                ("UPU", UPU_ROOT, UPU_FILES, UPU_BUNDLE),
+                ("INTRASTAT", INTRASTAT_ROOT, INTRASTAT_FILES, INTRASTAT_BUNDLE),
+            ):
+                if not str(root) or not root.is_dir():
+                    raise RuntimeError(f"operator-provisioned {label} schema directory is required")
+                _verify_files(root, files, bundle)
+            if not DAC7_SAMPLE.is_file() or not UPU_SAMPLE.is_file():
+                raise RuntimeError("operator-provisioned DAC7 and UPU sample payloads are required")
+            cls.dac7 = _load_schema(DAC7_ROOT / "DPIXML_v1.0.xsd")
+            cls.upu = _load_schema(UPU_ROOT / "M33_ITMATT_all_in_one_strict_schema.xsd")
+            cls.intrastat = _load_schema(INTRASTAT_ROOT / "instat6.2.xsd")
 
     def test_carf_positive_and_schema_mutations(self):
         _validate(self.carf, CARF_XML)
@@ -222,6 +255,30 @@ class OfficialXsdIndependentTests(unittest.TestCase):
         with self.assertRaises(XMLSchemaValidationError):
             mutated = fixture.replace(b"<IE3F20 ", b"<WrongRoot ").replace(b"</IE3F20>", b"</WrongRoot>")
             _validate(self.ics2, mutated)
+
+    def test_slovak_dac7_official_sample_and_mutations(self):
+        sample = DAC7_SAMPLE.read_bytes()
+        _validate(self.dac7, sample)
+        with self.assertRaises(XMLSchemaValidationError):
+            _validate(self.dac7, sample.replace(b"<dpi:MessageType>DPI</dpi:MessageType>",
+                                                 b"<dpi:MessageType>NOT_DPI</dpi:MessageType>"))
+        with self.assertRaises(ValueError):
+            _validate(self.dac7, sample.replace(b"<?xml", b"<!DOCTYPE x [<!ENTITY e SYSTEM 'file:///secret'>]><?xml", 1))
+
+    def test_upu_itmatt_sample_and_mutations(self):
+        sample = UPU_SAMPLE.read_bytes()
+        self.assertIn(b"<variant/>", sample)
+        synthetic = sample.replace(b"<variant/>", b"", 1)
+        _validate(self.upu, synthetic)
+        with self.assertRaises(XMLSchemaValidationError):
+            _validate(self.upu, synthetic.replace(b"<net_weight>4.8</net_weight>",
+                                                    b"<net_weight>not-a-number</net_weight>", 1))
+
+    def test_german_instat_xml_62_shared_synthetic_fixture(self):
+        fixture = (ROOT / "conformance" / "fixtures" / "intrastat-de-instat-6.2.xml").read_bytes()
+        _validate(self.intrastat, fixture)
+        with self.assertRaises(XMLSchemaValidationError):
+            _validate(self.intrastat, fixture.replace(b"<currencyCode>EUR</currencyCode>", b"", 1))
 
     def test_payload_external_entity_and_schema_hints_never_resolve(self):
         dtd = b'<!DOCTYPE x [<!ENTITY x SYSTEM "file:///not-a-real-secret">]>' + CARF_XML
