@@ -34,6 +34,16 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
 
+      - name: Resolve checked-out commit
+        id: source
+        if: steps.checkout.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse --verify HEAD)"
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
       - name: Resolve newest published container digest
         id: resolve_published
         if: steps.checkout.outcome == 'success'
@@ -78,7 +88,7 @@ jobs:
         id: build_current
         if: always() && steps.checkout.outcome == 'success'
         env:
-          CURRENT_IMAGE: ghcr.io/dorigjo/besa:surveillance-${{ steps.checkout.outputs.commit }}
+          CURRENT_IMAGE: besa:surveillance-${{ steps.source.outputs.commit }}
         run: docker build --pull --tag "$CURRENT_IMAGE" .
 
       - name: Scan published image and generate SBOM
@@ -127,7 +137,7 @@ jobs:
         env:
           TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache-${{ github.run_id }}
         with:
-          image-ref: ghcr.io/dorigjo/besa:surveillance-${{ steps.checkout.outputs.commit }}
+          image-ref: besa:surveillance-${{ steps.source.outputs.commit }}
           format: cyclonedx
           output: current-image.sbom.cdx.json
           scanners: vuln
@@ -144,7 +154,7 @@ jobs:
         env:
           TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache-${{ github.run_id }}
         with:
-          image-ref: ghcr.io/dorigjo/besa:surveillance-${{ steps.checkout.outputs.commit }}
+          image-ref: besa:surveillance-${{ steps.source.outputs.commit }}
           format: json
           output: current-image.trivy.json
           scanners: vuln
@@ -158,8 +168,8 @@ jobs:
         if: always() && steps.checkout.outcome == 'success'
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          DEFAULT_BRANCH_COMMIT: ${{ steps.checkout.outputs.commit }}
-          CURRENT_IMAGE: ghcr.io/dorigjo/besa:surveillance-${{ steps.checkout.outputs.commit }}
+          DEFAULT_BRANCH_COMMIT: ${{ steps.source.outputs.commit }}
+          CURRENT_IMAGE: besa:surveillance-${{ steps.source.outputs.commit }}
           CURRENT_BUILD_OUTCOME: ${{ steps.build_current.outcome }}
           CURRENT_SBOM_OUTCOME: ${{ steps.current_sbom.outcome }}
           CURRENT_SCAN_OUTCOME: ${{ steps.current_scan.outcome }}

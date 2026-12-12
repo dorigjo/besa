@@ -103,11 +103,22 @@ assert.equal(workflow.jobs.scan.if,
 const resolverStep = steps.find((step) => step.id === "resolve_published");
 assert.ok(resolverStep?.run?.includes("scripts/container-image-resolver.mjs"),
   "workflow must use the tested immutable tagged-digest resolver");
+const sourceStep = steps.find((step) => step.id === "source");
+assert.match(sourceStep?.run ?? "", /git rev-parse --verify HEAD/,
+  "the default-branch image must be bound to the exact checked-out commit");
+assert.ok(steps.find((step) => step.id === "build_current")?.env.CURRENT_IMAGE.includes("${{ steps.source.outputs.commit }}"),
+  "the build tag must use the explicitly resolved commit");
+assert.ok(!workflowText.includes("steps.checkout.outputs.commit"),
+  "actions/checkout does not provide a commit output");
 const trivySteps = steps.filter((step) => step.uses?.startsWith("aquasecurity/trivy-action@"));
 assert.equal(trivySteps.length, 4, "both images need an SBOM and vulnerability report");
 assert.ok(trivySteps.every((step) => step.uses === "aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8"));
 assert.ok(trivySteps.every((step) => step.env.TRIVY_CACHE_DIR.includes("${{ runner.temp }}")),
   "each scan must use a fresh per-run database cache");
+assert.equal(workflow.jobs.scan.env.TRIVY_SKIP_DB_UPDATE, "false",
+  "the vulnerability database must be refreshed before the scan");
+assert.equal(workflow.jobs.scan.env.TRIVY_SKIP_JAVA_DB_UPDATE, "false",
+  "the Java vulnerability database must be refreshed before the scan");
 assert.ok(trivySteps.every((step) => step.with.severity === "CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN"));
 assert.ok(trivySteps.every((step) => step.with["ignore-unfixed"] === false));
 assert.equal(trivySteps.filter((step) => step.with.format === "json").length, 2);
