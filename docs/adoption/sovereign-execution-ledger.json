@@ -17,12 +17,12 @@
         ".github/workflows/container-security-surveillance.yml",
         "scripts/test-container-surveillance.mjs",
         "PR #101 commit 5d4abd32e0f731786799b5afa932a6b0d229c415",
-        "Exact-head CI run 48904926069 passed; CodeQL run 150405743156 passed"
+        "PR #101 exact-head checks on 348fc84e3629837b6957baa19518a49e64f12883 passed, including CodeQL run 150415768964"
       ],
       "limitations": [
         "The daily/manual workflow is guarded to the default branch and becomes active only after PR #101 is merged; PR #101 remains Draft",
         "No scheduled default-branch scan has run for this candidate yet",
-        "Published-image scanning is conditional on a tagged immutable GHCR image being available; current-branch scanning is a separate local build"
+        "GitHub Packages currently returns 404 for ghcr.io/dorigjo/besa, so there is no published container digest to scan; current-default-branch scanning remains independent"
       ]
     },
     {
@@ -228,17 +228,19 @@
       "id": "n8n-development-dependency-audit",
       "status": "IMPLEMENTED_PARTIAL",
       "evidence": [
-        "Clean npm ci and npm audit on Main 94cd844: 7 aggregate n8n development findings across 3 underlying advisories; root production audit has 0 findings",
-        "Locked path: @n8n/eslint-plugin-community-nodes@1.5.0 -> @typescript-eslint/typescript-estree@8.70.0 -> minimatch@10.2.6",
-        "Locked workflow path: n8n-workflow@2.50.5 -> @n8n/expression-runtime@0.41.4 -> zod@3.25.76",
-        "Tested @n8n/eslint-plugin-community-nodes@0.32.0 with non-forced npm audit fix: clean install, lint, 33 tests and pack check passed, but the plugin exports 10 fewer rules than 1.5.0; candidate was rejected and not committed",
-        "Current clean Main n8n checks: npm ci passed; lint had 0 errors and 2 warnings; test passed 33/33; pack:check passed"
+        "On PR #101 HEAD 348fc84e3629837b6957baa19518a49e64f12883, npm audit --omit=dev reported 0 root production findings; Node system trust was used without disabling TLS",
+        "Current n8n lock audit reports 9 affected package entries (4 high, 5 moderate) across 6 unique GHSA advisories; GitHub Dependabot has two open moderate alerts GHSA-c859-jr93-m5j4 and GHSA-g3hv-75wg-m249 (#72 and #69)",
+        "Locked paths: @n8n/eslint-plugin-community-nodes@1.6.1 -> @typescript-eslint/typescript-estree@8.70.0 -> minimatch@10.2.6; n8n-workflow@2.50.9 -> @n8n/expression-runtime@0.41.8 -> zod@3.25.76; css-select@6.0.0 -> css-what@7.0.0",
+        "A trial override aligning the plugin's typescript-eslint packages to the existing 8.74.0 tree reduced npm audit from 9 entries to 6, but n8n's no-overrides lint rule rejected it; the experiment and lockfile changes were fully reverted",
+        "After clean npm ci on the original lock: lint had 0 errors and 7 warnings; test passed 33/33; pack:check passed"
       ],
-      "underlyingAdvisories": 3,
+      "affectedPackageEntries": 9,
+      "uniqueAdvisories": 6,
       "limitations": [
-        "Two open moderate Dependabot alerts remain for minimatch; the safe compatible fix is blocked by exact transitive pins in the current n8n lint plugin",
-        "The Zod advisory affects the locked Zod 3 version; the current n8n workflow/expression-runtime releases still pin Zod 3, while the advisory patch is in Zod 4. No safe compatible remediation was established",
-        "The n8n audit findings are development/toolchain dependencies; development scope does not by itself prove lack of CI or build-time exposure"
+        "The two Dependabot minimatch alerts remain actionable only if a compatible upstream tool release removes the exact pinned vulnerable chain; the attempted override is explicitly prohibited by the n8n rule set",
+        "The Zod advisory affects zod@3.25.76, which is pinned by current n8n workflow releases; patched Zod 4 is not a compatible replacement for that peer contract",
+        "The current community-node plugin also pins css-select@6/css-what@7; the fixed css-what 8.1 line is outside css-select 6's declared range, and no tested compatible plugin release is available",
+        "These findings are in the n8n development/toolchain tree; that scope does not establish zero CI/build exposure and does not imply the BESA root production dependency tree is affected"
       ]
     }
   ],
