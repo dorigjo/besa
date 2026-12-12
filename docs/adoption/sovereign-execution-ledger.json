@@ -29,13 +29,15 @@
         "2026-12-12 PR #101 head 8a2f51b244f404b4644143de4075c02f99821daa: corrected Trivy DB cache semantics after inspecting pinned action metadata; one pinned Trivy binary is installed, action DB cache is disabled, and four scans share a run-only DB directory; node scripts/test-container-surveillance.mjs and git diff --check passed locally; exact-head CI run 48952376942, CodeQL 48952376953, Manifest Gate 48952376941, and n8n CI 48952376930 passed; Pages build 48952376922 passed with deploy skipped",
         "2026-12-12 PR #101 exact head 0e3529dfa22f40c620e05d46d8896fb774e968d2: upgraded both the surveillance and CI scanner pins to Trivy v0.77.0; node scripts/test-container-surveillance.mjs passed locally; exact-head CI 48953556896, CodeQL 48953556913, Manifest Gate 48953556937, n8n integration CI 48953556926, and Pages build 48953556947 succeeded; Pages deployment was skipped",
         "Exact-head CI container job 150566176842 built besa:ci and ran Trivy v0.77.0 with CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN, ignore-unfixed=false, and exit-code=1; scan step succeeded, so no findings matched the configured blocking policy for this candidate image",
-        "2026-12-12: latest local checks confirmed workflow contract, digest resolution, fail-closed summary parsing, and duplicate-alert behavior; repository variable BESA_GHCR_CONTAINER_EXPECTED=false and GHCR returned package-not-found, so only published-image scanning is currently inapplicable"
+        "2026-12-12 on PR #101 head 4d127f411f301e0777754977b9150b1ff909aa4b: found and fixed the HTTP-200/empty-or-untagged GHCR response case when BESA_GHCR_CONTAINER_EXPECTED=true; the resolver now fails rather than silently skipping the expected published-image scan",
+        "On exact PR head 4d127f411f301e0777754977b9150b1ff909aa4b: node scripts/test-container-surveillance.mjs, npm run test:docs, git diff --check, and npm test (454 main tests plus 10 supplementary tests; 0 failures, 0 skips) passed; exact-head CI run 48957336300, push CI run 48957332738, CodeQL 48957336388, Manifest Gate 48957336342, and n8n Integration CI 48957336345 passed; Pages deploy was skipped",
+        "2026-12-12: repository variable BESA_GHCR_CONTAINER_EXPECTED=false and GHCR returned package-not-found, so only published-image scanning is currently inapplicable"
       ],
       "limitations": [
         "The daily/manual workflow is guarded to the default branch and becomes active only after PR #101 is merged; PR #101 remains Draft",
         "No scheduled default-branch scan has run for this candidate yet",
         "GitHub Packages currently returns Package not found for ghcr.io/dorigjo/besa, so there is no published container digest to scan; current-default-branch scanning remains independent",
-        "Exact scheduled/manual scanning and owner issue notification have not been exercised on the default branch; only the contract test and exact-head PR CI have been run"
+        "Exact scheduled/manual scanning and owner issue notification have not been exercised on the default branch; the published-container scan and missing-expected-digest path are contract-tested but GHCR currently has no published package"
       ]
     },
     {
