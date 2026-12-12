@@ -16,6 +16,7 @@ const routeInventory = new Map([
   ["/v1/tenants/{tenantId}/trust-challenges", ["post"]],
   ["/v1/tenants/{tenantId}/trust-challenges/{challengeId}/confirm", ["post"]],
   ["/v1/tenants/{tenantId}/trust-anchors/{purpose}/{keyId}", ["delete"]],
+  ["/v1/tenants/{tenantId}/trust-anchors/regulatory/{keyId}/activate", ["post"]],
   ["/v1/tenants/{tenantId}/audit", ["get"]],
   ["/v1/billing/checkout", ["post"]],
   ["/v1/billing/portal", ["post"]],
@@ -81,6 +82,7 @@ test("unsafe account operations specify owner-session, CSRF, and exact-origin re
     ["/v1/tenants/{tenantId}/trust-challenges", "post"],
     ["/v1/tenants/{tenantId}/trust-challenges/{challengeId}/confirm", "post"],
     ["/v1/tenants/{tenantId}/trust-anchors/{purpose}/{keyId}", "delete"],
+    ["/v1/tenants/{tenantId}/trust-anchors/regulatory/{keyId}/activate", "post"],
   ]) {
     const operation = contract.paths[path][method];
     assert.deepEqual(operation.security, [{ accountSession: [], csrfToken: [] }], `${method} ${path}`);

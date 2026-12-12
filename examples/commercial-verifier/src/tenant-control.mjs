@@ -166,5 +166,10 @@ export function createTenantControlPlane({ store, clock = () => new Date() }) {
       if (!PURPOSES.has(purpose)) return false;
       return store.revokeTrustAnchor({ tenantId, ...identity(account), purpose, keyId, at: clock() });
     },
+
+    async activateTrustAnchor(account, tenantId, purpose, keyId) {
+      if (purpose !== "regulatory" || typeof keyId !== "string" || !/^[a-f0-9]{64}$/.test(keyId)) return false;
+      return store.activateTenantTrustAnchor({ tenantId, ...identity(account), purpose, keyId, at: clock() });
+    },
   });
 }

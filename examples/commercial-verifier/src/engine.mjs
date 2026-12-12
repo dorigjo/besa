@@ -444,6 +444,9 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
                 executorId: configured.executorId,
                 issuerId: configured.issuerId,
                 issuerPublicKeyId: configured.issuerPublicKeyId,
+                historicalIssuerPublicKeyIds: configured.trustStore.keys
+                  .filter((key) => key.status === "retired")
+                  .map((key) => key.publicKeyId),
                 policy: configured.policy,
                 approvals: body.regulatory.approvals,
                 trustedApprovers: configured.trustedApprovers,

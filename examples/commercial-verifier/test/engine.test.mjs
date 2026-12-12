@@ -758,6 +758,46 @@ test("commercial verifier checks regulatory evidence against tenant-owned trust 
   assert.equal(allowed.body.regulatoryEvidence.outcome, "ALLOW");
   assert.equal(allowed.body.regulatoryEvidence.controls[0].controlId, "DORA-2022-2554-ART9-2");
 
+  const retiredAt = new Date(now.getTime() + 1_000);
+  const replacementIssuer = generateKeyPair();
+  const replacementKeyId = publicKeyId(replacementIssuer.publicKeyDer);
+  const rotatedTrustStore = {
+    version: 1,
+    keys: [
+      ...verification.regulatory.trustStore.keys.map((key) => key.publicKeyId === issuerKeyId
+        ? { ...key, status: "retired", retiredAt: retiredAt.toISOString() }
+        : key),
+      ...addTrustAnchor(emptyTrustStore(), replacementIssuer.publicKeyDer, now.toISOString()).keys,
+    ],
+  };
+  const rotatedVerification = { ...verification, regulatory: { ...verification.regulatory,
+    issuerPublicKeyId: replacementKeyId, trustStore: rotatedTrustStore } };
+  const afterRotation = new Date(retiredAt.getTime() + 2_000);
+  const rotatedEngine = createVerificationEngine({ tenants: [{ id: "tenant-a",
+    apiKeySha256: tenantApiKeyHash(apiKey), monthlyLimit: 10, verification: rotatedVerification }],
+    usageStore: new MemoryUsageStore(), clock: () => afterRotation });
+  const historical = await rotatedEngine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "regulatory-history-rotation-01",
+    rawBody: Buffer.from(JSON.stringify({ ...fixture.body, regulatory })) });
+  assert.equal(historical.body.valid, true,
+    "receiver configuration accepts pre-retirement evidence from a previously active issuer");
+  assert.equal(historical.body.authorizedNow, false,
+    "historical evidence verification never grants current execution authority");
+
+  const postRetirementEvidence = createRegulatoryEvidenceV2({
+    requestDigest: hashPreExecutionRequest(fixture.body.input.request), evaluation, tenantId: "tenant-a",
+    audience: fixture.verification.audience, executorId: fixture.verification.executorId,
+    issuedAt: new Date(retiredAt.getTime() + 1_000).toISOString(),
+    validUntil: fixture.body.input.request.action.expiresAt, issuerId,
+  }, issuer);
+  const postRetirement = await rotatedEngine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "regulatory-history-rotation-02",
+    rawBody: Buffer.from(JSON.stringify({ ...fixture.body,
+      regulatory: { evidence: postRetirementEvidence, approvals: [] } })) });
+  assert.equal(postRetirement.body.valid, false,
+    "a retired issuer cannot create evidence after its retirement timestamp");
+  assert.equal(postRetirement.body.regulatoryEvidence.reasonCode, "REGULATORY_EVIDENCE_ISSUER_UNTRUSTED");
+
   const changedAction = structuredClone(fixture.body);
   changedAction.input.request.parameters.content = "changed after signing";
   const changed = await verify("regulatory-evidence-0004", { ...changedAction, regulatory });

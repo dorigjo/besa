@@ -340,6 +340,27 @@ test("regulatory admission verifies receiver policy, approval authority and exac
     requestDigest: hashPreExecutionRequest(bound.request), tenantId: "tenant:one", audience: f.claims.audience,
     executorId: f.runtime.executorId, issuerId: "regulatory:receiver", issuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), policy: regulatoryPolicy,
     approvals: [approval], trustedApprovers: config.trustedApprovers }, trust, NOW).valid, true);
+  const retirementAt = new Date(NOW.getTime() + 30_000);
+  const rotatedTrust = copy(trust);
+  const retiredIssuer = rotatedTrust.keys.find((key) => key.publicKeyId === publicKeyId(f.issuer.publicKeyDer))!;
+  retiredIssuer.status = "retired";
+  retiredIssuer.retiredAt = retirementAt.toISOString();
+  const afterRetirement = new Date(NOW.getTime() + 60_000);
+  const rotatedExpected = { action: bound.request.action,
+    requestDigest: hashPreExecutionRequest(bound.request), tenantId: "tenant:one", audience: f.claims.audience,
+    executorId: f.runtime.executorId, issuerId: "regulatory:receiver", issuerPublicKeyId: "f".repeat(64),
+    historicalIssuerPublicKeyIds: [publicKeyId(f.issuer.publicKeyDer)], policy: regulatoryPolicy,
+    approvals: [approval], trustedApprovers: config.trustedApprovers };
+  assert.equal(verifyRegulatoryEvidenceV2(evidence, rotatedExpected, rotatedTrust, afterRetirement, "verify").valid,
+    true, "retired issuer evidence remains verifiable when signed before retirement");
+  assert.equal(verifyRegulatoryEvidenceV2(evidence, rotatedExpected, rotatedTrust, afterRetirement, "admit").valid,
+    false, "a retired issuer cannot authorize new admission");
+  const lateEvidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request),
+    evaluation, approvalDigests: [hashHumanApprovalV2(approval)], tenantId: "tenant:one",
+    audience: f.claims.audience, issuedAt: new Date(retirementAt.getTime() + 1_000).toISOString(),
+    executorId: f.runtime.executorId, validUntil: EXPIRY, issuerId: "regulatory:receiver" }, f.issuer);
+  assert.equal(verifyRegulatoryEvidenceV2(lateEvidence, rotatedExpected, rotatedTrust, afterRetirement, "verify").valid,
+    false, "a retired key cannot produce evidence after its retirement timestamp");
   assert.equal(verifyRegulatoryEvidenceV2(evidence, { action: bound.request.action,
     requestDigest: hashPreExecutionRequest(bound.request), tenantId: "tenant:one", audience: f.claims.audience,
     executorId: "tool:substituted", issuerId: "regulatory:receiver", issuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer),

@@ -21,6 +21,9 @@ function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAcco
   const control = {
     async createTenant(account, body) { calls.push({ operation: "createTenant", account, body }); return { id: "tenant:new" }; },
     async issueApiKey(account, tenantId) { calls.push({ operation: "issueApiKey", account, tenantId }); return undefined; },
+    async activateTrustAnchor(account, tenantId, purpose, keyId) {
+      calls.push({ operation: "activateTrustAnchor", account, tenantId, purpose, keyId }); return true;
+    },
   };
   const store = { async listOwnedTenants(input) { calls.push({ operation: "listTenants", input }); return []; } };
   const route = createAccountRoutes({ oidc, control, store, publicOrigin: origin });
@@ -135,6 +138,24 @@ test("tenant creation forwards an optional owner-controlled regulatory profile",
   { send: f.send, readBody: f.readBody });
   assert.equal(response.status, 201);
   assert.deepEqual(f.calls[0].body.regulatory, regulatory);
+});
+
+test("regulatory issuer activation requires the authenticated owner session and a bounded empty request", async () => {
+  const f = harness();
+  const keyId = "a".repeat(64);
+  const response = f.response();
+  await f.route(f.request(`/v1/tenants/tenant:owned/trust-anchors/regulatory/${keyId}/activate`, {}), response,
+    { send: f.send, readBody: f.readBody });
+  assert.equal(response.status, 200);
+  assert.deepEqual(f.calls[0], { operation: "activateTrustAnchor",
+    account: { issuer: "https://issuer.example.test/", subject: "verified-subject" },
+    tenantId: "tenant:owned", purpose: "regulatory", keyId });
+
+  const unexpected = f.response();
+  await f.route(f.request(`/v1/tenants/tenant:owned/trust-anchors/regulatory/${keyId}/activate`,
+    { publicKey: "caller-controlled" }), unexpected, { send: f.send, readBody: f.readBody });
+  assert.equal(unexpected.status, 400);
+  assert.equal(f.calls.length, 1);
 });
 
 test("cross-origin deployments cannot start account management over insecure origins", () => {

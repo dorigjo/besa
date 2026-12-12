@@ -250,7 +250,13 @@
         "examples/commercial-verifier/test/tenant-control.test.mjs",
         "examples/commercial-verifier/test/oidc-account-auth.test.mjs",
         "examples/commercial-verifier/test/account-routes.test.mjs",
-        "examples/commercial-verifier/test/postgres-e2e.mjs"
+        "examples/commercial-verifier/test/postgres-e2e.mjs",
+        "src/regulatory.ts",
+        "examples/commercial-verifier/test/engine.test.mjs",
+        "examples/commercial-verifier/schema.sql",
+        "examples/commercial-verifier/openapi.json",
+        "2026-12-12 local verification on the PR #101 implementation base: root suite 455/455 plus 11/11 supplementary tests; conformance 58 Node, 23 Python (1 optional skip), and 5 DORA tests; commercial verifier 95 passed, 13 skipped only for unprovisioned restricted official schemas; PostgreSQL E2E passed the owner-scoped issuer rotation, proof-of-possession enrollment, atomic active-key switch, retirement timestamp, and append-only audit assertions.",
+        "2026-12-12 issuer rollover regression: the Commercial Verifier accepts pre-retirement regulatory evidence using receiver-owned retired-key history, keeps authorizedNow=false, and rejects evidence signed by the retired key after its retirement timestamp. Core verification separately rejects retired keys for new admission. Targeted engine suite 17/17 passed."
       ],
       "blocker": "Real OIDC-provider deployment and independent issuer-key legitimacy checks have not been performed",
       "securityConstraint": "Trust remains empty by default; enrollment requires an authenticated owner and proof of key possession, while external issuer identity and key purpose must be verified out of band"

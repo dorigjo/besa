@@ -613,6 +613,7 @@ export function verifyRegulatoryEvidenceV2(value: unknown, expected: {
   executorId: string;
   issuerId: string;
   issuerPublicKeyId: string;
+  historicalIssuerPublicKeyIds?: string[];
   policy: RegulatoryPolicyBundleV2;
   approvals?: unknown[];
   trustedApprovers?: TrustedApproverBindingV2[];
@@ -628,8 +629,10 @@ export function verifyRegulatoryEvidenceV2(value: unknown, expected: {
     }
     const trusted = checkTrustedKey(trustStore, evidence.issuerPublicKey, evidence.issuedAt, purpose, at);
     if (!trusted.valid) return { valid: false, reasonCode: "REGULATORY_EVIDENCE_ISSUER_UNTRUSTED" };
+    const historicalIssuerKey = purpose === "verify" &&
+      expected.historicalIssuerPublicKeyIds?.includes(evidence.issuerPublicKeyId) === true;
     if (!validateRegulatoryPolicyBundleV2(expected.policy) || evidence.issuerId !== expected.issuerId ||
-        evidence.issuerPublicKeyId !== expected.issuerPublicKeyId ||
+        (evidence.issuerPublicKeyId !== expected.issuerPublicKeyId && !historicalIssuerKey) ||
         evidence.requestDigest !== expected.requestDigest || evidence.tenantId !== expected.tenantId ||
         evidence.audience !== expected.audience || evidence.executorId !== expected.executorId ||
         evidence.evaluation.actionDigest !== hashActionEnvelope(expected.action) ||

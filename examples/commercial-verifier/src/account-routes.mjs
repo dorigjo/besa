@@ -215,6 +215,18 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
       } catch { send(res, 503, { reasonCode: "TRUST_ANCHOR_REVOCATION_FAILED" }); }
       return true;
     }
+    match = /^\/v1\/tenants\/([^/]+)\/trust-anchors\/regulatory\/([a-f0-9]{64})\/activate$/.exec(path);
+    if (match && req.method === "POST") {
+      let body;
+      try { body = objectBody(await readBody(req)); } catch { send(res, 400, { reasonCode: "JSON_INVALID" }); return true; }
+      if (!body || Object.keys(body).length) { send(res, 400, { reasonCode: "TRUST_ACTIVATION_REQUEST_INVALID" }); return true; }
+      try {
+        const activated = await control.activateTrustAnchor(account, match[1], "regulatory", match[2]);
+        send(res, activated ? 200 : 404, activated ? { active: true, keyId: match[2] }
+          : { reasonCode: "TRUST_ANCHOR_NOT_ACTIVE_OR_NOT_FOUND" });
+      } catch { send(res, 503, { reasonCode: "TRUST_ANCHOR_ACTIVATION_FAILED" }); }
+      return true;
+    }
     match = /^\/v1\/tenants\/([^/]+)\/audit$/.exec(path);
     if (match && req.method === "GET") {
       const limit = Number(url.searchParams.get("limit") ?? 100);

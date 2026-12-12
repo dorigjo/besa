@@ -206,6 +206,16 @@ purpose. The tenant owner must verify issuer identity and key purpose through
 an independent channel before enrollment. Revocation is owner-controlled and
 takes effect on subsequent database-backed verification requests.
 
+For planned regulatory issuer rollover, first enroll the replacement key with
+proof of possession, then call the activation route below. The database
+transaction switches the receiver's active issuer key and retires the previous
+active key at one timestamp, with an append-only audit event. New admission
+accepts only the active issuer key. Historical verification may accept a
+retired key only for evidence issued no later than its retirement timestamp;
+revoked keys remain rejected. To roll back, activate another still-trusted
+active or retired key. This is owner-controlled configuration, not proof of
+the issuer's legal identity.
+
 Stripe settings are optional in account mode. If omitted, billing endpoints
 return `BILLING_NOT_CONFIGURED`; onboarding does not grant paid entitlement.
 Enable sandbox billing only when all of `STRIPE_SECRET_KEY` (test-mode only),
@@ -226,6 +236,7 @@ Account route contract:
 | `DELETE /v1/tenants/{id}/api-keys/{keyId}` | Revoke an API key | Recent owner session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/trust-challenges` | Create a short-lived issuer-key challenge | Recent owner session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/trust-challenges/{challengeId}/confirm` | Activate a key after signed proof of possession | Recent owner session, exact `Origin`, CSRF |
+| `POST /v1/tenants/{id}/trust-anchors/regulatory/{keyId}/activate` | Atomically activate an enrolled regulatory issuer key and retire the previous one | Recent owner session, exact `Origin`, CSRF |
 | `DELETE /v1/tenants/{id}/trust-anchors/{purpose}/{keyId}` | Revoke an enrolled trust anchor | Recent owner session, exact `Origin`, CSRF |
 | `GET /v1/tenants/{id}/audit` | Read workspace control events | Owner session |
 
@@ -233,6 +244,7 @@ Audit `eventType` distinguishes `trust_anchor.enrollment_challenge_created` from
 `trust_anchor.enrolled`: creating a challenge is not enrollment. The latter is
 recorded only after a valid proof of possession atomically consumes the
 challenge and activates the receiver-owned key.
+`trust_anchor.issuer_rotated` records the new active key and previous key ID.
 
 Unsafe JSON routes require `Content-Type: application/json`. Browser mutations
 must send the `__Host-besa_csrf` cookie value as `X-CSRF-Token`; the server compares

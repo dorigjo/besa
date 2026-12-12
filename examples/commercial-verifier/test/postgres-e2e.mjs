@@ -517,11 +517,41 @@ try {
   const enrolledRegulatory = (await pool.query("SELECT verification_config FROM public.besa_commercial_tenants WHERE tenant_id=$1",
     [owned.id])).rows[0].verification_config;
   assert.equal(enrolledRegulatory.regulatory.trustStore.keys[0].publicKeyId, regulatoryKeyId);
+  assert.equal(await store.activateTenantTrustAnchor({ tenantId: owned.id, ...otherAccount,
+    purpose: "regulatory", keyId: regulatoryKeyId, at }), false,
+  "a different account cannot activate a tenant issuer key");
+  assert.equal(await store.activateTenantTrustAnchor({ tenantId: owned.id, ...account,
+    purpose: "regulatory", keyId: regulatoryKeyId, at }), true);
+  const replacementKey = generateKeyPair();
+  const replacementKeyId = publicKeyId(replacementKey.publicKeyDer);
+  const replacementChallenge = await tenantControl.createTrustChallenge(account, owned.id, {
+    purpose: "regulatory", publicKey: replacementKey.publicKeyDer,
+  });
+  assert.ok(replacementChallenge);
+  const replacementProof = signWithKeyPair(Buffer.from(replacementChallenge.signingMessage, "base64url"), replacementKey)
+    .toString("base64url");
+  assert.equal(await tenantControl.confirmTrustChallenge(account, owned.id,
+    replacementChallenge.payload.challengeId, replacementProof), true,
+  "replacement issuer key requires successful proof of possession");
+  const rotatedAt = new Date(at.getTime() + 1_000);
+  assert.equal(await store.activateTenantTrustAnchor({ tenantId: owned.id, ...account,
+    purpose: "regulatory", keyId: replacementKeyId, at: rotatedAt }), true);
+  const rotatedRegulatory = (await pool.query("SELECT verification_config FROM public.besa_commercial_tenants WHERE tenant_id=$1",
+    [owned.id])).rows[0].verification_config;
+  assert.equal(rotatedRegulatory.regulatory.issuerPublicKeyId, replacementKeyId);
+  assert.deepEqual(rotatedRegulatory.regulatory.trustStore.keys.map((key) => [key.publicKeyId, key.status]), [
+    [regulatoryKeyId, "retired"], [replacementKeyId, "active"],
+  ], "issuer activation and previous-key retirement persist atomically");
+  assert.equal(rotatedRegulatory.regulatory.trustStore.keys[0].retiredAt, rotatedAt.toISOString());
+  const rotationEvent = (await store.listTenantControlAudit({ tenantId: owned.id, ...account }))
+    .find((event) => event.objectId === replacementKeyId && event.eventType === "trust_anchor.issuer_rotated");
+  assert.deepEqual(rotationEvent.details, { purpose: "regulatory", previousKeyId: regulatoryKeyId,
+    activeKeyId: replacementKeyId });
   assert.equal(await store.revokeTrustAnchor({ tenantId: owned.id, ...account, purpose: "regulatory",
-    keyId: regulatoryKeyId, at }), true);
+    keyId: replacementKeyId, at: rotatedAt }), true);
   const revokedRegulatory = (await pool.query("SELECT verification_config FROM public.besa_commercial_tenants WHERE tenant_id=$1",
     [owned.id])).rows[0].verification_config;
-  assert.equal(revokedRegulatory.regulatory.trustStore.keys[0].status, "revoked");
+  assert.equal(revokedRegulatory.regulatory.trustStore.keys[1].status, "revoked");
   assert.ok((await store.listTenantControlAudit({ tenantId: owned.id, ...account })).length >= 5);
   const auditRows = await store.listTenantControlAudit({ tenantId: owned.id, ...account });
   const auditEventId = auditRows[0].eventId;
@@ -538,6 +568,7 @@ try {
     staleEvent: "ignored", ambiguousTimestamp: "indeterminate-fail-closed",
     accountOwnership: "issuer-subject-bound", loginState: "atomic-single-use",
     apiKeyRotation: "hash-only-and-revocable", trustEnrollment: "owner-plus-proof-of-possession-single-use",
+    regulatoryIssuerRotation: "owner-selected-atomic-activation-with-historical-retirement",
     controlAudit: "update-delete-truncate-trigger-guards" }) + "\n");
 } finally {
   if (pool) await pool.end().catch(() => undefined);

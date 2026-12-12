@@ -300,6 +300,56 @@ export class PostgresCommercialStore {
     } finally { client.release(); }
   }
 
+  async activateTenantTrustAnchor({ tenantId, issuer, subject, purpose, keyId, at = new Date() }) {
+    if (purpose !== "regulatory" || typeof keyId !== "string" || !/^[a-f0-9]{64}$/.test(keyId)) return false;
+    const client = await this.#pool.connect();
+    let open = false;
+    try {
+      await client.query("BEGIN"); open = true;
+      const result = await client.query(
+        "SELECT verification_config FROM public.besa_commercial_tenants WHERE tenant_id=$1 AND owner_issuer=$2 AND owner_subject=$3 FOR UPDATE",
+        [tenantId, issuer, subject],
+      );
+      const config = result.rows?.[0]?.verification_config;
+      const regulatory = config?.regulatory;
+      const trustStore = regulatory?.trustStore;
+      if (!regulatory || trustStore?.version !== 1 || !Array.isArray(trustStore.keys)) {
+        await client.query("ROLLBACK"); open = false; return false;
+      }
+      const selected = trustStore.keys.find((key) => key.publicKeyId === keyId &&
+        (key.status === "active" || key.status === "retired"));
+      if (!selected) { await client.query("ROLLBACK"); open = false; return false; }
+      const previousKeyId = regulatory.issuerPublicKeyId;
+      if (previousKeyId === keyId && selected.status === "active") {
+        await client.query("COMMIT"); open = false; return true;
+      }
+      const timestamp = at.toISOString();
+      trustStore.keys = trustStore.keys.map((key) => {
+        if (key.publicKeyId === keyId) {
+          const { retiredAt: _retiredAt, revokedAt: _revokedAt, ...rest } = key;
+          return { ...rest, status: "active" };
+        }
+        if (key.publicKeyId === previousKeyId && key.status === "active") {
+          const { revokedAt: _revokedAt, ...rest } = key;
+          return { ...rest, status: "retired", retiredAt: timestamp };
+        }
+        return key;
+      });
+      regulatory.issuerPublicKeyId = keyId;
+      await client.query("UPDATE public.besa_commercial_tenants SET verification_config=$2::jsonb WHERE tenant_id=$1",
+        [tenantId, JSON.stringify(config)]);
+      await client.query(
+        "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at) VALUES ($1,$2,$3,$4,'trust_anchor.issuer_rotated',$5,$6::jsonb,$7::timestamptz)",
+        [randomUUID(), tenantId, issuer, subject, keyId,
+          JSON.stringify({ purpose, previousKeyId, activeKeyId: keyId }), timestamp],
+      );
+      await client.query("COMMIT"); open = false; return true;
+    } catch (error) {
+      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
+  }
+
   async revokeTrustAnchor({ tenantId, issuer, subject, purpose, keyId, at = new Date() }) {
     const purposeStores = { admission: ["trustStore"], authority: ["authorityTrustStore"],
       delegation: ["delegationTrustStore"], execution: ["executionTrustStore"],

@@ -157,6 +157,18 @@
         "responses": { "200": { "description": "Trust anchor revoked." }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" } }
       }
     },
+    "/v1/tenants/{tenantId}/trust-anchors/regulatory/{keyId}/activate": {
+      "post": {
+        "operationId": "activateRegulatoryIssuerKey",
+        "tags": ["Tenants"],
+        "summary": "Activate an enrolled regulatory issuer key",
+        "description": "The owner may activate only a proof-of-possession-enrolled key. The previous issuer key is retired atomically, preserving historical verification for evidence issued before retirement; admission accepts only the active key.",
+        "security": [{ "accountSession": [], "csrfToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantId" }, { "name": "keyId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" } }, { "$ref": "#/components/parameters/ExactOrigin" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "maxProperties": 0, "additionalProperties": false } } } },
+        "responses": { "200": { "description": "Issuer key is active." }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
+      }
+    },
     "/v1/tenants/{tenantId}/audit": {
       "get": {
         "operationId": "listTenantControlAudit",
