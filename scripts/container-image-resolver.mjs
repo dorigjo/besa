@@ -30,6 +30,15 @@ export function resolveLatestPublishedDigest(versions) {
   return tagged[0]?.digest;
 }
 
+export function resolveExpectedPublishedDigest(versions, expected) {
+  if (typeof expected !== "boolean") throw new TypeError("published-container expectation must be boolean");
+  const digest = resolveLatestPublishedDigest(versions);
+  if (expected && !digest) {
+    throw new Error("a published container is expected but no tagged immutable digest was found");
+  }
+  return digest;
+}
+
 export function appendContainerVersionPage(page, pages) {
   if (!Array.isArray(page) || !Array.isArray(pages) || pages.some((existing) => !Array.isArray(existing))) {
     throw new TypeError("package versions pages must be arrays");
@@ -50,7 +59,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.stdout.write(String(page.length));
   } else if (mode === "resolve") {
     const versions = JSON.parse(readFileSync(responsePath, "utf8"));
-    const digest = resolveLatestPublishedDigest(versions);
+    const expectedValue = process.env.PUBLISHED_CONTAINER_EXPECTED;
+    if (expectedValue !== "true" && expectedValue !== "false") {
+      throw new Error("PUBLISHED_CONTAINER_EXPECTED must be true or false");
+    }
+    const digest = resolveExpectedPublishedDigest(versions, expectedValue === "true");
     if (!digest) {
       appendFileSync(outputPath, "available=false\n");
       appendFileSync(process.env.GITHUB_STEP_SUMMARY,

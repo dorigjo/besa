@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { fileURLToPath } from "node:url";
 import { analyzeSurveillance } from "./container-surveillance-summary.mjs";
-import { appendContainerVersionPage, resolveLatestPublishedDigest } from "./container-image-resolver.mjs";
+import { appendContainerVersionPage, resolveExpectedPublishedDigest, resolveLatestPublishedDigest }
+  from "./container-image-resolver.mjs";
 
 const sbom = { bomFormat: "CycloneDX", components: [{ name: "synthetic" }] };
 const cleanReport = { SchemaVersion: 2, Results: [{ Target: "alpine", Vulnerabilities: [] }] };
@@ -94,6 +95,14 @@ assert.throws(() => resolveLatestPublishedDigest([[{ name: oldDigest }], "invali
 assert.equal(resolveLatestPublishedDigest([
   { name: oldDigest, created_at: "2026-12-10T00:00:00Z", metadata: { container: { tags: [] } } },
 ]), undefined, "untagged historical versions are not published images");
+assert.equal(resolveExpectedPublishedDigest([], false), undefined,
+  "an explicitly unpublished container can be skipped");
+assert.throws(() => resolveExpectedPublishedDigest([], true), /no tagged immutable digest/u,
+  "an empty successful registry response fails when a published image is expected");
+assert.throws(() => resolveExpectedPublishedDigest([
+  { name: oldDigest, created_at: "2026-12-10T00:00:00Z", metadata: { container: { tags: [] } } },
+], true), /no tagged immutable digest/u,
+"an untagged registry response fails when a published image is expected");
 assert.throws(() => resolveLatestPublishedDigest([{ name: "latest", created_at: "2026-12-11T00:00:00Z",
   metadata: { container: { tags: ["latest"] } } }]), /immutable sha256 digest/,
 "tagged records without immutable digests must fail closed");
@@ -113,10 +122,22 @@ try {
     metadata: { container: { tags: ["1.6.1"] } } }]));
   assert.equal(execFileSync(process.execPath, [resolverPath, "--append-page", pagePath, pagesPath], { encoding: "utf8" }), "1");
   execFileSync(process.execPath, [resolverPath, "resolve", pagesPath, outputPath], {
-    encoding: "utf8", env: { ...process.env, GITHUB_STEP_SUMMARY: summaryPath },
+    encoding: "utf8", env: { ...process.env, GITHUB_STEP_SUMMARY: summaryPath,
+      PUBLISHED_CONTAINER_EXPECTED: "true" },
   });
   assert.ok(readFileSync(outputPath, "utf8").includes(`image=ghcr.io/dorigjo/besa@${currentDigest}`),
     "the resolver CLI must emit the newest immutable digest from all pages");
+  writeFileSync(pagesPath, "[]\n");
+  assert.throws(() => execFileSync(process.execPath, [resolverPath, "resolve", pagesPath, outputPath], {
+    encoding: "utf8", env: { ...process.env, GITHUB_STEP_SUMMARY: summaryPath,
+      PUBLISHED_CONTAINER_EXPECTED: "true" }, stdio: ["ignore", "pipe", "pipe"],
+  }), /no tagged immutable digest/u,
+  "the resolver CLI must reject an empty successful response when a published image is expected");
+  assert.throws(() => execFileSync(process.execPath, [resolverPath, "resolve", pagesPath, outputPath], {
+    encoding: "utf8", env: { ...process.env, GITHUB_STEP_SUMMARY: summaryPath,
+      PUBLISHED_CONTAINER_EXPECTED: "unknown" }, stdio: ["ignore", "pipe", "pipe"],
+  }), /PUBLISHED_CONTAINER_EXPECTED must be true or false/u,
+  "the resolver CLI must reject an unknown publication expectation");
 } finally {
   rmSync(resolverTemp, { recursive: true, force: true });
 }
@@ -164,8 +185,8 @@ assert.match(resolverScript, /although a published container is expected; refusi
   "a missing expected or inaccessible GHCR package must fail, never silently skip the digest scan");
 assert.match(resolverStep?.run ?? "", /per_page=100&page=\$\{page\}/,
   "published image lookup must paginate beyond the first 100 GHCR versions");
-assert.ok((resolverStep?.run ?? "").includes("! grep -Fxq 'available=true' \"$GITHUB_OUTPUT\""),
-  "an empty successful registry response must fail when a published image is expected");
+assert.ok((resolverStep?.run ?? "").includes("node scripts/container-image-resolver.mjs resolve"),
+  "the workflow must use the resolver that enforces the published-image expectation");
 assert.match(resolverStep?.run ?? "", /max_pages=100/,
   "registry pagination must have a finite API-cost bound");
 const sourceStep = steps.find((step) => step.id === "source");

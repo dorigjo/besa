@@ -95,10 +95,6 @@ jobs:
           fi
 
           node scripts/container-image-resolver.mjs resolve "$pages" "$GITHUB_OUTPUT"
-          if [[ "$PUBLISHED_CONTAINER_EXPECTED" == 'true' ]] && ! grep -Fxq 'available=true' "$GITHUB_OUTPUT"; then
-            echo 'GHCR returned successfully but no tagged immutable container digest was found although a published image is expected.' >&2
-            exit 1
-          fi
 
       - name: Build current default-branch image
         id: build_current
