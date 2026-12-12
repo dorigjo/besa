@@ -5,8 +5,9 @@ import { Pool } from "pg";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { COMMERCIAL_SCHEMA_SQL, PostgresCommercialStore } from "../src/postgres-usage-store.mjs";
-import { canonicalize, generateKeyPair, publicKeyId } from "@dorigjo/besa";
+import { canonicalize, generateKeyPair, publicKeyId, signWithKeyPair } from "@dorigjo/besa";
 import { tenantApiKeyHash } from "../src/engine.mjs";
+import { createTenantControlPlane } from "../src/tenant-control.mjs";
 
 const image = "postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73";
 const name = `besa-commercial-${process.pid}-${randomBytes(5).toString("hex")}`;
@@ -467,28 +468,23 @@ try {
 
   const issuerKey = generateKeyPair();
   const issuerId = publicKeyId(issuerKey.publicKeyDer);
-  const payload = { version: 1, challengeId: randomBytes(16).toString("hex"), tenantId: owned.id,
-    purpose: "authority", publicKeyId: issuerId, publicKey: issuerKey.publicKeyDer,
-    challenge: randomBytes(32).toString("base64url"), expiresAt: new Date(at.getTime() + 60_000).toISOString() };
-  const payloadDigest = createHash("sha256").update(canonicalize(payload)).digest("hex");
-  assert.equal(await store.createTrustEnrollmentChallenge({ challengeId: payload.challengeId,
-    tenantId: owned.id, ...account, purpose: payload.purpose, publicKeyId: issuerId,
-    publicKey: issuerKey.publicKeyDer, challenge: payload.challenge, payloadDigest,
-    expiresAt: payload.expiresAt, at }), true);
-  assert.equal(await store.getTrustEnrollmentChallenge({ challengeId: payload.challengeId,
+  const tenantControl = createTenantControlPlane({ store, clock: () => at });
+  const enrollment = await tenantControl.createTrustChallenge(account, owned.id, {
+    purpose: "authority", publicKey: issuerKey.publicKeyDer,
+  });
+  assert.ok(enrollment);
+  assert.equal(await store.getTrustEnrollmentChallenge({ challengeId: enrollment.payload.challengeId,
     tenantId: owned.id, ...otherAccount, at: at.toISOString() }), undefined,
   "challenge state is not readable across tenant ownership boundaries");
+  const proof = signWithKeyPair(Buffer.from(enrollment.signingMessage, "base64url"), issuerKey).toString("base64url");
   const activated = await Promise.all([
-    store.activateTrustEnrollment({ challengeId: payload.challengeId, tenantId: owned.id,
-      ...account, payloadDigest, anchor: { publicKeyId: issuerId, publicKey: issuerKey.publicKeyDer,
-        status: "active", addedAt: at.toISOString() }, at }),
-    store.activateTrustEnrollment({ challengeId: payload.challengeId, tenantId: owned.id,
-      ...account, payloadDigest, anchor: { publicKeyId: issuerId, publicKey: issuerKey.publicKeyDer,
-        status: "active", addedAt: at.toISOString() }, at }),
+    tenantControl.confirmTrustChallenge(account, owned.id, enrollment.payload.challengeId, proof),
+    tenantControl.confirmTrustChallenge(account, owned.id, enrollment.payload.challengeId, proof),
   ]);
-  assert.equal(activated.filter(Boolean).length, 1, "a trust-enrollment challenge activates at most once");
+  assert.equal(activated.filter(Boolean).length, 1,
+    "the complete proof-of-possession path activates a trust-enrollment challenge at most once");
   const enrollmentEvents = await store.listTenantControlAudit({ tenantId: owned.id, ...account });
-  assert.equal(enrollmentEvents.find((event) => event.objectId === payload.challengeId)?.eventType,
+  assert.equal(enrollmentEvents.find((event) => event.objectId === enrollment.payload.challengeId)?.eventType,
     "trust_anchor.enrollment_challenge_created",
     "a pending proof-of-possession challenge must not be recorded as an enrolled anchor");
   assert.equal(enrollmentEvents.find((event) => event.objectId === issuerId)?.eventType,
