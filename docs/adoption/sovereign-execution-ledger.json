@@ -155,6 +155,7 @@
         "2026-12-12 on PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: npm run test:commercial-verifier:official-schemas passed 107/107 tests with 0 skips using operator-provisioned schemas; independent Python XSD gate passed 10/10 with 0 skips; EBA DORA RoI used Arelle 2.48.1 and the pinned EBA taxonomy",
         "2026-12-12 on current local PR #101 head d6f5158a1fd19846e5eef7f5796fb4acac82582c: strict official-schema gate passed 107/107 commercial-verifier tests with 0 failures and 0 skips; independent Python XSD verifier passed 10/10 with 0 skips; used locally provisioned schema material and pinned Arelle 2.48.1",
         "2026-12-12 on exact PR #101 head e7abf7e1105b40c689dc171259b69d2801fd6dc1: strict official-schema gate passed 107/107 commercial-verifier tests with 0 failures and 0 skips; independent Python XSD verifier passed 10/10 with 0 skips; source-pinned operator schemas and Arelle 2.48.1 used; ICS2 IE3N12 regression covers all six official CL768 v3.20 codes and rejects an unknown code",
+        "2026-12-12 on exact PR #101 head eb725e54a68de3edcdc4f766d03fb3bac6a3263f: strict official-schema gate passed 107/107 commercial-verifier tests with 0 failures and 0 skips; independent Python XSD verifier passed 10/10 with 0 skips; operator-provisioned schemas were validated against repository source pins, and DORA RoI ran with Arelle 2.48.1 and EBA taxonomy 4.0",
         "2026-12-12: re-fetched the ESMA-linked EMIR incoming archive from the official reporting page with TLS verification; archive SHA-256 remained 82ecf7e201da8ee92e965a681da5422382208d2af6555fa4f446b298de7b5e92 and DATTAR 1.1.0 XSD SHA-256 remained cdff94d4b4de8dc5b6981190c2130622b68a77c26cda0bf813fd4c1f2fd06a7a. The XSD's embedded SWIFT/MyStandards notice requires applicable licensing and restricts external sublicensing; no licensed operator file was available, so no EMIR payload test was run and no schema file was added to the repository."
       ],
       "limitations": [
@@ -353,15 +354,15 @@
     "latestMainCodeQL": "Post-merge CodeQL run 47764848850 succeeded on exact Main commit 884a3feb17f17a92e54ef90910c6fc5ec5e1646a; no open CodeQL alerts observed",
     "latestPullRequestChecks": "PR #82 head 2d24c43140dbdfc6c4bb634de335f1979de2e632 merged as 884a3feb17f17a92e54ef90910c6fc5ec5e1646a; exact-head Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container, CodeQL and Manifest Gate passed",
     "currentPr101Candidate": {
-      "head": "038bd3610009fc056bd9579752f32967d60b78c0",
+      "head": "eb725e54a68de3edcdc4f766d03fb3bac6a3263f",
       "url": "https://github.com/dorigjo/besa/pull/101",
       "state": "open_draft_unmerged",
-      "ciRun": "PR CI 48962512615 and push CI 48962509045: success on this exact head; Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24 and container smoke passed",
-      "codeqlRun": "48962512624: success on this exact head",
-      "manifestRun": "48962512628: success on this exact head",
-      "n8nRun": "48962512622: success on this exact head",
-      "pagesRun": "48962512625: build success; deployment skipped",
-      "strictOfficialSchemaGate": "Not qualified on this latest head: the commercial verifier suite reports 13 operator-provisioned official-schema tests skipped; do not infer official schema coverage for those skipped profiles",
+      "ciRun": "PR CI 48963041291 and push CI 48963037462: success on exact head eb725e54a68de3edcdc4f766d03fb3bac6a3263f; Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container smoke, cold/warm credential-isolation proof and cleanup passed",
+      "codeqlRun": "48963041334: success on exact head eb725e54a68de3edcdc4f766d03fb3bac6a3263f",
+      "manifestRun": "48963041258: success on exact head eb725e54a68de3edcdc4f766d03fb3bac6a3263f",
+      "n8nRun": "48963041260: success on exact head eb725e54a68de3edcdc4f766d03fb3bac6a3263f",
+      "pagesRun": "48963041275: build success; deployment skipped on exact head eb725e54a68de3edcdc4f766d03fb3bac6a3263f",
+      "strictOfficialSchemaGate": "PASS locally on exact head eb725e54a68de3edcdc4f766d03fb3bac6a3263f: 107/107 commercial-verifier tests, 0 failures/skips; independent Python XSD verifier 10/10, 0 skips; operator-provisioned source-pinned schemas and Arelle 2.48.1 used",
       "localNativeComparisonDocumentation": "Updated MCP and AgentCore substitution analysis; no external receiver acceptance or commercial validation claimed",
       "containerSurveillance": "Daily UTC schedule including weekends, manual dispatch restricted to the default branch, immutable latest tagged GHCR digest plus exact default-branch commit build, SHA-pinned Trivy, all severities including unfixed, retained 90-day SBOM/reports, deduplicated owner issue alert; no container image is currently published, so the digest scan is skipped while the default-branch image remains scanned",
       "containerSurveillancePagination": "GHCR version lookup now collects every page up to a finite 100-page bound, selects the newest tagged immutable digest across pages, and fails closed on malformed pages or a bound overflow; local workflow contract and resolver regression tests pass",
@@ -376,7 +377,7 @@
       }
     },
     "pagesDeployment": "SKIPPED; no production deployment performed",
-    "credentialIsolationContainer": "CI PASS on PR #68 and post-merge main; local rerun unavailable because Docker Desktop Linux engine was not running",
+    "credentialIsolationContainer": "PASS locally and in exact-head PR/push CI on PR #101 head eb725e54a68de3edcdc4f766d03fb3bac6a3263f; bounded cold pull, cold proof, warm proof, security assertions, cleanup and Trivy passed",
     "realStripeSandbox": "NOT RUN",
     "externalOperatorReproduction": "PENDING",
     "latestObservedBenchmark": {
