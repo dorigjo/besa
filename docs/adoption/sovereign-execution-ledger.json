@@ -300,7 +300,10 @@
         "externalIntegrations": null,
         "payingCustomers": null,
         "revenueUsd": null
-      }
+      },
+      "evidence": [
+        "2026-12-12 public traction-report.mjs query (report period ended 2026-12-11 UTC): npm reports 713 downloads in the latest closed 7-day window, 22 in the previous 7-day window, and 787 in 30 days; GitHub reports 0 stars, 0 forks, 0 open issues, 0 external issues, and latest release v1.6.0 dated 2026-12-07. Download counts are artifact fetches, not identifiable users or customers; the sharp increase is un-attributed and is not adoption, integration, or revenue evidence. Independently verified operators, external integrations, paying customers, and revenue remain unverified."
+      ]
     },
     {
       "id": "operational-http-economics",
