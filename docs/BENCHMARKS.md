@@ -100,3 +100,47 @@ regulatory evidence verification at 404/s, and full admission at 55/s (p50
 16.13 ms, p95 27.31 ms, p99 31.75 ms). This non-aggregated run is reported
 separately rather than folded into the three-run table; the variation reinforces
 that these local figures are environment-sensitive and are not capacity claims.
+
+### HTTP/PostgreSQL contention characterization, 2026-12-12
+
+`BESA_HTTP_BENCH_SAMPLES=100 BESA_HTTP_BENCH_REPEATS=3 npm run benchmark:http --prefix examples/commercial-verifier`
+completed four local synthetic workloads (same vs. independent tenants,
+metered vs. unmetered) at concurrency 1, 2, 4, 8, 16, 32, and 64. Each trial
+used 20 warm-ups, an ephemeral PostgreSQL container pinned to
+`postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73`,
+loopback-only HTTP, and disposable tenant credentials. All measured requests
+succeeded. The host was Windows x64, Node.js v24.22.2, 4 logical CPUs, Intel
+Core i3-1005G1 at 1.20 GHz. These are local measurements, not capacity or SLA
+claims.
+
+Representative observations from the 10-connection server-pool run:
+
+| Workload | Workers | Median throughput | Median p95 latency |
+| --- | ---: | ---: | ---: |
+| Same tenant, unmetered | 1 | 25.52 req/s | 46.19 ms |
+| Same tenant, unmetered | 8 | 46.79 req/s | 188.80 ms |
+| Same tenant, unmetered | 64 | 43.21 req/s | 1,571.13 ms |
+| Independent tenants, unmetered | 1 | 32.09 req/s | 34.28 ms |
+| Independent tenants, unmetered | 16 | 51.42 req/s | 390.58 ms |
+| Independent tenants, metered | 4 | 54.50 req/s | 90.54 ms |
+| Independent tenants, metered | 64 | 54.88 req/s | 1,234.91 ms |
+
+Instrumentation attributes the same-tenant tail primarily to serialization on
+the tenant quota row: at 8 workers, tenant-lock p95 was 144.58 ms; at 64,
+connection-pool acquisition p95 was 902.87 ms and tenant-lock p95 was 224.39
+ms. This serialization is part of atomic per-tenant quota enforcement and was
+not removed. With independent tenants, database lock waits were zero in sampled
+runs; at 64 metered workers, pool-acquisition p95 was 595.30 ms. The measured
+admission-verification phase was about 7-13 ms p95 and linked execution-evidence
+verification about 1.5-3 ms p95, identifying CPU-side verification as a
+material limit on this four-logical-CPU host.
+
+A separate independent-tenant pool-tuning run (`BESA_HTTP_BENCH_PROFILE=pool-tuning`,
+100 requests x 3 repeats, pool maximum 20) produced 56.47, 58.68, and 57.26
+req/s unmetered at 16, 32, and 64 workers; metered results were 49.02, 52.12,
+and 52.51 req/s. It did not consistently improve the default-pool result and
+raised measured tail latency/idle transaction counts at higher concurrency.
+No pool default was changed. Do not infer a production tuning recommendation
+from this single-host experiment; further optimization requires a representative
+deployment profile and must preserve atomic quotas, tenant isolation, and
+idempotent billing.
