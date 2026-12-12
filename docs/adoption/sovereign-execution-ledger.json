@@ -24,6 +24,7 @@
         "PR #101 head 1392a60ab5857ea53fab33b29999fc90022a95bc: Node 24 CI log confirms the surveillance contract test passed; CI, CodeQL, Manifest Gate, n8n integration CI and container smoke passed; Pages deployment was skipped",
         "PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: node scripts/test-container-surveillance.mjs passed locally; exact-head CI, CodeQL, Manifest Gate, n8n validation, and container smoke passed",
         "PR #101 head 981f1ce7f265775c85d936b63e65ca8cba8845b1: Node 24 surveillance contract, Node 20/22/24 CI, CodeQL, Manifest Gate, n8n matrix, commercial verifier, and container smoke passed; Pages deployment was skipped",
+        "PR #101 exact head e7abf7e1105b40c689dc171259b69d2801fd6dc1: node scripts/test-container-surveillance.mjs passed; CI runs 48945467513 and 48945471900, CodeQL run 150540557108, Manifest Gate run 48945471901, container build run 48945471950, and n8n package validation run 48945472077 passed; Pages deployment was skipped",
         "2026-12-12: latest local checks confirmed workflow contract, digest resolution, fail-closed summary parsing, and duplicate-alert behavior; repository variable BESA_GHCR_CONTAINER_EXPECTED=false and GHCR returned package-not-found, so only published-image scanning is currently inapplicable"
       ],
       "limitations": [
@@ -134,7 +135,8 @@
         "The same strict gate ran EBA DORA RoI synthetic positive and unsupported-header negative cases using Arelle 2.48.1 and EBA taxonomy 4.0; both passed",
         "Independent Python XSD verifier passed 10/10 tests with 0 skips against the same operator-provisioned schemas",
         "npm test --prefix examples/commercial-verifier passed 101/102 with 1 DORA schema-dependent skip before provisioning; the strict run after provisioning passed all 102",
-        "2026-12-12 on PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: npm run test:commercial-verifier:official-schemas passed 107/107 tests with 0 skips using operator-provisioned schemas; independent Python XSD gate passed 10/10 with 0 skips; EBA DORA RoI used Arelle 2.48.1 and the pinned EBA taxonomy"
+        "2026-12-12 on PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: npm run test:commercial-verifier:official-schemas passed 107/107 tests with 0 skips using operator-provisioned schemas; independent Python XSD gate passed 10/10 with 0 skips; EBA DORA RoI used Arelle 2.48.1 and the pinned EBA taxonomy",
+        "2026-12-12 on exact PR #101 head e7abf7e1105b40c689dc171259b69d2801fd6dc1: strict official-schema gate passed 107/107 commercial-verifier tests with 0 failures and 0 skips; independent Python XSD verifier passed 10/10 with 0 skips; source-pinned operator schemas and Arelle 2.48.1 used; ICS2 IE3N12 regression covers all six official CL768 v3.20 codes and rejects an unknown code"
       ],
       "limitations": [
         "Official schema validity is limited to the exact pinned local formats and test fixtures; it does not establish legal applicability, authority acceptance, production interoperability or external reproduction",
