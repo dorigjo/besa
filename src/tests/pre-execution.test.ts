@@ -1041,6 +1041,29 @@ test("policy mutation or revocation during an await blocks execution", async () 
   }
 });
 
+test("an admission expiring during replay consumption is rejected before the handler", async () => {
+  const f = fixture();
+  let now = new Date(NOW);
+  const backingStore = new InMemoryReplayStore();
+  let claimStatus: string | undefined;
+  const delayedStore: ReplayStore = {
+    mode: "enforced",
+    async consume(key, expiresAt, consumedAt) {
+      const result = await backingStore.consume(key, expiresAt, consumedAt);
+      claimStatus = result.status;
+      now = new Date(f.expiresAt);
+      return result;
+    },
+  };
+  let calls = 0;
+  const run = withPreExecutionAdmission({ ...f.runtime, clock: () => new Date(now), replayStore: delayedStore },
+    () => { calls++; return "unexpected"; });
+
+  await assert.rejects(run(f.input), /EXPIRY_ACTION_EXPIRED/);
+  assert.equal(claimStatus, "consumed", "a claim made before expiry stays consumed after the wait");
+  assert.equal(calls, 0, "an admission expiring during replay I/O never reaches the protected handler");
+});
+
 test("async resolver and caller cannot mutate the admitted MCP invocation", async () => {
   const f = fixture();
   const call = { name: f.input.request.action.tool, arguments: copy(f.input.request.parameters) };
