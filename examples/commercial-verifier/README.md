@@ -229,6 +229,11 @@ Account route contract:
 | `DELETE /v1/tenants/{id}/trust-anchors/{purpose}/{keyId}` | Revoke an enrolled trust anchor | Recent owner session, exact `Origin`, CSRF |
 | `GET /v1/tenants/{id}/audit` | Read workspace control events | Owner session |
 
+Audit `eventType` distinguishes `trust_anchor.enrollment_challenge_created` from
+`trust_anchor.enrolled`: creating a challenge is not enrollment. The latter is
+recorded only after a valid proof of possession atomically consumes the
+challenge and activates the receiver-owned key.
+
 Unsafe JSON routes require `Content-Type: application/json`. Browser mutations
 must send the `__Host-besa_csrf` cookie value as `X-CSRF-Token`; the server compares
 the token to its stored hash and requires the exact configured HTTPS `Origin`.
