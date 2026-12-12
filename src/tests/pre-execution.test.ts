@@ -35,6 +35,7 @@ import {
   type ReplayStore, type RuntimeEvidenceRecordV1, type VerifiedAccessTokenClaims,
 } from "../sdk.js";
 import { VerificationOnlyReplayStore } from "../replay.js";
+import { approvalNonceKeyV2 } from "../regulatory-approval-nonce.js";
 
 const privacyReferenceVector = JSON.parse(readFileSync("conformance/privacy-reference-v2.json", "utf8")) as {
   tenantId: string;
@@ -1443,6 +1444,51 @@ test("actual regulatory admission requires two distinct trusted approvals and co
     approvalNonceStore: approvalStore }, () => { calls++; return "unexpected"; });
   await assert.rejects(replay(input), /REGULATORY_APPROVAL_NONCE_REPLAY/);
   assert.equal(calls, 1);
+});
+
+test("partial approval nonce consumption fails closed at the two-approver admission boundary", async () => {
+  const a = approvalAdmissionFixture();
+  const secondApprover = generateKeyPair();
+  const secondId = publicKeyId(secondApprover.publicKeyDer);
+  const trustedApprovers = [...a.baseConfig.trustedApprovers, { publicKeyId: secondId,
+    approverId: "person:bob", authorityReference: "org:change-manager", roles: ["change-approver"] }];
+  const policy = { ...a.baseConfig.regulatoryPolicy, rules: a.baseConfig.regulatoryPolicy.rules.map((rule) =>
+    ({ ...rule, minApprovers: 2 })) };
+  const bound = bindRegulatoryPolicyToRequest(a.bound, { ...a.baseConfig, regulatoryPolicy: policy });
+  const evaluation = evaluateRegulatoryPolicyV2(bound.request.action, policy, NOW);
+  const approvals = [createHumanApprovalV2({ actionDigest: evaluation.actionDigest, decision: "APPROVE",
+    approverId: "person:alice", authorityReference: "org:change-manager", role: "change-approver",
+    tenantId: "tenant:one", audience: a.f.claims.audience, policyDigest: evaluation.policyDigest,
+    approvedAt: NOW.toISOString(), expiresAt: EXPIRY, nonce: "approval_nonce_alice_partial_012345" }, a.approver),
+  createHumanApprovalV2({ actionDigest: evaluation.actionDigest, decision: "APPROVE",
+    approverId: "person:bob", authorityReference: "org:change-manager", role: "change-approver",
+    tenantId: "tenant:one", audience: a.f.claims.audience, policyDigest: evaluation.policyDigest,
+    approvedAt: NOW.toISOString(), expiresAt: EXPIRY,
+    nonce: "approval_nonce_bob_partial_012345" }, secondApprover)];
+  const evidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request),
+    evaluation, approvalDigests: approvals.map(hashHumanApprovalV2), tenantId: "tenant:one",
+    audience: a.f.claims.audience, issuedAt: NOW.toISOString(), validUntil: EXPIRY,
+    executorId: a.baseConfig.executorId, issuerId: "regulatory:receiver" }, a.f.issuer);
+  const config = { ...a.baseConfig, regulatoryPolicy: policy,
+    regulatoryTrustStore: addTrustAnchor(a.baseConfig.regulatoryTrustStore, secondApprover.publicKeyDer, BEFORE),
+    trustedApprovers };
+  const input = { ...bound, regulatoryEvidence: evidence, approvals };
+  const approvalStore = new InMemoryReplayStore();
+  const secondKey = approvalNonceKeyV2(approvals[1]!.approvalId, approvals[1]!.nonce);
+  const seeded = await approvalStore.consume(secondKey, approvals[1]!.expiresAt, NOW);
+  assert.equal(seeded.status, "consumed");
+
+  let handlerCalls = 0;
+  const attempt = () => withRegulatoryPreExecutionAdmission({ ...config,
+    replayStore: new InMemoryReplayStore(), approvalNonceStore: approvalStore }, () => {
+    handlerCalls++;
+    return "unexpected";
+  })(input);
+  await assert.rejects(attempt(), /REGULATORY_APPROVAL_NONCE_REPLAY/);
+  await assert.rejects(attempt(), /REGULATORY_APPROVAL_NONCE_REPLAY/);
+  assert.equal(handlerCalls, 0, "partial nonce consumption and retry must never reach the protected handler");
+  assert.equal((await approvalStore.consume(approvalNonceKeyV2(approvals[0]!.approvalId, approvals[0]!.nonce),
+    approvals[0]!.expiresAt, NOW)).status, "replay", "the earlier approval remains consumed after later-claim failure");
 });
 
 test("regulatory submission gate rejects caller-selected profiles and malformed payloads before protected execution", async () => {
