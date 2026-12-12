@@ -153,6 +153,9 @@ try {
         "typeof b.verifyOperationProfileV2 !== 'function' || " +
         "typeof b.createOperationProfileIntentV2 !== 'function' || " +
         "typeof b.withOperationProfileAdmissionV2 !== 'function' || " +
+        "typeof b.withChedPreNotificationAdmissionV2 !== 'function' || " +
+        "typeof b.withEprelModelPublicationAdmissionV2 !== 'function' || " +
+        "typeof b.withDiwassReceiptConfirmationAdmissionV2 !== 'function' || " +
         "typeof b.createNctsTransitProfileDefinitionV2 !== 'function' || " +
         "typeof b.validateNctsTransitSubmissionV2 !== 'function' || " +
         "typeof b.createDsaStatementReasonsProfileDefinitionV2 !== 'function' || " +

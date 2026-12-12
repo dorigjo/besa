@@ -1,7 +1,9 @@
 import type { PreExecutionAdmissionInput } from "./pre-execution.js";
 import { hashRequest } from "./signing.js";
 import type { OperationProfileDefinitionBodyV2, OperationProfileIntentV2,
-  SignedOperationProfileV2 } from "./operation-profile.js";
+  OperationProfileReceiverConfigV2, SignedOperationProfileV2 } from "./operation-profile.js";
+import { withOperationProfileAdmissionV2 } from "./operation-profile.js";
+import type { PreExecutionRuntimeConfig } from "./pre-execution-runtime.js";
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
 const URN = /^urn:[A-Za-z0-9][A-Za-z0-9.-]{0,127}:[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
@@ -151,4 +153,28 @@ export function validateDiwassReceiptConfirmationV2(profile: SignedOperationProf
     intent.attributes.receiptStatus === body.receiptStatus &&
     input.request.action.tool === "diwass.receipt" && input.request.action.operation === "confirm" &&
     input.request.action.resource === `waste-movement:${body.movementDocumentReference}`;
+}
+
+function withDomainAdmission<TResult>(runtime: PreExecutionRuntimeConfig, receiver: OperationProfileReceiverConfigV2,
+  actionType: string, validator: NonNullable<OperationProfileReceiverConfigV2["validateOperation"]>,
+  execute: (input: PreExecutionAdmissionInput) => TResult | Promise<TResult>) {
+  if (receiver.profiles.length !== 1 || receiver.profiles[0]?.profile.actionType !== actionType) {
+    throw new TypeError("receiver must pin exactly the matching domain profile");
+  }
+  return withOperationProfileAdmissionV2(runtime, { ...receiver, validateOperation: validator }, execute);
+}
+
+export function withChedPreNotificationAdmissionV2<TResult>(runtime: PreExecutionRuntimeConfig,
+  receiver: OperationProfileReceiverConfigV2, execute: (input: PreExecutionAdmissionInput) => TResult | Promise<TResult>) {
+  return withDomainAdmission(runtime, receiver, "ched.notification.submit", validateChedPreNotificationV2, execute);
+}
+
+export function withEprelModelPublicationAdmissionV2<TResult>(runtime: PreExecutionRuntimeConfig,
+  receiver: OperationProfileReceiverConfigV2, execute: (input: PreExecutionAdmissionInput) => TResult | Promise<TResult>) {
+  return withDomainAdmission(runtime, receiver, "eprel.model.publish", validateEprelModelPublicationV2, execute);
+}
+
+export function withDiwassReceiptConfirmationAdmissionV2<TResult>(runtime: PreExecutionRuntimeConfig,
+  receiver: OperationProfileReceiverConfigV2, execute: (input: PreExecutionAdmissionInput) => TResult | Promise<TResult>) {
+  return withDomainAdmission(runtime, receiver, "diwass.receipt.confirm", validateDiwassReceiptConfirmationV2, execute);
 }

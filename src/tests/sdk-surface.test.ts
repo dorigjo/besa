@@ -180,6 +180,9 @@ const FROZEN_SDK_SURFACE = [
   "validateEprelModelPublicationV2",
   "createDiwassReceiptProfileDefinitionV2",
   "validateDiwassReceiptConfirmationV2",
+  "withChedPreNotificationAdmissionV2",
+  "withEprelModelPublicationAdmissionV2",
+  "withDiwassReceiptConfirmationAdmissionV2",
 ];
 
 test("public SDK export surface is frozen", () => {

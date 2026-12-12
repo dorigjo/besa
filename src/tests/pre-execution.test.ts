@@ -34,6 +34,8 @@ import {
   createChedPreNotificationProfileDefinitionV2, validateChedPreNotificationV2,
   createEprelPublicationProfileDefinitionV2, validateEprelModelPublicationV2,
   createDiwassReceiptProfileDefinitionV2, validateDiwassReceiptConfirmationV2,
+  withChedPreNotificationAdmissionV2, withEprelModelPublicationAdmissionV2,
+  withDiwassReceiptConfirmationAdmissionV2,
   STRICT_REGULATORY_SUBMISSION_ACTION_TYPES_V2,
   validateReceiverSubmissionProfilesV2,
   bindPaymentAuthorizationToRequest,
@@ -2868,12 +2870,15 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       f.input.authority = f.signAuthority({ audience: destination, tools: [candidate.tool],
         operations: [candidate.operation], resources: [candidate.resource] });
       let handlerCalls = 0;
-      const execute = withOperationProfileAdmissionV2(f.runtime, {
+      const receiver: OperationProfileReceiverConfigV2 = {
         profiles: [pin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
-        validateOperation: candidate.validate,
         verifyEvidence: (items, requirements) => items.length === requirements.length && requirements.every((requirement) =>
           items.some((item) => item.kind === requirement.kind && requirement.trustedIssuerIds.includes(item.issuerId))),
-      }, () => { handlerCalls++; return candidate.id; });
+      };
+      const handler = () => { handlerCalls++; return candidate.id; };
+      const execute = candidate.id === "ched" ? withChedPreNotificationAdmissionV2(f.runtime, receiver, handler)
+        : candidate.id === "eprel" ? withEprelModelPublicationAdmissionV2(f.runtime, receiver, handler)
+          : withDiwassReceiptConfirmationAdmissionV2(f.runtime, receiver, handler);
       return { execute, input: f.input, calls: () => handlerCalls };
     };
     const valid = make(candidate.payload);
