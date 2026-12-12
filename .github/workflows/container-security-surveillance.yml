@@ -50,6 +50,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MANUAL_DIGEST: ${{ inputs.published_digest }}
+          # Set false only while no image is published; switch to true when GHCR publication begins.
+          PUBLISHED_CONTAINER_EXPECTED: ${{ vars.BESA_GHCR_CONTAINER_EXPECTED }}
         shell: bash
         run: |
           set -euo pipefail
@@ -65,6 +67,19 @@ jobs:
             exit 0
           fi
 
+          case "$PUBLISHED_CONTAINER_EXPECTED" in
+            false)
+              echo 'available=false' >> "$GITHUB_OUTPUT"
+              echo 'The repository variable explicitly records that no GHCR container is currently expected.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+              ;;
+            true) ;;
+            *)
+              echo 'Set the repository Actions variable BESA_GHCR_CONTAINER_EXPECTED to true or false.' >&2
+              exit 1
+              ;;
+          esac
+
           page_response="$RUNNER_TEMP/ghcr-package-version-page.json"
           pages="$RUNNER_TEMP/ghcr-package-version-pages.json"
           printf '[]\n' > "$pages"
@@ -78,9 +93,8 @@ jobs:
               -o "$page_response" -w '%{http_code}' \
               "https://api.github.com/users/dorigjo/packages/container/besa/versions?per_page=100&page=${page}")
             if [[ "$status" == '404' && "$page" == '1' ]]; then
-              echo 'available=false' >> "$GITHUB_OUTPUT"
-              echo 'No published ghcr.io/dorigjo/besa package exists; published-image scan is not applicable yet.' >> "$GITHUB_STEP_SUMMARY"
-              exit 0
+              echo 'GHCR package lookup returned 404 although a published container is expected; refusing to skip its scan.' >&2
+              exit 1
             fi
             if [[ "$status" != '200' ]]; then
               echo "GitHub Packages version lookup failed on page ${page} with HTTP ${status}" >&2

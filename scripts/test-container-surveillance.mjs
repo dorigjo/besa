@@ -147,6 +147,12 @@ assert.equal(workflow.jobs.scan.if,
 const resolverStep = steps.find((step) => step.id === "resolve_published");
 assert.ok(resolverStep?.run?.includes("scripts/container-image-resolver.mjs"),
   "workflow must use the tested immutable tagged-digest resolver");
+assert.equal(resolverStep?.env.PUBLISHED_CONTAINER_EXPECTED, "${{ vars.BESA_GHCR_CONTAINER_EXPECTED }}",
+  "published image scans must use an explicit trusted repository state, not infer absence from API 404");
+assert.match(resolverStep?.run ?? "", /case "\$PUBLISHED_CONTAINER_EXPECTED" in[\s\S]*false\)[\s\S]*true\)[\s\S]*Set the repository Actions variable/u,
+  "GHCR absence must be explicitly configured and an unknown state must fail closed");
+assert.match(resolverStep?.run ?? "", /although a published container is expected; refusing to skip its scan[\s\S]*exit 1/u,
+  "a missing or inaccessible expected GHCR package must fail, never silently skip the digest scan");
 assert.match(resolverStep?.run ?? "", /per_page=100&page=\$\{page\}/,
   "published image lookup must paginate beyond the first 100 GHCR versions");
 assert.match(resolverStep?.run ?? "", /max_pages=100/,
