@@ -122,6 +122,9 @@ try {
 }
 
 const workflowPath = fileURLToPath(new URL("../.github/workflows/container-security-surveillance.yml", import.meta.url));
+const dockerfile = readFileSync(fileURLToPath(new URL("../Dockerfile", import.meta.url)), "utf8");
+assert.match(dockerfile, /^LABEL org\.opencontainers\.image\.source="https:\/\/github\.com\/dorigjo\/besa"$/m,
+  "published container metadata must link GHCR package permissions to this repository");
 const dockerIgnore = readFileSync(fileURLToPath(new URL("../.dockerignore", import.meta.url)), "utf8")
   .split(/\r?\n/).filter(Boolean);
 for (const sensitivePattern of [".env", ".env.*", ".npmrc", "**/*.pem", "**/*.key", "**/*.p12", "**/*.pfx",
