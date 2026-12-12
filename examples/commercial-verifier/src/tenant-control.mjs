@@ -107,6 +107,14 @@ export function createTenantControlPlane({ store, clock = () => new Date() }) {
       return store.revokeTenantApiKey({ tenantId, keyId, ...identity(account), at: clock() });
     },
 
+    async rotateApiKey(account, tenantId, keyId) {
+      const owner = identity(account);
+      const secret = randomBytes(32).toString("base64url");
+      const rotated = await store.rotateTenantApiKey({ tenantId, keyId, ...owner,
+        keyHash: tenantApiKeyHash(secret), at: clock() });
+      return rotated ? { keyId: rotated.keyId, secret } : undefined;
+    },
+
     async createTrustChallenge(account, tenantId, { purpose, publicKey }) {
       const owner = identity(account);
       if (!PURPOSES.has(purpose) || typeof publicKey !== "string" || publicKey.length > 128) {

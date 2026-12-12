@@ -227,7 +227,7 @@ CREATE TABLE IF NOT EXISTS public.besa_tenant_control_audit (
   actor_issuer text NOT NULL,
   actor_subject text NOT NULL,
   event_type text NOT NULL CONSTRAINT besa_tenant_control_audit_event_type_check CHECK (event_type IN
-    ('tenant.created', 'api_key.created', 'api_key.revoked', 'trust_anchor.enrollment_challenge_created',
+    ('tenant.created', 'api_key.created', 'api_key.revoked', 'api_key.rotated', 'trust_anchor.enrollment_challenge_created',
       'trust_anchor.enrolled', 'trust_anchor.issuer_rotated', 'trust_anchor.revoked')),
   object_id text NOT NULL,
   details jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -239,6 +239,7 @@ DO $$ BEGIN
     SELECT 1 FROM pg_constraint
     WHERE conrelid = 'public.besa_tenant_control_audit'::regclass
       AND conname = 'besa_tenant_control_audit_event_type_check'
+      AND pg_get_constraintdef(oid) LIKE '%api_key.rotated%'
       AND pg_get_constraintdef(oid) LIKE '%trust_anchor.enrollment_challenge_created%'
       AND pg_get_constraintdef(oid) LIKE '%trust_anchor.issuer_rotated%'
   ) THEN
@@ -246,7 +247,7 @@ DO $$ BEGIN
       DROP CONSTRAINT IF EXISTS besa_tenant_control_audit_event_type_check;
     ALTER TABLE public.besa_tenant_control_audit
       ADD CONSTRAINT besa_tenant_control_audit_event_type_check CHECK (event_type IN
-        ('tenant.created', 'api_key.created', 'api_key.revoked', 'trust_anchor.enrollment_challenge_created',
+        ('tenant.created', 'api_key.created', 'api_key.revoked', 'api_key.rotated', 'trust_anchor.enrollment_challenge_created',
           'trust_anchor.enrolled', 'trust_anchor.issuer_rotated', 'trust_anchor.revoked'));
   END IF;
 END $$;

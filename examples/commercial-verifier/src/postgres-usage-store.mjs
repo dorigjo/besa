@@ -178,6 +178,42 @@ export class PostgresCommercialStore {
     } finally { client.release(); }
   }
 
+  async rotateTenantApiKey({ tenantId, keyId, issuer, subject, keyHash, at = new Date() }) {
+    const replacementKeyId = randomUUID();
+    const client = await this.#pool.connect();
+    let open = false;
+    try {
+      await client.query("BEGIN"); open = true;
+      const owned = await client.query(
+        "SELECT tenant_id FROM public.besa_commercial_tenants WHERE tenant_id=$1 AND owner_issuer=$2 AND owner_subject=$3 FOR UPDATE",
+        [tenantId, issuer, subject],
+      );
+      if (owned.rows?.length !== 1) {
+        await client.query("ROLLBACK"); open = false; return undefined;
+      }
+      const revoked = await client.query(
+        "UPDATE public.besa_tenant_api_keys SET revoked_at=$3::timestamptz WHERE tenant_id=$1 AND key_id=$2 AND revoked_at IS NULL RETURNING key_id",
+        [tenantId, keyId, at.toISOString()],
+      );
+      if (revoked.rows?.length !== 1) {
+        await client.query("ROLLBACK"); open = false; return undefined;
+      }
+      await client.query(
+        "INSERT INTO public.besa_tenant_api_keys (key_id,tenant_id,key_hash,created_by_issuer,created_by_subject,created_at) VALUES ($1,$2,$3,$4,$5,$6::timestamptz)",
+        [replacementKeyId, tenantId, keyHash, issuer, subject, at.toISOString()],
+      );
+      await client.query(
+        "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at) VALUES ($1,$2,$3,$4,'api_key.rotated',$5,$6::jsonb,$7::timestamptz)",
+        [randomUUID(), tenantId, issuer, subject, replacementKeyId, JSON.stringify({ replacedKeyId: keyId }), at.toISOString()],
+      );
+      await client.query("COMMIT"); open = false;
+      return { keyId: replacementKeyId };
+    } catch (error) {
+      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
+  }
+
   async tenantForApiKeyHash(keyHash) {
     const result = await this.#pool.query(
       "SELECT t.tenant_id AS id, t.monthly_limit AS \"monthlyLimit\", t.entitlement_status AS entitlement, t.verification_config AS verification FROM public.besa_tenant_api_keys k JOIN public.besa_commercial_tenants t USING (tenant_id) WHERE k.key_hash=$1 AND k.revoked_at IS NULL",

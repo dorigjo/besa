@@ -53,8 +53,9 @@ class MemoryControlStore {
     const tenant = this.tenants.find((item) => item.id === input.tenantId &&
       item.issuer === input.issuer && item.subject === input.subject);
     if (!tenant) return undefined;
-    this.apiKeys.push(input);
-    return { keyId: `key-${this.apiKeys.length}` };
+    const keyId = `key-${this.apiKeys.length + 1}`;
+    this.apiKeys.push({ ...input, keyId });
+    return { keyId };
   }
   async revokeTenantApiKey(input) {
     const key = this.apiKeys.find((item) => item.tenantId === input.tenantId &&
@@ -62,6 +63,17 @@ class MemoryControlStore {
     if (!key) return false;
     key.revoked = true;
     return true;
+  }
+  async rotateTenantApiKey(input) {
+    const tenant = this.tenants.find((item) => item.id === input.tenantId &&
+      item.issuer === input.issuer && item.subject === input.subject);
+    const key = this.apiKeys.find((item) => item.tenantId === input.tenantId &&
+      item.keyId === input.keyId && !item.revoked);
+    if (!tenant || !key) return undefined;
+    key.revoked = true;
+    const replacement = { ...input, keyId: `key-${this.apiKeys.length + 1}` };
+    this.apiKeys.push(replacement);
+    return { keyId: replacement.keyId };
   }
   async createTrustEnrollmentChallenge(input) {
     if (!this.tenants.some((item) => item.id === input.tenantId &&
@@ -201,6 +213,23 @@ test("API-key secret is returned once and management remains tenant-owner scoped
   assert.equal(Object.hasOwn(store.apiKeys[0], "secret"), false);
   assert.equal(await control.revokeApiKey(other, tenant.id, issued.keyId), false);
   assert.equal(await control.revokeApiKey(owner, tenant.id, issued.keyId), true);
+});
+
+test("API-key rotation returns a one-time secret and delegates an owner-scoped atomic replacement", async () => {
+  const store = new MemoryControlStore();
+  const control = createTenantControlPlane({ store });
+  const tenant = await control.createTenant(owner, { name: "Pilot", policy,
+    audience: "https://receiver.example.test" });
+  const original = await control.issueApiKey(owner, tenant.id);
+  assert.ok(original);
+  assert.equal(await control.rotateApiKey(other, tenant.id, original.keyId), undefined);
+  const rotated = await control.rotateApiKey(owner, tenant.id, original.keyId);
+  assert.match(rotated.secret, /^[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(rotated.keyId, original.keyId);
+  assert.equal(store.apiKeys.find((key) => key.keyId === original.keyId).revoked, true);
+  const current = store.apiKeys.find((key) => key.keyId === rotated.keyId);
+  assert.equal(current.keyHash.length, 64);
+  assert.equal(Object.hasOwn(current, "secret"), false);
 });
 
 test("trust enrollment requires owner authorization and Ed25519 proof of possession exactly once", async () => {

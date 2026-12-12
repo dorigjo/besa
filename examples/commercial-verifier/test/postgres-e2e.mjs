@@ -61,6 +61,8 @@ try {
     "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid='public.besa_tenant_control_audit'::regclass AND conname='besa_tenant_control_audit_event_type_check'");
   assert.match(auditEventConstraint.rows[0].definition, /trust_anchor\.enrollment_challenge_created/u,
     "schema migration must expand a pre-existing control-audit event constraint");
+  assert.match(auditEventConstraint.rows[0].definition, /api_key\.rotated/u,
+    "schema migration must include the atomic API-key rotation event");
   const usageColumns = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='besa_verification_usage'");
   assert.ok(usageColumns.rows.some((row) => row.column_name === "verification_result"),
     "schema migration adds result caching to an existing usage table");
@@ -465,6 +467,32 @@ try {
   assert.equal(await store.revokeTenantApiKey({ tenantId: owned.id, keyId: apiKey.keyId,
     ...account, at }), true);
   assert.equal(await store.tenantForApiKeyHash(tenantApiKeyHash(apiSecret)), undefined);
+
+  const rotationSourceSecret = randomBytes(32).toString("base64url");
+  const rotationSource = await store.createTenantApiKey({ tenantId: owned.id, ...account,
+    keyHash: tenantApiKeyHash(rotationSourceSecret), at });
+  assert.ok(rotationSource?.keyId);
+  await assert.rejects(() => store.rotateTenantApiKey({ tenantId: owned.id, keyId: rotationSource.keyId,
+    ...account, keyHash: tenantApiKeyHash(apiSecret), at }),
+  /duplicate key value violates unique constraint/u,
+  "replacement hash collision must roll back old-key revocation");
+  assert.equal((await store.tenantForApiKeyHash(tenantApiKeyHash(rotationSourceSecret))).id, owned.id,
+    "failed replacement insertion must leave the old key active");
+  assert.equal(await store.rotateTenantApiKey({ tenantId: owned.id, keyId: rotationSource.keyId,
+    ...otherAccount, keyHash: tenantApiKeyHash(randomBytes(32).toString("base64url")), at }), undefined,
+  "a different account cannot rotate a tenant key");
+  const replacementSecret = randomBytes(32).toString("base64url");
+  const replacement = await store.rotateTenantApiKey({ tenantId: owned.id, keyId: rotationSource.keyId,
+    ...account, keyHash: tenantApiKeyHash(replacementSecret), at });
+  assert.ok(replacement?.keyId);
+  assert.equal(await store.tenantForApiKeyHash(tenantApiKeyHash(rotationSourceSecret)), undefined,
+    "successful rotation immediately revokes the replaced key");
+  assert.equal((await store.tenantForApiKeyHash(tenantApiKeyHash(replacementSecret))).id, owned.id);
+  const rotationAudit = (await pool.query(
+    "SELECT event_type,object_id,details FROM public.besa_tenant_control_audit WHERE tenant_id=$1 AND event_type='api_key.rotated' ORDER BY occurred_at DESC LIMIT 1",
+    [owned.id])).rows[0];
+  assert.equal(rotationAudit.object_id, replacement.keyId);
+  assert.deepEqual(rotationAudit.details, { replacedKeyId: rotationSource.keyId });
 
   const issuerKey = generateKeyPair();
   const issuerId = publicKeyId(issuerKey.publicKeyDer);

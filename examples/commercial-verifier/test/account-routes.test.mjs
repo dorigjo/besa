@@ -10,7 +10,8 @@ const csrfToken = "c".repeat(43);
 function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAccountToken(csrfToken),
   revokeSession = async () => true,
   issueApiKey = async () => undefined,
-  revokeApiKey = async () => false } = {}) {
+  revokeApiKey = async () => false,
+  rotateApiKey = async () => undefined } = {}) {
   const calls = [];
   const session = { issuer: "https://issuer.example.test/", subject: "verified-subject",
     authTime, csrfHash };
@@ -27,6 +28,9 @@ function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAcco
     },
     async revokeApiKey(account, tenantId, keyId) {
       calls.push({ operation: "revokeApiKey", account, tenantId, keyId }); return revokeApiKey();
+    },
+    async rotateApiKey(account, tenantId, keyId) {
+      calls.push({ operation: "rotateApiKey", account, tenantId, keyId }); return rotateApiKey();
     },
     async activateTrustAnchor(account, tenantId, purpose, keyId) {
       calls.push({ operation: "activateTrustAnchor", account, tenantId, purpose, keyId }); return true;
@@ -144,6 +148,32 @@ test("API-key issuance rejects caller-selected metadata and reports store failur
     { send: f.send, readBody: f.readBody });
   assert.equal(failed.status, 503);
   assert.deepEqual(failed.body, { reasonCode: "API_KEY_ISSUANCE_FAILED" });
+});
+
+test("atomic API-key rotation is owner-authenticated and rejects caller-selected metadata", async () => {
+  const replacement = { keyId: "key:replacement", secret: "r".repeat(43) };
+  const f = harness({ rotateApiKey: async () => replacement });
+  const rotated = f.response();
+  await f.route(f.request("/v1/tenants/tenant:owned/api-keys/key:previous/rotate", {}), rotated,
+    { send: f.send, readBody: f.readBody });
+  assert.equal(rotated.status, 201);
+  assert.deepEqual(rotated.body, replacement);
+  assert.deepEqual(f.calls, [{ operation: "rotateApiKey", account: {
+    issuer: "https://issuer.example.test/", subject: "verified-subject",
+  }, tenantId: "tenant:owned", keyId: "key:previous" }]);
+
+  const invalid = f.response();
+  await f.route(f.request("/v1/tenants/tenant:owned/api-keys/key:previous/rotate", { keyId: "chosen" }), invalid,
+    { send: f.send, readBody: f.readBody });
+  assert.equal(invalid.status, 400);
+  assert.equal(f.calls.length, 1);
+
+  const failed = harness({ rotateApiKey: async () => { throw new Error("store unavailable"); } });
+  const unavailable = failed.response();
+  await failed.route(failed.request("/v1/tenants/tenant:owned/api-keys/key:previous/rotate", {}), unavailable,
+    { send: failed.send, readBody: failed.readBody });
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(unavailable.body, { reasonCode: "API_KEY_ROTATION_FAILED" });
 });
 
 test("tenant creation forwards an optional receiver-owned classification policy", async () => {

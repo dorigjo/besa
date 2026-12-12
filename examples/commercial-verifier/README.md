@@ -234,19 +234,23 @@ Account route contract:
 | `POST /v1/tenants` | Create a workspace with policy, optional classification and regulatory profiles, and audience | Recent session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/api-keys` | Issue a one-time API secret | Recent owner session, exact `Origin`, CSRF |
 | `DELETE /v1/tenants/{id}/api-keys/{keyId}` | Revoke an API key | Recent owner session, exact `Origin`, CSRF |
+| `POST /v1/tenants/{id}/api-keys/{keyId}/rotate` | Atomically revoke one key and issue its one-time replacement | Recent owner session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/trust-challenges` | Create a short-lived issuer-key challenge | Recent owner session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/trust-challenges/{challengeId}/confirm` | Activate a key after signed proof of possession | Recent owner session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/trust-anchors/regulatory/{keyId}/activate` | Atomically activate an enrolled regulatory issuer key and retire the previous one | Recent owner session, exact `Origin`, CSRF |
 | `DELETE /v1/tenants/{id}/trust-anchors/{purpose}/{keyId}` | Revoke an enrolled trust anchor | Recent owner session, exact `Origin`, CSRF |
 | `GET /v1/tenants/{id}/audit` | Read workspace control events | Owner session |
 
-Rotate a tenant API key without an avoidable outage by issuing a replacement,
-installing and verifying the new secret in the client, then revoking the old
-key. The replacement secret is returned only by the issuance response; only
-its hash is stored. Both keys may be active during this brief migration window,
-and the tenant limit is five active keys. Revoke a suspected-compromised key
-immediately rather than preserving overlap. Key creation and revocation are
-separate audited transactions, not one atomic operation.
+For planned zero-downtime rotation, issue a replacement, install and verify it
+in clients, then revoke the old key; both may be active during that migration
+window. For an immediate cutover, `POST .../api-keys/{keyId}/rotate` revokes the
+old key and creates its replacement in one PostgreSQL transaction, with one
+append-only audit event. The replacement secret is returned once and only its
+hash is persisted. The old secret stops authenticating as soon as the
+transaction commits, so switch clients as part of the same controlled cutover.
+A lost response may leave the committed replacement secret unavailable; the
+authenticated owner can issue another key. Revoke a suspected-compromised key
+immediately if no replacement is needed. The tenant limit is five active keys.
 
 Audit `eventType` distinguishes `trust_anchor.enrollment_challenge_created` from
 `trust_anchor.enrolled`: creating a challenge is not enrollment. The latter is

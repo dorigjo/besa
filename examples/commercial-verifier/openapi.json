@@ -124,6 +124,18 @@
         "responses": { "200": { "description": "Key revoked." }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
       }
     },
+    "/v1/tenants/{tenantId}/api-keys/{keyId}/rotate": {
+      "post": {
+        "operationId": "rotateTenantApiKey",
+        "tags": ["Tenants"],
+        "summary": "Atomically rotate a tenant API key",
+        "description": "Revokes the active key and creates its replacement in one audited PostgreSQL transaction. The new secret is returned once and only its SHA-256 digest is persisted. A lost response may require the owner to issue another key.",
+        "security": [{ "accountSession": [], "csrfToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantId" }, { "name": "keyId", "in": "path", "required": true, "schema": { "type": "string" } }, { "$ref": "#/components/parameters/ExactOrigin" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "maxProperties": 0, "additionalProperties": false } } } },
+        "responses": { "201": { "description": "The old key is revoked and one-time replacement secret returned." }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
+      }
+    },
     "/v1/tenants/{tenantId}/trust-challenges": {
       "post": {
         "operationId": "createTrustEnrollmentChallenge",
