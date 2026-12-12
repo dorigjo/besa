@@ -190,10 +190,22 @@ assert.ok(steps.some((step) => step.uses?.startsWith("actions/upload-artifact@")
 const notificationStep = steps.find((step) => step.name?.includes("Notify repository owner once per distinct failure"));
 assert.ok(notificationStep, "scan failures must notify the repository owner");
 const notificationScript = notificationStep.with.script;
+assert.equal(notificationStep.env.UPLOAD_OUTCOME, "${{ steps.upload.outcome }}",
+  "failure notifications must use the actual artifact upload outcome");
 assert.match(notificationScript, /assignees:\s*\['dorigjo'\]/u,
   "a newly opened failure alert must be assigned to the repository owner");
-assert.match(notificationScript, /container-scan-fingerprint:\$\{summary\.fingerprint\}/u,
-  "failure alerts must carry the stable failure fingerprint");
+assert.match(notificationScript, /container-scan-fingerprint:\$\{fingerprint\}/u,
+  "failure alerts must carry the fingerprint including workflow-step failures");
+assert.match(notificationScript, /workflowFailures[\s\S]*workflowOutcomes\.upload/u,
+  "alerts must include failing workflow steps and distinguish missing artifacts");
+assert.match(notificationScript,
+  /createHash\('sha256'\)\.update\(JSON\.stringify\(\{\s*scan: summary\.fingerprint[\s\S]*workflowFailures/u,
+  "alert fingerprints must distinguish identical scan results with different workflow failures");
+assert.match(notificationScript,
+  /workflowOutcomes\.upload === 'success' \? ' \(artifact uploaded; inspect contents\)' : ' \(reports may not be retained\)'/u,
+  "notifications must not claim report retention when the artifact upload failed");
+assert.doesNotMatch(notificationScript, /Review the retained run artifacts/u,
+  "notifications must not claim artifacts are retained unconditionally");
 assert.match(notificationScript,
   /existing\.body\?\.includes\(marker\)\s*\|\|\s*comments\.some\(\(comment\) => comment\.body\?\.includes\(marker\)\)/u,
   "an existing issue or comment with the same fingerprint must suppress duplicate alerts");
@@ -202,6 +214,7 @@ assert.match(notificationScript, /no duplicate notification sent/u,
 assert.match(notificationScript,
   /createComment\([\s\S]*new container scan failure signature was observed[\s\S]*issues\.update\([\s\S]*body/u,
   "a distinct failure should be added to the existing alert and refresh its current body");
+
 const recoveryStep = steps.find((step) => step.name?.includes("Close resolved surveillance alert"));
 assert.ok(recoveryStep, "a passing scan must resolve an existing owner alert");
 assert.match(recoveryStep.if, /steps\.summary\.outputs\.passed == 'true'/u);

@@ -212,8 +212,13 @@ jobs:
       - name: Notify repository owner once per distinct failure
         if: always() && (steps.checkout.outcome == 'failure' || steps.summary.outcome == 'failure' || steps.upload.outcome == 'failure' || steps.summary.outputs.failed == 'true')
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+          SUMMARY_OUTCOME: ${{ steps.summary.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
         with:
           script: |
+            const { createHash } = require('node:crypto');
             const fs = require('node:fs');
             let summary;
             try {
@@ -227,16 +232,30 @@ jobs:
                 currentImage: 'default-branch build unavailable',
               };
             }
+            const workflowOutcomes = {
+              checkout: process.env.CHECKOUT_OUTCOME || 'missing',
+              summary: process.env.SUMMARY_OUTCOME || 'missing',
+              upload: process.env.UPLOAD_OUTCOME || 'missing',
+            };
+            const workflowFailures = Object.entries(workflowOutcomes)
+              .filter(([, outcome]) => outcome !== 'success')
+              .map(([step, outcome]) => `${step} step result: ${outcome}`);
+            const fingerprint = createHash('sha256').update(JSON.stringify({
+              scan: summary.fingerprint ?? 'workflow-summary-failure',
+              workflowFailures,
+            })).digest('hex');
             const title = 'Container security surveillance failure';
-            const marker = `<!-- container-scan-fingerprint:${summary.fingerprint} -->`;
+            const marker = `<!-- container-scan-fingerprint:${fingerprint} -->`;
             const body = [
-              '@dorigjo: the scheduled container security gate failed. Review the retained run artifacts before taking action.',
+              '@dorigjo: the container security surveillance workflow failed. Review this run and its artifact status before taking action.',
               '',
               marker,
               `Workflow run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
               `Current image: ${summary.currentImage ?? 'unavailable'}`,
               `Published digest image: ${summary.publishedImage ?? 'not available'}`,
               `Finding count: ${(summary.vulnerabilities ?? []).length}`,
+              `Artifact upload step: ${workflowOutcomes.upload}${workflowOutcomes.upload === 'success' ? ' (artifact uploaded; inspect contents)' : ' (reports may not be retained)'}`,
+              ...workflowFailures.map((failure) => `Workflow failure: ${failure}`),
               ...(summary.failures ?? []).map((failure) => `- ${failure}`),
             ].join('\n');
             const issues = await github.paginate(github.rest.issues.listForRepo, {
