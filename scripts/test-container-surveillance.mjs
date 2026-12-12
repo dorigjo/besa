@@ -176,12 +176,20 @@ assert.ok(!workflowText.includes("steps.checkout.outputs.commit"),
 const trivySteps = steps.filter((step) => step.uses?.startsWith("aquasecurity/trivy-action@"));
 assert.equal(trivySteps.length, 4, "both images need an SBOM and vulnerability report");
 assert.ok(trivySteps.every((step) => step.uses === "aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8"));
-assert.ok(trivySteps.every((step) => step.env.TRIVY_CACHE_DIR.includes("${{ runner.temp }}")),
-  "each scan must use a fresh per-run database cache");
+const trivySetup = steps.filter((step) => step.uses?.startsWith("aquasecurity/setup-trivy@"));
+assert.equal(trivySetup.length, 1, "install the pinned Trivy binary only once per workflow run");
+assert.equal(trivySetup[0].uses, "aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514");
+assert.equal(trivySetup[0].with.version, "v0.70.0", "the scanner binary version must be explicit");
+assert.ok(trivySteps.every((step) => step.with["skip-setup-trivy"] === "true"),
+  "all scans must reuse the one pinned scanner installation");
+assert.ok(trivySteps.every((step) => step.with.cache === "false"),
+  "scans must not restore a persisted vulnerability database cache");
+assert.ok(trivySteps.every((step) => step.with["cache-dir"] === "${{ runner.temp }}/trivy-db-${{ github.run_id }}"),
+  "all scans in one run must share an isolated database path that cannot be reused by later runs");
 assert.equal(workflow.jobs.scan.env.TRIVY_SKIP_DB_UPDATE, "false",
-  "the vulnerability database must be refreshed before the scan");
+  "the vulnerability database must not be allowed to skip its update");
 assert.equal(workflow.jobs.scan.env.TRIVY_SKIP_JAVA_DB_UPDATE, "false",
-  "the Java vulnerability database must be refreshed before the scan");
+  "the Java vulnerability database must not be allowed to skip its update");
 assert.ok(trivySteps.every((step) => step.with.severity === "CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN"));
 assert.ok(trivySteps.every((step) => step.with["ignore-unfixed"] === false));
 assert.equal(trivySteps.filter((step) => step.with.format === "json").length, 2);

@@ -103,16 +103,23 @@ jobs:
           CURRENT_IMAGE: besa:surveillance-${{ steps.source.outputs.commit }}
         run: docker build --pull --tag "$CURRENT_IMAGE" .
 
+      - name: Install pinned Trivy binary
+        if: always() && steps.checkout.outcome == 'success'
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+        with:
+          version: v0.70.0
+          cache: 'true'
+
+      # Cache the scanner binary, not its database. The first scan refreshes the DB into this run-only path.
       - name: Scan published image and generate SBOM
         id: published_sbom
         if: always() && steps.resolve_published.outputs.available == 'true'
         continue-on-error: true
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
-        env:
-          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache-${{ github.run_id }}
-          TRIVY_USERNAME: ${{ github.actor }}
-          TRIVY_PASSWORD: ${{ github.token }}
         with:
+          cache: 'false'
+          cache-dir: ${{ runner.temp }}/trivy-db-${{ github.run_id }}
+          skip-setup-trivy: 'true'
           image-ref: ${{ steps.resolve_published.outputs.image }}
           format: cyclonedx
           output: published-image.sbom.cdx.json
@@ -121,17 +128,19 @@ jobs:
           severity: CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN
           ignore-unfixed: false
           exit-code: '0'
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ github.token }}
 
       - name: Scan published image for vulnerabilities
         id: published_scan
         if: always() && steps.resolve_published.outputs.available == 'true'
         continue-on-error: true
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
-        env:
-          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache-${{ github.run_id }}
-          TRIVY_USERNAME: ${{ github.actor }}
-          TRIVY_PASSWORD: ${{ github.token }}
         with:
+          cache: 'false'
+          cache-dir: ${{ runner.temp }}/trivy-db-${{ github.run_id }}
+          skip-setup-trivy: 'true'
           image-ref: ${{ steps.resolve_published.outputs.image }}
           format: json
           output: published-image.trivy.json
@@ -140,15 +149,19 @@ jobs:
           severity: CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN
           ignore-unfixed: false
           exit-code: '1'
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ github.token }}
 
       - name: Scan current default-branch image and generate SBOM
         id: current_sbom
         if: always() && steps.build_current.outcome == 'success'
         continue-on-error: true
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
-        env:
-          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache-${{ github.run_id }}
         with:
+          cache: 'false'
+          cache-dir: ${{ runner.temp }}/trivy-db-${{ github.run_id }}
+          skip-setup-trivy: 'true'
           image-ref: besa:surveillance-${{ steps.source.outputs.commit }}
           format: cyclonedx
           output: current-image.sbom.cdx.json
@@ -163,9 +176,10 @@ jobs:
         if: always() && steps.build_current.outcome == 'success'
         continue-on-error: true
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
-        env:
-          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache-${{ github.run_id }}
         with:
+          cache: 'false'
+          cache-dir: ${{ runner.temp }}/trivy-db-${{ github.run_id }}
+          skip-setup-trivy: 'true'
           image-ref: besa:surveillance-${{ steps.source.outputs.commit }}
           format: json
           output: current-image.trivy.json
