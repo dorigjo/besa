@@ -1,5 +1,14 @@
 # Commercial Verifier Reference
 
+## Machine-readable API contract
+
+[`openapi.json`](./openapi.json) describes the current self-hosted reference
+routes, including account and trust enrollment, tenant-scoped historical
+verification, and optional Stripe test-mode billing. Its contract is tested
+by `npm test --prefix examples/commercial-verifier`. It is not a promise of a
+managed service, production SLA, legal compliance, current execution authority,
+or external-effect verification.
+
 ## Official Payload Schema Scope
 
 For `EU_EMIR`, a receiver can pin Article 9 and Article 7b independently under
