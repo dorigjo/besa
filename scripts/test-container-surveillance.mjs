@@ -87,6 +87,12 @@ assert.throws(() => resolveLatestPublishedDigest([{ name: oldDigest, created_at:
   metadata: { container: { tags: ["1.6.0"] } } }]), /invalid container version record/);
 
 const workflowPath = fileURLToPath(new URL("../.github/workflows/container-security-surveillance.yml", import.meta.url));
+const dockerIgnore = readFileSync(fileURLToPath(new URL("../.dockerignore", import.meta.url)), "utf8")
+  .split(/\r?\n/).filter(Boolean);
+for (const sensitivePattern of [".env", ".env.*", ".npmrc", "**/*.pem", "**/*.key", "**/*.p12", "**/*.pfx",
+  "**/*.crt", "**/*.cer", "**/*.jks", "**/*.keystore"]) {
+  assert.ok(dockerIgnore.includes(sensitivePattern), `Docker build context must exclude ${sensitivePattern}`);
+}
 const workflowText = readFileSync(workflowPath, "utf8");
 const workflow = parse(workflowText);
 assert.equal(workflow.on.schedule[0].cron, "17 4 * * *", "daily schedule must include all weekdays and weekends");
