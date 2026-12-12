@@ -25,12 +25,15 @@
         "PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: node scripts/test-container-surveillance.mjs passed locally; exact-head CI, CodeQL, Manifest Gate, n8n validation, and container smoke passed",
         "PR #101 head 981f1ce7f265775c85d936b63e65ca8cba8845b1: Node 24 surveillance contract, Node 20/22/24 CI, CodeQL, Manifest Gate, n8n matrix, commercial verifier, and container smoke passed; Pages deployment was skipped",
         "PR #101 exact head e7abf7e1105b40c689dc171259b69d2801fd6dc1: node scripts/test-container-surveillance.mjs passed; CI runs 48945467513 and 48945471900, CodeQL run 150540557108, Manifest Gate run 48945471901, container build run 48945471950, and n8n package validation run 48945472077 passed; Pages deployment was skipped",
+        "2026-12-12 PR #101 head c64ff43bc1fdafd564aa8b8699dae89b79bebb5b: approval quorum partial-consumption admission regression passed locally and in exact-head CI; full npm test passed (454 main plus 10 supplementary), conformance passed (58 Node, 23 Python with 1 optional skip, 5 DORA), CodeQL, Manifest Gate, n8n CI passed, and Pages deployment was skipped",
+        "2026-12-12 PR #101 head 8a2f51b244f404b4644143de4075c02f99821daa: corrected Trivy DB cache semantics after inspecting pinned action metadata; one pinned Trivy binary is installed, action DB cache is disabled, and four scans share a run-only DB directory; node scripts/test-container-surveillance.mjs and git diff --check passed locally; exact-head CI run 48952376942, CodeQL 48952376953, Manifest Gate 48952376941, and n8n CI 48952376930 passed; Pages build 48952376922 passed with deploy skipped",
         "2026-12-12: latest local checks confirmed workflow contract, digest resolution, fail-closed summary parsing, and duplicate-alert behavior; repository variable BESA_GHCR_CONTAINER_EXPECTED=false and GHCR returned package-not-found, so only published-image scanning is currently inapplicable"
       ],
       "limitations": [
         "The daily/manual workflow is guarded to the default branch and becomes active only after PR #101 is merged; PR #101 remains Draft",
         "No scheduled default-branch scan has run for this candidate yet",
-        "GitHub Packages currently returns Package not found for ghcr.io/dorigjo/besa, so there is no published container digest to scan; current-default-branch scanning remains independent"
+        "GitHub Packages currently returns Package not found for ghcr.io/dorigjo/besa, so there is no published container digest to scan; current-default-branch scanning remains independent",
+        "Exact scheduled/manual scanning and owner issue notification have not been exercised on the default branch; only the contract test and exact-head PR CI have been run"
       ]
     },
     {
