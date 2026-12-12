@@ -23,7 +23,18 @@ not claim that exact-argument allow/deny is unique to Besa. Its distinct
 contract is a signed admission bound to the action and trusted authority,
 policy, and executor context, which can be verified offline using pinned trust
 material. This evidence does not prove that an external side effect occurred.
-See the upstream [agentgateway MCP authorization documentation](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/mcp-authz/).
+AWS Bedrock AgentCore Policy is another strong substitute: AWS documents
+per-call Cedar evaluation over caller claims, tool, gateway resource, and actual
+arguments, with session context available for temporal policies. The current
+MCP authorization specification defines optional HTTP transport
+authorization, not a portable signed execution-evidence contract. Neither
+statement means those platforms cannot add or retain their own evidence, and
+this repository has not run an independent AgentCore comparison. The only
+demonstrated distinction here is local cross-language offline verification;
+external receiver acceptance and commercial value remain unvalidated. See the
+upstream [agentgateway MCP authorization documentation](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/mcp-authz/),
+[MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization),
+and [AgentCore authorization flow](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-authorization-flow.html).
 
 ## Local enforcement
 

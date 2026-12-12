@@ -76,7 +76,7 @@ authorization can inspect `mcp.tool.arguments`. See the [MCP authorization
 documentation](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/mcp-authz/)
 and [agentgateway v1.7.0 release](https://github.com/agentgateway/agentgateway/releases/tag/v1.7.0).
 
-## Native-control substitution check (2026-12-11)
+## Native-control substitution check (sources checked 2026-12-12)
 
 The v1.7.x documentation confirms that the MCP-specific `mcpAuthorization`
 hook cannot read tool arguments, but route-level HTTP `authorization` policies
@@ -109,6 +109,26 @@ compared in this repository's executable E2E. See the [AgentCore authorization
 flow](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-authorization-flow.html),
 [AgentCore policy concepts](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-core-concepts.html),
 and [Greenlight overview](https://docs.aws.amazon.com/greenlight/latest/userguide/what-is-greenlight.html).
+
+The current [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
+defines optional authorization for MCP implementations and a transport-level
+OAuth flow for HTTP. It does not define a portable signed, exact-action
+admission receipt or execution-evidence format. That is a statement about the
+specification's scope, not a claim that MCP implementations cannot add such
+artifacts. Agentgateway's current [MCP authorization documentation](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/mcp-authz/)
+and the pinned v1.7.0 E2E configuration also show that native authorization
+can inspect tool arguments through the appropriate request-phase controls.
+
+These are material substitutes for BESA's local allow/deny function. The
+remaining hypothesis is narrower: a receiver may value a common artifact that
+binds the decision to exact action, authority and executor context and can be
+verified offline by another implementation. This repository demonstrates
+cross-language verification locally; it does not demonstrate that an
+independent organization accepts that artifact, prefers it to native logs, or
+will pay for it. If native policy plus its audit evidence meets the receiver's
+requirements at lower cost, that is the simpler choice. AgentCore and
+Greenlight are documented capabilities, not an executable head-to-head
+comparison in this repository.
 
 The demonstrated BESA addition is a separately verifiable signed action and
 execution-evidence format, checked by different TypeScript and Python/OpenSSL
