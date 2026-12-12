@@ -477,6 +477,12 @@ test("ICS2 IE3N12 applies the explicitly pinned v3.20 dictionary cardinalities a
   assert.equal(validateIcs2Ie3n12V320Fields(normalizedInvalidDate).reasonCode, "ICS2_RESPONSE_V3_20_FIELD_INVALID");
   assert.equal(validateIcs2Ie3n12V320Fields(makeRoot([risk([info([status("BAD")])])])).reasonCode,
     "ICS2_RESPONSE_CODELIST_INVALID");
+  for (const code of ["ASC", "RFI", "RFS", "AMD", "ONG", "DNL"]) {
+    assert.equal(validateIcs2Ie3n12V320Fields(makeRoot([risk([info([status(code)])])])).valid, true,
+      `the pinned BMF CL768 v3.20 code ${code} must be accepted`);
+  }
+  assert.equal(validateIcs2Ie3n12V320Fields(makeRoot([risk([info([status("ZZZ")])])])).reasonCode,
+    "ICS2_RESPONSE_CODELIST_INVALID");
   const validReferral = makeRoot([risk([info([status("RFI", "R".repeat(17))])])]);
   assert.equal(validateIcs2Ie3n12V320Fields(validReferral).valid, true);
   const longReferral = makeRoot([risk([info([status("RFI", "R".repeat(18))])])]);
