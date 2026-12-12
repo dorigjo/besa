@@ -3305,17 +3305,6 @@
         "authoritySandbox": "NOT_TESTED",
         "productionInteroperability": "NOT_TESTED"
       },
-      "implementationEvidence": {
-        "profileContract": "src/ffice-flightplan.ts",
-        "officialSchemaValidator": "conformance/ffice_official_xsd.py",
-        "independentEnvelopeVerifier": "conformance/verify_ffice_filed_plan.py",
-        "adversarialTests": ["conformance/test_ffice_filed_plan.py", "conformance/test_fixm_official_xsd.py"],
-        "provisioning": "scripts/provision-fixm-ffice-schemas.ps1",
-        "schemaTreeSha256": "cf2023e52f872fb56bab71fd2fa631f9bf5b06a0b81b1d0cd93cded318557e21",
-        "officialSchemaAcceptance": "LOCAL_STRUCTURAL_VALIDATION_ONLY",
-        "authoritySandbox": "NOT_TESTED",
-        "productionInteroperability": "NOT_TESTED"
-      },
       "syntheticProfile": {
         "profileId": "urn:example.org:besa:operation/op-153",
         "profileVersion": "1.0.0",
