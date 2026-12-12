@@ -93,7 +93,12 @@ console.log(`STRICT OFFICIAL-SCHEMA GATE PASS: ${passed}/${tests}; 0 failed, 0 c
 console.log("Running the independent Python XSD verifier against the same source-pinned local schemas.");
 const pythonXsd = spawnSync(arellePython, ["-B", "-m", "unittest", "conformance.test_official_xsd",
   "conformance.test_fixm_official_xsd", "conformance.test_eudravigilance_official_xsd"], {
-  cwd: root, env, encoding: "utf8", timeout: 120_000, maxBuffer: 2 * 1024 * 1024,
+  cwd: root,
+  env: {
+    ...env,
+    PYTHONPATH: [join(root, "conformance"), env.PYTHONPATH].filter(Boolean).join(process.platform === "win32" ? ";" : ":"),
+  },
+  encoding: "utf8", timeout: 120_000, maxBuffer: 2 * 1024 * 1024,
 });
 if (pythonXsd.stdout) process.stdout.write(pythonXsd.stdout);
 if (pythonXsd.stderr) process.stderr.write(pythonXsd.stderr);
