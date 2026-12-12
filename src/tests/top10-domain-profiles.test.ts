@@ -22,10 +22,11 @@ test("CHED binds a Part I notification to its operator, consignment, BCP and act
   const definition = createChedPreNotificationProfileDefinitionV2("urn:example.test:ched", "issuer:operator", "issuer:documents");
   assert.deepEqual(definition.requiredEvidenceKinds.map((x) => x.kind), ["ched-submission-authority", "ched-consignment-document"]);
   const profile = createOperationProfileV2(definition, "publisher:test", issuerKey, ISSUED, EXPIRES);
-  const notificationPayload = { synthetic: true, commodities: [{ code: "010121", quantity: 1 }] };
+  const plannedArrivalAt = "2026-12-13T10:00:00.000Z";
+  const notificationPayload = { synthetic: true, commodities: [{ code: "010121", quantity: 1 }], plannedArrivalAt };
   const payload = { version: 1 as const, part: "I" as const, chedType: "CHED-P" as const,
     operatorReference: "operator:test", notificationReference: "notification:1", consignmentReference: "CN-1",
-    bcpReference: "bcp:DE123", notificationPayload, notificationDigest: digest(notificationPayload) };
+    bcpReference: "bcp:DE123", plannedArrivalAt, notificationPayload, notificationDigest: digest(notificationPayload) };
   const pin = { profile, tenantId: "tenant:test", entityReference: payload.operatorReference,
     destination: "receiver:traces", jurisdiction: "EU" };
   const intent = createOperationProfileIntentV2(pin, payload, [
@@ -35,15 +36,18 @@ test("CHED binds a Part I notification to its operator, consignment, BCP and act
   ], {
     operatorReference: payload.operatorReference, notificationReference: payload.notificationReference,
     consignmentReference: payload.consignmentReference, bcpReference: payload.bcpReference, chedType: payload.chedType,
+    plannedArrivalAt: payload.plannedArrivalAt,
   });
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
-    input("ched.notification", "submit", "consignment:CN-1")), true);
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), true);
   assert.equal(validateChedPreNotificationV2(profile, { ...payload, part: "II" }, intent,
-    input("ched.notification", "submit", "consignment:CN-1")), false);
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false);
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
-    input("ched.notification", "submit", "consignment:other")), false);
+    input("ched.notification", "submit", "consignment:other"), new Date("2026-12-12T10:00:00.000Z")), false);
   assert.equal(validateChedPreNotificationV2(profile, { ...payload, notificationPayload: { synthetic: false } }, intent,
-    input("ched.notification", "submit", "consignment:CN-1")), false);
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false);
+  assert.equal(validateChedPreNotificationV2(profile, payload, intent,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date(plannedArrivalAt)), false);
 });
 
 test("EPREL binds a supplier model operation to its exact payload and documentation digest", () => {

@@ -28,7 +28,7 @@ export function createChedPreNotificationProfileDefinitionV2(
   if (!exact(ID, operatorAuthorityIssuerId) || !exact(ID, consignmentEvidenceIssuerId) ||
       operatorAuthorityIssuerId === consignmentEvidenceIssuerId) throw new TypeError("CHED evidence issuer IDs are invalid");
   return profileDefinition(profileId, "ched.notification.submit",
-    ["operatorReference", "notificationReference", "consignmentReference", "bcpReference", "chedType"], [
+    ["operatorReference", "notificationReference", "consignmentReference", "bcpReference", "chedType", "plannedArrivalAt"], [
       { kind: "ched-submission-authority", trustedIssuerIds: [operatorAuthorityIssuerId] },
       { kind: "ched-consignment-document", trustedIssuerIds: [consignmentEvidenceIssuerId] },
     ]);
@@ -42,21 +42,29 @@ export interface ChedPreNotificationPayloadV2 {
   notificationReference: string;
   consignmentReference: string;
   bcpReference: string;
+  plannedArrivalAt: string;
   notificationPayload: unknown;
   notificationDigest: string;
 }
 
 export function validateChedPreNotificationV2(profile: SignedOperationProfileV2, payload: unknown,
-  intent: OperationProfileIntentV2, input: PreExecutionAdmissionInput): boolean {
+  intent: OperationProfileIntentV2, input: PreExecutionAdmissionInput, now = new Date()): boolean {
   if (profile.actionType !== "ched.notification.submit" || !payload || typeof payload !== "object" || Array.isArray(payload)) return false;
   const body = payload as Record<string, unknown>;
-  const keys = "bcpReference,chedType,consignmentReference,notificationDigest,notificationPayload,notificationReference,operatorReference,part,version";
+  const keys = "bcpReference,chedType,consignmentReference,notificationDigest,notificationPayload,notificationReference,operatorReference,part,plannedArrivalAt,version";
   let payloadDigestMatches = false;
   try { payloadDigestMatches = hashRequest(body.notificationPayload) === body.notificationDigest; } catch { /* malformed payload */ }
+  const nowMs = now instanceof Date ? now.getTime() : Number.NaN;
+  const arrivalAt = typeof body.plannedArrivalAt === "string" && exact(ISO_UTC, body.plannedArrivalAt)
+    ? Date.parse(body.plannedArrivalAt) : Number.NaN;
+  const payloadArrival = body.notificationPayload && typeof body.notificationPayload === "object" && !Array.isArray(body.notificationPayload)
+    ? (body.notificationPayload as Record<string, unknown>).plannedArrivalAt : undefined;
   return Object.keys(body).sort().join(",") === keys && body.version === 1 && body.part === "I" &&
     ["CHED-A", "CHED-P", "CHED-PP", "CHED-D"].includes(body.chedType as string) &&
     exact(ID, body.operatorReference) && exact(ID, body.notificationReference) &&
     exact(ID, body.consignmentReference) && exact(ID, body.bcpReference) && exact(SHA256, body.notificationDigest) && payloadDigestMatches &&
+    Number.isFinite(nowMs) && Number.isFinite(arrivalAt) && new Date(arrivalAt).toISOString() === body.plannedArrivalAt &&
+    payloadArrival === body.plannedArrivalAt && nowMs < arrivalAt &&
     intent.evidence.some((item) => item.kind === "ched-consignment-document" &&
       item.reference === body.consignmentReference && item.digest === body.notificationDigest) &&
     intent.entityReference === body.operatorReference && intent.jurisdiction === "EU" &&
@@ -64,6 +72,7 @@ export function validateChedPreNotificationV2(profile: SignedOperationProfileV2,
     intent.attributes.notificationReference === body.notificationReference &&
     intent.attributes.consignmentReference === body.consignmentReference &&
     intent.attributes.bcpReference === body.bcpReference && intent.attributes.chedType === body.chedType &&
+    intent.attributes.plannedArrivalAt === body.plannedArrivalAt &&
     input.request.action.tool === "ched.notification" && input.request.action.operation === "submit" &&
     input.request.action.resource === `consignment:${body.consignmentReference}`;
 }
@@ -168,7 +177,9 @@ function withDomainAdmission<TResult>(runtime: PreExecutionRuntimeConfig, receiv
 
 export function withChedPreNotificationAdmissionV2<TResult>(runtime: PreExecutionRuntimeConfig,
   receiver: OperationProfileReceiverConfigV2, execute: (input: PreExecutionAdmissionInput) => TResult | Promise<TResult>) {
-  return withDomainAdmission(runtime, receiver, "ched.notification.submit", validateChedPreNotificationV2, execute);
+  return withDomainAdmission(runtime, receiver, "ched.notification.submit",
+    (profile, payload, intent, input) => validateChedPreNotificationV2(profile, payload, intent, input,
+      runtime.clock?.() ?? new Date()), execute);
 }
 
 export function withEprelModelPublicationAdmissionV2<TResult>(runtime: PreExecutionRuntimeConfig,

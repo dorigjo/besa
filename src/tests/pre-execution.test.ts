@@ -2798,22 +2798,25 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
     validate: NonNullable<OperationProfileReceiverConfigV2["validateOperation"]>;
   }> = [];
 
-  const chedNotification = { synthetic: true, commodities: [{ code: "010121", quantity: 1 }] };
+  const chedPlannedArrivalAt = "2026-10-04T10:00:00.000Z";
+  const chedNotification = { synthetic: true, commodities: [{ code: "010121", quantity: 1 }],
+    plannedArrivalAt: chedPlannedArrivalAt };
   const chedDigest = hashRequest(chedNotification);
   cases.push({ id: "ched", tool: "ched.notification", operation: "submit", resource: "consignment:CN-1",
     entity: "operator:test", definition: (id) => createChedPreNotificationProfileDefinitionV2(id, "issuer:operator", "issuer:documents"),
     payload: { version: 1, part: "I", chedType: "CHED-P", operatorReference: "operator:test",
       notificationReference: "notice:1", consignmentReference: "CN-1", bcpReference: "bcp:DE123",
-      notificationPayload: chedNotification, notificationDigest: chedDigest },
+      plannedArrivalAt: chedPlannedArrivalAt, notificationPayload: chedNotification, notificationDigest: chedDigest },
     invalidPayload: { version: 1, part: "II", chedType: "CHED-P", operatorReference: "operator:test",
       notificationReference: "notice:1", consignmentReference: "CN-1", bcpReference: "bcp:DE123",
-      notificationPayload: chedNotification, notificationDigest: chedDigest },
+      plannedArrivalAt: chedPlannedArrivalAt, notificationPayload: chedNotification, notificationDigest: chedDigest },
     evidence: [
       { kind: "ched-submission-authority", issuerId: "issuer:operator", reference: "authority:1", digest: "e".repeat(64) },
       { kind: "ched-consignment-document", issuerId: "issuer:documents", reference: "CN-1", digest: chedDigest },
     ],
     attributes: { operatorReference: "operator:test", notificationReference: "notice:1", consignmentReference: "CN-1",
-      bcpReference: "bcp:DE123", chedType: "CHED-P" }, validate: validateChedPreNotificationV2 });
+      bcpReference: "bcp:DE123", chedType: "CHED-P", plannedArrivalAt: chedPlannedArrivalAt },
+    validate: validateChedPreNotificationV2 });
 
   const modelPayload = { synthetic: true, energyClass: "A" };
   const modelDigest = hashRequest(modelPayload);
@@ -2879,7 +2882,8 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       const execute = candidate.id === "ched" ? withChedPreNotificationAdmissionV2(f.runtime, receiver, handler)
         : candidate.id === "eprel" ? withEprelModelPublicationAdmissionV2(f.runtime, receiver, handler)
           : withDiwassReceiptConfirmationAdmissionV2(f.runtime, receiver, handler);
-      return { execute, input: f.input, calls: () => handlerCalls };
+      return { execute, input: f.input, calls: () => handlerCalls,
+        setClock: (date: Date) => { f.runtime.clock = () => date; } };
     };
     const valid = make(candidate.payload);
     assert.equal((await valid.execute(valid.input)).result, candidate.id, `${candidate.id}: valid submission`);
@@ -2889,5 +2893,11 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_DOMAIN_VALIDATION_REJECTED",
     `${candidate.id}: invalid domain payload must be rejected`);
     assert.equal(invalid.calls(), 0, `${candidate.id}: rejected submission must not invoke handler`);
+    if (candidate.id === "ched") {
+      const late = make(candidate.payload);
+      late.setClock(new Date(chedPlannedArrivalAt));
+      await assert.rejects(late.execute(late.input), "CHED submission at the planned-arrival boundary must be rejected");
+      assert.equal(late.calls(), 0, "late CHED submission must not invoke protected handler");
+    }
   }
 });
