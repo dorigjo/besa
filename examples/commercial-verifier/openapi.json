@@ -172,11 +172,11 @@
         "operationId": "createSandboxCheckout",
         "tags": ["Billing"],
         "summary": "Create checkout for a server-configured plan",
-        "description": "Only configured price aliases are accepted. Billing requires Stripe test-mode settings; live-mode credentials are rejected.",
+        "description": "Only configured price aliases are accepted. Billing requires Stripe test-mode settings; live-mode credentials are rejected. PostgreSQL permits one pending checkout per tenant. Stripe sessions expire after 22 hours, but only a signature-verified matching checkout.session.expired event releases the reservation; completed-session webhooks must match the tenant, attempt key, and session before changing entitlements. The same idempotency key safely retries the pinned provider request and terminal attempts require a new key for intentional renewal.",
         "security": [{ "tenantApiKey": [] }],
         "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["plan"], "properties": { "plan": { "type": "string", "enum": ["production", "business", "infrastructure"] } }, "additionalProperties": false } } } },
-        "responses": { "200": { "description": "Sandbox Checkout URL." }, "400": { "$ref": "#/components/responses/ClientError" }, "401": { "$ref": "#/components/responses/Unauthorized" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
+        "responses": { "200": { "description": "Sandbox Checkout URL." }, "400": { "$ref": "#/components/responses/ClientError" }, "401": { "$ref": "#/components/responses/Unauthorized" }, "409": { "description": "A checkout is already pending, an expired provider session is not confirmed, the idempotency key belongs to a terminal attempt, or a subscription already exists." }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
       }
     },
     "/v1/billing/portal": {

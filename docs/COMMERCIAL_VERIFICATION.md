@@ -19,7 +19,17 @@ monthly limit using a transactional per-tenant/month counter, deduplicate a
 tenant-scoped idempotency key, and reject a changed request digest under the
 same key. The schema backfills monthly counters from the existing usage ledger
 and leaves that ledger as the idempotency/audit record. Stripe sandbox Checkout
-and customer portal sessions use server-side Price IDs and test-mode credentials. Signed webhook
+and customer portal sessions use server-side Price IDs and test-mode credentials.
+Checkout reservations are tenant-atomic and create Stripe sessions with a
+22-hour expiry. The database does not release a pending reservation based on
+time alone: it stays blocked until a signature-verified `checkout.session.expired`
+event matches its tenant, attempt key, and session. A completed session must
+match the same binding before it can change an entitlement. Same-key retries
+reuse the pinned Stripe request and provider idempotency key; conflicting or
+unconfirmed-expiry requests return 409. Terminal attempts require a fresh
+client idempotency key before intentional renewal. Checkout URLs are not persisted.
+Canceled tenants reuse their existing customer, while active or indeterminate
+billing state blocks a new checkout. Signed webhook
 events are deduplicated and update entitlements only when their event time is
 newer; equal-time conflicting states become `indeterminate`, which denies
 verification. Cancellation and payment failure revoke the active entitlement.

@@ -790,6 +790,154 @@ export class PostgresCommercialStore {
     }
   }
 
+  async reserveStripeCheckout({ tenantId, plan, priceId, successUrl, cancelUrl, idempotencyKey, expiresAt }) {
+    const idempotencyKeyHash = createHash("sha256").update(idempotencyKey, "utf8").digest("hex");
+    const client = await this.#pool.connect();
+    let open = false;
+    let releaseError;
+    try {
+      await client.query("BEGIN");
+      open = true;
+      const tenantResult = await client.query(
+        "SELECT entitlement_status, stripe_customer_id FROM public.besa_commercial_tenants WHERE tenant_id=$1 FOR UPDATE",
+        [tenantId],
+      );
+      const tenant = tenantResult.rows?.[0];
+      if (!tenant) {
+        await client.query("COMMIT");
+        open = false;
+        return { status: "tenant-not-found" };
+      }
+      if (tenant.entitlement_status === "indeterminate") {
+        await client.query("COMMIT");
+        open = false;
+        return { status: "indeterminate" };
+      }
+      if (tenant.stripe_customer_id && tenant.entitlement_status !== "canceled") {
+        await client.query("COMMIT");
+        open = false;
+        return { status: "subscription-exists" };
+      }
+
+      const existingResult = await client.query(
+        "SELECT idempotency_key_hash, plan, price_id, success_url, cancel_url, provider_idempotency_key, stripe_customer_id, " +
+          "stripe_session_id, attempt_state, expires_at, " +
+          "(expires_at > clock_timestamp()) AS unexpired FROM public.besa_stripe_checkout_attempts WHERE tenant_id=$1 FOR UPDATE",
+        [tenantId],
+      );
+      const existing = existingResult.rows?.[0];
+      if (existing?.attempt_state === "pending" && !existing.unexpired) {
+        await client.query("COMMIT");
+        open = false;
+        return { status: "checkout-expiry-unconfirmed" };
+      }
+      if (existing?.attempt_state === "pending") {
+        if (existing.idempotency_key_hash !== idempotencyKeyHash || existing.plan !== plan) {
+          await client.query("COMMIT");
+          open = false;
+          return { status: "checkout-pending" };
+        }
+        await client.query("COMMIT");
+        open = false;
+        return {
+          status: "reserved",
+          providerIdempotencyKey: existing.provider_idempotency_key,
+          expiresAt: existing.expires_at,
+          priceId: existing.price_id,
+          successUrl: existing.success_url,
+          cancelUrl: existing.cancel_url,
+          customerId: existing.stripe_customer_id ?? undefined,
+        };
+      }
+      if (existing && existing.idempotency_key_hash === idempotencyKeyHash) {
+        await client.query("COMMIT");
+        open = false;
+        return { status: "checkout-terminal", state: existing.attempt_state };
+      }
+
+      const providerIdempotencyKey = `besa_checkout_${randomUUID()}`;
+      const inserted = await client.query(
+        "INSERT INTO public.besa_stripe_checkout_attempts " +
+          "(tenant_id,idempotency_key_hash,plan,price_id,success_url,cancel_url,provider_idempotency_key,stripe_customer_id,expires_at) " +
+          "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::timestamptz) " +
+          "ON CONFLICT (tenant_id) DO UPDATE SET idempotency_key_hash=EXCLUDED.idempotency_key_hash, plan=EXCLUDED.plan, " +
+          "price_id=EXCLUDED.price_id, success_url=EXCLUDED.success_url, cancel_url=EXCLUDED.cancel_url, " +
+          "provider_idempotency_key=EXCLUDED.provider_idempotency_key, stripe_customer_id=EXCLUDED.stripe_customer_id, " +
+          "stripe_session_id=NULL, attempt_state='pending', expires_at=EXCLUDED.expires_at, " +
+          "created_at=clock_timestamp() WHERE public.besa_stripe_checkout_attempts.attempt_state = 'expired' " +
+          "OR (public.besa_stripe_checkout_attempts.attempt_state = 'completed' AND $10 = 'canceled') " +
+          "RETURNING provider_idempotency_key, expires_at, price_id, success_url, cancel_url",
+        [tenantId, idempotencyKeyHash, plan, priceId, successUrl, cancelUrl, providerIdempotencyKey,
+          tenant.stripe_customer_id, expiresAt.toISOString(), tenant.entitlement_status],
+      );
+      if (inserted.rows?.length !== 1) {
+        await client.query("ROLLBACK");
+        open = false;
+        return { status: "checkout-pending" };
+      }
+      await client.query("COMMIT");
+      open = false;
+      return {
+        status: "reserved",
+        providerIdempotencyKey: inserted.rows[0].provider_idempotency_key,
+        customerId: tenant.stripe_customer_id ?? undefined,
+        expiresAt: inserted.rows[0].expires_at,
+        priceId: inserted.rows[0].price_id,
+        successUrl: inserted.rows[0].success_url,
+        cancelUrl: inserted.rows[0].cancel_url,
+      };
+    } catch (error) {
+      releaseError = error instanceof Error ? error : new Error("checkout reservation transaction failed");
+      if (open) {
+        try { await client.query("ROLLBACK"); }
+        catch { releaseError = new Error("checkout reservation rollback failed"); }
+      }
+      throw error;
+    } finally {
+      client.release(releaseError);
+    }
+  }
+
+  async recordStripeCheckoutSession({ tenantId, idempotencyKey, providerIdempotencyKey, sessionId }) {
+    const idempotencyKeyHash = createHash("sha256").update(idempotencyKey, "utf8").digest("hex");
+    const result = await this.#pool.query(
+      "UPDATE public.besa_stripe_checkout_attempts SET stripe_session_id=$4 " +
+        "WHERE tenant_id=$1 AND idempotency_key_hash=$2 AND provider_idempotency_key=$3 " +
+        "AND attempt_state='pending' AND expires_at > clock_timestamp() " +
+        "AND (stripe_session_id IS NULL OR stripe_session_id=$4) " +
+        "RETURNING tenant_id",
+      [tenantId, idempotencyKeyHash, providerIdempotencyKey, sessionId],
+    );
+    return result.rows?.length === 1;
+  }
+
+  async matchesStripeCheckout({ tenantId, providerIdempotencyKey, sessionId }) {
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(tenantId ?? "") ||
+        !/^besa_checkout_[0-9a-f-]{36}$/.test(providerIdempotencyKey ?? "") ||
+        !/^cs_test_[A-Za-z0-9]+$/.test(sessionId ?? "")) return false;
+    const result = await this.#pool.query(
+      "SELECT 1 FROM public.besa_stripe_checkout_attempts WHERE tenant_id=$1 AND provider_idempotency_key=$2 " +
+        "AND attempt_state IN ('pending','expired','completed') " +
+        "AND (stripe_session_id IS NULL OR stripe_session_id=$3) LIMIT 1",
+      [tenantId, providerIdempotencyKey, sessionId],
+    );
+    return result.rows?.length === 1;
+  }
+
+  async finishStripeCheckout({ tenantId, providerIdempotencyKey, sessionId, state }) {
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(tenantId ?? "") ||
+        !/^besa_checkout_[0-9a-f-]{36}$/.test(providerIdempotencyKey ?? "") ||
+        !/^cs_test_[A-Za-z0-9]+$/.test(sessionId ?? "") ||
+        !new Set(["expired", "completed"]).has(state)) return false;
+    const result = await this.#pool.query(
+      "UPDATE public.besa_stripe_checkout_attempts SET attempt_state=$4, stripe_session_id=COALESCE(stripe_session_id,$3) " +
+        "WHERE tenant_id=$1 AND provider_idempotency_key=$2 AND (stripe_session_id IS NULL OR stripe_session_id=$3) " +
+        "AND (attempt_state='pending' OR attempt_state=$4) RETURNING tenant_id",
+      [tenantId, providerIdempotencyKey, sessionId, state],
+    );
+    return result.rows?.length === 1;
+  }
+
   async tenantForStripeCustomer(customerId) {
     const result = await this.#pool.query(
       "SELECT tenant_id FROM public.besa_commercial_tenants WHERE stripe_customer_id = $1",

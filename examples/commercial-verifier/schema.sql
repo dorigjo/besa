@@ -18,6 +18,21 @@ ALTER TABLE public.besa_commercial_tenants
   ADD COLUMN IF NOT EXISTS meter_lease_token text,
   ADD COLUMN IF NOT EXISTS meter_lease_until timestamptz;
 
+CREATE TABLE IF NOT EXISTS public.besa_stripe_checkout_attempts (
+  tenant_id text PRIMARY KEY REFERENCES public.besa_commercial_tenants(tenant_id) ON DELETE CASCADE,
+  idempotency_key_hash text NOT NULL CHECK (length(idempotency_key_hash) = 64 AND idempotency_key_hash ~ '^[0-9a-f]{64}$'),
+  plan text NOT NULL CHECK (plan IN ('production', 'business', 'infrastructure')),
+  price_id text NOT NULL CHECK (price_id ~ '^price_[A-Za-z0-9]+$'),
+  success_url text NOT NULL CHECK (success_url LIKE 'https://%'),
+  cancel_url text NOT NULL CHECK (cancel_url LIKE 'https://%'),
+  provider_idempotency_key text NOT NULL UNIQUE,
+  stripe_customer_id text,
+  stripe_session_id text UNIQUE,
+  attempt_state text NOT NULL DEFAULT 'pending' CHECK (attempt_state IN ('pending', 'expired', 'completed')),
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'besa_commercial_meter_event_name_check'
       AND conrelid = 'public.besa_commercial_tenants'::regclass) THEN

@@ -65,12 +65,125 @@ try {
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit) VALUES ($1,'active',1)", ["tenant:other"]);
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit, stripe_meter_event_name) VALUES ($1,'active',5,'besa_verification')", ["tenant:bad-meter"]);
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit) VALUES ($1,'active',5)", ["tenant:idempotency"]);
+  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit) VALUES ($1,'active',5),($2,'active',5)",
+    ["tenant:checkout", "tenant:checkout-other"]);
   await pool.query("INSERT INTO public.besa_verification_usage (tenant_id, usage_month, idempotency_key, request_digest, created_at) VALUES ($1,$2::date,$3,$4,$5::timestamptz)",
     ["tenant:integration", previousMonth, "legacy-usage-entry-01", "b".repeat(64), new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - 1, 15)).toISOString()]);
   await pool.query(COMMERCIAL_SCHEMA_SQL);
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
     ["tenant:integration", previousMonth])).rows[0].count, 1, "schema migration backfills existing usage");
   const store = new PostgresCommercialStore(pool);
+  const secondStore = new PostgresCommercialStore(pool);
+  const checkoutExpiry = new Date(Date.now() + 22 * 60 * 60 * 1000);
+  const checkoutClaims = await Promise.all(Array.from({ length: 12 }, (_, index) => {
+    const checkoutStore = index % 2 === 0 ? store : secondStore;
+    return checkoutStore.reserveStripeCheckout({ tenantId: "tenant:checkout", plan: "production",
+      priceId: "price_Production", successUrl: "https://app.example/success",
+      cancelUrl: "https://app.example/cancel", idempotencyKey: `checkout-concurrent-${String(index).padStart(4, "0")}`,
+      expiresAt: checkoutExpiry });
+  }));
+  assert.equal(checkoutClaims.filter((claim) => claim.status === "reserved").length, 1,
+    "row lock permits only one checkout reservation for a tenant across store instances");
+  assert.equal(checkoutClaims.filter((claim) => claim.status === "checkout-pending").length, 11);
+  const winningIndex = checkoutClaims.findIndex((claim) => claim.status === "reserved");
+  const winningKey = `checkout-concurrent-${String(winningIndex).padStart(4, "0")}`;
+  const winner = checkoutClaims[winningIndex];
+  const retriedCheckout = await secondStore.reserveStripeCheckout({ tenantId: "tenant:checkout", plan: "production",
+    priceId: "price_Changed", successUrl: "https://changed.example/success",
+    cancelUrl: "https://changed.example/cancel", idempotencyKey: winningKey, expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000) });
+  assert.equal(retriedCheckout.status, "reserved");
+  assert.equal(retriedCheckout.providerIdempotencyKey, winner.providerIdempotencyKey,
+    "same-key retries preserve the provider idempotency key after process or network failure");
+  assert.equal(retriedCheckout.priceId, "price_Production");
+  assert.equal(retriedCheckout.successUrl, "https://app.example/success");
+  assert.equal(retriedCheckout.cancelUrl, "https://app.example/cancel");
+  assert.equal(retriedCheckout.expiresAt.getTime(), winner.expiresAt.getTime());
+  assert.equal((await secondStore.reserveStripeCheckout({ tenantId: "tenant:checkout", plan: "business",
+    priceId: "price_Business", successUrl: "https://app.example/success",
+    cancelUrl: "https://app.example/cancel", idempotencyKey: winningKey, expiresAt: checkoutExpiry })).status,
+  "checkout-pending", "same idempotency key cannot be reused for a different plan");
+  assert.equal(await store.recordStripeCheckoutSession({ tenantId: "tenant:checkout", idempotencyKey: winningKey,
+    providerIdempotencyKey: winner.providerIdempotencyKey, sessionId: "cs_test_checkoutE2E01" }), true);
+  assert.equal(await secondStore.recordStripeCheckoutSession({ tenantId: "tenant:checkout", idempotencyKey: winningKey,
+    providerIdempotencyKey: winner.providerIdempotencyKey, sessionId: "cs_test_checkoutE2E01" }), true);
+  assert.equal(await secondStore.recordStripeCheckoutSession({ tenantId: "tenant:checkout", idempotencyKey: winningKey,
+    providerIdempotencyKey: winner.providerIdempotencyKey, sessionId: "cs_test_substituted01" }), false,
+  "a checkout attempt cannot be rebound to another provider session");
+  const checkoutColumns = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='besa_stripe_checkout_attempts'");
+  assert.ok(checkoutColumns.rows.some((row) => row.column_name === "stripe_session_id"));
+  assert.ok(checkoutColumns.rows.some((row) => row.column_name === "idempotency_key_hash"));
+  assert.ok(!checkoutColumns.rows.some((row) => row.column_name === "idempotency_key"));
+  assert.ok(!checkoutColumns.rows.some((row) => row.column_name === "checkout_url"),
+    "bearer checkout URL is not persisted");
+  const savedCheckoutKey = (await pool.query("SELECT idempotency_key_hash FROM public.besa_stripe_checkout_attempts WHERE tenant_id=$1",
+    ["tenant:checkout"])).rows[0].idempotency_key_hash;
+  assert.equal(savedCheckoutKey, createHash("sha256").update(winningKey, "utf8").digest("hex"));
+  assert.notEqual(savedCheckoutKey, winningKey, "client idempotency key is stored only as a digest");
+  await pool.query("UPDATE public.besa_stripe_checkout_attempts SET expires_at=clock_timestamp()-interval '1 second' WHERE tenant_id=$1",
+    ["tenant:checkout"]);
+  assert.equal((await secondStore.reserveStripeCheckout({ tenantId: "tenant:checkout", plan: "business",
+    priceId: "price_Business", successUrl: "https://app.example/success",
+    cancelUrl: "https://app.example/cancel", idempotencyKey: "checkout-after-expiry-01",
+    expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000) })).status, "checkout-expiry-unconfirmed",
+  "database time alone cannot release a checkout while the provider session may still complete");
+  assert.equal(await store.finishStripeCheckout({ tenantId: "tenant:checkout",
+    providerIdempotencyKey: winner.providerIdempotencyKey, sessionId: "cs_test_checkoutE2E01", state: "expired" }), true,
+  "a matched provider expiration event releases only its exact attempt");
+  assert.equal(await secondStore.finishStripeCheckout({ tenantId: "tenant:checkout",
+    providerIdempotencyKey: winner.providerIdempotencyKey, sessionId: "cs_test_checkoutE2E01", state: "expired" }), true,
+  "replaying the same terminal expiration is idempotent");
+  assert.equal((await secondStore.reserveStripeCheckout({ tenantId: "tenant:checkout", plan: "production",
+    priceId: "price_Production", successUrl: "https://app.example/success",
+    cancelUrl: "https://app.example/cancel", idempotencyKey: winningKey,
+    expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000) })).status, "checkout-terminal",
+  "a confirmed terminal attempt cannot silently create a new provider session with the same client key");
+  const replacementCheckout = await secondStore.reserveStripeCheckout({ tenantId: "tenant:checkout", plan: "business",
+    priceId: "price_Business", successUrl: "https://app.example/success",
+    cancelUrl: "https://app.example/cancel", idempotencyKey: "checkout-after-expiry-01",
+    expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000) });
+  assert.equal(replacementCheckout.status, "reserved");
+  assert.notEqual(replacementCheckout.providerIdempotencyKey, winner.providerIdempotencyKey,
+    "expired sessions receive a fresh Stripe idempotency key rather than reusing the old provider result");
+  assert.equal(await store.recordStripeCheckoutSession({ tenantId: "tenant:checkout", idempotencyKey: winningKey,
+    providerIdempotencyKey: winner.providerIdempotencyKey, sessionId: "cs_test_checkoutE2E01" }), false,
+  "an expired attempt cannot bind a provider response after its reservation was replaced");
+  const replacementSession = "cs_test_checkoutE2E02";
+  assert.equal(await store.recordStripeCheckoutSession({ tenantId: "tenant:checkout", idempotencyKey: "checkout-after-expiry-01",
+    providerIdempotencyKey: replacementCheckout.providerIdempotencyKey, sessionId: replacementSession }), true);
+  assert.equal(await store.finishStripeCheckout({ tenantId: "tenant:checkout",
+    providerIdempotencyKey: replacementCheckout.providerIdempotencyKey, sessionId: replacementSession, state: "completed" }), true);
+  await pool.query("UPDATE public.besa_stripe_checkout_attempts SET expires_at=clock_timestamp()-interval '1 second' WHERE tenant_id=$1",
+    ["tenant:checkout"]);
+  assert.equal((await secondStore.reserveStripeCheckout({ tenantId: "tenant:checkout", plan: "business",
+    priceId: "price_Business", successUrl: "https://app.example/success",
+    cancelUrl: "https://app.example/cancel", idempotencyKey: "checkout-after-completion-01",
+    expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000) })).status, "checkout-pending",
+  "an ambiguously provisioned completed session cannot be replaced until subscription state is reconciled");
+  await pool.query("UPDATE public.besa_commercial_tenants SET entitlement_status='canceled',stripe_customer_id='cus_checkoutRenewal' WHERE tenant_id=$1",
+    ["tenant:checkout"]);
+  assert.equal((await store.reserveStripeCheckout({ tenantId: "tenant:checkout", plan: "business",
+    priceId: "price_Business", successUrl: "https://app.example/success",
+    cancelUrl: "https://app.example/cancel", idempotencyKey: "checkout-after-expiry-01",
+    expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000) })).status, "checkout-terminal",
+  "a new subscription requires a fresh client idempotency key after the prior session completed");
+  const renewalCheckout = await store.reserveStripeCheckout({ tenantId: "tenant:checkout", plan: "business",
+    priceId: "price_Business", successUrl: "https://app.example/success",
+    cancelUrl: "https://app.example/cancel", idempotencyKey: "checkout-after-cancellation-01",
+    expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000) });
+  assert.equal(renewalCheckout.status, "reserved",
+    "an explicitly canceled subscription can create a fresh checkout after a completed attempt");
+  assert.equal(renewalCheckout.customerId, "cus_checkoutRenewal",
+    "resubscription reuses the already-bound Stripe customer");
+  assert.equal((await secondStore.reserveStripeCheckout({ tenantId: "tenant:checkout-other", plan: "production",
+    priceId: "price_Production", successUrl: "https://app.example/success",
+    cancelUrl: "https://app.example/cancel", idempotencyKey: "checkout-other-tenant-01",
+    expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000) })).status, "reserved",
+  "pending checkout state is tenant-isolated");
+  assert.equal((await store.reserveStripeCheckout({ tenantId: "tenant:integration", plan: "production",
+    priceId: "price_Production", successUrl: "https://app.example/success",
+    cancelUrl: "https://app.example/cancel", idempotencyKey: "checkout-active-tenant-01",
+    expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000) })).status, "subscription-exists",
+  "an already-subscribed tenant cannot create another checkout session");
   await assert.rejects(() => store.reserve({ tenantId: "tenant:bad-meter", idempotencyKey: "bad-meter-request-01",
     requestDigest: "c".repeat(64), meterIdentifier: "d".repeat(64), monthlyLimit: 5, at,
     verificationLeaseToken: randomUUID() }), /incomplete billing configuration/);
@@ -99,7 +212,6 @@ try {
     checkedAt: at.toISOString(), usage: { idempotent: false } } };
   assert.equal(await store.completeVerification({ tenantId: "tenant:integration", idempotencyKey: reservedKey,
     requestDigest: reservedDigest, verificationLeaseToken: candidateTokens[firstReserved], result: originalResult }), true);
-  const secondStore = new PostgresCommercialStore(pool);
   assert.deepEqual(await secondStore.getVerificationResult({ tenantId: "tenant:integration", idempotencyKey: reservedKey,
     requestDigest: reservedDigest }), originalResult, "completed response persists across store instances");
   assert.equal(await secondStore.reserve({ tenantId: "tenant:integration", idempotencyKey: reservedKey,
@@ -257,9 +369,19 @@ try {
     tenantId: "tenant:integration", customerId: "cus_besaTest", created: 19, status: "active", at }), "stale");
   assert.equal(await store.applyEntitlementEvent({ eventId: "evt-cancel-1", eventType: "customer.subscription.deleted",
     tenantId: "tenant:integration", customerId: "cus_besaTest", created: 20, status: "canceled", at }), "duplicate");
+  const canceledCheckout = await store.reserveStripeCheckout({ tenantId: "tenant:integration", plan: "production",
+    priceId: "price_Production", successUrl: "https://app.example/success", cancelUrl: "https://app.example/cancel",
+    idempotencyKey: "checkout-canceled-customer-01", expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000) });
+  assert.equal(canceledCheckout.status, "reserved");
+  assert.equal(canceledCheckout.customerId, "cus_besaTest",
+    "resubscription preserves the existing tenant-to-customer webhook binding");
   assert.equal(await store.applyEntitlementEvent({ eventId: "evt-tie-active", eventType: "customer.subscription.updated",
     tenantId: "tenant:integration", customerId: "cus_besaTest", created: 20, status: "active", at }), "indeterminate");
   assert.equal(await store.stripeCustomerForTenant("tenant:integration"), undefined);
+  assert.equal((await store.reserveStripeCheckout({ tenantId: "tenant:integration", plan: "production",
+    priceId: "price_Production", successUrl: "https://app.example/success", cancelUrl: "https://app.example/cancel",
+    idempotencyKey: "checkout-restart-cancelled-01", expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000) })).status,
+  "indeterminate", "ambiguous billing state blocks checkout");
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE tenant_id=$1 AND usage_month=$2::date",
     ["tenant:integration", currentMonth])).rows[0].count, 2);
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",

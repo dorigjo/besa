@@ -286,8 +286,20 @@ reusing it with different bytes returns a conflict. The database row's
 entitlement status and monthly cap are authoritative and fail closed.
 
 `POST /v1/billing/checkout` accepts only a server-configured plan alias and
-returns a Stripe sandbox Checkout URL. `/v1/billing/portal` returns a portal
-URL only for an active tenant with a customer association. The webhook
+returns a Stripe sandbox Checkout URL. PostgreSQL allows at most one pending
+checkout per tenant. Stripe sessions expire after 22 hours, but the reservation
+is not released by local time alone: a signature-verified `checkout.session.expired`
+event must match the tenant, attempt key and session. The completed-session
+webhook is bound to the same tuple before it may change entitlements. Only a
+digest of the client idempotency key is stored. Same-key retries reuse the
+pinned Stripe request parameters and provider key; conflicting attempts return
+`409 CHECKOUT_ALREADY_PENDING`, while an expired session without a confirming
+webhook returns `409 CHECKOUT_EXPIRY_UNCONFIRMED`. Terminal attempts cannot
+create a new provider session with the same client idempotency key; intentional
+renewal requires a new key. Session URLs are returned to the caller but are not
+stored. A canceled tenant reuses its existing Stripe customer.
+`/v1/billing/portal` returns a portal URL only for an active tenant with a
+customer association. The webhook
 endpoint validates the exact raw body with Stripe's SDK, rejects live-mode
 events, deduplicates event IDs in PostgreSQL, ignores older subscription
 events, and moves ambiguous equal-time transitions to `indeterminate` (which
