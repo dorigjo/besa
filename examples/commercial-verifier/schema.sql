@@ -226,12 +226,29 @@ CREATE TABLE IF NOT EXISTS public.besa_tenant_control_audit (
   tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id),
   actor_issuer text NOT NULL,
   actor_subject text NOT NULL,
-  event_type text NOT NULL CHECK (event_type IN
-    ('tenant.created', 'api_key.created', 'api_key.revoked', 'trust_anchor.enrolled', 'trust_anchor.revoked')),
+  event_type text NOT NULL CONSTRAINT besa_tenant_control_audit_event_type_check CHECK (event_type IN
+    ('tenant.created', 'api_key.created', 'api_key.revoked', 'trust_anchor.enrollment_challenge_created',
+      'trust_anchor.enrolled', 'trust_anchor.revoked')),
   object_id text NOT NULL,
   details jsonb NOT NULL DEFAULT '{}'::jsonb,
   occurred_at timestamptz NOT NULL
 );
+
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.besa_tenant_control_audit'::regclass
+      AND conname = 'besa_tenant_control_audit_event_type_check'
+      AND pg_get_constraintdef(oid) LIKE '%trust_anchor.enrollment_challenge_created%'
+  ) THEN
+    ALTER TABLE public.besa_tenant_control_audit
+      DROP CONSTRAINT IF EXISTS besa_tenant_control_audit_event_type_check;
+    ALTER TABLE public.besa_tenant_control_audit
+      ADD CONSTRAINT besa_tenant_control_audit_event_type_check CHECK (event_type IN
+        ('tenant.created', 'api_key.created', 'api_key.revoked', 'trust_anchor.enrollment_challenge_created',
+          'trust_anchor.enrolled', 'trust_anchor.revoked'));
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS besa_tenant_control_audit_tenant_idx
   ON public.besa_tenant_control_audit (tenant_id, occurred_at DESC, event_id);

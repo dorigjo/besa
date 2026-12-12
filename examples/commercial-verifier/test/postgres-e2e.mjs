@@ -51,6 +51,15 @@ try {
     PRIMARY KEY (tenant_id, idempotency_key)
   )`);
   await pool.query(COMMERCIAL_SCHEMA_SQL);
+  await pool.query("ALTER TABLE public.besa_tenant_control_audit DROP CONSTRAINT besa_tenant_control_audit_event_type_check");
+  await pool.query(`ALTER TABLE public.besa_tenant_control_audit
+    ADD CONSTRAINT besa_tenant_control_audit_event_type_check CHECK (event_type IN
+      ('tenant.created', 'api_key.created', 'api_key.revoked', 'trust_anchor.enrolled', 'trust_anchor.revoked'))`);
+  await pool.query(COMMERCIAL_SCHEMA_SQL);
+  const auditEventConstraint = await pool.query(
+    "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid='public.besa_tenant_control_audit'::regclass AND conname='besa_tenant_control_audit_event_type_check'");
+  assert.match(auditEventConstraint.rows[0].definition, /trust_anchor\.enrollment_challenge_created/u,
+    "schema migration must expand a pre-existing control-audit event constraint");
   const usageColumns = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='besa_verification_usage'");
   assert.ok(usageColumns.rows.some((row) => row.column_name === "verification_result"),
     "schema migration adds result caching to an existing usage table");
@@ -478,6 +487,12 @@ try {
         status: "active", addedAt: at.toISOString() }, at }),
   ]);
   assert.equal(activated.filter(Boolean).length, 1, "a trust-enrollment challenge activates at most once");
+  const enrollmentEvents = await store.listTenantControlAudit({ tenantId: owned.id, ...account });
+  assert.equal(enrollmentEvents.find((event) => event.objectId === payload.challengeId)?.eventType,
+    "trust_anchor.enrollment_challenge_created",
+    "a pending proof-of-possession challenge must not be recorded as an enrolled anchor");
+  assert.equal(enrollmentEvents.find((event) => event.objectId === issuerId)?.eventType,
+    "trust_anchor.enrolled", "only successful challenge consumption records anchor enrollment");
   const persistedTrust = (await pool.query("SELECT verification_config FROM public.besa_commercial_tenants WHERE tenant_id=$1",
     [owned.id])).rows[0].verification_config;
   assert.deepEqual(persistedTrust.classificationPolicy, verificationConfig.classificationPolicy,

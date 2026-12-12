@@ -234,7 +234,7 @@ export class PostgresCommercialStore {
       );
       if (result.rows?.length !== 1) { await client.query("ROLLBACK"); open = false; return false; }
       await client.query(
-        "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at) VALUES ($1,$2,$3,$4,'trust_anchor.enrolled',$5,$6::jsonb,$7::timestamptz)",
+        "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at) VALUES ($1,$2,$3,$4,'trust_anchor.enrollment_challenge_created',$5,$6::jsonb,$7::timestamptz)",
         [randomUUID(), tenantId, issuer, subject, challengeId, JSON.stringify({ status: "challenge-created", purpose, publicKeyId }), at.toISOString()],
       );
       await client.query("COMMIT"); open = false; return true;
