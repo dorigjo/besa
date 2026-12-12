@@ -81,11 +81,15 @@ test("container credential proof pins the product Node image and separates bound
 
   const workflow = parse(readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8"));
   const steps = workflow.jobs.container.steps;
+  const build = steps.findIndex((step) => step.name === "Build SDK for credential-isolation proof");
   const pull = steps.findIndex((step) => step.name === "Acquire pinned credential-proof image on a cold cache");
   const coldRun = steps.findIndex((step) => step.name === "Run credential-isolation proof after cold pull");
   const warmRun = steps.findIndex((step) => step.name === "Repeat credential-isolation proof with warm image cache");
   const cleanup = steps.find((step) => step.name === "Remove credential-isolation proof containers");
-  assert.ok(pull >= 0 && pull < coldRun && coldRun < warmRun);
+  assert.ok(build >= 0 && build < pull && pull < coldRun && coldRun < warmRun);
+  assert.equal(steps[build].run, "npm run build");
+  assert.equal(steps[coldRun].run, "node examples/credential-isolation-proof.mjs --docker-agent");
+  assert.equal(steps[warmRun].run, "node examples/credential-isolation-proof.mjs --docker-agent");
   assert.match(steps[pull].run, /timeout --foreground[\s\S]*180s[\s\S]*docker pull --platform linux\/amd64/u);
   assert.ok(steps[pull].run.includes("docker image rm --force --no-prune"),
     "cold-cache validation must evict a preloaded reference on the disposable CI runner");

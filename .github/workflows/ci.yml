@@ -134,6 +134,9 @@ jobs:
       - name: Install host-side proof dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      - name: Build SDK for credential-isolation proof
+        run: npm run build
+
       - name: Acquire pinned credential-proof image on a cold cache
         shell: bash
         run: |
@@ -154,12 +157,12 @@ jobs:
       - name: Run credential-isolation proof after cold pull
         env:
           BESA_CREDENTIAL_PROOF_RUN_LABEL: ${{ format('gha-{0}-{1}', github.run_id, github.run_attempt) }}
-        run: npm run demo:credential-isolation:container
+        run: node examples/credential-isolation-proof.mjs --docker-agent
 
       - name: Repeat credential-isolation proof with warm image cache
         env:
           BESA_CREDENTIAL_PROOF_RUN_LABEL: ${{ format('gha-{0}-{1}', github.run_id, github.run_attempt) }}
-        run: npm run demo:credential-isolation:container
+        run: node examples/credential-isolation-proof.mjs --docker-agent
 
       - name: Remove credential-isolation proof containers
         if: always()
