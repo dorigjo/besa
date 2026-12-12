@@ -164,6 +164,8 @@ assert.match(resolverScript, /although a published container is expected; refusi
   "a missing expected or inaccessible GHCR package must fail, never silently skip the digest scan");
 assert.match(resolverStep?.run ?? "", /per_page=100&page=\$\{page\}/,
   "published image lookup must paginate beyond the first 100 GHCR versions");
+assert.ok((resolverStep?.run ?? "").includes("! grep -Fxq 'available=true' \"$GITHUB_OUTPUT\""),
+  "an empty successful registry response must fail when a published image is expected");
 assert.match(resolverStep?.run ?? "", /max_pages=100/,
   "registry pagination must have a finite API-cost bound");
 const sourceStep = steps.find((step) => step.id === "source");
