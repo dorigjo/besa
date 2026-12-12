@@ -21,7 +21,9 @@
         "PR #101 exact-head CI run 48914376960 and CodeQL run 48914377023 passed on 1bc2a823c088f43777b880714bec907b184dd3a4",
         "PR #101 head 3ed92407daf2aa6c730da95f209243d231ac7a12: node scripts/test-container-surveillance.mjs passed; PR CI run 48918703832 passed, CodeQL 48918703805 passed, Manifest Gate 48918703781 passed, and n8n integration CI 48918703854 passed",
         "PR #101 head d7ab8408d6702f22395d56c3ca7c0fd0c27aa9d3: node scripts/test-container-surveillance.mjs passed; exact-head CI and CodeQL passed",
-        "PR #101 head 1392a60ab5857ea53fab33b29999fc90022a95bc: Node 24 CI log confirms the surveillance contract test passed; CI, CodeQL, Manifest Gate, n8n integration CI and container smoke passed; Pages deployment was skipped"
+        "PR #101 head 1392a60ab5857ea53fab33b29999fc90022a95bc: Node 24 CI log confirms the surveillance contract test passed; CI, CodeQL, Manifest Gate, n8n integration CI and container smoke passed; Pages deployment was skipped",
+        "PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: node scripts/test-container-surveillance.mjs passed locally; exact-head CI, CodeQL, Manifest Gate, n8n validation, and container smoke passed",
+        "2026-12-12: latest local checks confirmed workflow contract, digest resolution, fail-closed summary parsing, and duplicate-alert behavior; repository variable BESA_GHCR_CONTAINER_EXPECTED=false and GHCR returned package-not-found, so only published-image scanning is currently inapplicable"
       ],
       "limitations": [
         "The daily/manual workflow is guarded to the default branch and becomes active only after PR #101 is merged; PR #101 remains Draft",
@@ -88,9 +90,22 @@
       "evidence": [
         "npm run test:receiver-audit",
         "examples/cross-operator-proof.mjs",
-        "conformance/verify_receiver_audit.py"
+        "conformance/verify_receiver_audit.py",
+        "2026-12-12 on PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: npm run test:e2e:agentgateway passed against pinned Agentgateway 1.7.0; missing admission, tampered arguments and replay were blocked; protected handler invoked once; native CEL comparison allowed the exact action and rejected changed amount/payee but emitted no portable BESA evidence"
       ],
       "limitations": ["Separate implementations and local processes are not independent organizations"]
+    },
+    {
+      "id": "distributed-replay-e2e",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "2026-12-12 on PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: npm run test:replay:postgres passed against the pinned PostgreSQL digest; 16 concurrent executors produced one successful claim and one protected-handler invocation",
+        "Restart replay was rejected; claim survived process exit; namespace isolation passed; unavailable store and commit failure failed closed; an ambiguous committed claim was rejected on retry; commit-failure handler invocation count was zero"
+      ],
+      "limitations": [
+        "Local Docker/PostgreSQL evidence covers the tested isolation and restart model, not power-loss durability or every production database configuration",
+        "At-most-once admission does not guarantee exactly-once external side effects"
+      ]
     },
     {
       "id": "commercial-reference-evaluation",
@@ -100,7 +115,8 @@
         "examples/commercial-verifier/README.md",
         "PR #72 merged as 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
         "Commercial verifier tests: 36/36",
-        "Pinned PostgreSQL HTTP benchmark: 12 pool-tuning runs, 100 requests/run, 2 repeats, zero errors"
+        "Pinned PostgreSQL HTTP benchmark: 12 pool-tuning runs, 100 requests/run, 2 repeats, zero errors",
+        "2026-12-12 on PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: npm run test:commercial-verifier:postgres passed; concurrent requests, transactional usage accounting, tenant-scoped idempotency, billing outbox, cancellation ordering, OIDC ownership, API-key lifecycle and trust enrollment assertions passed"
       ],
       "limitations": [
         "Fixture-backed local evaluation, not a hosted service",
@@ -116,7 +132,8 @@
         "PR #101 head 1bc2a823c088f43777b880714bec907b184dd3a4: scripts/test-commercial-official-schemas.mjs passed 102/102 commercial verifier tests with 0 failed, 0 skipped; operator-provisioned ICS2 V2/V3, Slovak DAC7, UPU M33, German INSTAT/XML and ESMA AAR material passed pinned SHA-256 checks",
         "The same strict gate ran EBA DORA RoI synthetic positive and unsupported-header negative cases using Arelle 2.48.1 and EBA taxonomy 4.0; both passed",
         "Independent Python XSD verifier passed 10/10 tests with 0 skips against the same operator-provisioned schemas",
-        "npm test --prefix examples/commercial-verifier passed 101/102 with 1 DORA schema-dependent skip before provisioning; the strict run after provisioning passed all 102"
+        "npm test --prefix examples/commercial-verifier passed 101/102 with 1 DORA schema-dependent skip before provisioning; the strict run after provisioning passed all 102",
+        "2026-12-12 on PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: npm run test:commercial-verifier:official-schemas passed 107/107 tests with 0 skips using operator-provisioned schemas; independent Python XSD gate passed 10/10 with 0 skips; EBA DORA RoI used Arelle 2.48.1 and the pinned EBA taxonomy"
       ],
       "limitations": [
         "Official schema validity is limited to the exact pinned local formats and test fixtures; it does not establish legal applicability, authority acceptance, production interoperability or external reproduction",
@@ -252,7 +269,9 @@
         "Locked paths: @n8n/eslint-plugin-community-nodes@1.6.1 -> @typescript-eslint/typescript-estree@8.70.0 -> minimatch@10.2.6; n8n-workflow@2.50.9 -> @n8n/expression-runtime@0.41.8 -> zod@3.25.76; css-select@6.0.0 -> css-what@7.0.0",
         "A trial override aligning the plugin's typescript-eslint packages to the existing 8.74.0 tree reduced npm audit from 9 entries to 6, but n8n's no-overrides lint rule rejected it; the experiment and lockfile changes were fully reverted",
         "Registry recheck on 2026-12-12: latest @n8n/eslint-plugin-community-nodes remains 1.6.1 with the exact TypeScript-ESLint 8.70.0 pins; n8n-workflow 2.50.9 and 3.5.3 both resolve to expression-runtime versions pinning zod 3.25.76",
-        "After clean npm ci on the original lock: lint had 0 errors and 7 warnings; test passed 33/33; pack:check passed"
+        "After clean npm ci on the original lock: lint had 0 errors and 7 warnings; test passed 33/33; pack:check passed",
+        "2026-12-12 on PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: GitHub Dependabot still reports only the two minimatch alerts (#69 and #72); bounded registry recheck confirms @n8n/eslint-plugin-community-nodes latest is 1.6.1 and still pins typescript-estree/typescript-eslint 8.70.0",
+        "2026-12-12: npm audit on n8n-nodes-besa reports 9 development-tree package entries (4 high, 5 moderate, 6 unique GHSA); root, commercial verifier, and n8n package production-only audits each report 0 findings; no compatible upstream fix was identified without violating the n8n lint rule contract"
       ],
       "affectedPackageEntries": 9,
       "uniqueAdvisories": 6,
