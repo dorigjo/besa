@@ -65,24 +65,39 @@ jobs:
             exit 0
           fi
 
-          response="$RUNNER_TEMP/ghcr-package-versions.json"
-          status=$(curl --silent --show-error --max-time 30 --retry 2 --retry-delay 1 \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer ${GH_TOKEN}" \
-            -H 'X-GitHub-Api-Version: 2022-11-28' \
-            -o "$response" -w '%{http_code}' \
-            'https://api.github.com/users/dorigjo/packages/container/besa/versions?per_page=100')
-          if [[ "$status" == '404' ]]; then
-            echo 'available=false' >> "$GITHUB_OUTPUT"
-            echo 'No published ghcr.io/dorigjo/besa package exists; published-image scan is not applicable yet.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if [[ "$status" != '200' ]]; then
-            echo "GitHub Packages version lookup failed with HTTP ${status}" >&2
+          page_response="$RUNNER_TEMP/ghcr-package-version-page.json"
+          pages="$RUNNER_TEMP/ghcr-package-version-pages.json"
+          printf '[]\n' > "$pages"
+          page=1
+          max_pages=100
+          while (( page <= max_pages )); do
+            status=$(curl --silent --show-error --max-time 30 --retry 2 --retry-delay 1 \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              -o "$page_response" -w '%{http_code}' \
+              "https://api.github.com/users/dorigjo/packages/container/besa/versions?per_page=100&page=${page}")
+            if [[ "$status" == '404' && "$page" == '1' ]]; then
+              echo 'available=false' >> "$GITHUB_OUTPUT"
+              echo 'No published ghcr.io/dorigjo/besa package exists; published-image scan is not applicable yet.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [[ "$status" != '200' ]]; then
+              echo "GitHub Packages version lookup failed on page ${page} with HTTP ${status}" >&2
+              exit 1
+            fi
+
+            count=$(node scripts/container-image-resolver.mjs --append-page "$page_response" "$pages")
+            [[ "$count" =~ ^[0-9]+$ ]] || { echo 'GitHub Packages returned an invalid page count' >&2; exit 1; }
+            if (( count < 100 )); then break; fi
+            page=$((page + 1))
+          done
+          if (( page > max_pages )); then
+            echo "GitHub Packages version lookup exceeded the ${max_pages}-page safety bound" >&2
             exit 1
           fi
 
-          node scripts/container-image-resolver.mjs "$response" "$GITHUB_OUTPUT"
+          node scripts/container-image-resolver.mjs resolve "$pages" "$GITHUB_OUTPUT"
 
       - name: Build current default-branch image
         id: build_current

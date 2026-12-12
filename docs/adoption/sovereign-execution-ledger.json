@@ -320,6 +320,7 @@
       "strictOfficialSchemaGate": "102/102 commercial verifier tests; 10/10 independent Python XSD tests; zero failed, skipped or todo on this candidate",
       "localNativeComparisonDocumentation": "Updated MCP and AgentCore substitution analysis; no external receiver acceptance or commercial validation claimed",
       "containerSurveillance": "Daily UTC schedule including weekends, manual dispatch restricted to the default branch, immutable latest tagged GHCR digest plus exact default-branch commit build, SHA-pinned Trivy, all severities including unfixed, retained 90-day SBOM/reports, deduplicated owner issue alert; no container image is currently published, so the digest scan is skipped while the default-branch image remains scanned",
+      "containerSurveillancePagination": "GHCR version lookup now collects every page up to a finite 100-page bound, selects the newest tagged immutable digest across pages, and fails closed on malformed pages or a bound overflow; local workflow contract and resolver regression tests pass",
       "commercialVerifierIdempotency": "Local fix adds an atomic Postgres verification lease, tenant-scoped bounded cached response, duplicate-work rejection, stale-lease recovery, and a migration test for existing usage tables; no usage or Stripe meter event is duplicated",
       "localQualificationAfterIdempotencyChange": {
         "build": "PASS",

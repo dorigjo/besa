@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parse } from "yaml";
 import { fileURLToPath } from "node:url";
 import { analyzeSurveillance } from "./container-surveillance-summary.mjs";
-import { resolveLatestPublishedDigest } from "./container-image-resolver.mjs";
+import { appendContainerVersionPage, resolveLatestPublishedDigest } from "./container-image-resolver.mjs";
 
 const sbom = { bomFormat: "CycloneDX", components: [{ name: "synthetic" }] };
 const cleanReport = { SchemaVersion: 2, Results: [{ Target: "alpine", Vulnerabilities: [] }] };
@@ -73,10 +76,21 @@ assert.equal(immutable.publishedImageAvailable, true);
 
 const oldDigest = `sha256:${"a".repeat(64)}`;
 const currentDigest = `sha256:${"b".repeat(64)}`;
+const resolverPath = fileURLToPath(new URL("./container-image-resolver.mjs", import.meta.url));
 assert.equal(resolveLatestPublishedDigest([
   { name: currentDigest, created_at: "2026-12-11T00:00:00Z", metadata: { container: { tags: [] } } },
   { name: oldDigest, created_at: "2026-12-10T00:00:00Z", metadata: { container: { tags: ["1.6.0"] } } },
 ]), oldDigest, "a newer untagged digest must not replace the latest still-published image");
+assert.equal(resolveLatestPublishedDigest([
+  [{ name: currentDigest, created_at: "2026-12-11T00:00:00Z", metadata: { container: { tags: ["1.6.1"] } } }],
+  [{ name: oldDigest, created_at: "2026-12-10T00:00:00Z", metadata: { container: { tags: ["1.6.0"] } } }],
+]), currentDigest, "the latest digest must be selected across every fetched API page");
+assert.deepEqual(appendContainerVersionPage([{ name: currentDigest }], [[{ name: oldDigest }]]),
+  [[{ name: oldDigest }], [{ name: currentDigest }]], "page accumulation must preserve every returned package version");
+assert.throws(() => appendContainerVersionPage("invalid-page", []), /pages must be arrays/,
+  "invalid fetched pages must fail before resolver selection");
+assert.throws(() => resolveLatestPublishedDigest([[{ name: oldDigest }], "invalid-page"]), /pages must be arrays/,
+  "malformed paginated responses must fail closed");
 assert.equal(resolveLatestPublishedDigest([
   { name: oldDigest, created_at: "2026-12-10T00:00:00Z", metadata: { container: { tags: [] } } },
 ]), undefined, "untagged historical versions are not published images");
@@ -85,6 +99,27 @@ assert.throws(() => resolveLatestPublishedDigest([{ name: "latest", created_at: 
 "tagged records without immutable digests must fail closed");
 assert.throws(() => resolveLatestPublishedDigest([{ name: oldDigest, created_at: "invalid",
   metadata: { container: { tags: ["1.6.0"] } } }]), /invalid container version record/);
+const resolverTemp = mkdtempSync(join(tmpdir(), "besa-container-resolver-"));
+try {
+  const pagesPath = join(resolverTemp, "pages.json");
+  const pagePath = join(resolverTemp, "page.json");
+  const outputPath = join(resolverTemp, "output.txt");
+  const summaryPath = join(resolverTemp, "summary.txt");
+  writeFileSync(pagesPath, "[]\n");
+  writeFileSync(pagePath, JSON.stringify([{ name: oldDigest, created_at: "2026-12-10T00:00:00Z",
+    metadata: { container: { tags: ["1.6.0"] } } }]));
+  assert.equal(execFileSync(process.execPath, [resolverPath, "--append-page", pagePath, pagesPath], { encoding: "utf8" }), "1");
+  writeFileSync(pagePath, JSON.stringify([{ name: currentDigest, created_at: "2026-12-11T00:00:00Z",
+    metadata: { container: { tags: ["1.6.1"] } } }]));
+  assert.equal(execFileSync(process.execPath, [resolverPath, "--append-page", pagePath, pagesPath], { encoding: "utf8" }), "1");
+  execFileSync(process.execPath, [resolverPath, "resolve", pagesPath, outputPath], {
+    encoding: "utf8", env: { ...process.env, GITHUB_STEP_SUMMARY: summaryPath },
+  });
+  assert.ok(readFileSync(outputPath, "utf8").includes(`image=ghcr.io/dorigjo/besa@${currentDigest}`),
+    "the resolver CLI must emit the newest immutable digest from all pages");
+} finally {
+  rmSync(resolverTemp, { recursive: true, force: true });
+}
 
 const workflowPath = fileURLToPath(new URL("../.github/workflows/container-security-surveillance.yml", import.meta.url));
 const dockerIgnore = readFileSync(fileURLToPath(new URL("../.dockerignore", import.meta.url)), "utf8")
@@ -109,6 +144,10 @@ assert.equal(workflow.jobs.scan.if,
 const resolverStep = steps.find((step) => step.id === "resolve_published");
 assert.ok(resolverStep?.run?.includes("scripts/container-image-resolver.mjs"),
   "workflow must use the tested immutable tagged-digest resolver");
+assert.match(resolverStep?.run ?? "", /per_page=100&page=\$\{page\}/,
+  "published image lookup must paginate beyond the first 100 GHCR versions");
+assert.match(resolverStep?.run ?? "", /max_pages=100/,
+  "registry pagination must have a finite API-cost bound");
 const sourceStep = steps.find((step) => step.id === "source");
 assert.match(sourceStep?.run ?? "", /git rev-parse --verify HEAD/,
   "the default-branch image must be bound to the exact checked-out commit");
@@ -134,4 +173,4 @@ assert.ok(steps.some((step) => step.name?.includes("Notify repository owner once
 assert.ok(!/\b(?:npm publish|docker push|gh pr merge|kubectl apply)\b/i.test(workflowText),
   "surveillance must not publish, merge, or deploy");
 
-process.stdout.write("Container surveillance tests passed (6 summary scenarios, 4 digest-resolution scenarios, and workflow contract).\n");
+process.stdout.write("Container surveillance tests passed (summary analysis, paginated digest selection, resolver CLI, and workflow contract).\n");

@@ -1,13 +1,18 @@
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 
 export function resolveLatestPublishedDigest(versions) {
   if (!Array.isArray(versions)) throw new TypeError("package versions response is not an array");
-  if (versions.length === 0) return undefined;
+  const paginated = versions.some(Array.isArray);
+  if (paginated && versions.some((page) => !Array.isArray(page))) {
+    throw new TypeError("package versions pages must be arrays");
+  }
+  const records = paginated ? versions.flat() : versions;
+  if (records.length === 0) return undefined;
 
-  const tagged = versions.map((version) => {
+  const tagged = records.map((version) => {
     if (!version || typeof version !== "object" || typeof version.name !== "string" ||
         typeof version.created_at !== "string" || !Number.isFinite(Date.parse(version.created_at)) ||
         !Array.isArray(version.metadata?.container?.tags) ||
@@ -25,18 +30,35 @@ export function resolveLatestPublishedDigest(versions) {
   return tagged[0]?.digest;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [responsePath, outputPath] = process.argv.slice(2);
-  if (!responsePath || !outputPath || !process.env.GITHUB_STEP_SUMMARY) {
-    throw new Error("usage: node scripts/container-image-resolver.mjs <response.json> <GITHUB_OUTPUT>");
+export function appendContainerVersionPage(page, pages) {
+  if (!Array.isArray(page) || !Array.isArray(pages) || pages.some((existing) => !Array.isArray(existing))) {
+    throw new TypeError("package versions pages must be arrays");
   }
-  const versions = JSON.parse(readFileSync(responsePath, "utf8"));
-  const digest = resolveLatestPublishedDigest(versions);
-  if (!digest) {
-    appendFileSync(outputPath, "available=false\n");
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-      "No tagged immutable ghcr.io/dorigjo/besa image exists; published-image scan is not applicable yet.\n");
+  return [...pages, page];
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [mode, responsePath, outputPath] = process.argv.slice(2);
+  if (!responsePath || !outputPath || (mode === "resolve" && !process.env.GITHUB_STEP_SUMMARY)) {
+    throw new Error("usage: node scripts/container-image-resolver.mjs <resolve|--append-page> <input.json> <output>");
+  }
+  if (mode === "--append-page") {
+    const page = JSON.parse(readFileSync(responsePath, "utf8"));
+    const pages = JSON.parse(readFileSync(outputPath, "utf8"));
+    const appended = appendContainerVersionPage(page, pages);
+    writeFileSync(outputPath, `${JSON.stringify(appended)}\n`);
+    process.stdout.write(String(page.length));
+  } else if (mode === "resolve") {
+    const versions = JSON.parse(readFileSync(responsePath, "utf8"));
+    const digest = resolveLatestPublishedDigest(versions);
+    if (!digest) {
+      appendFileSync(outputPath, "available=false\n");
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+        "No tagged immutable ghcr.io/dorigjo/besa image exists; published-image scan is not applicable yet.\n");
+    } else {
+      appendFileSync(outputPath, `available=true\nimage=ghcr.io/dorigjo/besa@${digest}\ndigest=${digest}\n`);
+    }
   } else {
-    appendFileSync(outputPath, `available=true\nimage=ghcr.io/dorigjo/besa@${digest}\ndigest=${digest}\n`);
+    throw new Error("unsupported container image resolver mode");
   }
 }
