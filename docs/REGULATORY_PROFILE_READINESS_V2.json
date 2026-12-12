@@ -3,7 +3,7 @@
   "legalReview": "NOT_PERFORMED",
   "externalIntegration": "NOT_PERFORMED",
   "n8nDevelopmentAudit": {
-    "observedAt": "2026-12-11",
+    "observedAt": "2026-12-12",
     "summary": { "total": 9, "high": 4, "moderate": 5, "uniqueAdvisories": 6,
       "ids": ["GHSA-g3hv-75wg-m249", "GHSA-c859-jr93-m5j4", "GHSA-4x64-245j-54h4",
         "GHSA-2xp8-p559-r942", "GHSA-9j36-46c5-8qff", "GHSA-mrhx-c7xc-m3w5"] },
@@ -31,6 +31,10 @@
       {
         "change": "Scoped TypeScript-ESLint 8.75.0 and css-what 8.1.0 overrides in an isolated copy",
         "result": "npm install resolved the isolated dependency tree, but the package's required n8n community-node lint rule rejected the overrides field (no-overrides-field). Trial stopped before tests; this remediation mechanism is incompatible with package policy and was not applied."
+      },
+      {
+        "change": "Aligned the plugin's nested TypeScript-ESLint packages to existing 8.74.0 using a temporary package override",
+        "result": "The audit fell from 9 to 6 affected package entries, but n8n lint rejected the override field with no-overrides-field. The experiment and lockfile change were reverted; clean locked npm ci, lint (0 errors, 7 warnings), 33/33 tests and pack:check then passed."
       }
     ],
     "disposition": "UNRESOLVED_UPSTREAM; no compatible coverage-preserving remediation verified",
@@ -114,7 +118,7 @@
       "outerTaxonomyArchiveSha256": "2cf8a0fe6aadee36a5bf07403d7bd63a43cab96f98fad8251c31938e8242e2fb",
       "repositoryValidator": "COMMERCIAL_VERIFIER_RECEIVER_PINNED_OFFLINE_ARELLE_2_48_1_FULL_TAXONOMY",
       "officialSchemaPin": { "schemaId": "EBA_DORA_ROI_XBRLCSV_4_0", "version": "4.0.0.0", "sha256": "fc84e496bc46e1b679ef4c2584ea7440dfc74bdaa5f5ed86b68d82fe2700288a", "publishedOn": "2024-12-19", "effectiveFrom": "2025-03-31", "actionType": "dora.roi.submit", "envelopeProfileId": "DORA_ROI" },
-      "latestLocalQualification": "2026-12-12: strict official-schema gate 98/98 commercial-verifier tests, zero skips; independent Python XSD gate 10/10, zero skips; DORA receiver-bound synthetic positive and unsupported-header negative cases both run through Arelle 2.48.1. This validates only pinned EBA 4.0 technical semantics, not later-period package applicability or authority acceptance.",
+      "latestLocalQualification": "2026-12-12 on PR #101 head 02e11376553e8e81fe105712a2803b8c8f25ece1: strict official-schema gate 102/102 commercial-verifier tests, zero skips; independent Python XSD gate 10/10, zero skips; DORA receiver-bound synthetic positive and unsupported-header negative cases both run through Arelle 2.48.1. This validates only pinned EBA 4.0 technical semantics, not later-period package applicability or authority acceptance.",
       "localValidatorInvestigation": "The pinned offline Arelle adapter rejected the unmodified public EBA sample_documents.zip (SHA-256 2183cdd27898d6ed95de2962b0ae4c54b4037ccb9ff668b00cf9db15d0d8ecac), containing sample DUMMYLEI123456789012.CON_FR_DORA010100_DORA_2024-12-31_20241213174803429.zip (SHA-256 646ff6581cf63cf5de9578f2fddd0677ac22ea9e6280e85e55561f9f51431438): 93 assertions, 162 satisfied, 2 not satisfied, 2 warnings, 0 errors. A repository-contained synthetic positive receiver-bound fixture now passes all 93 assertions (164 satisfied; zero not satisfied, warnings, or errors); its paired unknown-header mutation is rejected. `node --test examples/commercial-verifier/test/dora-roi.test.mjs` exercised both through receiver-bound submission validation with 2 passed and 0 skipped when operator-provisioned EBA packages and Arelle 2.48.1 were configured. Fixture SHA-256 values and limits are in conformance/fixtures/dora-roi/README.md. This validates only the pinned XBRL-CSV taxonomy contract; it does not establish a national authority upload format, acceptance, applicability or legal compliance.",
       "authoritySandbox": "NOT_TESTED",
       "limitation": "This RoI is distinct from DORA major-incident reporting. The adapter validates an EBA 4.0 report package, but does not implement a competent-authority-specific upload route, authenticate authority responses or establish acceptance. The API has a 1 MiB request cap; larger filing packages need a separately secured staging/object-input path. Arelle is an operator-installed optional dependency with measured local latency around 45 seconds per synthetic package. No authority sandbox, national channel, legal applicability or production interoperability has been verified. No claim is made that this package is accepted by every competent authority."
