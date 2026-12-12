@@ -95,7 +95,8 @@
         "Exact-head CI run 48961859803 on commit 11f3a26e2013313c430ff333429a5965badbc2c8 exposed a separate setup defect before the pull step: the image-print CLI imported the built SDK at module load, but the container job had not built dist/sdk.js. The workflow now builds the SDK before resolving the image and invokes the proof directly for cold/warm runs to avoid repeated builds.",
         "On follow-up code commit df99b9423caa24c89f813921642ae5ad2baa0724, local npm test passed 455 main and 11 supplementary tests (0 failures, 0 skips); npm run conformance passed 58 Node vectors, 23 Python tests (1 existing skip), and 5 DORA validator tests; test:examples, test:docs, package-surface verification, smoke, the 2-test credential-isolation contract, two direct Docker proof runs, and git diff --check passed.",
         "Exact PR-head qualification for df99b9423caa24c89f813921642ae5ad2baa0724: PR CI run 48962205322 passed; push CI run 48962201164 passed; CodeQL run 48962205370 passed; Manifest Gate run 48962205347 passed; n8n package validation run 48962205414 passed. Container smoke job 150593757994 logged the pinned digest pulled after cold-cache eviction, cold proof success, warm proof success, cleanup success, and Trivy success. Pages deployment was skipped.",
-        "Reconfirmed on exact remote PR head 9b98bb6561dd5c3adcaccd6129da0528c9b406a6: PR CI run 48963825857 passed all Node 20/22/24, n8n, commercial-verifier and container jobs; container job 150598948337 explicitly evicted the proof image, pulled node:24.24.0-alpine3.25@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4, then reported directNetworkBlocked=true, privileged credential absent, one protected handler invocation, mutation and replay rejected on both cold and warm runs, and cleanup succeeded. CodeQL run 48963825888, Manifest Gate 48963825789, n8n integration 48963825805, and Pages build 48963825816 passed on the same head; Pages deploy job 150599169977 was skipped."
+        "Reconfirmed on exact remote PR head 9b98bb6561dd5c3adcaccd6129da0528c9b406a6: PR CI run 48963825857 passed all Node 20/22/24, n8n, commercial-verifier and container jobs; container job 150598948337 explicitly evicted the proof image, pulled node:24.24.0-alpine3.25@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4, then reported directNetworkBlocked=true, privileged credential absent, one protected handler invocation, mutation and replay rejected on both cold and warm runs, and cleanup succeeded. CodeQL run 48963825888, Manifest Gate 48963825789, n8n integration 48963825805, and Pages build 48963825816 passed on the same head; Pages deploy job 150599169977 was skipped.",
+        "Latest requalification of the credential-isolation fix: failed baseline run 48959588051/job 150585446498 used Node 24.22.3/Alpine 3.24 and combined image acquisition with container execution; after the fix commits 11f3a26 and df99b94, PR CI run 48968634958 passed on exact head 5d6250c3647267914b236e338d0a1727d20b6b86. Container job 150614110660 separately pulled the digest-pinned Node 24.24.0/Alpine 3.25 image on a cold cache, passed the cold proof, passed the repeated warm-cache proof and cleanup, then passed image vulnerability scan and runtime security assertions. Push CI run 48968631427 also passed on that exact head. CodeQL 48968634794, manifest gate 48968634816, n8n CI 48968634779 and Pages build 48968634881 passed; Pages deployment was skipped."
       ],
       "limitations": [
         "Synthetic local resource only",
@@ -364,14 +365,14 @@
     "latestMainCodeQL": "Post-merge CodeQL run 47764848850 succeeded on exact Main commit 884a3feb17f17a92e54ef90910c6fc5ec5e1646a; no open CodeQL alerts observed",
     "latestPullRequestChecks": "PR #82 head 2d24c43140dbdfc6c4bb634de335f1979de2e632 merged as 884a3feb17f17a92e54ef90910c6fc5ec5e1646a; exact-head Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container, CodeQL and Manifest Gate passed",
     "currentPr101Candidate": {
-      "head": "eb725e54a68de3edcdc4f766d03fb3bac6a3263f",
+      "head": "5d6250c3647267914b236e338d0a1727d20b6b86",
       "url": "https://github.com/dorigjo/besa/pull/101",
       "state": "open_draft_unmerged",
-      "ciRun": "PR CI 48963041291 and push CI 48963037462: success on exact head eb725e54a68de3edcdc4f766d03fb3bac6a3263f; Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container smoke, cold/warm credential-isolation proof and cleanup passed",
-      "codeqlRun": "48963041334: success on exact head eb725e54a68de3edcdc4f766d03fb3bac6a3263f",
-      "manifestRun": "48963041258: success on exact head eb725e54a68de3edcdc4f766d03fb3bac6a3263f",
-      "n8nRun": "48963041260: success on exact head eb725e54a68de3edcdc4f766d03fb3bac6a3263f",
-      "pagesRun": "48963041275: build success; deployment skipped on exact head eb725e54a68de3edcdc4f766d03fb3bac6a3263f",
+      "ciRun": "PR CI 48968634958 and push CI 48968631427: success on exact head 5d6250c3647267914b236e338d0a1727d20b6b86; Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container smoke, explicit cold pull, cold proof, warm proof and cleanup passed",
+      "codeqlRun": "48968634794: success on exact head 5d6250c3647267914b236e338d0a1727d20b6b86",
+      "manifestRun": "48968634816: success on exact head 5d6250c3647267914b236e338d0a1727d20b6b86",
+      "n8nRun": "48968634779: success on exact head 5d6250c3647267914b236e338d0a1727d20b6b86",
+      "pagesRun": "48968634881: build success; deployment skipped on exact head 5d6250c3647267914b236e338d0a1727d20b6b86",
       "strictOfficialSchemaGate": "PASS locally on exact head eb725e54a68de3edcdc4f766d03fb3bac6a3263f: 107/107 commercial-verifier tests, 0 failures/skips; independent Python XSD verifier 10/10, 0 skips; operator-provisioned source-pinned schemas and Arelle 2.48.1 used",
       "localNativeComparisonDocumentation": "Updated MCP and AgentCore substitution analysis; no external receiver acceptance or commercial validation claimed",
       "containerSurveillance": "Daily UTC schedule including weekends, manual dispatch restricted to the default branch, immutable latest tagged GHCR digest plus exact default-branch commit build, SHA-pinned Trivy, all severities including unfixed, retained 90-day SBOM/reports, deduplicated owner issue alert; no container image is currently published, so the digest scan is skipped while the default-branch image remains scanned",
@@ -387,7 +388,7 @@
       }
     },
     "pagesDeployment": "SKIPPED; no production deployment performed",
-    "credentialIsolationContainer": "PASS locally and in exact-head PR/push CI on PR #101 head eb725e54a68de3edcdc4f766d03fb3bac6a3263f; bounded cold pull, cold proof, warm proof, security assertions, cleanup and Trivy passed",
+    "credentialIsolationContainer": "PASS in exact-head PR/push CI on implementation head 5d6250c3647267914b236e338d0a1727d20b6b86; separately bounded digest-pinned cold pull, cold proof, warm proof, preserved isolation assertions, cleanup and Trivy passed; evidence recorded in credential-isolation profile",
     "realStripeSandbox": "NOT RUN",
     "externalOperatorReproduction": "PENDING",
     "latestObservedBenchmark": {
