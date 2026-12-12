@@ -454,6 +454,31 @@ network calls and does not require a Besa-operated service.
    failure evidence containing only the error type, then throw
    `BesaRuntimeError` with `ACTION_HANDLER_FAILED`.
 
+Expiry is an admission-to-handler-start condition, not a lease over an
+arbitrary asynchronous handler. The receiver checks the action, capability,
+authority, delegation, and applicable policy immediately before invoking the
+handler. If `expiresAt` passes after invocation, the runtime does not cancel or
+roll back work already in progress; it records the eventual handler result.
+Handlers that defer a consequential side effect, perform multiple effects, or
+queue work must enforce their own deadline/cancellation and reauthorize at
+each side-effect boundary. A downstream resource version or transaction check
+is still needed for mutable state.
+
+Validity checks use the configured runtime clock (`clock`) or the process wall
+clock. Timestamps are canonical UTC and the boundary is strict: an artifact is
+inactive when `now >= expiresAt`; Besa applies no clock-skew grace period and
+does not provide a trusted-time service or clock-health monitor. Issuers and
+executors in a distributed deployment therefore need synchronized, monitored
+clocks and must fail closed when trustworthy time is unavailable. The
+PostgreSQL replay adapter receives the executor's checked time; it does not
+replace it with database time.
+
+Revocation checks use the receiver trust material available at each verification
+point. Besa does not poll upstream identity providers or distribute revocations
+automatically. Revocation freshness is bounded by the deployment's trust-store
+update mechanism and upstream authority-normalization policy; offline
+verification can establish only the trust snapshot supplied to it.
+
 If a successful handler result cannot be timestamped, canonically hashed, or
 signed, the runtime reports `EVIDENCE_CREATION_FAILED`; it does not create a
 false handler-failure record. If evidence append fails, the runtime reports

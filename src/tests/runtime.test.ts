@@ -357,6 +357,44 @@ test("withBesa rechecks expiry after an asynchronous replay-store call", async (
   assert.equal(called, false);
 });
 
+test("expiry gates handler start but does not cancel an in-flight handler", async () => {
+  const fixture = setup();
+  let now = new Date(NOW);
+  let resolveStarted!: () => void;
+  let releaseHandler!: () => void;
+  const handlerStarted = new Promise<void>((resolve) => { resolveStarted = resolve; });
+  const holdHandler = new Promise<void>((resolve) => { releaseHandler = resolve; });
+  let calls = 0;
+  const guarded = withBesa({
+    trustStore: fixture.trustStore,
+    capability: fixture.resolveCapability,
+    replayStore: new InMemoryReplayStore(),
+    replayRequirement: "enforce",
+    evidenceKeyPair: fixture.recorder,
+    evidenceSink: fixture.sink,
+    recorderId: "authority:evidence",
+    executorId: "service:deployment-gateway",
+    clock: () => new Date(now),
+  }, async () => {
+    calls += 1;
+    resolveStarted();
+    await holdHandler;
+    return { committed: true };
+  });
+
+  const execution = guarded(action());
+  await handlerStarted;
+  now = new Date(action().expiresAt);
+  releaseHandler();
+  const result = await execution;
+
+  assert.equal(calls, 1);
+  assert.deepEqual(result.result, { committed: true });
+  assert.equal(result.evidence.startedAt, NOW.toISOString());
+  assert.equal(result.evidence.completedAt, action().expiresAt);
+  assert.equal(fixture.sink.records.length, 1);
+});
+
 test("withBesa does not mislabel evidence-creation failure as handler failure", async () => {
   const fixture = setup();
   let calls = 0;
