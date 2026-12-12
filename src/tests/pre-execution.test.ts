@@ -1405,6 +1405,34 @@ test("actual regulatory admission requires two distinct trusted approvals and co
     regulatoryTrustStore: addTrustAnchor(a.baseConfig.regulatoryTrustStore, secondApprover.publicKeyDer, BEFORE),
     trustedApprovers };
   const input = { ...bound, regulatoryEvidence: evidence, approvals };
+
+  const inputForApprovals = (approvalSet: typeof approvals) => ({
+    ...bound,
+    regulatoryEvidence: createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request),
+      evaluation, approvalDigests: approvalSet.map(hashHumanApprovalV2), tenantId: "tenant:one",
+      audience: a.f.claims.audience, issuedAt: NOW.toISOString(), validUntil: EXPIRY,
+      executorId: a.baseConfig.executorId, issuerId: "regulatory:receiver" }, a.f.issuer),
+    approvals: approvalSet,
+  });
+  let deniedCalls = 0;
+  const underQuorum = withRegulatoryPreExecutionAdmission({ ...config, replayStore: new InMemoryReplayStore(),
+    approvalNonceStore: new InMemoryReplayStore() }, () => { deniedCalls++; return "unexpected"; });
+  await assert.rejects(underQuorum(inputForApprovals([firstApproval])), /REGULATORY_APPROVAL_QUORUM_UNSATISFIED/);
+  assert.equal(deniedCalls, 0, "one approval cannot satisfy a two-approver execution boundary");
+
+  const samePersonSecondKey = createHumanApprovalV2({ actionDigest: evaluation.actionDigest, decision: "APPROVE",
+    approverId: "person:alice", authorityReference: "org:change-manager", role: "change-approver",
+    tenantId: "tenant:one", audience: a.f.claims.audience, policyDigest: evaluation.policyDigest,
+    approvedAt: NOW.toISOString(), expiresAt: EXPIRY, nonce: "approval_nonce_alice_second_key_01" }, secondApprover);
+  const duplicateIdentityConfig = { ...config, trustedApprovers: trustedApprovers.map((approver) =>
+    approver.publicKeyId === secondId ? { ...approver, approverId: "person:alice" } : approver) };
+  const duplicateIdentity = withRegulatoryPreExecutionAdmission({ ...duplicateIdentityConfig,
+    replayStore: new InMemoryReplayStore(), approvalNonceStore: new InMemoryReplayStore() },
+  () => { deniedCalls++; return "unexpected"; });
+  await assert.rejects(duplicateIdentity(inputForApprovals([firstApproval, samePersonSecondKey])),
+    /REGULATORY_APPROVAL_QUORUM_UNSATISFIED/);
+  assert.equal(deniedCalls, 0, "two signing keys bound to one approver identity cannot satisfy a two-person quorum");
+
   const approvalStore = new InMemoryReplayStore();
   let calls = 0;
   const execute = withRegulatoryPreExecutionAdmission({ ...config, replayStore: new InMemoryReplayStore(),
