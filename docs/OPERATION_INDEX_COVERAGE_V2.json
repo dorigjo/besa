@@ -35,6 +35,24 @@
   },
   "top10OperationSpecificAdditions": [
     {
+      "operationId": "OP-003",
+      "name": "DOSE — EudraVigilance ICSR submission",
+      "implementationLevel": "RECEIVER_ENFORCED_SUBMISSION_INTENT_WITH_OPERATOR_PROVISIONED_ICH_XSD_VALIDATION",
+      "contract": "src/eudravigilance-icsr.ts",
+      "protectedAdmission": "src/operation-profile.ts + existing pre-execution runtime",
+      "independentVerifier": "conformance/verify_eudravigilance_icsr.py",
+      "officialSchemaValidator": "conformance/eudravigilance_official_xsd.py",
+      "tests": ["src/tests/pre-execution.test.ts", "conformance/test_eudravigilance_icsr.py", "conformance/test_eudravigilance_official_xsd.py"],
+      "authoritativeSources": [
+        "https://ich.org/guidelines-products/estri/ich-e2br3-implementation-guide-and-qa/",
+        "https://www.ema.europa.eu/en/documents/regulatory-procedural-guideline/european-union-individual-case-safety-report-icsr-implementation-guide_en.pdf",
+        "https://www.ema.europa.eu/en/human-regulatory-overview/research-development/pharmacovigilance-research-development/eudravigilance/eudravigilance-electronic-reporting"
+      ],
+      "verifiedLocally": ["ICH E2B(R3) package 1.11 XSD bundle pinned by archive and 167-file tree digest", "official ICH ICSR and acknowledgement reference instances validate", "sender and receiver identifiers bound to receiver configuration", "C.1.1 case reference bound to exact ICSR payload", "exact payload digest and strict submission action", "fail-closed schema callback before handler", "DTD/entity denial and bounded XML input", "zero handler calls after schema or identifier mismatch"],
+      "notVerified": ["complete EMA regional business-rule spreadsheet", "all terminology/code-list and case-quality rules", "EMA gateway certification", "XCOMP/QAT account or result", "authenticated authority acknowledgement acceptance", "production transmission", "clinical accuracy or report completeness", "legal applicability for a specific organization/case"],
+      "classification": "PARTIALLY_IMPLEMENTED_ICH_SCHEMA_LOCALLY_VERIFIED_EMA_QAT_AND_INTEROPERABILITY_UNVERIFIED"
+    },
+    {
       "operationId": "OP-181",
       "name": "MANIFEST — ICS2 Maritime ENS submission",
       "implementationLevel": "LOCAL_RECEIVER_ENFORCED_INTENT_AND_DOMAIN_SUBSET",
@@ -91,12 +109,22 @@
       "technicalPrimitive": "EEA EudraVigilance medicinal-product and clinical-trial ICSR submission via ISO 27953-2 / ICH E2B(R3) and EU implementation guide",
       "regulatoryDriver": "European Economic Area (EEA); reports may concern cases originating outside the EEA",
       "jurisdictions": "See detailed operation evidence",
-      "coverageDisposition": "CUSTOM_PROFILE_SYNTHETICALLY_ENFORCED_DOMAIN_VALIDATION_UNVERIFIED",
+      "coverageDisposition": "PARTIAL_CUSTOM_PROFILE_ICH_E2BR3_1.11_SCHEMA_AND_RECEIVER_INTENT_LOCALLY_VERIFIED",
       "genericCapabilityId": "BESA_RECEIVER_PINNED_CUSTOM_OPERATION_PROFILE_V2",
-      "domainSpecificSchemaValidation": "SYNTHETIC_TEST_SCHEMA_ONLY",
+      "domainSpecificSchemaValidation": "ICH E2B(R3) 1.11 official package XSD pinned and locally validated; complete EMA regional business rules remain unverified",
       "legalApplicability": "NOT_ESTABLISHED",
       "officialReceiverInteroperability": "NOT_ESTABLISHED",
       "externalExecutionOrAcceptance": "NOT_ESTABLISHED",
+      "implementationEvidence": {
+        "profileContract": "src/eudravigilance-icsr.ts",
+        "officialSchemaValidator": "conformance/eudravigilance_official_xsd.py",
+        "independentEnvelopeVerifier": "conformance/verify_eudravigilance_icsr.py",
+        "schemaTreeSha256": "5d0a6bf87530038448cd8c1e8a1a0f015d5c1247802e879f23711713dc7143a6",
+        "archiveSha256": "a3e3f4e2fbec61abec6a3166cb96cc8236f496b08554f71ff661e4ae8172ff72",
+        "officialReferenceInstances": "ICH package ICSR and acknowledgement samples validated locally; not bundled",
+        "authoritySandbox": "NOT_TESTED",
+        "productionInteroperability": "NOT_TESTED"
+      },
       "syntheticProfile": {
         "profileId": "urn:example.org:besa:operation/op-003",
         "profileVersion": "1.0.0",

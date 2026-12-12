@@ -29,6 +29,8 @@ import {
   createDsaStatementReasonsProfileDefinitionV2, hashDsaReasonTextV2, validateDsaStatementReasonsV2,
   createIcs2MaritimeProfileDefinitionV2, validateIcs2MaritimeEnsV2,
   createFficeFiledFlightPlanProfileDefinitionV2, hashFficeXmlPayloadV2, validateFficeFiledFlightPlanV2,
+  createEudravigilanceIcsrProfileDefinitionV2, hashEudravigilanceXmlV2,
+  validateEudravigilanceIcsrSubmissionV2,
   STRICT_REGULATORY_SUBMISSION_ACTION_TYPES_V2,
   validateReceiverSubmissionProfilesV2,
   bindPaymentAuthorizationToRequest,
@@ -519,6 +521,65 @@ test("FF-ICE filed plan requires receiver-pinned FIXM schema validation before h
     "123e4567-e89b-42d3-a456-426614174001";
   await assert.rejects(receiver(true)(mutated));
   assert.equal(handlerCalls, 1, "a substituted flight identifier must not invoke the protected handler");
+});
+
+test("EudraVigilance ICSR admission pins the sender, report and official schema callback", async () => {
+  const f = fixture();
+  const destination = "receiver:eudravigilance-test";
+  const tenantId = "tenant:pharmacovigilance-test";
+  const sender = "sender:synthetic";
+  f.input.request.audience = destination;
+  f.admissionConfig.audience = destination;
+  f.runtime.audience = destination;
+  f.input.request.context = { ...f.input.request.context, tenantId };
+  f.input.request.action.contextHash = hashRequest(f.input.request.context);
+  const xmlPayload = "<synthetic-e2b/>";
+  const payload = { version: 1 as const, messageIdentifier: "message:synthetic-01", caseReference: "EU-test-0001",
+    xmlPayload, xmlPayloadSha256: hashEudravigilanceXmlV2(xmlPayload) };
+  const profile = createOperationProfileV2(createEudravigilanceIcsrProfileDefinitionV2(
+    "urn:operator.test:profiles/eudravigilance-icsr", "issuer:ev-sender-test"),
+  "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
+  const pin = { profile, tenantId, entityReference: sender, destination, jurisdiction: "EEA" };
+  const evidence = [{ kind: "eudravigilance-sender-authority", issuerId: "issuer:ev-sender-test",
+    reference: "registration:synthetic-01", digest: "d".repeat(64) }];
+  const attributes = { messageIdentifier: payload.messageIdentifier, caseReference: payload.caseReference,
+    senderOrganization: sender };
+  const intent = createOperationProfileIntentV2(pin, payload, evidence, attributes);
+  const parameters = JSON.parse(JSON.stringify({ submissionPayload: payload, besaOperationProfileV2: intent })) as
+    typeof f.input.request.parameters;
+  const resource = `icsr:${payload.caseReference}`;
+  f.policy.rules[0].tools = ["eudravigilance.icsr"];
+  f.policy.rules[0].operations = ["submit"];
+  f.policy.rules[0].resources = [resource];
+  f.policy.rules[0].constraints = { exact: parameters, maximums: {} };
+  f.input.request.parameters = parameters;
+  f.input.request.action = { ...f.input.request.action, tool: "eudravigilance.icsr", operation: "submit", resource,
+    requestHash: hashRequest(parameters), constraints: copy(parameters) };
+  f.input.request.policy.hash = hashActionPolicy(f.policy);
+  f.input.authority = f.signAuthority({ audience: destination, tools: ["eudravigilance.icsr"],
+    operations: ["submit"], resources: [resource] });
+  let handlerCalls = 0;
+  const receiver = (schemaValid: boolean) => withOperationProfileAdmissionV2(
+    { ...f.runtime, replayStore: new InMemoryReplayStore() }, {
+      profiles: [pin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
+      verifyEvidence: (items, requirements, input) => items.length === 1 && requirements.length === 1 &&
+        items[0].issuerId === requirements[0].trustedIssuerIds[0] &&
+        input.request.action.principalId === f.claims.principalId && input.request.action.agentId === f.claims.agentId,
+      validatePayload: (schema, inputPayload) => schema.schemaId === "ICH-E2B-R3-ICSR" &&
+        schema.version === "1.11" && schema.sha256 === profile.payloadSchema?.sha256 && schemaValid &&
+        hashRequest(inputPayload) === hashRequest(payload),
+      validateOperation: validateEudravigilanceIcsrSubmissionV2,
+    }, () => { handlerCalls++; return "submitted"; });
+  assert.equal(validateEudravigilanceIcsrSubmissionV2(profile, payload, intent, f.input), true);
+  assert.equal((await receiver(true)(f.input)).result, "submitted");
+  assert.equal(handlerCalls, 1);
+  await assert.rejects(receiver(false)(f.input), (error: unknown) =>
+    error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_PAYLOAD_SCHEMA_REJECTED");
+  assert.equal(handlerCalls, 1, "schema rejection must not invoke the protected handler");
+  const mutated = copy(f.input);
+  (mutated.request.parameters.submissionPayload as Record<string, unknown>).caseReference = "EU-test-other";
+  await assert.rejects(receiver(true)(mutated));
+  assert.equal(handlerCalls, 1, "case-reference substitution must not invoke the protected handler");
 });
 
 test("DSA statement-of-reasons submission is bound to the exact delegated platform decision", async () => {

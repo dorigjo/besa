@@ -7,15 +7,15 @@ import { spawnSync } from "node:child_process";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const verifier = join(root, "examples/commercial-verifier");
-const [schemaRootArg, doraRootArg, arellePythonArg, ...extra] = process.argv.slice(2);
+const [schemaRootArg, doraRootArg, arellePythonArg, ichSchemaRootArg, ichPackageArg, ...extra] = process.argv.slice(2);
 
 function usage() {
-  console.error("Usage: node scripts/test-commercial-official-schemas.mjs <provisioned-schema-root> <dora-package-root> <arelle-python>");
+  console.error("Usage: node scripts/test-commercial-official-schemas.mjs <provisioned-schema-root> <dora-package-root> <arelle-python> <ich-schema-root> <ich-package-zip>");
   process.exit(2);
 }
 
-if (!schemaRootArg || !doraRootArg || !arellePythonArg || extra.length ||
-    [schemaRootArg, doraRootArg, arellePythonArg].some((value) => !isAbsolute(value))) usage();
+if (!schemaRootArg || !doraRootArg || !arellePythonArg || !ichSchemaRootArg || !ichPackageArg || extra.length ||
+    [schemaRootArg, doraRootArg, arellePythonArg, ichSchemaRootArg, ichPackageArg].some((value) => !isAbsolute(value))) usage();
 
 async function requireFile(path) {
   await access(path, constants.R_OK).catch(() => {
@@ -26,6 +26,8 @@ async function requireFile(path) {
 const schemaRoot = resolve(schemaRootArg);
 const doraRoot = resolve(doraRootArg);
 const arellePython = resolve(arellePythonArg);
+const ichSchemaRoot = resolve(ichSchemaRootArg);
+const ichPackage = resolve(ichPackageArg);
 const requiredFiles = [
   [schemaRoot, "ics2/IE3F20.xsd"], [schemaRoot, "ics2/V3/IE3N12.xsd"],
   [schemaRoot, "dac7/DPIXML_v1.0.xsd"], [schemaRoot, "dac7/isodpitypes_v1.0.xsd"],
@@ -34,10 +36,13 @@ const requiredFiles = [
   [schemaRoot, "upu/m33-13_itmatt_1_6_0_example.xml"],
   [schemaRoot, "intrastat/instat6.2.xsd"],
   [schemaRoot, "fixm-ffice/schemas/applications/fficemessage/fficetemplates/filedflightplan/FiledFlightPlan.xsd"],
+  [ichSchemaRoot, "multicacheschemas/MCCI_IN200100UV01.xsd"],
+  [ichSchemaRoot, "multicacheschemas/MCCI_IN200101UV01.xsd"],
   [doraRoot, "taxonomy-v4.zip"], [doraRoot, "eurofiling-2.2.zip"],
 ];
 for (const [base, relative] of requiredFiles) await requireFile(join(base, relative));
 await requireFile(arellePython);
+await requireFile(ichPackage);
 const arelleVersion = spawnSync(arellePython, ["-c", "from arelle import Version; print(Version.version)"], {
   encoding: "utf8", timeout: 10_000, maxBuffer: 64 * 1024,
 });
@@ -60,6 +65,8 @@ const env = { ...process.env,
   BESA_UPU_SAMPLE_PATH: join(schemaRoot, "upu/m33-13_itmatt_1_6_0_example.xml"),
   BESA_INTRASTAT_SCHEMA_ROOT: join(schemaRoot, "intrastat"),
   BESA_FIXM_SCHEMA_ROOT: join(schemaRoot, "fixm-ffice"),
+  BESA_ICH_E2BR3_SCHEMA_ROOT: ichSchemaRoot,
+  BESA_ICH_E2BR3_PACKAGE: ichPackage,
   BESA_EMIR_AAR_TEMPLATE_ROOT: join(schemaRoot, "emir-aar"),
   BESA_DORA_SCHEMA_ROOT: doraRoot,
   BESA_DORA_ARELLE_PYTHON: arellePython,
@@ -85,13 +92,13 @@ console.log(`STRICT OFFICIAL-SCHEMA GATE PASS: ${passed}/${tests}; 0 failed, 0 c
 
 console.log("Running the independent Python XSD verifier against the same source-pinned local schemas.");
 const pythonXsd = spawnSync(arellePython, ["-B", "-m", "unittest", "conformance.test_official_xsd",
-  "conformance.test_fixm_official_xsd"], {
+  "conformance.test_fixm_official_xsd", "conformance.test_eudravigilance_official_xsd"], {
   cwd: root, env, encoding: "utf8", timeout: 120_000, maxBuffer: 2 * 1024 * 1024,
 });
 if (pythonXsd.stdout) process.stdout.write(pythonXsd.stdout);
 if (pythonXsd.stderr) process.stderr.write(pythonXsd.stderr);
 if (pythonXsd.error) throw pythonXsd.error;
 assert.equal(pythonXsd.status, 0, `independent Python XSD verifier exited ${pythonXsd.status}`);
-assert.match(`${pythonXsd.stdout}\n${pythonXsd.stderr}`, /Ran 15 tests[\s\S]*OK/u,
+assert.match(`${pythonXsd.stdout}\n${pythonXsd.stderr}`, /Ran 18 tests[\s\S]*OK/u,
   "Independent Python XSD test summary missing");
-console.log("INDEPENDENT PYTHON XSD GATE PASS: 15 tests; 0 skipped.");
+console.log("INDEPENDENT PYTHON XSD GATE PASS: 18 tests; 0 skipped.");

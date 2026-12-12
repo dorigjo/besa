@@ -65,6 +65,12 @@ test("the 250-operation inventory maps every unique source operation to generic 
       assert.match(operation.domainSpecificSchemaValidation, /FIXM Core 4\.3\.0/u);
       assert.equal(operation.implementationEvidence.officialSchemaAcceptance, "LOCAL_STRUCTURAL_VALIDATION_ONLY");
       assert.equal(operation.implementationEvidence.authoritySandbox, "NOT_TESTED");
+    } else if (operation.operationId === "OP-003") {
+      assert.equal(operation.coverageDisposition,
+        "PARTIAL_CUSTOM_PROFILE_ICH_E2BR3_1.11_SCHEMA_AND_RECEIVER_INTENT_LOCALLY_VERIFIED");
+      assert.match(operation.domainSpecificSchemaValidation, /ICH E2B\(R3\) 1\.11 official package XSD pinned/u);
+      assert.equal(operation.implementationEvidence.authoritySandbox, "NOT_TESTED");
+      assert.equal(operation.implementationEvidence.productionInteroperability, "NOT_TESTED");
     } else {
       assert.equal(operation.coverageDisposition, "CUSTOM_PROFILE_SYNTHETICALLY_ENFORCED_DOMAIN_VALIDATION_UNVERIFIED");
       assert.equal(operation.domainSpecificSchemaValidation, "SYNTHETIC_TEST_SCHEMA_ONLY");
