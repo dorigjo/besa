@@ -57,6 +57,7 @@ export * from "./regulatory-submission.js";
 export * from "./operation-profile.js";
 export * from "./ncts-transit.js";
 export * from "./dsa-statement-reasons.js";
+export * from "./top10-domain-profiles.js";
 export * from "./ics2-maritime.js";
 export * from "./ffice-flightplan.js";
 export * from "./eudravigilance-icsr.js";

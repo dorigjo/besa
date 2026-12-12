@@ -1,0 +1,154 @@
+import type { PreExecutionAdmissionInput } from "./pre-execution.js";
+import { hashRequest } from "./signing.js";
+import type { OperationProfileDefinitionBodyV2, OperationProfileIntentV2,
+  SignedOperationProfileV2 } from "./operation-profile.js";
+
+const ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
+const URN = /^urn:[A-Za-z0-9][A-Za-z0-9.-]{0,127}:[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
+const SHA256 = /^[a-f0-9]{64}$/;
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u;
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+function exact(pattern: RegExp, value: unknown): value is string {
+  return typeof value === "string" && pattern.exec(value)?.[0] === value;
+}
+
+function profileDefinition(profileId: string, actionType: string, requiredAttributes: string[],
+  requiredEvidenceKinds: Array<{ kind: string; trustedIssuerIds: string[] }>): OperationProfileDefinitionBodyV2 {
+  if (!exact(URN, profileId)) throw new TypeError("operation profile ID is invalid");
+  return { artifactVersion: 2, profileId, profileVersion: "1.0.0", actionType,
+    payloadParameter: "submissionPayload", requiredAttributes, requiredEvidenceKinds };
+}
+
+export function createChedPreNotificationProfileDefinitionV2(
+  profileId: string, operatorAuthorityIssuerId: string, consignmentEvidenceIssuerId: string,
+): OperationProfileDefinitionBodyV2 {
+  if (!exact(ID, operatorAuthorityIssuerId) || !exact(ID, consignmentEvidenceIssuerId) ||
+      operatorAuthorityIssuerId === consignmentEvidenceIssuerId) throw new TypeError("CHED evidence issuer IDs are invalid");
+  return profileDefinition(profileId, "ched.notification.submit",
+    ["operatorReference", "notificationReference", "consignmentReference", "bcpReference", "chedType"], [
+      { kind: "ched-submission-authority", trustedIssuerIds: [operatorAuthorityIssuerId] },
+      { kind: "ched-consignment-document", trustedIssuerIds: [consignmentEvidenceIssuerId] },
+    ]);
+}
+
+export interface ChedPreNotificationPayloadV2 {
+  version: 1;
+  part: "I";
+  chedType: "CHED-A" | "CHED-P" | "CHED-PP" | "CHED-D";
+  operatorReference: string;
+  notificationReference: string;
+  consignmentReference: string;
+  bcpReference: string;
+  notificationPayload: unknown;
+  notificationDigest: string;
+}
+
+export function validateChedPreNotificationV2(profile: SignedOperationProfileV2, payload: unknown,
+  intent: OperationProfileIntentV2, input: PreExecutionAdmissionInput): boolean {
+  if (profile.actionType !== "ched.notification.submit" || !payload || typeof payload !== "object" || Array.isArray(payload)) return false;
+  const body = payload as Record<string, unknown>;
+  const keys = "bcpReference,chedType,consignmentReference,notificationDigest,notificationPayload,notificationReference,operatorReference,part,version";
+  let payloadDigestMatches = false;
+  try { payloadDigestMatches = hashRequest(body.notificationPayload) === body.notificationDigest; } catch { /* malformed payload */ }
+  return Object.keys(body).sort().join(",") === keys && body.version === 1 && body.part === "I" &&
+    ["CHED-A", "CHED-P", "CHED-PP", "CHED-D"].includes(body.chedType as string) &&
+    exact(ID, body.operatorReference) && exact(ID, body.notificationReference) &&
+    exact(ID, body.consignmentReference) && exact(ID, body.bcpReference) && exact(SHA256, body.notificationDigest) && payloadDigestMatches &&
+    intent.evidence.some((item) => item.kind === "ched-consignment-document" &&
+      item.reference === body.consignmentReference && item.digest === body.notificationDigest) &&
+    intent.entityReference === body.operatorReference && intent.jurisdiction === "EU" &&
+    intent.attributes.operatorReference === body.operatorReference &&
+    intent.attributes.notificationReference === body.notificationReference &&
+    intent.attributes.consignmentReference === body.consignmentReference &&
+    intent.attributes.bcpReference === body.bcpReference && intent.attributes.chedType === body.chedType &&
+    input.request.action.tool === "ched.notification" && input.request.action.operation === "submit" &&
+    input.request.action.resource === `consignment:${body.consignmentReference}`;
+}
+
+export function createEprelPublicationProfileDefinitionV2(
+  profileId: string, supplierAuthorityIssuerId: string, productEvidenceIssuerId: string,
+): OperationProfileDefinitionBodyV2 {
+  if (!exact(ID, supplierAuthorityIssuerId) || !exact(ID, productEvidenceIssuerId) ||
+      supplierAuthorityIssuerId === productEvidenceIssuerId) throw new TypeError("EPREL evidence issuer IDs are invalid");
+  return profileDefinition(profileId, "eprel.model.publish",
+    ["supplierReference", "modelIdentifier", "modelVersion", "action", "technicalDocumentationDigest"], [
+      { kind: "eprel-supplier-authority", trustedIssuerIds: [supplierAuthorityIssuerId] },
+      { kind: "eprel-product-evidence", trustedIssuerIds: [productEvidenceIssuerId] },
+    ]);
+}
+
+export interface EprelModelPublicationPayloadV2 {
+  version: 1;
+  action: "create" | "update" | "publish";
+  supplierReference: string;
+  modelIdentifier: string;
+  modelVersion: string;
+  technicalDocumentationDigest: string;
+  modelPayload: unknown;
+  modelPayloadDigest: string;
+}
+
+export function validateEprelModelPublicationV2(profile: SignedOperationProfileV2, payload: unknown,
+  intent: OperationProfileIntentV2, input: PreExecutionAdmissionInput): boolean {
+  if (profile.actionType !== "eprel.model.publish" || !payload || typeof payload !== "object" || Array.isArray(payload)) return false;
+  const body = payload as Record<string, unknown>;
+  const keys = "action,modelIdentifier,modelPayload,modelPayloadDigest,modelVersion,supplierReference,technicalDocumentationDigest,version";
+  if (Object.keys(body).sort().join(",") !== keys || body.version !== 1 ||
+      !["create", "update", "publish"].includes(body.action as string) || !exact(ID, body.supplierReference) ||
+      !exact(ID, body.modelIdentifier) || !exact(ID, body.modelVersion) ||
+      !exact(SHA256, body.technicalDocumentationDigest) || !exact(SHA256, body.modelPayloadDigest)) return false;
+  try { if (hashRequest(body.modelPayload) !== body.modelPayloadDigest) return false; } catch { return false; }
+  if (!intent.evidence.some((item) => item.kind === "eprel-product-evidence" &&
+      item.reference === body.modelIdentifier && item.digest === body.technicalDocumentationDigest)) return false;
+  return intent.entityReference === body.supplierReference && intent.jurisdiction === "EU" &&
+    intent.attributes.supplierReference === body.supplierReference &&
+    intent.attributes.modelIdentifier === body.modelIdentifier && intent.attributes.modelVersion === body.modelVersion &&
+    intent.attributes.action === body.action && intent.attributes.technicalDocumentationDigest === body.technicalDocumentationDigest &&
+    input.request.action.tool === "eprel.model" && input.request.action.operation === "publish" &&
+    input.request.action.resource === `product-model:${body.modelIdentifier}`;
+}
+
+export function createDiwassReceiptProfileDefinitionV2(
+  profileId: string, facilityAuthorityIssuerId: string, movementEvidenceIssuerId: string,
+): OperationProfileDefinitionBodyV2 {
+  if (!exact(ID, facilityAuthorityIssuerId) || !exact(ID, movementEvidenceIssuerId) ||
+      facilityAuthorityIssuerId === movementEvidenceIssuerId) throw new TypeError("DIWASS evidence issuer IDs are invalid");
+  return profileDefinition(profileId, "diwass.receipt.confirm",
+    ["facilityReference", "movementDocumentReference", "receiptReference", "receivedAt", "receiptStatus"], [
+      { kind: "diwass-facility-authority", trustedIssuerIds: [facilityAuthorityIssuerId] },
+      { kind: "diwass-movement-document", trustedIssuerIds: [movementEvidenceIssuerId] },
+    ]);
+}
+
+export interface DiwassReceiptConfirmationPayloadV2 {
+  version: 1;
+  facilityReference: string;
+  movementDocumentReference: string;
+  receiptReference: string;
+  receivedAt: string;
+  receiptStatus: "received" | "partially-received" | "not-received";
+  documentDigest: string;
+}
+
+export function validateDiwassReceiptConfirmationV2(profile: SignedOperationProfileV2, payload: unknown,
+  intent: OperationProfileIntentV2, input: PreExecutionAdmissionInput): boolean {
+  if (profile.actionType !== "diwass.receipt.confirm" || !payload || typeof payload !== "object" || Array.isArray(payload)) return false;
+  const body = payload as Record<string, unknown>;
+  const keys = "documentDigest,facilityReference,movementDocumentReference,receiptReference,receiptStatus,receivedAt,version";
+  if (Object.keys(body).sort().join(",") !== keys || body.version !== 1 || !exact(ID, body.facilityReference) ||
+      !exact(ID, body.movementDocumentReference) || !exact(ID, body.receiptReference) ||
+      !exact(SHA256, body.documentDigest) ||
+      !["received", "partially-received", "not-received"].includes(body.receiptStatus as string) ||
+      !exact(ISO_UTC, body.receivedAt) || !Number.isFinite(Date.parse(body.receivedAt)) ||
+      new Date(body.receivedAt).toISOString() !== body.receivedAt || CONTROL.test(body.receiptStatus as string)) return false;
+  return intent.evidence.some((item) => item.kind === "diwass-movement-document" &&
+      item.reference === body.movementDocumentReference && item.digest === body.documentDigest) &&
+    intent.entityReference === body.facilityReference && intent.jurisdiction === "EU" &&
+    intent.attributes.facilityReference === body.facilityReference &&
+    intent.attributes.movementDocumentReference === body.movementDocumentReference &&
+    intent.attributes.receiptReference === body.receiptReference && intent.attributes.receivedAt === body.receivedAt &&
+    intent.attributes.receiptStatus === body.receiptStatus &&
+    input.request.action.tool === "diwass.receipt" && input.request.action.operation === "confirm" &&
+    input.request.action.resource === `waste-movement:${body.movementDocumentReference}`;
+}

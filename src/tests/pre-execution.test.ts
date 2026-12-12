@@ -31,6 +31,9 @@ import {
   createFficeFiledFlightPlanProfileDefinitionV2, hashFficeXmlPayloadV2, validateFficeFiledFlightPlanV2,
   createEudravigilanceIcsrProfileDefinitionV2, hashEudravigilanceXmlV2,
   validateEudravigilanceIcsrSubmissionV2,
+  createChedPreNotificationProfileDefinitionV2, validateChedPreNotificationV2,
+  createEprelPublicationProfileDefinitionV2, validateEprelModelPublicationV2,
+  createDiwassReceiptProfileDefinitionV2, validateDiwassReceiptConfirmationV2,
   STRICT_REGULATORY_SUBMISSION_ACTION_TYPES_V2,
   validateReceiverSubmissionProfilesV2,
   bindPaymentAuthorizationToRequest,
@@ -40,6 +43,8 @@ import {
   type PreExecutionAdmissionConfig, type PreExecutionAdmissionInput,
   type PreExecutionAdmissionReceiptV1, type PreExecutionRuntimeConfig,
   type RegulatoryPolicyBundleV2,
+  type OperationProfileDefinitionBodyV2,
+  type OperationProfileReceiverConfigV2,
   type ReplayStore, type RuntimeEvidenceRecordV1, type VerifiedAccessTokenClaims,
 } from "../sdk.js";
 import { VerificationOnlyReplayStore } from "../replay.js";
@@ -2779,4 +2784,105 @@ test("a mutated action is rejected before any approval nonce is consumed", async
     approvalNonceStore: approvalStore }, () => { calls++; return "ok"; });
   await valid(a.input);
   assert.equal(calls, 1);
+});
+
+test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary", async () => {
+  const cases: Array<{
+    id: string; tool: string; operation: string; resource: string; entity: string;
+    definition: (id: string) => OperationProfileDefinitionBodyV2;
+    payload: Record<string, unknown>; invalidPayload: Record<string, unknown>;
+    evidence: Array<{ kind: string; issuerId: string; reference: string; digest: string }>;
+    attributes: Record<string, string>;
+    validate: NonNullable<OperationProfileReceiverConfigV2["validateOperation"]>;
+  }> = [];
+
+  const chedNotification = { synthetic: true, commodities: [{ code: "010121", quantity: 1 }] };
+  const chedDigest = hashRequest(chedNotification);
+  cases.push({ id: "ched", tool: "ched.notification", operation: "submit", resource: "consignment:CN-1",
+    entity: "operator:test", definition: (id) => createChedPreNotificationProfileDefinitionV2(id, "issuer:operator", "issuer:documents"),
+    payload: { version: 1, part: "I", chedType: "CHED-P", operatorReference: "operator:test",
+      notificationReference: "notice:1", consignmentReference: "CN-1", bcpReference: "bcp:DE123",
+      notificationPayload: chedNotification, notificationDigest: chedDigest },
+    invalidPayload: { version: 1, part: "II", chedType: "CHED-P", operatorReference: "operator:test",
+      notificationReference: "notice:1", consignmentReference: "CN-1", bcpReference: "bcp:DE123",
+      notificationPayload: chedNotification, notificationDigest: chedDigest },
+    evidence: [
+      { kind: "ched-submission-authority", issuerId: "issuer:operator", reference: "authority:1", digest: "e".repeat(64) },
+      { kind: "ched-consignment-document", issuerId: "issuer:documents", reference: "CN-1", digest: chedDigest },
+    ],
+    attributes: { operatorReference: "operator:test", notificationReference: "notice:1", consignmentReference: "CN-1",
+      bcpReference: "bcp:DE123", chedType: "CHED-P" }, validate: validateChedPreNotificationV2 });
+
+  const modelPayload = { synthetic: true, energyClass: "A" };
+  const modelDigest = hashRequest(modelPayload);
+  cases.push({ id: "eprel", tool: "eprel.model", operation: "publish", resource: "product-model:MODEL-1",
+    entity: "supplier:test", definition: (id) => createEprelPublicationProfileDefinitionV2(id, "issuer:supplier", "issuer:product"),
+    payload: { version: 1, action: "publish", supplierReference: "supplier:test", modelIdentifier: "MODEL-1",
+      modelVersion: "1", technicalDocumentationDigest: "b".repeat(64), modelPayload, modelPayloadDigest: modelDigest },
+    invalidPayload: { version: 1, action: "publish", supplierReference: "supplier:test", modelIdentifier: "MODEL-1",
+      modelVersion: "1", technicalDocumentationDigest: "b".repeat(64), modelPayload, modelPayloadDigest: "c".repeat(64) },
+    evidence: [
+      { kind: "eprel-supplier-authority", issuerId: "issuer:supplier", reference: "authority:1", digest: "e".repeat(64) },
+      { kind: "eprel-product-evidence", issuerId: "issuer:product", reference: "MODEL-1", digest: "b".repeat(64) },
+    ],
+    attributes: { supplierReference: "supplier:test", modelIdentifier: "MODEL-1", modelVersion: "1", action: "publish",
+      technicalDocumentationDigest: "b".repeat(64) }, validate: validateEprelModelPublicationV2 });
+
+  const diwassPayload = { version: 1, facilityReference: "facility:test", movementDocumentReference: "movement:1",
+    receiptReference: "receipt:1", receivedAt: "2026-10-03T11:30:00.000Z", receiptStatus: "received",
+    documentDigest: "d".repeat(64) };
+  cases.push({ id: "diwass", tool: "diwass.receipt", operation: "confirm", resource: "waste-movement:movement:1",
+    entity: "facility:test", definition: (id) => createDiwassReceiptProfileDefinitionV2(id, "issuer:facility", "issuer:movement"),
+    payload: diwassPayload, invalidPayload: { ...diwassPayload, receivedAt: "2026-10-03" },
+    evidence: [
+      { kind: "diwass-facility-authority", issuerId: "issuer:facility", reference: "authority:1", digest: "e".repeat(64) },
+      { kind: "diwass-movement-document", issuerId: "issuer:movement", reference: "movement:1", digest: "d".repeat(64) },
+    ],
+    attributes: { facilityReference: "facility:test", movementDocumentReference: "movement:1", receiptReference: "receipt:1",
+      receivedAt: "2026-10-03T11:30:00.000Z", receiptStatus: "received" }, validate: validateDiwassReceiptConfirmationV2 });
+
+  for (const candidate of cases) {
+    const make = (payload: Record<string, unknown>) => {
+      const f = fixture();
+      const destination = `receiver:${candidate.id}`;
+      const tenantId = `tenant:${candidate.id}`;
+      f.input.request.audience = destination;
+      f.admissionConfig.audience = destination;
+      f.runtime.audience = destination;
+      f.input.request.context = { ...f.input.request.context, tenantId };
+      f.input.request.action.contextHash = hashRequest(f.input.request.context);
+      const profile = createOperationProfileV2(candidate.definition(`urn:example.test:${candidate.id}`),
+        "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
+      const pin = { profile, tenantId, entityReference: candidate.entity, destination, jurisdiction: "EU" };
+      const intent = createOperationProfileIntentV2(pin, payload, candidate.evidence, candidate.attributes);
+      const parameters = JSON.parse(JSON.stringify({ submissionPayload: payload, besaOperationProfileV2: intent })) as
+        typeof f.input.request.parameters;
+      f.policy.rules[0].tools = [candidate.tool];
+      f.policy.rules[0].operations = [candidate.operation];
+      f.policy.rules[0].resources = [candidate.resource];
+      f.policy.rules[0].constraints = { exact: parameters, maximums: {} };
+      f.input.request.parameters = parameters;
+      f.input.request.action = { ...f.input.request.action, tool: candidate.tool, operation: candidate.operation,
+        resource: candidate.resource, requestHash: hashRequest(parameters), constraints: copy(parameters) };
+      f.input.request.policy.hash = hashActionPolicy(f.policy);
+      f.input.authority = f.signAuthority({ audience: destination, tools: [candidate.tool],
+        operations: [candidate.operation], resources: [candidate.resource] });
+      let handlerCalls = 0;
+      const execute = withOperationProfileAdmissionV2(f.runtime, {
+        profiles: [pin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
+        validateOperation: candidate.validate,
+        verifyEvidence: (items, requirements) => items.length === requirements.length && requirements.every((requirement) =>
+          items.some((item) => item.kind === requirement.kind && requirement.trustedIssuerIds.includes(item.issuerId))),
+      }, () => { handlerCalls++; return candidate.id; });
+      return { execute, input: f.input, calls: () => handlerCalls };
+    };
+    const valid = make(candidate.payload);
+    assert.equal((await valid.execute(valid.input)).result, candidate.id, `${candidate.id}: valid submission`);
+    assert.equal(valid.calls(), 1, `${candidate.id}: accepted handler count`);
+    const invalid = make(candidate.invalidPayload);
+    await assert.rejects(invalid.execute(invalid.input), (error: unknown) =>
+      error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_DOMAIN_VALIDATION_REJECTED",
+    `${candidate.id}: invalid domain payload must be rejected`);
+    assert.equal(invalid.calls(), 0, `${candidate.id}: rejected submission must not invoke handler`);
+  }
 });

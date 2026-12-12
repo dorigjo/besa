@@ -1,0 +1,107 @@
+"""Independent checks for BESA-defined CHED, EPREL and DIWASS intent bindings.
+
+These are not official agency schema validators or interoperability tests.
+"""
+import hashlib
+import json
+import re
+import unittest
+
+ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$")
+HEX = re.compile(r"^[a-f0-9]{64}$")
+UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
+
+
+def request_digest(value):
+    raw = json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True,
+                     allow_nan=False).encode("utf-8")
+    return hashlib.sha256(b"besa:request:v1\0" + raw).hexdigest()
+
+
+def valid_ched(payload, attributes, evidence, request):
+    keys = {"version", "part", "chedType", "operatorReference", "notificationReference",
+            "consignmentReference", "bcpReference", "notificationPayload", "notificationDigest"}
+    return (isinstance(payload, dict) and set(payload) == keys and payload["version"] == 1 and payload["part"] == "I" and
+            payload["chedType"] in {"CHED-A", "CHED-P", "CHED-PP", "CHED-D"} and
+            all(ID.fullmatch(payload[k] or "") for k in ("operatorReference", "notificationReference", "consignmentReference", "bcpReference")) and
+            HEX.fullmatch(payload["notificationDigest"] or "") and request_digest(payload["notificationPayload"]) == payload["notificationDigest"] and
+            any(e.get("kind") == "ched-consignment-document" and e.get("reference") == payload["consignmentReference"] and
+                e.get("digest") == payload["notificationDigest"] for e in evidence) and
+            attributes == {k: payload[k] for k in ("operatorReference", "notificationReference", "consignmentReference", "bcpReference", "chedType")} and
+            request == {"tool": "ched.notification", "operation": "submit", "resource": f"consignment:{payload['consignmentReference']}"})
+
+
+def valid_eprel(payload, attributes, evidence, request):
+    keys = {"version", "action", "supplierReference", "modelIdentifier", "modelVersion",
+            "technicalDocumentationDigest", "modelPayload", "modelPayloadDigest"}
+    return (isinstance(payload, dict) and set(payload) == keys and payload["version"] == 1 and
+            payload["action"] in {"create", "update", "publish"} and
+            all(ID.fullmatch(payload[k] or "") for k in ("supplierReference", "modelIdentifier", "modelVersion")) and
+            HEX.fullmatch(payload["technicalDocumentationDigest"] or "") and HEX.fullmatch(payload["modelPayloadDigest"] or "") and
+            request_digest(payload["modelPayload"]) == payload["modelPayloadDigest"] and
+            any(e.get("kind") == "eprel-product-evidence" and e.get("reference") == payload["modelIdentifier"] and
+                e.get("digest") == payload["technicalDocumentationDigest"] for e in evidence) and
+            attributes == {k: payload[k] for k in ("supplierReference", "modelIdentifier", "modelVersion", "action", "technicalDocumentationDigest")} and
+            request == {"tool": "eprel.model", "operation": "publish", "resource": f"product-model:{payload['modelIdentifier']}"})
+
+
+def valid_diwass(payload, attributes, evidence, request):
+    keys = {"version", "facilityReference", "movementDocumentReference", "receiptReference",
+            "receivedAt", "receiptStatus", "documentDigest"}
+    if not isinstance(payload, dict) or set(payload) != keys:
+        return False
+    try:
+        parsed = __import__("datetime").datetime.strptime(payload["receivedAt"], "%Y-%m-%dT%H:%M:%S.%fZ")
+        time_valid = parsed.isoformat(timespec="milliseconds") + "Z" == payload["receivedAt"]
+    except (KeyError, TypeError, ValueError):
+        time_valid = False
+    return (payload["version"] == 1 and
+            all(ID.fullmatch(payload[k] or "") for k in ("facilityReference", "movementDocumentReference", "receiptReference")) and
+            time_valid and payload["receiptStatus"] in {"received", "partially-received", "not-received"} and
+            HEX.fullmatch(payload["documentDigest"] or "") and
+            any(e.get("kind") == "diwass-movement-document" and e.get("reference") == payload["movementDocumentReference"] and
+                e.get("digest") == payload["documentDigest"] for e in evidence) and
+            attributes == {k: payload[k] for k in ("facilityReference", "movementDocumentReference", "receiptReference", "receivedAt", "receiptStatus")} and
+            request == {"tool": "diwass.receipt", "operation": "confirm", "resource": f"waste-movement:{payload['movementDocumentReference']}"})
+
+
+class TestTop10DomainProfiles(unittest.TestCase):
+    def test_ched_accepts_bound_part_one_only(self):
+        data = {"version": 1, "part": "I", "chedType": "CHED-P", "operatorReference": "operator-1",
+                "notificationReference": "notice-1", "consignmentReference": "CN-1", "bcpReference": "DE123",
+                "notificationPayload": {"synthetic": True}, "notificationDigest": ""}
+        data["notificationDigest"] = request_digest(data["notificationPayload"])
+        attrs = {k: data[k] for k in ("operatorReference", "notificationReference", "consignmentReference", "bcpReference", "chedType")}
+        evidence = [{"kind": "ched-consignment-document", "reference": "CN-1", "digest": data["notificationDigest"]}]
+        req = {"tool": "ched.notification", "operation": "submit", "resource": "consignment:CN-1"}
+        self.assertTrue(valid_ched(data, attrs, evidence, req))
+        for field, value in (("part", "II"), ("bcpReference", "FR999"), ("notificationDigest", "f" * 64)):
+            changed = dict(data, **{field: value})
+            self.assertFalse(valid_ched(changed, attrs, evidence, req))
+
+    def test_eprel_payload_and_document_digest_are_bound(self):
+        model = {"synthetic": True, "energyClass": "A"}
+        data = {"version": 1, "action": "publish", "supplierReference": "supplier-1", "modelIdentifier": "MODEL-1",
+                "modelVersion": "1", "technicalDocumentationDigest": "b" * 64, "modelPayload": model,
+                "modelPayloadDigest": request_digest(model)}
+        attrs = {k: data[k] for k in ("supplierReference", "modelIdentifier", "modelVersion", "action", "technicalDocumentationDigest")}
+        evidence = [{"kind": "eprel-product-evidence", "reference": "MODEL-1", "digest": "b" * 64}]
+        req = {"tool": "eprel.model", "operation": "publish", "resource": "product-model:MODEL-1"}
+        self.assertTrue(valid_eprel(data, attrs, evidence, req))
+        self.assertFalse(valid_eprel(dict(data, modelPayloadDigest="c" * 64), attrs, evidence, req))
+        self.assertFalse(valid_eprel(data, attrs, evidence, dict(req, resource="product-model:other")))
+
+    def test_diwass_event_time_and_movement_evidence_are_bound(self):
+        data = {"version": 1, "facilityReference": "facility-1", "movementDocumentReference": "movement-1",
+                "receiptReference": "receipt-1", "receivedAt": "2026-12-12T10:30:00.000Z",
+                "receiptStatus": "received", "documentDigest": "d" * 64}
+        attrs = {k: data[k] for k in ("facilityReference", "movementDocumentReference", "receiptReference", "receivedAt", "receiptStatus")}
+        evidence = [{"kind": "diwass-movement-document", "reference": "movement-1", "digest": "d" * 64}]
+        req = {"tool": "diwass.receipt", "operation": "confirm", "resource": "waste-movement:movement-1"}
+        self.assertTrue(valid_diwass(data, attrs, evidence, req))
+        self.assertFalse(valid_diwass(dict(data, receivedAt="2026-12-12"), attrs, evidence, req))
+        self.assertFalse(valid_diwass(data, attrs, [{**evidence[0], "digest": "e" * 64}], req))
+
+
+if __name__ == "__main__":
+    unittest.main()

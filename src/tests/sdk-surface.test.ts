@@ -174,6 +174,12 @@ const FROZEN_SDK_SURFACE = [
   "createEudravigilanceIcsrProfileDefinitionV2",
   "hashEudravigilanceXmlV2",
   "validateEudravigilanceIcsrSubmissionV2",
+  "createChedPreNotificationProfileDefinitionV2",
+  "validateChedPreNotificationV2",
+  "createEprelPublicationProfileDefinitionV2",
+  "validateEprelModelPublicationV2",
+  "createDiwassReceiptProfileDefinitionV2",
+  "validateDiwassReceiptConfirmationV2",
 ];
 
 test("public SDK export surface is frozen", () => {
