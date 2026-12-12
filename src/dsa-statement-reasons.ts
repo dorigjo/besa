@@ -72,6 +72,7 @@ export function validateDsaStatementReasonsV2(
       body.redressChannels.some((channel) => typeof channel !== "string" || !ALLOWED_CHANNELS.has(channel)) ||
       new Set(body.redressChannels).size !== body.redressChannels.length) return false;
   if (!intent.attributes || intent.attributes.platformReference !== body.platformReference ||
+      intent.entityReference !== body.platformReference || intent.jurisdiction !== "EU" ||
       intent.attributes.decisionReference !== body.decisionReference ||
       intent.attributes.affectedContentReference !== body.affectedContentReference ||
       typeof intent.attributes.reasonDigest !== "string" ||

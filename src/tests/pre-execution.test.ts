@@ -418,6 +418,8 @@ test("NCTS transit profile validates receiver-pinned IE015 intent at the protect
   f.runtime.delegationTrustStore = delegationTrust;
   f.admissionConfig.delegationTrustStore = delegationTrust;
   assert.equal(validateNctsTransitSubmissionV2(profile, payload, intent, f.input), true);
+  assert.equal(validateNctsTransitSubmissionV2(profile, payload, { ...intent, entityReference: "EORI:OTHER" }, f.input), false,
+    "the pinned receiver entity must be the NCTS holder");
 
   let handlerCalls = 0;
   const receiver = withOperationProfileAdmissionV2(f.runtime, {
@@ -518,6 +520,8 @@ test("DSA statement-of-reasons submission is bound to the exact delegated platfo
   f.runtime.delegationTrustStore = delegationTrust;
   f.admissionConfig.delegationTrustStore = delegationTrust;
   assert.equal(validateDsaStatementReasonsV2(profile, payload, intent, f.input), true);
+  assert.equal(validateDsaStatementReasonsV2(profile, payload, { ...intent, entityReference: "platform:other" }, f.input), false,
+    "the pinned receiver entity must be the platform named by the statement");
 
   let handlerCalls = 0;
   const receiver = withOperationProfileAdmissionV2(f.runtime, {

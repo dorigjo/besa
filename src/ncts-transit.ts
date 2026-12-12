@@ -88,6 +88,7 @@ export function validateNctsTransitSubmissionV2(
     if (hashRequest(record.declarationPayload) !== record.declarationPayloadDigest) return false;
   } catch { return false; }
   if (!exactAttributes(intent.attributes) ||
+      intent.entityReference !== record.holderReference || intent.jurisdiction !== "EU" ||
       intent.attributes.declarationReference !== record.declarationReference ||
       intent.attributes.procedureCode !== record.procedureCode ||
       intent.attributes.holderReference !== record.holderReference ||
