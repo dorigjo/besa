@@ -33,6 +33,41 @@
     ],
     "verification": "For each operation ID, a distinct profile ID/actionType is signed with a disposable fixture key and admitted through receiver-pinned profile verification plus the protected pre-execution/replay wrapper. Positive calls invoke one synthetic handler; mutated payload, profile digest, profile ID and evidence issuer are rejected without another handler call. Independent Python/OpenSSL checks verify the frozen profile signature and receiver/payload digests."
   },
+  "top10OperationSpecificAdditions": [
+    {
+      "operationId": "OP-289",
+      "name": "TOLL — NCTS transit declaration submission",
+      "implementationLevel": "LOCAL_RECEIVER_ENFORCED_INTENT_AND_DOMAIN_SUBSET",
+      "contract": "src/ncts-transit.ts",
+      "protectedAdmission": "src/operation-profile.ts + existing pre-execution runtime",
+      "independentVerifier": "conformance/verify_ncts_transit.py",
+      "tests": ["src/tests/pre-execution.test.ts", "conformance/test_ncts_transit.py"],
+      "authoritativeSources": [
+        "https://eur-lex.europa.eu/eli/reg/2013/952/oj/eng",
+        "https://taxation-customs.ec.europa.eu/online-services/online-services-and-databases-customs/new-computerised-transit-system-ncts_en",
+        "https://developer.service.hmrc.gov.uk/guides/ctc-traders-tis/documentation/phase-6-messages-types/IE015.html"
+      ],
+      "verifiedLocally": ["IE015 intent shape", "NCTS-P5/P6 and T1/T2/T2F identifiers", "holder/declarant and office reference binding", "declaration payload digest", "receiver tenant/entity/audience/jurisdiction", "delegated exact-action admission", "trusted evidence callback contract", "atomic existing replay gate", "zero handler calls on rejected domain intent"],
+      "notVerified": ["official NCTS payload schema", "guarantee validity", "legal applicability", "national system interoperability", "customs response authenticity", "MRN acceptance", "amendment/cancellation lifecycle", "production or sandbox execution"],
+      "classification": "PARTIALLY_IMPLEMENTED_EXTERNAL_INTEROPERABILITY_AND_OFFICIAL_SCHEMA_UNVERIFIED"
+    },
+    {
+      "operationId": "OP-262",
+      "name": "VERDICT — DSA Article 17 statement-of-reasons submission",
+      "implementationLevel": "LOCAL_RECEIVER_ENFORCED_INTENT_AND_DOMAIN_SUBSET",
+      "contract": "src/dsa-statement-reasons.ts",
+      "protectedAdmission": "src/operation-profile.ts + existing pre-execution runtime",
+      "independentVerifier": "conformance/verify_dsa_statement_reasons.py",
+      "tests": ["src/tests/pre-execution.test.ts", "conformance/test_dsa_statement_reasons.py"],
+      "authoritativeSources": [
+        "https://eur-lex.europa.eu/eli/reg/2022/2065/oj",
+        "https://eur-lex.europa.eu/eli/reg_impl/2024/2835/oj"
+      ],
+      "verifiedLocally": ["Article 17-oriented statement fields", "reason-text digest", "platform/decision/content reference binding", "receiver tenant/entity/audience/jurisdiction", "delegated exact-action admission", "trusted evidence callback contract", "atomic existing replay gate", "zero handler calls on invalid statement shape"],
+      "notVerified": ["legal applicability", "substantive legality or clarity of statement", "official individual-statement schema", "Transparency Database API delivery", "recipient/Commission acknowledgement", "production interoperability"],
+      "classification": "PARTIALLY_IMPLEMENTED_EXTERNAL_INTEROPERABILITY_AND_LEGAL_ADEQUACY_UNVERIFIED"
+    }
+  ],
   "operations": [
     {
       "operationId": "OP-003",

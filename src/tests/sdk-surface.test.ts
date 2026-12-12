@@ -161,6 +161,11 @@ const FROZEN_SDK_SURFACE = [
   "verifyOperationProfileV2",
   "createOperationProfileIntentV2",
   "withOperationProfileAdmissionV2",
+  "createNctsTransitProfileDefinitionV2",
+  "validateNctsTransitSubmissionV2",
+  "createDsaStatementReasonsProfileDefinitionV2",
+  "validateDsaStatementReasonsV2",
+  "hashDsaReasonTextV2",
 ];
 
 test("public SDK export surface is frozen", () => {

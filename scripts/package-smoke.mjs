@@ -153,6 +153,11 @@ try {
         "typeof b.verifyOperationProfileV2 !== 'function' || " +
         "typeof b.createOperationProfileIntentV2 !== 'function' || " +
         "typeof b.withOperationProfileAdmissionV2 !== 'function' || " +
+        "typeof b.createNctsTransitProfileDefinitionV2 !== 'function' || " +
+        "typeof b.validateNctsTransitSubmissionV2 !== 'function' || " +
+        "typeof b.createDsaStatementReasonsProfileDefinitionV2 !== 'function' || " +
+        "typeof b.hashDsaReasonTextV2 !== 'function' || " +
+        "typeof b.validateDsaStatementReasonsV2 !== 'function' || " +
         (expectsActionClassification ? "typeof b.classifyAction !== 'function' || " : "") +
         "false) process.exit(1); " +
         "let rejected=false; try { b.parseArtifactJson('{\"a\":1,\"a\":2}'); } " +

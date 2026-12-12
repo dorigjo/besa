@@ -14,6 +14,10 @@ const DIGEST = /^[a-f0-9]{64}$/;
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
 const PROFILE_ID = /^urn:[A-Za-z0-9][A-Za-z0-9.-]{0,127}:[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 
+function exactMatch(pattern: RegExp, value: string): boolean {
+  return pattern.exec(value)?.[0] === value;
+}
+
 export interface OperationProfileDefinitionBodyV2 {
   artifactVersion: 2;
   profileId: string;
@@ -70,7 +74,12 @@ export interface OperationProfileReceiverConfigV2 {
   strictActionTypes: string[];
   profileTrustStore: TrustStore;
   validatePayload?: (pin: NonNullable<SignedOperationProfileV2["payloadSchema"]>, payload: unknown) => boolean | Promise<boolean>;
-  verifyEvidence?: (evidence: readonly OperationProfileEvidenceV2[], requirements: SignedOperationProfileV2["requiredEvidenceKinds"]) => boolean | Promise<boolean>;
+  /** Receiver-owned deterministic domain check. Must not fetch sender-selected schemas or trust sender claims. */
+  validateOperation?: (profile: SignedOperationProfileV2, payload: unknown,
+    intent: OperationProfileIntentV2, input: PreExecutionAdmissionInput) => boolean | Promise<boolean>;
+  verifyEvidence?: (evidence: readonly OperationProfileEvidenceV2[],
+    requirements: SignedOperationProfileV2["requiredEvidenceKinds"],
+    input: PreExecutionAdmissionInput) => boolean | Promise<boolean>;
 }
 
 function profileBody(profile: SignedOperationProfileV2 | OperationProfileDefinitionBodyV2): OperationProfileDefinitionBodyV2 {
@@ -91,21 +100,21 @@ function validBody(value: unknown): value is OperationProfileDefinitionBodyV2 {
   const keys = Object.keys(body).sort().join(",");
   if (keys !== "actionType,artifactVersion,payloadParameter,profileId,profileVersion,requiredAttributes,requiredEvidenceKinds" &&
       keys !== "actionType,artifactVersion,payloadParameter,payloadSchema,profileId,profileVersion,requiredAttributes,requiredEvidenceKinds") return false;
-  if (body.artifactVersion !== 2 || typeof body.profileId !== "string" || !PROFILE_ID.test(body.profileId) ||
+  if (body.artifactVersion !== 2 || typeof body.profileId !== "string" || !exactMatch(PROFILE_ID, body.profileId) ||
       typeof body.profileVersion !== "string" || !/^\d+\.\d+\.\d+$/.test(body.profileVersion) ||
-      typeof body.actionType !== "string" || !IDENTIFIER.test(body.actionType) ||
-      typeof body.payloadParameter !== "string" || !IDENTIFIER.test(body.payloadParameter) ||
+      typeof body.actionType !== "string" || !exactMatch(IDENTIFIER, body.actionType) ||
+      typeof body.payloadParameter !== "string" || !exactMatch(IDENTIFIER, body.payloadParameter) ||
       !Array.isArray(body.requiredAttributes) || body.requiredAttributes.length > 32 ||
-      body.requiredAttributes.some((name) => typeof name !== "string" || !IDENTIFIER.test(name)) ||
+      body.requiredAttributes.some((name) => typeof name !== "string" || !exactMatch(IDENTIFIER, name)) ||
       new Set(body.requiredAttributes).size !== body.requiredAttributes.length ||
       !Array.isArray(body.requiredEvidenceKinds) || body.requiredEvidenceKinds.length > 16) return false;
   const kinds = new Set<string>();
   for (const requirement of body.requiredEvidenceKinds) {
     if (!requirement || typeof requirement !== "object" || Array.isArray(requirement) ||
         Object.keys(requirement).sort().join(",") !== "kind,trustedIssuerIds" ||
-        typeof requirement.kind !== "string" || !IDENTIFIER.test(requirement.kind) || kinds.has(requirement.kind) ||
+        typeof requirement.kind !== "string" || !exactMatch(IDENTIFIER, requirement.kind) || kinds.has(requirement.kind) ||
         !Array.isArray(requirement.trustedIssuerIds) || requirement.trustedIssuerIds.length === 0 ||
-        requirement.trustedIssuerIds.some((issuer: unknown) => typeof issuer !== "string" || !IDENTIFIER.test(issuer)) ||
+        requirement.trustedIssuerIds.some((issuer: unknown) => typeof issuer !== "string" || !exactMatch(IDENTIFIER, issuer)) ||
         new Set(requirement.trustedIssuerIds).size !== requirement.trustedIssuerIds.length) return false;
     kinds.add(requirement.kind);
   }
@@ -113,9 +122,9 @@ function validBody(value: unknown): value is OperationProfileDefinitionBodyV2 {
     const schema = body.payloadSchema as Record<string, unknown> | null;
     if (!schema || typeof schema !== "object" || Array.isArray(schema) ||
         Object.keys(schema).sort().join(",") !== "schemaId,sha256,version" ||
-        typeof schema.schemaId !== "string" || !IDENTIFIER.test(schema.schemaId) ||
+        typeof schema.schemaId !== "string" || !exactMatch(IDENTIFIER, schema.schemaId) ||
         typeof schema.version !== "string" || !/^\d+(?:\.\d+){0,3}$/.test(schema.version) ||
-        typeof schema.sha256 !== "string" || !DIGEST.test(schema.sha256)) return false;
+        typeof schema.sha256 !== "string" || !exactMatch(DIGEST, schema.sha256)) return false;
   }
   return true;
 }
@@ -127,7 +136,7 @@ export function createOperationProfileV2(
   issuedAt: string,
   expiresAt: string,
 ): SignedOperationProfileV2 {
-  if (!validBody(definition) || !IDENTIFIER.test(issuerId) || !Number.isFinite(Date.parse(issuedAt)) ||
+  if (!validBody(definition) || !exactMatch(IDENTIFIER, issuerId) || !Number.isFinite(Date.parse(issuedAt)) ||
       !Number.isFinite(Date.parse(expiresAt)) || new Date(issuedAt).toISOString() !== issuedAt ||
       new Date(expiresAt).toISOString() !== expiresAt || Date.parse(expiresAt) <= Date.parse(issuedAt)) {
     throw new TypeError("operation profile definition is invalid");
@@ -155,7 +164,7 @@ export function verifyOperationProfileV2(
       "issuerPublicKeyId", "issuedAt", "payloadParameter", "payloadSchema", "profileId", "profileVersion",
       "requiredAttributes", "requiredEvidenceKinds", "signature"];
     if (Object.keys(profile).some((key) => !allowed.includes(key)) ||
-        !validBody(profileBody(profile)) || typeof profile.issuerId !== "string" || !IDENTIFIER.test(profile.issuerId) ||
+        !validBody(profileBody(profile)) || typeof profile.issuerId !== "string" || !exactMatch(IDENTIFIER, profile.issuerId) ||
         typeof profile.issuerPublicKey !== "string" || typeof profile.issuerPublicKeyId !== "string" ||
         typeof profile.issuedAt !== "string" || typeof profile.expiresAt !== "string" || profile.algorithm !== "ed25519" ||
         typeof profile.signature !== "string" || profile.signature.length > 256 || !isCanonicalBase64(profile.signature) ||
@@ -204,27 +213,27 @@ function validIntent(value: unknown): value is OperationProfileIntentV2 {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const intent = value as Record<string, unknown>;
   if (Object.keys(intent).sort().join(",") !== "actionType,attributes,destination,entityReference,evidence,jurisdiction,payloadDigest,profileDigest,profileId,profileVersion,receiverConfigDigest,version" ||
-      intent.version !== 2 || typeof intent.profileId !== "string" || !PROFILE_ID.test(intent.profileId) ||
-      typeof intent.profileVersion !== "string" || typeof intent.actionType !== "string" || !IDENTIFIER.test(intent.actionType) ||
-      typeof intent.entityReference !== "string" || !IDENTIFIER.test(intent.entityReference) ||
-      typeof intent.destination !== "string" || !IDENTIFIER.test(intent.destination) ||
-      typeof intent.jurisdiction !== "string" || !IDENTIFIER.test(intent.jurisdiction) ||
-      typeof intent.profileDigest !== "string" || !DIGEST.test(intent.profileDigest) ||
-      typeof intent.receiverConfigDigest !== "string" || !DIGEST.test(intent.receiverConfigDigest) ||
-      typeof intent.payloadDigest !== "string" || !DIGEST.test(intent.payloadDigest) ||
+      intent.version !== 2 || typeof intent.profileId !== "string" || !exactMatch(PROFILE_ID, intent.profileId) ||
+      typeof intent.profileVersion !== "string" || typeof intent.actionType !== "string" || !exactMatch(IDENTIFIER, intent.actionType) ||
+      typeof intent.entityReference !== "string" || !exactMatch(IDENTIFIER, intent.entityReference) ||
+      typeof intent.destination !== "string" || !exactMatch(IDENTIFIER, intent.destination) ||
+      typeof intent.jurisdiction !== "string" || !exactMatch(IDENTIFIER, intent.jurisdiction) ||
+      typeof intent.profileDigest !== "string" || !exactMatch(DIGEST, intent.profileDigest) ||
+      typeof intent.receiverConfigDigest !== "string" || !exactMatch(DIGEST, intent.receiverConfigDigest) ||
+      typeof intent.payloadDigest !== "string" || !exactMatch(DIGEST, intent.payloadDigest) ||
       !Array.isArray(intent.evidence) || intent.evidence.length > 32 ||
       !intent.attributes || typeof intent.attributes !== "object" || Array.isArray(intent.attributes)) return false;
   const evidenceKeys = new Set<string>();
   for (const item of intent.evidence) {
     if (!item || typeof item !== "object" || Array.isArray(item) ||
         Object.keys(item).sort().join(",") !== "digest,issuerId,kind,reference" ||
-        typeof item.kind !== "string" || !IDENTIFIER.test(item.kind) ||
-        typeof item.issuerId !== "string" || !IDENTIFIER.test(item.issuerId) ||
-        typeof item.reference !== "string" || !IDENTIFIER.test(item.reference) ||
-        typeof item.digest !== "string" || !DIGEST.test(item.digest) || evidenceKeys.has(item.kind)) return false;
+        typeof item.kind !== "string" || !exactMatch(IDENTIFIER, item.kind) ||
+        typeof item.issuerId !== "string" || !exactMatch(IDENTIFIER, item.issuerId) ||
+        typeof item.reference !== "string" || !exactMatch(IDENTIFIER, item.reference) ||
+        typeof item.digest !== "string" || !exactMatch(DIGEST, item.digest) || evidenceKeys.has(item.kind)) return false;
     evidenceKeys.add(item.kind);
   }
-  return Object.values(intent.attributes).every((item) => typeof item === "string" && IDENTIFIER.test(item));
+  return Object.values(intent.attributes).every((item) => typeof item === "string" && exactMatch(IDENTIFIER, item));
 }
 
 export function withOperationProfileAdmissionV2<TResult>(
@@ -233,7 +242,7 @@ export function withOperationProfileAdmissionV2<TResult>(
   execute: (input: PreExecutionAdmissionInput) => TResult | Promise<TResult>,
 ): (input: PreExecutionAdmissionInput) => ReturnType<ReturnType<typeof withPreExecutionAdmission>> {
   if (!receiver || !Array.isArray(receiver.profiles) || receiver.profiles.length < 1 || receiver.profiles.length > 4096 ||
-      !Array.isArray(receiver.strictActionTypes) || receiver.strictActionTypes.some((item) => typeof item !== "string" || !IDENTIFIER.test(item)) ||
+      !Array.isArray(receiver.strictActionTypes) || receiver.strictActionTypes.some((item) => typeof item !== "string" || !exactMatch(IDENTIFIER, item)) ||
       new Set(receiver.strictActionTypes).size !== receiver.strictActionTypes.length ||
       !validateTrustStore(receiver.profileTrustStore).ok) throw new TypeError("operation profile receiver config is invalid");
   const pins = new Map<string, ReceiverOperationProfilePinV2>();
@@ -243,8 +252,8 @@ export function withOperationProfileAdmissionV2<TResult>(
   for (const pinValue of receiver.profiles) {
     const pin = snapshotJson(pinValue);
     const verified = verifyOperationProfileV2(pin.profile, receiver.profileTrustStore, at);
-    if (!verified.valid || !verified.profileDigest || !IDENTIFIER.test(pin.tenantId) ||
-        !IDENTIFIER.test(pin.entityReference) || !IDENTIFIER.test(pin.destination) || !IDENTIFIER.test(pin.jurisdiction) ||
+    if (!verified.valid || !verified.profileDigest || !exactMatch(IDENTIFIER, pin.tenantId) ||
+        !exactMatch(IDENTIFIER, pin.entityReference) || !exactMatch(IDENTIFIER, pin.destination) || !exactMatch(IDENTIFIER, pin.jurisdiction) ||
         actions.has(pin.profile.actionType) || pins.has(pin.profile.profileId)) {
       throw new TypeError("operation profile pin is invalid or conflicts with a strict profile");
     }
@@ -286,7 +295,7 @@ export function withOperationProfileAdmissionV2<TResult>(
     const { intent, pin, payload } = validateBinding(input, at);
     if (pin.profile.requiredEvidenceKinds.length > 0) {
       if (typeof receiver.verifyEvidence !== "function" ||
-          !(await receiver.verifyEvidence(intent.evidence, pin.profile.requiredEvidenceKinds))) {
+          !(await receiver.verifyEvidence(intent.evidence, pin.profile.requiredEvidenceKinds, input))) {
         throw new BesaAdmissionError("OP_PROFILE_EVIDENCE_UNVERIFIED");
       }
     }
@@ -296,12 +305,22 @@ export function withOperationProfileAdmissionV2<TResult>(
         throw new BesaAdmissionError("OP_PROFILE_PAYLOAD_SCHEMA_REJECTED");
       }
     }
+    if (receiver.validateOperation) {
+      let valid = false;
+      try { valid = await receiver.validateOperation(pin.profile, payload, intent, input); } catch { /* fail closed */ }
+      if (!valid) throw new BesaAdmissionError("OP_PROFILE_DOMAIN_VALIDATION_REJECTED");
+    }
     return execute(input);
   });
   return async (input) => {
     const at = runtime.clock?.() ?? new Date();
     const safeInput = snapshotJson(input);
-    validateBinding(safeInput, at);
+    const { intent, pin, payload } = validateBinding(safeInput, at);
+    if (receiver.validateOperation) {
+      let valid = false;
+      try { valid = await receiver.validateOperation(pin.profile, payload, intent, safeInput); } catch { /* fail closed */ }
+      if (!valid) throw new BesaAdmissionError("OP_PROFILE_DOMAIN_VALIDATION_REJECTED");
+    }
     return protectedExecute(safeInput) as ReturnType<ReturnType<typeof withPreExecutionAdmission>>;
   };
 }

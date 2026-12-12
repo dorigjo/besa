@@ -1,0 +1,11 @@
+# DSA Statement-of-Reasons Submission Profile V2
+
+Status: local, receiver-enforced action contract on draft PR #101. It does not make moderation decisions or submit to the DSA Transparency Database.
+
+For eligible hosting-service providers, DSA Article 17 requires a clear and specific statement of reasons when the provider restricts information or a recipient's account on grounds of illegality or incompatibility with its terms. The contract binds platform, decision and affected-content references; restriction and content-status categories; reason facts; a legal/contract basis reference; use of automated means; territorial scope; duration; and available redress channels. It requires the caller to provide receiver-verified platform-submission authority and a moderation-decision reference. The reason body is transmitted only as the protected payload; evidence should use references and digests, not duplicate its text.
+
+The contract validates a bounded local shape and ties it to a receiver-pinned profile and exact action; `reasonDigest` is checked against the UTF-8 SHA-256 of the supplied reason text, while the enclosing BESA request digest binds the complete payload. It cannot determine whether content is illegal, whether a platform's terms apply, whether a statement is substantively clear and specific, whether Article 17 applies to the provider/action, or whether the redress information is legally adequate. Do not treat this local validator as an official DSA schema. Regulation (EU) 2024/2835 specifies templates for aggregate transparency reporting under Articles 15, 24 and 42; those templates are not the individual Article 17 statement schema. The profile does not implement that reporting template.
+
+Sources: [Regulation (EU) 2022/2065, Article 17](https://eur-lex.europa.eu/eli/reg/2022/2065/oj) and [Commission Implementing Regulation (EU) 2024/2835](https://eur-lex.europa.eu/eli/reg_impl/2024/2835/oj). Applicability and legal adequacy require independent review. There is no official sandbox, authenticated recipient delivery, or Transparency Database submission/acceptance in this implementation.
+
+Run `npm run build`, `npm test`, and `npm run test:regulatory:independent`. Tests use synthetic platform and decision references and exercise the local protected boundary only.

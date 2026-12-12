@@ -25,6 +25,8 @@ import {
   withRegulatoryPreExecutionAdmission, bindRegulatoryPolicyToRequest,
   withRegulatorySubmissionAdmission,
   createOperationProfileV2, createOperationProfileIntentV2, withOperationProfileAdmissionV2,
+  createNctsTransitProfileDefinitionV2, validateNctsTransitSubmissionV2,
+  createDsaStatementReasonsProfileDefinitionV2, hashDsaReasonTextV2, validateDsaStatementReasonsV2,
   STRICT_REGULATORY_SUBMISSION_ACTION_TYPES_V2,
   validateReceiverSubmissionProfilesV2,
   bindPaymentAuthorizationToRequest,
@@ -255,6 +257,27 @@ test("custom operation profiles cannot shadow any built-in strict regulatory sub
   }
 });
 
+test("operation profile identifiers reject trailing line terminators exactly", () => {
+  const f = fixture();
+  const base = {
+    artifactVersion: 2 as const,
+    profileId: "urn:thirdparty.example:profiles/test",
+    profileVersion: "1.0.0",
+    actionType: "test.submit",
+    payloadParameter: "payload",
+    requiredAttributes: ["entity"],
+    requiredEvidenceKinds: [],
+  };
+  assert.throws(() => createOperationProfileV2({ ...base, profileId: base.profileId + "\n" },
+    "profile-publisher:test", f.normalizer, BEFORE, EXPIRY), /definition is invalid/);
+  assert.throws(() => createOperationProfileV2({ ...base, actionType: base.actionType + "\n" },
+    "profile-publisher:test", f.normalizer, BEFORE, EXPIRY), /definition is invalid/);
+  assert.throws(() => createOperationProfileV2({ ...base, payloadParameter: base.payloadParameter + "\n" },
+    "profile-publisher:test", f.normalizer, BEFORE, EXPIRY), /definition is invalid/);
+  assert.throws(() => createOperationProfileV2({ ...base, requiredAttributes: ["entity\n"] },
+    "profile-publisher:test", f.normalizer, BEFORE, EXPIRY), /definition is invalid/);
+});
+
 test("ICS2 maritime multiple-filing profile binds receiver-trusted authority and arrangement evidence", async () => {
   const f = fixture();
   const tool = "ics2.maritime.ens";
@@ -321,6 +344,205 @@ test("ICS2 maritime multiple-filing profile binds receiver-trusted authority and
     .evidence[1]).reference = "arrangement:untrusted";
   await assert.rejects(receiver(substitutedArrangement));
   assert.equal(handlerCalls, 1, "mutated or substituted submissions must not reach the protected handler");
+});
+
+test("NCTS transit profile validates receiver-pinned IE015 intent at the protected boundary", async () => {
+  const f = fixture();
+  const tool = "ncts.transit";
+  const operation = "submit";
+  const destination = "receiver:ncts-test";
+  const tenantId = "tenant:transit-test";
+  const entity = "EORI:TEST-HOLDER";
+  f.input.request.audience = destination;
+  f.admissionConfig.audience = destination;
+  f.runtime.audience = destination;
+  f.input.request.context = { ...f.input.request.context, tenantId };
+  f.input.request.action.contextHash = hashRequest(f.input.request.context);
+  const payload = {
+    messageType: "IE015", phase: "NCTS-P5", procedureCode: "T1",
+    declarationReference: "DECLARATION:TEST-001", holderReference: entity,
+    declarantReference: "EORI:TEST-AGENT", departureOfficeReference: "DE123456",
+    destinationOfficeReference: "FR123456", guaranteeReference: "GRN:TEST-001",
+    declarationPayload: { synthetic: true, goodsItemCount: 1 },
+    declarationPayloadDigest: hashRequest({ synthetic: true, goodsItemCount: 1 }),
+  };
+  const profile = createOperationProfileV2(createNctsTransitProfileDefinitionV2(
+    "urn:transit.example:profiles/ncts-submit",
+    "issuer:guarantee-test", "issuer:filing-authority-test"), "profile-publisher:synthetic", f.normalizer,
+  BEFORE, EXPIRY);
+  const pin = { profile, tenantId, entityReference: entity, destination, jurisdiction: "EU" };
+  const evidence = [
+    { kind: "transit-guarantee-coverage", issuerId: "issuer:guarantee-test",
+      reference: "guarantee:synthetic-01", digest: "a".repeat(64) },
+    { kind: "transit-filing-authority", issuerId: "issuer:filing-authority-test",
+      reference: "delegation:synthetic-01", digest: "b".repeat(64) },
+  ];
+  const attributes = {
+    declarationReference: payload.declarationReference, procedureCode: payload.procedureCode,
+    holderReference: payload.holderReference, declarantReference: payload.declarantReference,
+    departureOfficeReference: payload.departureOfficeReference,
+    destinationOfficeReference: payload.destinationOfficeReference,
+    guaranteeReference: payload.guaranteeReference,
+  };
+  const intent = createOperationProfileIntentV2(pin, payload, evidence, attributes);
+  const parameters = JSON.parse(JSON.stringify({ submissionPayload: payload, besaOperationProfileV2: intent })) as
+    typeof f.input.request.parameters;
+  const resource = `transit-declaration:${payload.declarationReference}`;
+  f.policy.rules[0].tools = [tool];
+  f.policy.rules[0].operations = [operation];
+  f.policy.rules[0].resources = [resource];
+  f.policy.delegationRequired = true;
+  f.policy.rules[0].allowedScopes = ["transit:submit"];
+  f.policy.rules[0].constraints = { exact: parameters, maximums: {} };
+  f.input.request.parameters = parameters;
+  f.input.request.action = { ...f.input.request.action, tool, operation, resource,
+    requestHash: hashRequest(parameters), scopes: ["transit:submit"], constraints: copy(parameters) };
+  f.input.request.policy.hash = hashActionPolicy(f.policy);
+  const principalKey = generateKeyPair();
+  const agentKey = generateKeyPair();
+  const delegationTrust = addTrustAnchor(emptyTrustStore(), principalKey.publicKeyDer, BEFORE);
+  const delegation = createDelegation({
+    issuerId: f.claims.principalId, subjectId: f.claims.agentId, subjectPublicKey: agentKey.publicKeyDer,
+    allowedOperations: [operation], allowedResources: [resource], scopes: ["transit:submit"],
+    constraints: { exact: {}, maximums: {} }, issuedAt: BEFORE, notBefore: BEFORE,
+    expiresAt: EXPIRY, parentDelegationHash: null,
+  }, principalKey);
+  f.input.delegationChain = [delegation];
+  f.input.authority = normalizeDelegationAuthority([delegation], f.input.request.action, {
+    issuer: f.claims.issuer, audience: destination, normalizerId: "normalizer:enterprise",
+    keyPair: f.normalizer, clock: () => new Date(NOW), trustStore: delegationTrust,
+    authenticatedAgentId: f.claims.agentId,
+  });
+  f.runtime.delegationTrustStore = delegationTrust;
+  f.admissionConfig.delegationTrustStore = delegationTrust;
+  assert.equal(validateNctsTransitSubmissionV2(profile, payload, intent, f.input), true);
+
+  let handlerCalls = 0;
+  const receiver = withOperationProfileAdmissionV2(f.runtime, {
+    profiles: [pin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
+    verifyEvidence: (items, requirements, input) => items.length === 2 && requirements.length === 2 &&
+      items.every((item) => requirements.some((requirement) => requirement.kind === item.kind &&
+        requirement.trustedIssuerIds.includes(item.issuerId))) &&
+      input.delegationChain?.length === 1 && input.request.action.principalId === f.claims.principalId &&
+      input.request.action.agentId === f.claims.agentId,
+    validateOperation: validateNctsTransitSubmissionV2,
+  }, () => { handlerCalls++; return "submitted"; });
+  assert.equal((await receiver(f.input)).result, "submitted");
+  assert.equal(handlerCalls, 1);
+
+  const malformedPayload = { ...payload, departureOfficeReference: "invalid" };
+  const malformedIntent = createOperationProfileIntentV2(pin, malformedPayload, evidence, attributes);
+  assert.equal(validateNctsTransitSubmissionV2(profile, malformedPayload, malformedIntent, f.input), false);
+  const malformedInput = copy(f.input);
+  malformedInput.request.parameters.submissionPayload = malformedPayload;
+  malformedInput.request.parameters.besaOperationProfileV2 = malformedIntent as unknown as
+    typeof malformedInput.request.parameters.besaOperationProfileV2;
+  const rejectedReceiver = withOperationProfileAdmissionV2({ ...f.runtime, replayStore: new InMemoryReplayStore() }, {
+    profiles: [pin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
+    verifyEvidence: () => true,
+    validateOperation: validateNctsTransitSubmissionV2,
+  }, () => { handlerCalls++; return "must-not-run"; });
+  await assert.rejects(rejectedReceiver(malformedInput), (error: unknown) =>
+    error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_DOMAIN_VALIDATION_REJECTED");
+  assert.equal(handlerCalls, 1, "domain rejection must not invoke the protected handler");
+
+  const mutated = copy(f.input);
+  (mutated.request.parameters.submissionPayload as Record<string, unknown>).declarationPayload = { synthetic: true };
+  await assert.rejects(receiver(mutated));
+  assert.equal(handlerCalls, 1, "payload substitution must not invoke the protected handler");
+});
+
+test("DSA statement-of-reasons submission is bound to the exact delegated platform decision", async () => {
+  const f = fixture();
+  const tool = "dsa.statement-reasons";
+  const operation = "submit";
+  const destination = "receiver:dsa-submission-test";
+  const tenantId = "tenant:platform-test";
+  const entity = "platform:synthetic";
+  f.input.request.audience = destination;
+  f.admissionConfig.audience = destination;
+  f.runtime.audience = destination;
+  f.input.request.context = { ...f.input.request.context, tenantId };
+  f.input.request.action.contextHash = hashRequest(f.input.request.context);
+  const payload = {
+    version: 1, platformReference: entity, decisionReference: "decision:synthetic-01",
+    affectedContentReference: "content:pseudonymous-01", restriction: "content-removal",
+    contentStatus: "terms-of-service", factsAndCircumstances: "Synthetic explanation for testing.",
+    basisReference: "terms:section-4", automatedMeansUsed: false, territorialScope: ["DE"],
+    duration: null, redressChannels: ["internal-complaint", "judicial-redress"],
+  };
+  const profile = createOperationProfileV2(createDsaStatementReasonsProfileDefinitionV2(
+    "urn:platform.example:profiles/dsa-statement-reasons", "issuer:platform-authority-test",
+    "issuer:decision-record-test"), "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
+  const pin = { profile, tenantId, entityReference: entity, destination, jurisdiction: "EU" };
+  const evidence = [
+    { kind: "platform-submission-authority", issuerId: "issuer:platform-authority-test",
+      reference: "authority:synthetic-01", digest: "a".repeat(64) },
+    { kind: "moderation-decision-reference", issuerId: "issuer:decision-record-test",
+      reference: payload.decisionReference, digest: "b".repeat(64) },
+  ];
+  const attributes = { platformReference: entity, decisionReference: payload.decisionReference,
+    affectedContentReference: payload.affectedContentReference,
+    reasonDigest: hashDsaReasonTextV2(payload.factsAndCircumstances) };
+  const intent = createOperationProfileIntentV2(pin, payload, evidence, attributes);
+  const parameters = JSON.parse(JSON.stringify({ submissionPayload: payload, besaOperationProfileV2: intent })) as
+    typeof f.input.request.parameters;
+  const resource = `moderation-decision:${payload.decisionReference}`;
+  f.policy.delegationRequired = true;
+  f.policy.rules[0].tools = [tool];
+  f.policy.rules[0].operations = [operation];
+  f.policy.rules[0].resources = [resource];
+  f.policy.rules[0].allowedScopes = ["moderation:statement:submit"];
+  f.policy.rules[0].constraints = { exact: parameters, maximums: {} };
+  f.input.request.parameters = parameters;
+  f.input.request.action = { ...f.input.request.action, tool, operation, resource,
+    requestHash: hashRequest(parameters), scopes: ["moderation:statement:submit"], constraints: copy(parameters) };
+  f.input.request.policy.hash = hashActionPolicy(f.policy);
+  const principalKey = generateKeyPair();
+  const agentKey = generateKeyPair();
+  const delegationTrust = addTrustAnchor(emptyTrustStore(), principalKey.publicKeyDer, BEFORE);
+  const delegation = createDelegation({
+    issuerId: f.claims.principalId, subjectId: f.claims.agentId, subjectPublicKey: agentKey.publicKeyDer,
+    allowedOperations: [operation], allowedResources: [resource], scopes: ["moderation:statement:submit"],
+    constraints: { exact: {}, maximums: {} }, issuedAt: BEFORE, notBefore: BEFORE,
+    expiresAt: EXPIRY, parentDelegationHash: null,
+  }, principalKey);
+  f.input.delegationChain = [delegation];
+  f.input.authority = normalizeDelegationAuthority([delegation], f.input.request.action, {
+    issuer: f.claims.issuer, audience: destination, normalizerId: "normalizer:enterprise",
+    keyPair: f.normalizer, clock: () => new Date(NOW), trustStore: delegationTrust,
+    authenticatedAgentId: f.claims.agentId,
+  });
+  f.runtime.delegationTrustStore = delegationTrust;
+  f.admissionConfig.delegationTrustStore = delegationTrust;
+  assert.equal(validateDsaStatementReasonsV2(profile, payload, intent, f.input), true);
+
+  let handlerCalls = 0;
+  const receiver = withOperationProfileAdmissionV2(f.runtime, {
+    profiles: [pin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
+    verifyEvidence: (items, requirements, input) => items.length === 2 && requirements.length === 2 &&
+      items.every((item) => requirements.some((requirement) => requirement.kind === item.kind &&
+        requirement.trustedIssuerIds.includes(item.issuerId))) &&
+      input.delegationChain?.length === 1 && input.request.action.principalId === f.claims.principalId &&
+      input.request.action.agentId === f.claims.agentId,
+    validateOperation: validateDsaStatementReasonsV2,
+  }, () => { handlerCalls++; return "recorded"; });
+  assert.equal((await receiver(f.input)).result, "recorded");
+  assert.equal(handlerCalls, 1);
+
+  const invalidPayload = { ...payload, automatedMeansUsed: "false" };
+  const invalidIntent = createOperationProfileIntentV2(pin, invalidPayload, evidence, attributes);
+  const invalidInput = copy(f.input);
+  invalidInput.request.parameters.submissionPayload = invalidPayload;
+  invalidInput.request.parameters.besaOperationProfileV2 = invalidIntent as unknown as
+    typeof invalidInput.request.parameters.besaOperationProfileV2;
+  const reject = withOperationProfileAdmissionV2({ ...f.runtime, replayStore: new InMemoryReplayStore() }, {
+    profiles: [pin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
+    verifyEvidence: () => true, validateOperation: validateDsaStatementReasonsV2,
+  }, () => { handlerCalls++; return "must-not-run"; });
+  await assert.rejects(reject(invalidInput), (error: unknown) =>
+    error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_DOMAIN_VALIDATION_REJECTED");
+  assert.equal(handlerCalls, 1, "invalid statement must not reach the protected handler");
 });
 
 function classificationPolicy(outcome: "ALLOW" | "DENY" | "REQUIRE_APPROVAL"):
