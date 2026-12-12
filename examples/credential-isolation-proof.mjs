@@ -63,14 +63,25 @@ async function spawnAgent(url, mode, token) {
       `catch(e){blocked=true;errorClass=e?.constructor?.name??"Error";}` +
       `process.stdout.write(JSON.stringify({directNetworkBlocked:blocked,` +
       `directWriteErrorClass:errorClass,privilegedCredentialPresent:Boolean(process.env.BESA_RESOURCE_TOKEN),proposal}));`;
-    const { stdout } = await promisify(execFile)("docker", ["run", "--rm", "--network", "none",
-      "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m", "--cap-drop=ALL",
-      "--security-opt=no-new-privileges", "--pids-limit=32", "--memory=64m",
-      "--cpus=0.5", "--env", `BESA_RESOURCE_URL=${url}`,
-      "--entrypoint", "node", CREDENTIAL_PROOF_IMAGE, "-e", source], {
-      cwd: process.cwd(), encoding: "utf8", timeout: 15_000, maxBuffer: 8_192,
-    });
-    return JSON.parse(stdout);
+    let result;
+    try {
+      result = await promisify(execFile)("docker", ["run", "--rm", "--network", "none",
+        "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m", "--cap-drop=ALL",
+        "--security-opt=no-new-privileges", "--pids-limit=32", "--memory=64m",
+        "--cpus=0.5", "--env", `BESA_RESOURCE_URL=${url}`,
+        "--entrypoint", "node", CREDENTIAL_PROOF_IMAGE, "-e", source], {
+        cwd: process.cwd(), encoding: "utf8", timeout: 15_000, maxBuffer: 8_192,
+      });
+    } catch (error) {
+      const details = error && typeof error === "object" ? error : {};
+      const stderr = typeof details.stderr === "string" ? details.stderr.slice(0, 2_000) : "";
+      throw new Error(`isolated agent container failed (${JSON.stringify({
+        code: details.code ?? null,
+        signal: details.signal ?? null,
+        stderr,
+      })})`);
+    }
+    return JSON.parse(result.stdout);
   }
   const env = {};
   for (const key of ["PATH", "Path", "SystemRoot", "WINDIR", "TEMP", "TMP", "PATHEXT"]) {
