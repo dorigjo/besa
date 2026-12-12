@@ -1,9 +1,10 @@
 import { createHash, createPublicKey, randomBytes, randomUUID, verify as verifyEd25519 } from "node:crypto";
 import { canonicalize, publicKeyId, signatureMessage, validateActionClassificationPolicy,
-  validateActionPolicy, validateTrustStore } from "@dorigjo/besa";
+  validateActionPolicy, validateTrustStore, validateRegulatoryPolicyBundleV2,
+  validateReceiverSubmissionProfilesV2 } from "@dorigjo/besa";
 import { tenantApiKeyHash } from "./engine.mjs";
 
-const PURPOSES = new Set(["admission", "authority", "delegation", "execution"]);
+const PURPOSES = new Set(["admission", "authority", "delegation", "execution", "regulatory"]);
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
 function identity(account) {
@@ -35,7 +36,7 @@ export function createTenantControlPlane({ store, clock = () => new Date() }) {
   if (!store) throw new TypeError("commercial account store required");
 
   return Object.freeze({
-    async createTenant(account, { name, policy, classificationPolicy, audience, executorId, recorderPublicKeyId }) {
+    async createTenant(account, { name, policy, classificationPolicy, regulatory, audience, executorId, recorderPublicKeyId }) {
       const owner = identity(account);
       if (typeof name !== "string" || name.length < 1 || name.length > 80 || name !== name.trim() ||
           name !== name.normalize("NFC") || CONTROL.test(name)) throw new TypeError("TENANT_NAME_INVALID");
@@ -47,6 +48,27 @@ export function createTenantControlPlane({ store, clock = () => new Date() }) {
       }
       const classificationPolicySnapshot = classificationPolicy === undefined
         ? undefined : JSON.parse(canonicalize(classificationPolicy));
+      if (regulatory !== undefined && (!regulatory || typeof regulatory !== "object" || Array.isArray(regulatory) ||
+          ![5, 6].includes(Object.keys(regulatory).length) || Object.keys(regulatory).some((key) =>
+            !["policy", "issuerId", "issuerPublicKeyId", "executorId", "trustedApprovers", "submissionProfiles"].includes(key)) ||
+          !validateRegulatoryPolicyBundleV2(regulatory.policy) ||
+          typeof regulatory.issuerId !== "string" || !/^[\x21-\x7e]{1,256}$/.test(regulatory.issuerId) ||
+          typeof regulatory.issuerPublicKeyId !== "string" || !/^[a-f0-9]{64}$/.test(regulatory.issuerPublicKeyId) ||
+          typeof regulatory.executorId !== "string" || !/^[\x21-\x7e]{1,256}$/.test(regulatory.executorId) ||
+          !Array.isArray(regulatory.trustedApprovers) || regulatory.trustedApprovers.length > 128 ||
+          (regulatory.submissionProfiles !== undefined &&
+            !validateReceiverSubmissionProfilesV2(regulatory.submissionProfiles, regulatory.policy)) ||
+          regulatory.trustedApprovers.some((approver) => !approver || typeof approver !== "object" ||
+            !/^[a-f0-9]{64}$/.test(approver.publicKeyId) || typeof approver.approverId !== "string" ||
+            !/^[\x21-\x7e]{1,256}$/.test(approver.approverId) ||
+            typeof approver.authorityReference !== "string" || !/^[\x21-\x7e]{1,256}$/.test(approver.authorityReference) ||
+            !Array.isArray(approver.roles) ||
+            approver.roles.length < 1 || approver.roles.length > 32 ||
+            approver.roles.some((role) => typeof role !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(role)) ||
+            new Set(approver.roles).size !== approver.roles.length) ||
+          new Set(regulatory.trustedApprovers.map((approver) => approver.publicKeyId)).size !== regulatory.trustedApprovers.length)) {
+        throw new TypeError("TENANT_REGULATORY_CONFIGURATION_INVALID");
+      }
       const url = new URL(audience);
       if (url.protocol !== "https:" || url.username || url.password || url.hash) {
         throw new TypeError("TENANT_AUDIENCE_INVALID");
@@ -65,6 +87,8 @@ export function createTenantControlPlane({ store, clock = () => new Date() }) {
         ...(classificationPolicySnapshot === undefined ? {} : {
           classificationPolicy: classificationPolicySnapshot,
         }),
+        ...(regulatory === undefined ? {} : { regulatory: JSON.parse(canonicalize({ ...regulatory,
+          trustStore: { version: 1, keys: [] } })) }),
         ...(executorId === undefined ? {} : { executorId, recorderPublicKeyId,
           executionTrustStore: { version: 1, keys: [] } }),
       };
@@ -81,6 +105,14 @@ export function createTenantControlPlane({ store, clock = () => new Date() }) {
 
     async revokeApiKey(account, tenantId, keyId) {
       return store.revokeTenantApiKey({ tenantId, keyId, ...identity(account), at: clock() });
+    },
+
+    async rotateApiKey(account, tenantId, keyId) {
+      const owner = identity(account);
+      const secret = randomBytes(32).toString("base64url");
+      const rotated = await store.rotateTenantApiKey({ tenantId, keyId, ...owner,
+        keyHash: tenantApiKeyHash(secret), at: clock() });
+      return rotated ? { keyId: rotated.keyId, secret } : undefined;
     },
 
     async createTrustChallenge(account, tenantId, { purpose, publicKey }) {
@@ -141,6 +173,11 @@ export function createTenantControlPlane({ store, clock = () => new Date() }) {
     async revokeTrustAnchor(account, tenantId, purpose, keyId) {
       if (!PURPOSES.has(purpose)) return false;
       return store.revokeTrustAnchor({ tenantId, ...identity(account), purpose, keyId, at: clock() });
+    },
+
+    async activateTrustAnchor(account, tenantId, purpose, keyId) {
+      if (purpose !== "regulatory" || typeof keyId !== "string" || !/^[a-f0-9]{64}$/.test(keyId)) return false;
+      return store.activateTenantTrustAnchor({ tenantId, ...identity(account), purpose, keyId, at: clock() });
     },
   });
 }

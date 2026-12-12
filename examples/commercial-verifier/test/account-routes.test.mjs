@@ -8,7 +8,10 @@ const sessionToken = "s".repeat(43);
 const csrfToken = "c".repeat(43);
 
 function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAccountToken(csrfToken),
-  revokeSession = async () => true } = {}) {
+  revokeSession = async () => true,
+  issueApiKey = async () => undefined,
+  revokeApiKey = async () => false,
+  rotateApiKey = async () => undefined } = {}) {
   const calls = [];
   const session = { issuer: "https://issuer.example.test/", subject: "verified-subject",
     authTime, csrfHash };
@@ -20,7 +23,18 @@ function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAcco
   };
   const control = {
     async createTenant(account, body) { calls.push({ operation: "createTenant", account, body }); return { id: "tenant:new" }; },
-    async issueApiKey(account, tenantId) { calls.push({ operation: "issueApiKey", account, tenantId }); return undefined; },
+    async issueApiKey(account, tenantId) {
+      calls.push({ operation: "issueApiKey", account, tenantId }); return issueApiKey();
+    },
+    async revokeApiKey(account, tenantId, keyId) {
+      calls.push({ operation: "revokeApiKey", account, tenantId, keyId }); return revokeApiKey();
+    },
+    async rotateApiKey(account, tenantId, keyId) {
+      calls.push({ operation: "rotateApiKey", account, tenantId, keyId }); return rotateApiKey();
+    },
+    async activateTrustAnchor(account, tenantId, purpose, keyId) {
+      calls.push({ operation: "activateTrustAnchor", account, tenantId, purpose, keyId }); return true;
+    },
   };
   const store = { async listOwnedTenants(input) { calls.push({ operation: "listTenants", input }); return []; } };
   const route = createAccountRoutes({ oidc, control, store, publicOrigin: origin });
@@ -97,6 +111,71 @@ test("tenant mutation receives only the issuer and subject from the resolved OID
   });
 });
 
+test("API-key rotation can issue a replacement before owner-scoped revocation", async () => {
+  const replacement = { keyId: "key:replacement", secret: "r".repeat(43) };
+  const f = harness({ issueApiKey: async () => replacement, revokeApiKey: async () => true });
+  const issued = f.response();
+  await f.route(f.request("/v1/tenants/tenant:owned/api-keys", {}), issued,
+    { send: f.send, readBody: f.readBody });
+  assert.equal(issued.status, 201);
+  assert.deepEqual(issued.body, replacement);
+
+  const revokeRequest = f.request("/v1/tenants/tenant:owned/api-keys/key:previous", {});
+  revokeRequest.method = "DELETE";
+  const revoked = f.response();
+  await f.route(revokeRequest, revoked, { send: f.send, readBody: f.readBody });
+  assert.equal(revoked.status, 200);
+  assert.deepEqual(revoked.body, { revoked: true });
+  assert.deepEqual(f.calls.map(({ operation, account, tenantId, keyId }) =>
+    ({ operation, account, tenantId, keyId })), [
+    { operation: "issueApiKey", account: { issuer: "https://issuer.example.test/",
+      subject: "verified-subject" }, tenantId: "tenant:owned", keyId: undefined },
+    { operation: "revokeApiKey", account: { issuer: "https://issuer.example.test/",
+      subject: "verified-subject" }, tenantId: "tenant:owned", keyId: "key:previous" },
+  ]);
+});
+
+test("API-key issuance rejects caller-selected metadata and reports store failure", async () => {
+  const f = harness({ issueApiKey: async () => { throw new Error("store unavailable"); } });
+  const invalid = f.response();
+  await f.route(f.request("/v1/tenants/tenant:owned/api-keys", { key: "caller-selected" }), invalid,
+    { send: f.send, readBody: f.readBody });
+  assert.equal(invalid.status, 400);
+  assert.equal(f.calls.length, 0);
+
+  const failed = f.response();
+  await f.route(f.request("/v1/tenants/tenant:owned/api-keys", {}), failed,
+    { send: f.send, readBody: f.readBody });
+  assert.equal(failed.status, 503);
+  assert.deepEqual(failed.body, { reasonCode: "API_KEY_ISSUANCE_FAILED" });
+});
+
+test("atomic API-key rotation is owner-authenticated and rejects caller-selected metadata", async () => {
+  const replacement = { keyId: "key:replacement", secret: "r".repeat(43) };
+  const f = harness({ rotateApiKey: async () => replacement });
+  const rotated = f.response();
+  await f.route(f.request("/v1/tenants/tenant:owned/api-keys/key:previous/rotate", {}), rotated,
+    { send: f.send, readBody: f.readBody });
+  assert.equal(rotated.status, 201);
+  assert.deepEqual(rotated.body, replacement);
+  assert.deepEqual(f.calls, [{ operation: "rotateApiKey", account: {
+    issuer: "https://issuer.example.test/", subject: "verified-subject",
+  }, tenantId: "tenant:owned", keyId: "key:previous" }]);
+
+  const invalid = f.response();
+  await f.route(f.request("/v1/tenants/tenant:owned/api-keys/key:previous/rotate", { keyId: "chosen" }), invalid,
+    { send: f.send, readBody: f.readBody });
+  assert.equal(invalid.status, 400);
+  assert.equal(f.calls.length, 1);
+
+  const failed = harness({ rotateApiKey: async () => { throw new Error("store unavailable"); } });
+  const unavailable = failed.response();
+  await failed.route(failed.request("/v1/tenants/tenant:owned/api-keys/key:previous/rotate", {}), unavailable,
+    { send: failed.send, readBody: failed.readBody });
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(unavailable.body, { reasonCode: "API_KEY_ROTATION_FAILED" });
+});
+
 test("tenant creation forwards an optional receiver-owned classification policy", async () => {
   const f = harness();
   const classificationPolicy = {
@@ -122,6 +201,37 @@ test("tenant creation forwards an optional receiver-owned classification policy"
   }), response, { send: f.send, readBody: f.readBody });
   assert.equal(response.status, 201);
   assert.deepEqual(f.calls[0].body.classificationPolicy, classificationPolicy);
+});
+
+test("tenant creation forwards an optional owner-controlled regulatory profile", async () => {
+  const f = harness();
+  const regulatory = { policy: { version: 2, policyId: "regulatory:test" },
+    issuerId: "regulatory:issuer", issuerPublicKeyId: "a".repeat(64),
+    executorId: "executor:test", trustedApprovers: [] };
+  const response = f.response();
+  await f.route(f.request("/v1/tenants", { name: "Regulated workspace", policy: {},
+    regulatory, audience: "https://receiver.example.test" }), response,
+  { send: f.send, readBody: f.readBody });
+  assert.equal(response.status, 201);
+  assert.deepEqual(f.calls[0].body.regulatory, regulatory);
+});
+
+test("regulatory issuer activation requires the authenticated owner session and a bounded empty request", async () => {
+  const f = harness();
+  const keyId = "a".repeat(64);
+  const response = f.response();
+  await f.route(f.request(`/v1/tenants/tenant:owned/trust-anchors/regulatory/${keyId}/activate`, {}), response,
+    { send: f.send, readBody: f.readBody });
+  assert.equal(response.status, 200);
+  assert.deepEqual(f.calls[0], { operation: "activateTrustAnchor",
+    account: { issuer: "https://issuer.example.test/", subject: "verified-subject" },
+    tenantId: "tenant:owned", purpose: "regulatory", keyId });
+
+  const unexpected = f.response();
+  await f.route(f.request(`/v1/tenants/tenant:owned/trust-anchors/regulatory/${keyId}/activate`,
+    { publicKey: "caller-controlled" }), unexpected, { send: f.send, readBody: f.readBody });
+  assert.equal(unexpected.status, 400);
+  assert.equal(f.calls.length, 1);
 });
 
 test("cross-origin deployments cannot start account management over insecure origins", () => {
@@ -172,5 +282,37 @@ test("account routes ignore legacy unprefixed cookies that a sibling subdomain c
   }, { headers: { cookie: `besa_session=${sessionToken}; besa_csrf=${csrfToken}` } });
   await f.route(request, response, { send: f.send, readBody: f.readBody });
   assert.equal(response.status, 401);
+  assert.equal(f.calls.length, 0);
+});
+
+test("account routes reject duplicate session, CSRF, and OIDC state cookies", async () => {
+  const f = harness();
+  const body = { name: "Pilot", policy: {}, audience: "https://receiver.example.test" };
+
+  const duplicateSession = f.response();
+  await f.route(f.request("/v1/tenants", body, { headers: {
+    cookie: `__Host-besa_session=attacker; __Host-besa_session=${sessionToken}; __Host-besa_csrf=${csrfToken}`,
+  } }), duplicateSession, { send: f.send, readBody: f.readBody });
+  assert.equal(duplicateSession.status, 401);
+
+  const duplicateCsrf = f.response();
+  await f.route(f.request("/v1/tenants", body, { headers: {
+    cookie: `__Host-besa_session=${sessionToken}; __Host-besa_csrf=${csrfToken}; __Host-besa_csrf=attacker`,
+  } }), duplicateCsrf, { send: f.send, readBody: f.readBody });
+  assert.equal(duplicateCsrf.status, 403);
+
+  const duplicateState = f.response();
+  await f.route({ method: "GET", url: "/v1/account/callback?code=code&state=state_value_abcdefghijklmnopqrstuvwxyz0123456789",
+    headers: { cookie: "__Host-besa_login_state=state_value_abcdefghijklmnopqrstuvwxyz0123456789; " +
+      "__Host-besa_login_state=attacker-state" } }, duplicateState,
+  { send: f.send, readBody: f.readBody });
+  assert.equal(duplicateState.status, 401);
+  assert.equal(f.calls.length, 0);
+
+  const malformedDuplicate = f.response();
+  await f.route(f.request("/v1/tenants", body, { headers: {
+    cookie: `__Host-besa_session=${sessionToken}; __Host-besa_session=malformed==; __Host-besa_csrf=${csrfToken}`,
+  } }), malformedDuplicate, { send: f.send, readBody: f.readBody });
+  assert.equal(malformedDuplicate.status, 401);
   assert.equal(f.calls.length, 0);
 });

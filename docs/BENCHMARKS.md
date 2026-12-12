@@ -47,3 +47,100 @@ the delegation chain, exact-action capability, and linked result evidence.
 Results vary with CPU, Node.js version, power state, and operating-system load.
 They exclude HTTP parsing, network transit, persistent replay-store I/O, policy
 loading, key generation, and application execution time.
+
+## Regulatory V2 benchmark
+
+Run the separately scoped V2 benchmark after building the SDK:
+
+```bash
+npm run regulatory:benchmark -- 1000
+```
+
+The command warms the five paths before measurement and reports per-operation
+p50/p95/p99, throughput and fixture setup time. It covers deterministic policy
+evaluation, human-approval signature and binding verification, offline
+regulatory-evidence verification, offline admission-receipt verification, and
+the full synthetic regulatory admission plus a mock handler. Admission
+fixtures and signatures are prepared before the timed section; admission still
+includes admission issuance, approval and evidence checks, in-memory replay
+claims, runtime checks and mock execution. The benchmark caps full-admission
+samples at 1,000 to bound synthetic fixture memory. It does not measure a
+persistent replay database, HTTP service, concurrent workers, external
+authority, or a real side effect.
+
+### Local reference, 2026-12-12
+
+Three runs of 1,000 samples were recorded on Node.js v24.22.2, Windows
+`win32-x64`. The host CPU model was not captured. Values below are medians across
+the three runs; they are not an SLA, production-capacity estimate, or hosted
+unit-economics result. Fixture preparation took 3.92-3.98 seconds per run and
+is excluded from operation timings.
+
+| V2 operation | Throughput/s | p50 (us) | p95 (us) | p99 (us) |
+| --- | ---: | ---: | ---: | ---: |
+| Deterministic policy evaluation | 2,363 | 349.5 | 786.8 | 1,027.2 |
+| Approval signature and binding verification | 2,537 | 326.3 | 816.5 | 935.6 |
+| Offline regulatory evidence verification | 569 | 1,455.2 | 3,416.6 | 3,949.7 |
+| Offline admission-receipt verification | 398 | 2,097.3 | 4,787.0 | 5,654.7 |
+| Full admission and mock execution, in-memory replay | 56 | 16,006.8 | 26,249.8 | 30,667.1 |
+
+The third approval-only run had higher tail latency (p99 2,670.6 us), showing
+host-load/GC sensitivity. Across the three full-admission runs, p99 ranged from
+29.1 to 31.6 ms and measured throughput from 55 to 56 operations/s. This path
+is dominated by the complete sequence of canonicalization, repeated policy and
+evidence verification, cryptographic operations and runtime evidence
+generation; this benchmark does not isolate a single CPU bottleneck. No V1
+benchmark using the same methodology was run, so these numbers must not be
+compared to the historical V1.1 table above. No infrastructure cost, gross
+margin, production throughput or hosted performance has been measured.
+
+A later single 1,000-sample smoke run on the same host completed all 1,000 mock
+handler calls. It measured policy evaluation at 1,596/s (p50 639.7 us), offline
+regulatory evidence verification at 404/s, and full admission at 55/s (p50
+16.13 ms, p95 27.31 ms, p99 31.75 ms). This non-aggregated run is reported
+separately rather than folded into the three-run table; the variation reinforces
+that these local figures are environment-sensitive and are not capacity claims.
+
+### HTTP/PostgreSQL contention characterization, 2026-12-12
+
+`BESA_HTTP_BENCH_SAMPLES=100 BESA_HTTP_BENCH_REPEATS=3 npm run benchmark:http --prefix examples/commercial-verifier`
+completed four local synthetic workloads (same vs. independent tenants,
+metered vs. unmetered) at concurrency 1, 2, 4, 8, 16, 32, and 64. Each trial
+used 20 warm-ups, an ephemeral PostgreSQL container pinned to
+`postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73`,
+loopback-only HTTP, and disposable tenant credentials. All measured requests
+succeeded. The host was Windows x64, Node.js v24.22.2, 4 logical CPUs, Intel
+Core i3-1005G1 at 1.20 GHz. These are local measurements, not capacity or SLA
+claims.
+
+Representative observations from the 10-connection server-pool run:
+
+| Workload | Workers | Median throughput | Median p95 latency |
+| --- | ---: | ---: | ---: |
+| Same tenant, unmetered | 1 | 25.52 req/s | 46.19 ms |
+| Same tenant, unmetered | 8 | 46.79 req/s | 188.80 ms |
+| Same tenant, unmetered | 64 | 43.21 req/s | 1,571.13 ms |
+| Independent tenants, unmetered | 1 | 32.09 req/s | 34.28 ms |
+| Independent tenants, unmetered | 16 | 51.42 req/s | 390.58 ms |
+| Independent tenants, metered | 4 | 54.50 req/s | 90.54 ms |
+| Independent tenants, metered | 64 | 54.88 req/s | 1,234.91 ms |
+
+Instrumentation attributes the same-tenant tail primarily to serialization on
+the tenant quota row: at 8 workers, tenant-lock p95 was 144.58 ms; at 64,
+connection-pool acquisition p95 was 902.87 ms and tenant-lock p95 was 224.39
+ms. This serialization is part of atomic per-tenant quota enforcement and was
+not removed. With independent tenants, database lock waits were zero in sampled
+runs; at 64 metered workers, pool-acquisition p95 was 595.30 ms. The measured
+admission-verification phase was about 7-13 ms p95 and linked execution-evidence
+verification about 1.5-3 ms p95, identifying CPU-side verification as a
+material limit on this four-logical-CPU host.
+
+A separate independent-tenant pool-tuning run (`BESA_HTTP_BENCH_PROFILE=pool-tuning`,
+100 requests x 3 repeats, pool maximum 20) produced 56.47, 58.68, and 57.26
+req/s unmetered at 16, 32, and 64 workers; metered results were 49.02, 52.12,
+and 52.51 req/s. It did not consistently improve the default-pool result and
+raised measured tail latency/idle transaction counts at higher concurrency.
+No pool default was changed. Do not infer a production tuning recommendation
+from this single-host experiment; further optimization requires a representative
+deployment profile and must preserve atomic quotas, tenant isolation, and
+idempotent billing.

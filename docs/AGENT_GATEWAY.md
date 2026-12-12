@@ -23,7 +23,18 @@ not claim that exact-argument allow/deny is unique to Besa. Its distinct
 contract is a signed admission bound to the action and trusted authority,
 policy, and executor context, which can be verified offline using pinned trust
 material. This evidence does not prove that an external side effect occurred.
-See the upstream [agentgateway MCP authorization documentation](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/mcp-authz/).
+AWS Bedrock AgentCore Policy is another strong substitute: AWS documents
+per-call Cedar evaluation over caller claims, tool, gateway resource, and actual
+arguments, with session context available for temporal policies. The current
+MCP authorization specification defines optional HTTP transport
+authorization, not a portable signed execution-evidence contract. Neither
+statement means those platforms cannot add or retain their own evidence, and
+this repository has not run an independent AgentCore comparison. The only
+demonstrated distinction here is local cross-language offline verification;
+external receiver acceptance and commercial value remain unvalidated. See the
+upstream [agentgateway MCP authorization documentation](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/mcp-authz/),
+[MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization),
+and [AgentCore authorization flow](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-authorization-flow.html).
 
 ## Local enforcement
 
@@ -167,22 +178,22 @@ proof asserts:
 - receipt replay: no second refund-handler call; and
 - admission receipt and execution evidence verify offline afterward.
 
-In this environment, the pinned v1.7.0 unauthenticated denial produces an
-Undici `HTTPParserError` with parser data `uthentication failed` rather than a
-usable HTTP status. The runner classifies only that exact error as
-`transport-rejected`; other request, parse, and assertion failures remain
-failures. It also compares the backend HTTP-request counter before and after
-the denied call, in addition to zero-tool-call and zero-handler-call checks.
-This malformed denial response is an Agentgateway transport limitation; the
-E2E does not claim a valid HTTP 401 response for that path.
+The E2E requires a well-formed HTTP 401 or 403 for unauthenticated MCP access.
+A malformed HTTP response, parser error, timeout, or any other transport
+failure fails the gate; lack of backend forwarding does not convert an invalid
+response into a successful HTTP rejection. The test also compares the backend
+HTTP-request counter before and after the denied call, in addition to
+zero-tool-call and zero-handler-call checks. A successful current run must
+report the actual HTTP status it observed.
 
 This is a local container E2E, not a production identity or side-effect test.
 It uses an ephemeral API key, ephemeral gateway-to-backend capability,
 ephemeral signing keys, an in-process replay store and a mock refund result.
-The backend listener is bound to all host interfaces because Docker Desktop
-reaches the Windows host through its gateway address. Run this only on a trusted
-development machine; local users who can inspect the gateway process or config
-may also obtain the test capability. It does not validate a production IdP,
+The mock backend binds to loopback on non-Linux hosts and to the Docker bridge
+gateway address on Linux so the test container can reach it; it does not bind
+to all host interfaces. Run this only on a trusted development machine; local
+users who can inspect the gateway process or config may also obtain the test
+capability. It does not validate a production IdP,
 multi-host replay durability, payment-rail completion, or the absence of a
 separately deployed unprotected backend route. A separate no-Docker backend
 self-test exercises the direct-call rejection and authorized handoff path.
@@ -199,10 +210,13 @@ Besa proves that a trusted signer admitted the exact signed request and that
 the reference executor verified and consumed that admission before invoking
 its protected callback. The resulting receipt and evidence can be verified
 offline with pinned public trust material.
-The example returns its canonical `admissionInput` so a separate process can
-call `verifyPreExecutionAdmission(receipt, admissionInput, config, at,
-"audit")`; audit mode verifies historical evidence and never grants current
-execution authority.
+The example returns the receipt and execution result, not the full admission
+input or raw tool parameters. An operator that needs independent offline
+verification must retain the exact admission input in a separately protected
+audit store and provide it to `verifyPreExecutionAdmission(receipt,
+admissionInput, config, at, "audit")`; audit mode verifies historical
+evidence and never grants current execution authority. Do not forward the
+private audit input in the MCP tool result.
 
 Besa does not prove that agentgateway authenticated a request correctly, that
 no separately deployed bypass exists, or that an external side effect actually
@@ -262,4 +276,7 @@ verifier still decides which public keys and operators it trusts.
 SignedManifest and non-consuming `admit()` flow. It has no authentication, TLS,
 durable metering, real tool forwarding, or signed exact-action evidence. Do not
 use that skeleton as the v1.1 production integration; use the wrappers and
-self-hosted verifier described above.
+self-hosted verifier described above. Its HTTP example rejects bodies larger
+than 1 MiB and uses `parseArtifactJson` to reject duplicate keys and ambiguous
+JSON before interpreting the manifest. These parsing limits do not make the
+skeleton a production gateway or provide caller authentication.

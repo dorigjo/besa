@@ -1,0 +1,345 @@
+{
+  "format": "besa-privacy-reference-v2",
+  "scope": "Synthetic receiver-owned reference allowlist semantics only; no legal-truth, applicability, identity, execution or external-effect verification.",
+  "tenantId": "tenant:synthetic-controller",
+  "action": {
+    "artifactVersion": 1,
+    "principalId": "principal:synthetic",
+    "agentId": "agent:synthetic",
+    "authority": "https://identity.example.test",
+    "tool": "data.export",
+    "operation": "export",
+    "resource": "dataset:synthetic-01",
+    "requestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "scopes": [],
+    "constraints": {},
+    "expiresAt": "2028-08-04T00:00:00.000Z",
+    "nonce": "privacy_vector_nonce_000001",
+    "riskClass": "high",
+    "contextHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "controlIds": [
+    "GDPR-2016-679-ART25"
+  ],
+  "policy": {
+    "version": 2,
+    "policyId": "privacy-policy:synthetic-v2",
+    "rules": [
+      {
+        "ruleId": "export-synthetic-dataset",
+        "tools": [
+          "data.export"
+        ],
+        "operations": [
+          "export"
+        ],
+        "resources": [
+          "dataset:synthetic-01"
+        ],
+        "purposeReferences": [
+          "purpose:service-request"
+        ],
+        "lawfulBasisReferences": [
+          "basis:controller-review"
+        ],
+        "retentionPolicyReferences": [
+          "retention:30-days"
+        ],
+        "dataCategories": [
+          "personal"
+        ],
+        "recipientReferences": [
+          "recipient:internal-audit"
+        ],
+        "automatedDecisionReferences": [],
+        "oversightPolicyReferences": []
+      }
+    ]
+  },
+  "policyDigest": "355294ea3f28bd5df01b17632b6cbcb3e45cef3eeee6ddcd69056228f4e98eb8",
+  "cases": [
+    {
+      "caseId": "exact-receiver-policy-match",
+      "expected": true,
+      "context": {
+        "artifactVersion": 2,
+        "tenantId": "tenant:synthetic-controller",
+        "purposeReference": "purpose:service-request",
+        "lawfulBasisReference": "basis:controller-review",
+        "resourceDigest": "ee73ebf4364e78460cb10a4d529d9a0a54088262f1ce74f590aa98a504d28984",
+        "dataCategories": [
+          "personal"
+        ],
+        "retentionPolicyReference": "retention:30-days",
+        "operation": "export",
+        "recipientReference": "recipient:internal-audit",
+        "automatedDecisionReference": null,
+        "oversightPolicyReference": null
+      }
+    },
+    {
+      "caseId": "wrong-tenant",
+      "expected": false,
+      "context": {
+        "artifactVersion": 2,
+        "tenantId": "tenant:other",
+        "purposeReference": "purpose:service-request",
+        "lawfulBasisReference": "basis:controller-review",
+        "resourceDigest": "ee73ebf4364e78460cb10a4d529d9a0a54088262f1ce74f590aa98a504d28984",
+        "dataCategories": [
+          "personal"
+        ],
+        "retentionPolicyReference": "retention:30-days",
+        "operation": "export",
+        "recipientReference": "recipient:internal-audit",
+        "automatedDecisionReference": null,
+        "oversightPolicyReference": null
+      }
+    },
+    {
+      "caseId": "wrong-resource-digest",
+      "expected": false,
+      "context": {
+        "artifactVersion": 2,
+        "tenantId": "tenant:synthetic-controller",
+        "purposeReference": "purpose:service-request",
+        "lawfulBasisReference": "basis:controller-review",
+        "resourceDigest": "0000000000000000000000000000000000000000000000000000000000000000",
+        "dataCategories": [
+          "personal"
+        ],
+        "retentionPolicyReference": "retention:30-days",
+        "operation": "export",
+        "recipientReference": "recipient:internal-audit",
+        "automatedDecisionReference": null,
+        "oversightPolicyReference": null
+      }
+    },
+    {
+      "caseId": "unapproved-purpose",
+      "expected": false,
+      "context": {
+        "artifactVersion": 2,
+        "tenantId": "tenant:synthetic-controller",
+        "purposeReference": "purpose:other",
+        "lawfulBasisReference": "basis:controller-review",
+        "resourceDigest": "ee73ebf4364e78460cb10a4d529d9a0a54088262f1ce74f590aa98a504d28984",
+        "dataCategories": [
+          "personal"
+        ],
+        "retentionPolicyReference": "retention:30-days",
+        "operation": "export",
+        "recipientReference": "recipient:internal-audit",
+        "automatedDecisionReference": null,
+        "oversightPolicyReference": null
+      }
+    },
+    {
+      "caseId": "unapproved-lawful-basis-reference",
+      "expected": false,
+      "context": {
+        "artifactVersion": 2,
+        "tenantId": "tenant:synthetic-controller",
+        "purposeReference": "purpose:service-request",
+        "lawfulBasisReference": "basis:other",
+        "resourceDigest": "ee73ebf4364e78460cb10a4d529d9a0a54088262f1ce74f590aa98a504d28984",
+        "dataCategories": [
+          "personal"
+        ],
+        "retentionPolicyReference": "retention:30-days",
+        "operation": "export",
+        "recipientReference": "recipient:internal-audit",
+        "automatedDecisionReference": null,
+        "oversightPolicyReference": null
+      }
+    },
+    {
+      "caseId": "unapproved-retention-reference",
+      "expected": false,
+      "context": {
+        "artifactVersion": 2,
+        "tenantId": "tenant:synthetic-controller",
+        "purposeReference": "purpose:service-request",
+        "lawfulBasisReference": "basis:controller-review",
+        "resourceDigest": "ee73ebf4364e78460cb10a4d529d9a0a54088262f1ce74f590aa98a504d28984",
+        "dataCategories": [
+          "personal"
+        ],
+        "retentionPolicyReference": "retention:other",
+        "operation": "export",
+        "recipientReference": "recipient:internal-audit",
+        "automatedDecisionReference": null,
+        "oversightPolicyReference": null
+      }
+    },
+    {
+      "caseId": "unapproved-data-category",
+      "expected": false,
+      "context": {
+        "artifactVersion": 2,
+        "tenantId": "tenant:synthetic-controller",
+        "purposeReference": "purpose:service-request",
+        "lawfulBasisReference": "basis:controller-review",
+        "resourceDigest": "ee73ebf4364e78460cb10a4d529d9a0a54088262f1ce74f590aa98a504d28984",
+        "dataCategories": [
+          "personal",
+          "health"
+        ],
+        "retentionPolicyReference": "retention:30-days",
+        "operation": "export",
+        "recipientReference": "recipient:internal-audit",
+        "automatedDecisionReference": null,
+        "oversightPolicyReference": null
+      }
+    },
+    {
+      "caseId": "unapproved-recipient",
+      "expected": false,
+      "context": {
+        "artifactVersion": 2,
+        "tenantId": "tenant:synthetic-controller",
+        "purposeReference": "purpose:service-request",
+        "lawfulBasisReference": "basis:controller-review",
+        "resourceDigest": "ee73ebf4364e78460cb10a4d529d9a0a54088262f1ce74f590aa98a504d28984",
+        "dataCategories": [
+          "personal"
+        ],
+        "retentionPolicyReference": "retention:30-days",
+        "operation": "export",
+        "recipientReference": "recipient:external",
+        "automatedDecisionReference": null,
+        "oversightPolicyReference": null
+      }
+    },
+    {
+      "caseId": "action-selector-mismatch",
+      "expected": false,
+      "action": {
+        "artifactVersion": 1,
+        "principalId": "principal:synthetic",
+        "agentId": "agent:synthetic",
+        "authority": "https://identity.example.test",
+        "tool": "data.delete",
+        "operation": "export",
+        "resource": "dataset:synthetic-01",
+        "requestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "scopes": [],
+        "constraints": {},
+        "expiresAt": "2028-08-04T00:00:00.000Z",
+        "nonce": "privacy_vector_nonce_000001",
+        "riskClass": "high",
+        "contextHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "context": {
+        "artifactVersion": 2,
+        "tenantId": "tenant:synthetic-controller",
+        "purposeReference": "purpose:service-request",
+        "lawfulBasisReference": "basis:controller-review",
+        "resourceDigest": "ee73ebf4364e78460cb10a4d529d9a0a54088262f1ce74f590aa98a504d28984",
+        "dataCategories": [
+          "personal"
+        ],
+        "retentionPolicyReference": "retention:30-days",
+        "operation": "export",
+        "recipientReference": "recipient:internal-audit",
+        "automatedDecisionReference": null,
+        "oversightPolicyReference": null
+      }
+    },
+    {
+      "caseId": "unknown-context-field",
+      "expected": false,
+      "context": {
+        "artifactVersion": 2,
+        "tenantId": "tenant:synthetic-controller",
+        "purposeReference": "purpose:service-request",
+        "lawfulBasisReference": "basis:controller-review",
+        "resourceDigest": "ee73ebf4364e78460cb10a4d529d9a0a54088262f1ce74f590aa98a504d28984",
+        "dataCategories": [
+          "personal"
+        ],
+        "retentionPolicyReference": "retention:30-days",
+        "operation": "export",
+        "recipientReference": "recipient:internal-audit",
+        "automatedDecisionReference": null,
+        "oversightPolicyReference": null,
+        "rawEmail": "synthetic@example.test"
+      }
+    },
+    {
+      "caseId": "duplicate-data-category",
+      "expected": false,
+      "context": {
+        "artifactVersion": 2,
+        "tenantId": "tenant:synthetic-controller",
+        "purposeReference": "purpose:service-request",
+        "lawfulBasisReference": "basis:controller-review",
+        "resourceDigest": "ee73ebf4364e78460cb10a4d529d9a0a54088262f1ce74f590aa98a504d28984",
+        "dataCategories": [
+          "personal",
+          "personal"
+        ],
+        "retentionPolicyReference": "retention:30-days",
+        "operation": "export",
+        "recipientReference": "recipient:internal-audit",
+        "automatedDecisionReference": null,
+        "oversightPolicyReference": null
+      }
+    },
+    {
+      "caseId": "unknown-policy-field",
+      "expected": false,
+      "policy": {
+        "version": 2,
+        "policyId": "privacy-policy:synthetic-v2",
+        "rules": [
+          {
+            "ruleId": "export-synthetic-dataset",
+            "tools": [
+              "data.export"
+            ],
+            "operations": [
+              "export"
+            ],
+            "resources": [
+              "dataset:synthetic-01"
+            ],
+            "purposeReferences": [
+              "purpose:service-request"
+            ],
+            "lawfulBasisReferences": [
+              "basis:controller-review"
+            ],
+            "retentionPolicyReferences": [
+              "retention:30-days"
+            ],
+            "dataCategories": [
+              "personal"
+            ],
+            "recipientReferences": [
+              "recipient:internal-audit"
+            ],
+            "automatedDecisionReferences": [],
+            "oversightPolicyReferences": []
+          }
+        ],
+        "unknown": true
+      },
+      "context": {
+        "artifactVersion": 2,
+        "tenantId": "tenant:synthetic-controller",
+        "purposeReference": "purpose:service-request",
+        "lawfulBasisReference": "basis:controller-review",
+        "resourceDigest": "ee73ebf4364e78460cb10a4d529d9a0a54088262f1ce74f590aa98a504d28984",
+        "dataCategories": [
+          "personal"
+        ],
+        "retentionPolicyReference": "retention:30-days",
+        "operation": "export",
+        "recipientReference": "recipient:internal-audit",
+        "automatedDecisionReference": null,
+        "oversightPolicyReference": null
+      }
+    }
+  ]
+}

@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { runBoundedProcess } from "./bounded-process.mjs";
 import { pathToFileURL } from "node:url";
 
@@ -40,7 +40,7 @@ if (!npmCli) {
 }
 
 function run(label, command, args, cwd, expectedCode = 0) {
-  runBoundedProcess(label, command, args, cwd,
+  return runBoundedProcess(label, command, args, cwd,
     { expectedCode, timeoutMs: commandTimeoutMs, env: process.env });
 }
 
@@ -89,10 +89,10 @@ try {
   } else {
     runNpm("pack", ["pack", "--silent", "--pack-destination", workspace], repositoryRoot);
     packageSource = readdirSync(workspace)
-      .filter((entry) => entry.endsWith(".tgz"))
+      .filter((entry) => entry === `dorigjo-besa-${expectedVersion}.tgz`)
       .map((entry) => join(workspace, entry))
       .at(0);
-    if (!packageSource) throw new Error("npm pack did not create a tarball");
+    if (!packageSource) throw new Error(`npm pack did not create the expected ${expectedVersion} tarball`);
   }
 
   runNpm(
@@ -136,6 +136,23 @@ try {
         "typeof b.normalizeAccessTokenAuthority !== 'function' || " +
         "typeof b.normalizeWorkloadAuthority !== 'function' || " +
         "typeof b.verifyActionCapability !== 'function' || " +
+        "typeof b.evaluateRegulatoryPolicyV2 !== 'function' || " +
+        "typeof b.createHumanApprovalV2 !== 'function' || " +
+        "typeof b.verifyRegulatoryEvidenceV2 !== 'function' || " +
+        "typeof b.withRegulatoryPreExecutionAdmission !== 'function' || " +
+        "typeof b.verifyPaymentAuthorizationV2 !== 'function' || " +
+        "typeof b.bindPaymentAuthorizationToRequest !== 'function' || " +
+        "typeof b.hashPrivacyResourceReferenceV2 !== 'function' || " +
+        "typeof b.hashPrivacyReferencePolicyV2 !== 'function' || " +
+        "typeof b.matchesPrivacyReferencePolicyV2 !== 'function' || " +
+        "typeof b.validatePrivacyReferencePolicyV2 !== 'function' || " +
+        "typeof b.validatePrivacyActionContextV2 !== 'function' || " +
+        "typeof b.validateRegulatorySubmissionV2 !== 'function' || " +
+        "typeof b.withRegulatorySubmissionAdmission !== 'function' || " +
+        "typeof b.createOperationProfileV2 !== 'function' || " +
+        "typeof b.verifyOperationProfileV2 !== 'function' || " +
+        "typeof b.createOperationProfileIntentV2 !== 'function' || " +
+        "typeof b.withOperationProfileAdmissionV2 !== 'function' || " +
         (expectsActionClassification ? "typeof b.classifyAction !== 'function' || " : "") +
         "false) process.exit(1); " +
         "let rejected=false; try { b.parseArtifactJson('{\"a\":1,\"a\":2}'); } " +
@@ -165,6 +182,25 @@ try {
   const crossOperatorExample = join(installedExamples, "cross-operator-proof.mjs");
   if (!existsSync(crossOperatorExample)) throw new Error("installed package lacks cross-operator proof");
   run("installed cross-operator proof", process.execPath, [crossOperatorExample], installRoot);
+  const regulatoryPackExample = join(installedExamples, "regulatory-v2", "run-packs.mjs");
+  if (!existsSync(regulatoryPackExample)) throw new Error("installed package lacks regulatory reference packs");
+  const regulatoryPackOutput = run("installed regulatory reference packs", process.execPath,
+    [regulatoryPackExample], installRoot).stdout;
+  const regulatoryPackReport = JSON.parse(regulatoryPackOutput);
+  if (regulatoryPackReport.legalApplicabilityVerified !== false ||
+      regulatoryPackReport.externalEffectVerified !== false ||
+      JSON.stringify(regulatoryPackReport.classifications?.map((item) => item.framework)) !==
+        JSON.stringify(["DORA", "PSD2", "EU_AI_ACT", "NIS2_BSIG", "GDPR", "CRA", "CARF_DAC8", "EU_EMIR",
+          "ICS2_AIR", "EUDR", "CPSC", "DAC7", "INTRASTAT_DE", "FDA_PRIOR_NOTICE", "POSTAL_CUSTOMS"]) ||
+      !Array.isArray(regulatoryPackReport.executions) || regulatoryPackReport.executions.length !== 15 ||
+      regulatoryPackReport.executions.some((item) => item.protectedHandlerCalls !== 1 ||
+        item.missingApprovalRejected !== true || item.modifiedParametersRejected !== true ||
+        item.replayRejected !== true || item.offlineEvidenceValid !== true ||
+        item.legalApplicabilityVerified !== false || item.externalEffectVerified !== false ||
+        Object.values(item.frameworkMutationsRejected ?? {}).some((rejected) => rejected !== true)) ||
+      regulatoryPackReport.executions.find((item) => item.framework === "PSD2")?.missingPaymentEvidenceRejected !== true) {
+    throw new Error("installed regulatory reference packs returned an invalid report");
+  }
   const agentgatewayExample = join(installedExamples, "agentgateway-v1-7-mcp.ts");
   if (!existsSync(agentgatewayExample)) throw new Error("installed package lacks agentgateway v1.7 example");
   run("installed agentgateway integration types", process.execPath,
@@ -217,6 +253,7 @@ try {
     "docs/EVIDENCE_ENVELOPE.md",
     "docs/HOSTED_VERIFIER.md",
     "docs/RUNTIME_ADMISSION.md",
+    "docs/REGULATORY_V2.md",
     "docs/SECURITY_CREDIBILITY.md",
     "docs/THREAT_MODEL.md",
     "docs/adoption/DISCOVERY_AUDIT.md",
@@ -235,6 +272,7 @@ try {
     "conformance/consequential-action-negative-v1.json",
     "conformance/pre-execution-v1.json",
     "conformance/json-boundary-v1.json",
+    "conformance/privacy-reference-v2.json",
     "docs/TRUST_CONTRACT.md",
     "dist/json.js",
     "dist/json.d.ts",
@@ -243,10 +281,21 @@ try {
     "dashboard/app.js",
     "dashboard/styles.css",
     "docs/DASHBOARD.md",
+    "examples/regulatory-v2/policy.json",
+    "examples/regulatory-v2/action.json",
+    "examples/regulatory-v2/run.mjs",
+    "scripts/regulatory-evaluate.mjs",
   ]) {
     if (!existsSync(join(installedPackage, relativePath))) {
       throw new Error(`installed package is missing ${relativePath}`);
     }
+  }
+  const regulatoryDemo = join(installedPackage, "examples", "regulatory-v2", "run.mjs");
+  const regulatoryOutput = run("installed regulatory demo", process.execPath, [regulatoryDemo], installRoot);
+  const regulatorySummary = JSON.parse(regulatoryOutput.stdout);
+  if (regulatorySummary.synthetic !== true || regulatorySummary.offlineEvidenceVerification !== "REGULATORY_EVIDENCE_VALID" ||
+      regulatorySummary.protectedHandlerCalls !== 1 || regulatorySummary.deniedCasesRejected !== true) {
+    throw new Error("installed regulatory demo returned an unexpected result");
   }
   for (const name of ["manifest.yaml", "request.json"]) {
     copyFileSync(
@@ -294,7 +343,11 @@ try {
     ["archive", "--format=tar", `--output=${v1Archive}`, UPGRADE_BASE_COMMIT],
     repositoryRoot,
   );
-  run("extract immutable Besa 1.0.1 source", "tar", ["-xf", v1Archive, "-C", v1Source], repositoryRoot);
+  // Tar implementations may parse a Windows drive colon in an absolute
+  // archive path as remote-host syntax. Relative POSIX paths are portable.
+  const portableTarPath = (path) => relative(repositoryRoot, path).replaceAll("\\", "/");
+  run("extract immutable Besa 1.0.1 source", "tar",
+    ["-xf", portableTarPath(v1Archive), "-C", portableTarPath(v1Source)], repositoryRoot);
   runNpm(
     "install v1 build dependencies",
     ["ci", "--ignore-scripts", "--no-audit", "--no-fund"],

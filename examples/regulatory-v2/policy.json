@@ -1,0 +1,29 @@
+{
+  "version": 2,
+  "policyId": "example-regulatory-controls",
+  "effectiveFrom": "2026-01-01T00:00:00.000Z",
+  "expiresAt": null,
+  "profiles": [
+    {
+      "profileId": "dora-reference",
+      "framework": "DORA",
+      "jurisdiction": "EU",
+      "entityCategory": "operator-configured-example",
+      "controlIds": ["DORA-2022-2554-ART9-2"]
+    }
+  ],
+  "rules": [
+    {
+      "ruleId": "staging-release",
+      "controlId": "DORA-2022-2554-ART9-2",
+      "tools": ["deployment.release"],
+      "operations": ["deploy"],
+      "resources": ["environment:staging"],
+      "outcome": "ALLOW",
+      "required": true,
+      "approvalRoles": [],
+      "minApprovers": 0,
+      "separationFromAgent": false
+    }
+  ]
+}

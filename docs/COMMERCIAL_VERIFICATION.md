@@ -19,7 +19,17 @@ monthly limit using a transactional per-tenant/month counter, deduplicate a
 tenant-scoped idempotency key, and reject a changed request digest under the
 same key. The schema backfills monthly counters from the existing usage ledger
 and leaves that ledger as the idempotency/audit record. Stripe sandbox Checkout
-and customer portal sessions use server-side Price IDs and test-mode credentials. Signed webhook
+and customer portal sessions use server-side Price IDs and test-mode credentials.
+Checkout reservations are tenant-atomic and create Stripe sessions with a
+22-hour expiry. The database does not release a pending reservation based on
+time alone: it stays blocked until a signature-verified `checkout.session.expired`
+event matches its tenant, attempt key, and session. A completed session must
+match the same binding before it can change an entitlement. Same-key retries
+reuse the pinned Stripe request and provider idempotency key; conflicting or
+unconfirmed-expiry requests return 409. Terminal attempts require a fresh
+client idempotency key before intentional renewal. Checkout URLs are not persisted.
+Canceled tenants reuse their existing customer, while active or indeterminate
+billing state blocks a new checkout. Signed webhook
 events are deduplicated and update entitlements only when their event time is
 newer; equal-time conflicting states become `indeterminate`, which denies
 verification. Cancellation and payment failure revoke the active entitlement.
@@ -140,6 +150,13 @@ separate Python/OpenSSL implementation. This is a local clean-checkout result,
 not an external operator, customer, production integration, or third-party
 security review.
 
+When Node's test runner emits a summary, the final JSON records its counts in
+the corresponding `steps[].testSummary` object. Tests requiring operator-
+provisioned or licensed official schemas may be skipped in this no-credential
+quickstart; they are counted as skipped, not passed. The local evaluation's
+`passed` status means its configured commands exited successfully and does not
+mean every optional schema integration or external acceptance gate ran.
+
 The credential demo uses only synthetic credentials and a local resource. It
 checks a broad direct-write credential, a restricted read-only credential, and
 the conditional BESA executor path. The optional
@@ -192,6 +209,44 @@ handles customer data or payments, the operator must at minimum:
 No live Stripe sandbox account has been tested by this repository, and no
 paid-pilot operational controls above are claimed as implemented merely
 because the reference code has unit or PostgreSQL tests.
+
+## Local HTTP/PostgreSQL Throughput Diagnostics
+
+On 2026-12-12, the bounded full profile ran on Node.js 24.22.2, Windows x64,
+Intel Core i3-1005G1 (4 logical CPUs). It completed 56 trials (100 measured
+requests plus 20 warm-ups per trial) across same-tenant and 64-tenant workloads,
+metered and unmetered, at 1/2/4/8/16/32/64 workers. All 5,600 measured requests
+succeeded. Same-tenant serialization was visible in the expected quota-row
+lock: at 8 workers median p95 request latency was 229 ms, with a sampled
+maximum of six lock waits; tenant-lock phase p95 was 189 ms.
+
+A focused independent-tenant comparison then ran the same 12 trials at
+PostgreSQL pool sizes 10 and 32. Each entry is the median of two 100-request
+trials. Pool wait and HTTP p95 are milliseconds; throughput is successful
+requests per second.
+
+| Pool | Metering | Workers | Throughput | HTTP p95 | Pool-acquire p95 |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 10 | off | 16 | 47.61 | 391.511 | 92.564 |
+| 10 | off | 32 | 48.62 | 780.285 | 371.642 |
+| 10 | off | 64 | 48.13 | 1,415.179 | 774.810 |
+| 10 | on | 16 | 49.30 | 400.090 | 102.748 |
+| 10 | on | 32 | 46.69 | 762.090 | 371.743 |
+| 10 | on | 64 | 46.60 | 1,463.648 | 852.582 |
+| 32 | off | 16 | 49.10 | 438.364 | 0.168 |
+| 32 | off | 32 | 49.91 | 1,109.600 | 0.179 |
+| 32 | off | 64 | 46.53 | 1,552.896 | 396.411 |
+| 32 | on | 16 | 50.61 | 393.165 | 0.176 |
+| 32 | on | 32 | 48.04 | 899.421 | 0.169 |
+| 32 | on | 64 | 45.23 | 1,603.865 | 480.564 |
+
+Pool size 32 reduced pool-acquire waiting but changed throughput by only about
+-3% to +3% and generally worsened HTTP p95 at 32/64 workers. The default pool
+size 10 is retained: this local comparison does not justify raising customer
+database connection budgets. At high concurrency, application event-loop delay
+(about 62-170 ms p95 in the pool-32 trials) and overall queueing remain material.
+These are local diagnostic results, not production capacity, service-cost,
+margin, or SLA evidence.
 
 ## Unit-economics model
 

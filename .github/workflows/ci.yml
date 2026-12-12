@@ -53,6 +53,10 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Validate scheduled container surveillance contract
+        if: matrix.node-version == 24
+        run: node scripts/test-container-surveillance.mjs
+
       - name: Pull pinned agentgateway v1.7 test image
         if: matrix.node-version == 24
         run: docker pull cr.agentgateway.dev/agentgateway@sha256:60216aafb03d37f94e952ff3d51d2f630a65b10ecaebdc0a864882f92610c45b
@@ -130,17 +134,83 @@ jobs:
       - name: Install host-side proof dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      - name: Build SDK for credential-isolation proof
+        run: npm run build
+
+      - name: Acquire pinned credential-proof image on a cold cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="$(node examples/credential-isolation-proof.mjs --print-proof-image)"
+          if docker image inspect "$image" >/dev/null 2>&1; then
+            docker image rm --force --no-prune "$image"
+          fi
+          if docker image inspect "$image" >/dev/null 2>&1; then
+            echo 'Unable to clear the pinned proof image from the disposable CI runner cache.' >&2
+            exit 1
+          fi
+          echo 'Pinned proof image cache is cold; pulling its immutable digest.'
+          timeout --foreground --signal=TERM --kill-after=10s 180s \
+            docker pull --platform linux/amd64 "$image"
+          docker image inspect "$image" >/dev/null
+
+      - name: Run credential-isolation proof after cold pull
+        env:
+          BESA_CREDENTIAL_PROOF_RUN_LABEL: ${{ format('gha-{0}-{1}', github.run_id, github.run_attempt) }}
+        run: node examples/credential-isolation-proof.mjs --docker-agent
+
+      - name: Repeat credential-isolation proof with warm image cache
+        env:
+          BESA_CREDENTIAL_PROOF_RUN_LABEL: ${{ format('gha-{0}-{1}', github.run_id, github.run_attempt) }}
+        run: node examples/credential-isolation-proof.mjs --docker-agent
+
+      - name: Remove credential-isolation proof containers
+        if: always()
+        env:
+          BESA_CREDENTIAL_PROOF_RUN_LABEL: ${{ format('gha-{0}-{1}', github.run_id, github.run_attempt) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          containers="$(timeout --foreground --signal=TERM --kill-after=5s 15s \
+            docker ps --all --quiet \
+            --filter "label=com.dorigjo.besa.credential-proof.run=${BESA_CREDENTIAL_PROOF_RUN_LABEL}")"
+          mapfile -t containers <<< "$containers"
+          if [[ -z "${containers[0]:-}" ]]; then
+            containers=()
+          fi
+          if (( ${#containers[@]} > 0 )); then
+            timeout --foreground --signal=TERM --kill-after=5s 20s \
+              docker rm --force --volumes "${containers[@]}"
+          fi
+
       - name: Build hosted verifier image
         run: docker build --pull --tag besa:ci .
 
-      - name: Verify isolated agent cannot reach the protected resource
-        run: npm run demo:credential-isolation:container
+      - name: Scan runtime image for known vulnerabilities
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          image-ref: besa:ci
+          version: v0.77.0
+          format: table
+          exit-code: '1'
+          ignore-unfixed: false
+          vuln-type: os,library
+          severity: CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN
+
+      - name: Verify build CA material is absent from runtime
+        run: >-
+          docker run --rm --read-only --entrypoint /bin/sh besa:ci -ec
+          'test "$(id -u)" = 1000;
+          test ! -e /run/secrets/norton_ca;
+          ! env | grep -E "^(NODE_EXTRA_CA_CERTS|SSL_CERT_FILE)=";
+          ! grep -Rqi norton /etc/ssl/certs /usr/local/share/ca-certificates 2>/dev/null'
 
       - name: Verify non-root, read-only runtime and probes
         run: |
           test "$(docker image inspect --format '{{.Config.User}}' besa:ci)" = "node"
           container_id="$(docker run --detach --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m --publish 127.0.0.1:18787:8787 besa:ci)"
           trap 'docker logs "$container_id"; docker stop "$container_id"' EXIT
+          test -z "$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' besa:ci | grep -E '^(NODE_EXTRA_CA_CERTS|SSL_CERT_FILE)=')"
           for attempt in $(seq 1 20); do
             curl --fail --silent --show-error http://127.0.0.1:18787/health && break
             sleep 1

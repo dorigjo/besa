@@ -172,15 +172,28 @@ test("thin meter reports accept SDK-verified test events and reject malformed se
 
 test("checkout uses a server-selected sandbox price and stable provider idempotency", async () => {
   const calls = [];
+  const recorded = [];
+  const providerIdempotencyKey = "besa_checkout_00000000-0000-4000-8000-000000000001";
+  const expiresAt = new Date(Date.now() + 22 * 60 * 60 * 1000);
   const stripe = {
     webhooks: { constructEvent() { throw new Error("not used"); } },
     checkout: { sessions: { async create(body, options) {
       calls.push({ body, options });
-      return { url: "https://checkout.stripe.test/session" };
+      return { id: "cs_test_checkout0001", url: "https://checkout.stripe.test/session" };
     } } },
   };
   const billing = createStripeSandbox({ stripe, secretKey, webhookSecret,
-    store: { async applyEntitlementEvent() { return "applied"; } } });
+    store: {
+      async applyEntitlementEvent() { return "applied"; },
+      async reserveStripeCheckout(input) {
+        assert.equal(input.plan, "production");
+        assert.equal(input.priceId, "price_ServerConfigured");
+        assert.ok(input.expiresAt instanceof Date);
+        return { status: "reserved", providerIdempotencyKey, expiresAt,
+          priceId: input.priceId, successUrl: input.successUrl, cancelUrl: input.cancelUrl };
+      },
+      async recordStripeCheckoutSession(input) { recorded.push(input); return true; },
+    } });
   const result = await billing.createCheckout({
     tenantId: "tenant-a", plan: "production", idempotencyKey: "checkout-request-0001",
     priceIds: { production: "price_ServerConfigured" },
@@ -189,7 +202,11 @@ test("checkout uses a server-selected sandbox price and stable provider idempote
   assert.equal(result.status, 200);
   assert.equal(calls[0].body.line_items[0].price, "price_ServerConfigured");
   assert.equal(calls[0].body.subscription_data.metadata.tenant_id, "tenant-a");
-  assert.equal(calls[0].options.idempotencyKey, "besa_checkout_tenant-a_checkout-request-0001");
+  assert.equal(calls[0].body.metadata.besa_checkout_attempt, providerIdempotencyKey);
+  assert.equal(calls[0].options.idempotencyKey, providerIdempotencyKey);
+  assert.equal(calls[0].body.expires_at, Math.floor(expiresAt.getTime() / 1000));
+  assert.deepEqual(recorded, [{ tenantId: "tenant-a", idempotencyKey: "checkout-request-0001",
+    providerIdempotencyKey, sessionId: "cs_test_checkout0001" }]);
 
   const rejected = await billing.createCheckout({
     tenantId: "tenant-a", plan: "unlisted", idempotencyKey: "checkout-request-0002",
@@ -198,4 +215,179 @@ test("checkout uses a server-selected sandbox price and stable provider idempote
   });
   assert.equal(rejected.reasonCode, "CHECKOUT_CONFIGURATION_INVALID");
   assert.equal(calls.length, 1);
+});
+
+test("checkout retries an ambiguous provider failure with the identical request and provider key", async () => {
+  const calls = [];
+  const recorded = [];
+  const fixedNow = new Date("2026-12-12T12:00:00.000Z");
+  const expiry = new Date("2026-12-13T10:00:00.000Z");
+  const providerIdempotencyKey = "besa_checkout_00000000-0000-4000-8000-000000000002";
+  let first = true;
+  const billing = createStripeSandbox({ secretKey, webhookSecret, clock: () => fixedNow,
+    stripe: { webhooks: { constructEvent() { throw new Error("not used"); } }, checkout: { sessions: { async create(body, options) {
+      calls.push({ body, options });
+      if (first) { first = false; throw new Error("ambiguous network timeout"); }
+      return { id: "cs_test_retry0001", url: "https://checkout.stripe.test/retry" };
+    } } } },
+    store: {
+      async reserveStripeCheckout() { return { status: "reserved", providerIdempotencyKey, expiresAt: expiry,
+        priceId: "price_Stable", successUrl: "https://old.example/success", cancelUrl: "https://old.example/cancel" }; },
+      async recordStripeCheckoutSession(input) { recorded.push(input); return true; },
+      async applyEntitlementEvent() { return "applied"; },
+    } });
+  const request = { tenantId: "tenant-a", plan: "production", idempotencyKey: "checkout-retry-request-01",
+    priceIds: { production: "price_ChangedAfterReservation" },
+    successUrl: "https://new.example/success", cancelUrl: "https://new.example/cancel" };
+  const failed = await billing.createCheckout(request);
+  assert.deepEqual(failed, { status: 503, reasonCode: "CHECKOUT_PROVIDER_UNAVAILABLE" });
+  const retried = await billing.createCheckout(request);
+  assert.equal(retried.status, 200);
+  assert.deepEqual(calls[1], calls[0]);
+  assert.equal(calls[1].options.idempotencyKey, providerIdempotencyKey);
+  assert.equal(calls[1].body.line_items[0].price, "price_Stable");
+  assert.equal(calls[1].body.success_url, "https://old.example/success");
+  assert.equal(calls[1].body.cancel_url, "https://old.example/cancel");
+  assert.equal(recorded.length, 1);
+});
+
+test("checkout conflicts and indeterminate billing state fail before calling Stripe", async () => {
+  const attempts = ["checkout-pending", "checkout-expiry-unconfirmed", "checkout-terminal",
+    "subscription-exists", "indeterminate", "tenant-not-found"];
+  const expected = [
+    { status: 409, reasonCode: "CHECKOUT_ALREADY_PENDING" },
+    { status: 409, reasonCode: "CHECKOUT_EXPIRY_UNCONFIRMED" },
+    { status: 409, reasonCode: "CHECKOUT_IDEMPOTENCY_KEY_TERMINAL" },
+    { status: 409, reasonCode: "SUBSCRIPTION_ALREADY_EXISTS" },
+    { status: 503, reasonCode: "BILLING_STATE_INDETERMINATE" },
+    { status: 404, reasonCode: "TENANT_NOT_FOUND" },
+  ];
+  let calls = 0;
+  for (let index = 0; index < attempts.length; index += 1) {
+    const billing = createStripeSandbox({ secretKey, webhookSecret,
+      stripe: { webhooks: { constructEvent() { throw new Error("not used"); } }, checkout: { sessions: { async create() { calls += 1; } } } },
+      store: { async applyEntitlementEvent() { return "applied"; },
+        async reserveStripeCheckout() { return { status: attempts[index] }; },
+        async recordStripeCheckoutSession() { return true; } } });
+    const result = await billing.createCheckout({ tenantId: "tenant-a", plan: "production",
+      idempotencyKey: `checkout-request-${String(index).padStart(4, "0")}`,
+      priceIds: { production: "price_Stable" }, successUrl: "https://app.example/success", cancelUrl: "https://app.example/cancel" });
+    assert.deepEqual(result, expected[index]);
+  }
+  assert.equal(calls, 0);
+});
+
+test("signed Stripe checkout terminal events bind exact tenant, attempt and session before changing state", async () => {
+  const stripe = new Stripe(secretKey);
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const providerIdempotencyKey = "besa_checkout_00000000-0000-4000-8000-000000000021";
+  const sessionId = "cs_test_checkout00021";
+  let state = "pending";
+  const finished = [];
+  const entitlements = [];
+  const entitlementEventIds = new Set();
+  const store = {
+    async matchesStripeCheckout(input) {
+      return input.tenantId === "tenant-a" && input.providerIdempotencyKey === providerIdempotencyKey &&
+        input.sessionId === sessionId;
+    },
+    async finishStripeCheckout(input) {
+      finished.push(input);
+      if (state !== "pending" && state !== input.state) return false;
+      state = input.state;
+      return true;
+    },
+    async applyEntitlementEvent(input) {
+      if (entitlementEventIds.has(input.eventId)) return "duplicate";
+      entitlementEventIds.add(input.eventId);
+      entitlements.push(input);
+      return "applied";
+    },
+  };
+  const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, store,
+    clock: () => new Date(nowSeconds * 1000) });
+  const base = { object: "event", api_version: "2025-09-30.clover", created: nowSeconds,
+    livemode: false, pending_webhooks: 1, request: null };
+  const checkout = { object: "checkout.session", id: sessionId, mode: "subscription",
+    metadata: { tenant_id: "tenant-a", besa_checkout_attempt: providerIdempotencyKey } };
+  const unpaid = signedEvent(stripe, { ...base, id: "evt_checkoutunpaid1", type: "checkout.session.completed",
+    data: { object: { ...checkout, status: "complete", payment_status: "unpaid", customer: "cus_checkout21" } } });
+  assert.deepEqual(await billing.handleWebhook(unpaid.payload, unpaid.signature),
+    { status: 202, reasonCode: "CHECKOUT_NOT_PAID" });
+  assert.equal(state, "pending");
+  assert.equal(finished.length, 0);
+
+  const expired = signedEvent(stripe, { ...base, id: "evt_checkoutexpired1", type: "checkout.session.expired",
+    data: { object: { ...checkout, status: "expired", payment_status: "unpaid" } } });
+  assert.deepEqual(await billing.handleWebhook(expired.payload, expired.signature),
+    { status: 200, reasonCode: "STRIPE_CHECKOUT_EXPIRED" });
+  assert.equal(state, "expired");
+  assert.equal(entitlements.length, 0);
+
+  const lateCompletion = signedEvent(stripe, { ...base, id: "evt_checkoutlate1", type: "checkout.session.completed",
+    data: { object: { ...checkout, status: "complete", payment_status: "paid", customer: "cus_checkout21" } } });
+  assert.deepEqual(await billing.handleWebhook(lateCompletion.payload, lateCompletion.signature),
+    { status: 200, reasonCode: "STRIPE_CHECKOUT_STATE_CONFLICT" });
+  assert.equal(entitlements.length, 0, "an expired attempt cannot later grant an entitlement");
+
+  state = "pending";
+  const wrongTenant = signedEvent(stripe, { ...base, id: "evt_checkoutwrongtenant1", type: "checkout.session.completed",
+    data: { object: { ...checkout, metadata: { ...checkout.metadata, tenant_id: "tenant-b" },
+      status: "complete", payment_status: "paid", customer: "cus_checkout21" } } });
+  assert.deepEqual(await billing.handleWebhook(wrongTenant.payload, wrongTenant.signature),
+    { status: 200, reasonCode: "STRIPE_CHECKOUT_EVENT_UNMATCHED" });
+  assert.equal(state, "pending");
+  assert.equal(entitlements.length, 0, "tenant substitution cannot change checkout or entitlement state");
+
+  const completed = signedEvent(stripe, { ...base, id: "evt_checkoutcomplete1", type: "checkout.session.completed",
+    data: { object: { ...checkout, status: "complete", payment_status: "paid", customer: "cus_checkout21" } } });
+  assert.deepEqual(await billing.handleWebhook(completed.payload, completed.signature),
+    { status: 200, reasonCode: "STRIPE_EVENT_APPLIED" });
+  assert.equal(state, "completed");
+  assert.equal(entitlements.length, 1);
+  assert.equal(entitlements[0].tenantId, "tenant-a");
+  assert.equal(entitlements[0].customerId, "cus_checkout21");
+  assert.deepEqual(await billing.handleWebhook(completed.payload, completed.signature),
+    { status: 200, reasonCode: "STRIPE_EVENT_DUPLICATE" });
+  assert.equal(entitlements.length, 1, "Stripe webhook retries cannot apply the entitlement twice");
+  assert.deepEqual(finished.map((item) => item.state), ["expired", "completed", "completed", "completed"]);
+});
+
+test("checkout store failures and invalid provider responses fail closed; persistence retries keep the provider key", async () => {
+  const input = { tenantId: "tenant-a", plan: "production", idempotencyKey: "checkout-store-test-01",
+    priceIds: { production: "price_Stable" }, successUrl: "https://app.example/success", cancelUrl: "https://app.example/cancel" };
+  const providerIdempotencyKey = "besa_checkout_00000000-0000-4000-8000-000000000003";
+  const calls = [];
+  const stripeFor = (session) => ({ webhooks: { constructEvent() { throw new Error("not used"); } }, checkout: { sessions: { async create(body, options) {
+    calls.push({ body, options });
+    return session;
+  } } } });
+  const reservation = { status: "reserved", providerIdempotencyKey, expiresAt: new Date(Date.now() + 60_000),
+    priceId: "price_Stable", successUrl: input.successUrl, cancelUrl: input.cancelUrl };
+  const unavailable = createStripeSandbox({ secretKey, webhookSecret,
+    stripe: stripeFor({ id: "cs_test_unreachable1", url: "https://checkout.stripe.test/session" }),
+    store: { async applyEntitlementEvent() { return "applied"; }, async reserveStripeCheckout() { throw new Error("db down"); } } });
+  assert.deepEqual(await unavailable.createCheckout(input), { status: 503, reasonCode: "CHECKOUT_STORE_UNAVAILABLE" });
+  assert.equal(calls.length, 0);
+
+  const malformed = createStripeSandbox({ secretKey, webhookSecret, stripe: stripeFor({ id: "cs_test_bad1", url: "http://attacker.example" }),
+    store: { async applyEntitlementEvent() { return "applied"; }, async reserveStripeCheckout() { return reservation; },
+      async recordStripeCheckoutSession() { throw new Error("must not persist"); } } });
+  assert.deepEqual(await malformed.createCheckout(input), { status: 502, reasonCode: "CHECKOUT_PROVIDER_RESPONSE_INVALID" });
+
+  let persist = false;
+  const persistenceFailure = createStripeSandbox({ secretKey, webhookSecret,
+    stripe: stripeFor({ id: "cs_test_dbfailure1", url: "https://checkout.stripe.test/session" }),
+    store: { async applyEntitlementEvent() { return "applied"; }, async reserveStripeCheckout() { return reservation; },
+      async recordStripeCheckoutSession() {
+        if (!persist) { persist = true; throw new Error("db down after provider create"); }
+        return true;
+      } } });
+  assert.deepEqual(await persistenceFailure.createCheckout(input), { status: 503, reasonCode: "CHECKOUT_STORE_UNAVAILABLE" });
+  const retried = await persistenceFailure.createCheckout(input);
+  assert.equal(retried.status, 200);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[1].options.idempotencyKey, calls[2].options.idempotencyKey,
+    "a DB failure after provider creation retries the original Stripe operation");
+  assert.deepEqual(calls[1].body, calls[2].body);
 });

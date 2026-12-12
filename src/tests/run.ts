@@ -1,4 +1,7 @@
 import "./besa.test.js";
+import "./regulatory-approval-nonce.test.js";
+import "./approval-nonce-hardening.test.js";
+import "./regulatory-submission.test.js";
 import "./grant.test.js";
 import "./security.test.js";
 import "./receipt-hardening.test.js";

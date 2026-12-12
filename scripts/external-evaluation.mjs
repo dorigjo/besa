@@ -30,9 +30,12 @@ export async function runExternalEvaluation({
   for (const script of EVALUATION_COMMANDS) {
     write(`\n[adoption:evaluate] npm run ${script}\n`);
     const stepStarted = performance.now();
-    const exitCode = await run(npmCli, script, root);
-    steps.push({ script, exitCode, durationMs: Math.round(performance.now() - stepStarted) });
-    if (exitCode !== 0) {
+    const rawResult = await run(npmCli, script, root);
+    const result = typeof rawResult === "number" ? { exitCode: rawResult } : rawResult;
+    const step = { script, exitCode: result.exitCode, durationMs: Math.round(performance.now() - stepStarted) };
+    if (result.testSummary) step.testSummary = result.testSummary;
+    steps.push(step);
+    if (result.exitCode !== 0) {
       return report({ root, steps, started, status: "failed", write });
     }
   }
@@ -69,14 +72,34 @@ function report({ root, steps, started, status, write }) {
 
 function runNpmScript(npmCli, script, cwd) {
   return new Promise((resolveExit) => {
+    let output = "";
     const child = spawn(process.execPath, [npmCli, "run", script], {
       cwd,
       env: process.env,
-      stdio: "inherit",
+      stdio: ["inherit", "pipe", "pipe"],
     });
-    child.once("error", () => resolveExit(1));
-    child.once("close", (code) => resolveExit(code ?? 1));
+    const relayStdout = (chunk) => {
+      const text = chunk.toString();
+      process.stdout.write(text);
+      output = `${output}${text}`.slice(-1_000_000);
+    };
+    child.stdout.on("data", relayStdout);
+    child.stderr.on("data", (chunk) => process.stderr.write(chunk));
+    child.once("error", () => resolveExit({ exitCode: 1 }));
+    child.once("close", (code) => resolveExit({
+      exitCode: code ?? 1,
+      testSummary: parseNodeTestSummary(output),
+    }));
   });
+}
+
+export function parseNodeTestSummary(output) {
+  const counts = {};
+  for (const line of output.replace(/\u001b\[[0-9;]*m/g, "").split(/\r?\n/u)) {
+    const match = line.match(/(?:^|[^A-Za-z])(?<name>tests|pass|fail|cancelled|skipped)\s+(?<count>\d+)\s*$/u);
+    if (match?.groups) counts[match.groups.name] = Number(match.groups.count);
+  }
+  return Number.isSafeInteger(counts.tests) ? counts : undefined;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

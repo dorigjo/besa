@@ -1,0 +1,15 @@
+{
+  "artifactVersion": 1,
+  "principalId": "principal:operator",
+  "agentId": "agent:release",
+  "authority": "issuer:example",
+  "tool": "deployment.release",
+  "operation": "deploy",
+  "resource": "environment:staging",
+  "requestHash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "scopes": ["deployment:write"],
+  "constraints": { "environment": "staging" },
+  "expiresAt": "2030-01-01T00:00:00.000Z",
+  "nonce": "regulatory_example_nonce_0123456789",
+  "riskClass": "high"
+}

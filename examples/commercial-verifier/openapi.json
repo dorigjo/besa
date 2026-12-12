@@ -1,0 +1,318 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "BESA Commercial Verifier Reference API",
+    "version": "0.1.0",
+    "description": "Self-hosted reference API for historical verification, tenant administration, and optional Stripe test-mode billing. Verification does not grant current execution authority or establish external effects, legal compliance, or regulatory acceptance."
+  },
+  "servers": [
+    {
+      "url": "https://verifier.example.test",
+      "description": "Replace with the operator-controlled HTTPS origin. The reference process itself binds to loopback."
+    }
+  ],
+  "tags": [
+    { "name": "Verification" },
+    { "name": "Account" },
+    { "name": "Tenants" },
+    { "name": "Billing" }
+  ],
+  "paths": {
+    "/v1/verify/pre-execution": {
+      "post": {
+        "operationId": "verifyHistoricalEvidence",
+        "tags": ["Verification"],
+        "summary": "Verify a historical admission and optional linked evidence",
+        "description": "Verification is tenant-scoped and metered. A valid result is historical evidence only; authorizedNow is always false. The service does not execute the action.",
+        "security": [{ "tenantApiKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "$ref": "#/components/requestBodies/VerificationRequest" },
+        "responses": {
+          "200": { "$ref": "#/components/responses/VerificationResult" },
+          "400": { "$ref": "#/components/responses/ClientError" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "402": { "$ref": "#/components/responses/EntitlementInactive" },
+          "409": { "$ref": "#/components/responses/IdempotencyConflict" },
+          "429": { "$ref": "#/components/responses/LimitReached" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/v1/account/login": {
+      "get": {
+        "operationId": "beginOidcLogin",
+        "tags": ["Account"],
+        "summary": "Start OIDC authorization-code login with PKCE",
+        "description": "Available only when account mode is configured. Creates short-lived, one-time browser state and redirects to the configured issuer.",
+        "responses": {
+          "302": { "description": "Redirect to the configured OIDC issuer; secure host-prefixed state cookie is set." },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/v1/account/callback": {
+      "get": {
+        "operationId": "completeOidcLogin",
+        "tags": ["Account"],
+        "summary": "Complete the OIDC callback",
+        "parameters": [{ "$ref": "#/components/parameters/LoginStateCookie" }, { "name": "state", "in": "query", "required": true, "schema": { "type": "string" } }, { "name": "code", "in": "query", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "303": { "description": "Login completed; secure session and CSRF cookies are set." },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/v1/account/session": {
+      "get": {
+        "operationId": "getAccountSession",
+        "tags": ["Account"],
+        "summary": "Return the current account and owned workspaces",
+        "security": [{ "accountSession": [] }],
+        "responses": {
+          "200": { "description": "Authentication state and workspaces owned by the OIDC issuer/subject.", "content": { "application/json": { "schema": { "type": "object", "required": ["authenticated", "tenants"], "properties": { "authenticated": { "type": "boolean" }, "issuer": { "type": "string" }, "subject": { "type": "string" }, "tenants": { "type": "array", "items": { "$ref": "#/components/schemas/Tenant" } } }, "additionalProperties": false } } } },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/v1/account/logout": {
+      "post": {
+        "operationId": "logoutAccount",
+        "tags": ["Account"],
+        "summary": "Revoke the current account session",
+        "security": [{ "accountSession": [], "csrfToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/ExactOrigin" }],
+        "responses": {
+          "200": { "description": "Session revoked and cookies cleared." },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/v1/tenants": {
+      "post": {
+        "operationId": "createTenant",
+        "tags": ["Tenants"],
+        "summary": "Create a receiver-owned workspace with empty trust stores",
+        "description": "OIDC identity proves control of an issuer/subject, not legal company ownership. Issuer authority must be established separately.",
+        "security": [{ "accountSession": [], "csrfToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/ExactOrigin" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateTenantRequest" } } } },
+        "responses": { "201": { "description": "Workspace created." }, "400": { "$ref": "#/components/responses/ClientError" }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "429": { "$ref": "#/components/responses/LimitReached" } }
+      }
+    },
+    "/v1/tenants/{tenantId}/api-keys": {
+      "post": {
+        "operationId": "issueTenantApiKey",
+        "tags": ["Tenants"],
+        "summary": "Issue a tenant API key",
+        "description": "The secret is returned once. Only its SHA-256 digest is persisted. For rotation, issue and verify a replacement before revoking the old key; both remain valid during this brief overlap. Creation and revocation are separate audited transactions.",
+        "security": [{ "accountSession": [], "csrfToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantId" }, { "$ref": "#/components/parameters/ExactOrigin" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "maxProperties": 0, "additionalProperties": false } } } },
+        "responses": { "201": { "description": "One-time API key secret and key identifier." }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
+      }
+    },
+    "/v1/tenants/{tenantId}/api-keys/{keyId}": {
+      "delete": {
+        "operationId": "revokeTenantApiKey",
+        "tags": ["Tenants"],
+        "summary": "Revoke a tenant API key",
+        "description": "Revocation ends subsequent authentication using this key. For routine rotation, first issue and verify its replacement. Revoke a suspected-compromised key immediately.",
+        "security": [{ "accountSession": [], "csrfToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantId" }, { "name": "keyId", "in": "path", "required": true, "schema": { "type": "string" } }, { "$ref": "#/components/parameters/ExactOrigin" }],
+        "responses": { "200": { "description": "Key revoked." }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
+      }
+    },
+    "/v1/tenants/{tenantId}/api-keys/{keyId}/rotate": {
+      "post": {
+        "operationId": "rotateTenantApiKey",
+        "tags": ["Tenants"],
+        "summary": "Atomically rotate a tenant API key",
+        "description": "Revokes the active key and creates its replacement in one audited PostgreSQL transaction. The new secret is returned once and only its SHA-256 digest is persisted. A lost response may require the owner to issue another key.",
+        "security": [{ "accountSession": [], "csrfToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantId" }, { "name": "keyId", "in": "path", "required": true, "schema": { "type": "string" } }, { "$ref": "#/components/parameters/ExactOrigin" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "maxProperties": 0, "additionalProperties": false } } } },
+        "responses": { "201": { "description": "The old key is revoked and one-time replacement secret returned." }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
+      }
+    },
+    "/v1/tenants/{tenantId}/trust-challenges": {
+      "post": {
+        "operationId": "createTrustEnrollmentChallenge",
+        "tags": ["Tenants"],
+        "summary": "Create a short-lived proof-of-possession challenge",
+        "description": "Creating a challenge does not trust or activate the key. Key possession does not prove organizational authority.",
+        "security": [{ "accountSession": [], "csrfToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantId" }, { "$ref": "#/components/parameters/ExactOrigin" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["purpose", "publicKey"], "properties": { "purpose": { "type": "string", "enum": ["admission", "authority", "delegation", "execution", "regulatory"] }, "publicKey": { "type": "string", "description": "Canonical base64 Ed25519 SPKI DER public key." } }, "additionalProperties": false } } } },
+        "responses": { "201": { "description": "Challenge and domain-separated signing message." }, "400": { "$ref": "#/components/responses/ClientError" }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" } }
+      }
+    },
+    "/v1/tenants/{tenantId}/trust-challenges/{challengeId}/confirm": {
+      "post": {
+        "operationId": "confirmTrustEnrollment",
+        "tags": ["Tenants"],
+        "summary": "Activate an enrolled key after proof of possession",
+        "description": "The owner must independently verify issuer identity and key purpose before activation.",
+        "security": [{ "accountSession": [], "csrfToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantId" }, { "name": "challengeId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "$ref": "#/components/parameters/ExactOrigin" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["signature"], "properties": { "signature": { "type": "string", "contentEncoding": "base64url", "minLength": 86, "maxLength": 86 } }, "additionalProperties": false } } } },
+        "responses": { "200": { "description": "Key enrolled." }, "400": { "$ref": "#/components/responses/ClientError" }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
+      }
+    },
+    "/v1/tenants/{tenantId}/trust-anchors/{purpose}/{keyId}": {
+      "delete": {
+        "operationId": "revokeTrustAnchor",
+        "tags": ["Tenants"],
+        "summary": "Revoke a tenant trust anchor",
+        "security": [{ "accountSession": [], "csrfToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantId" }, { "name": "purpose", "in": "path", "required": true, "schema": { "type": "string", "enum": ["admission", "authority", "delegation", "execution", "regulatory"] } }, { "name": "keyId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" } }, { "$ref": "#/components/parameters/ExactOrigin" }],
+        "responses": { "200": { "description": "Trust anchor revoked." }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" } }
+      }
+    },
+    "/v1/tenants/{tenantId}/trust-anchors/regulatory/{keyId}/activate": {
+      "post": {
+        "operationId": "activateRegulatoryIssuerKey",
+        "tags": ["Tenants"],
+        "summary": "Activate an enrolled regulatory issuer key",
+        "description": "The owner may activate only a proof-of-possession-enrolled key. The previous issuer key is retired atomically, preserving historical verification for evidence issued before retirement; admission accepts only the active key.",
+        "security": [{ "accountSession": [], "csrfToken": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantId" }, { "name": "keyId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[a-f0-9]{64}$" } }, { "$ref": "#/components/parameters/ExactOrigin" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "maxProperties": 0, "additionalProperties": false } } } },
+        "responses": { "200": { "description": "Issuer key is active." }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
+      }
+    },
+    "/v1/tenants/{tenantId}/audit": {
+      "get": {
+        "operationId": "listTenantControlAudit",
+        "tags": ["Tenants"],
+        "summary": "Read append-only tenant control events",
+        "security": [{ "accountSession": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantId" }, { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 100 } }],
+        "responses": { "200": { "description": "Owner-scoped control events." }, "400": { "$ref": "#/components/responses/ClientError" }, "401": { "$ref": "#/components/responses/Unauthorized" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
+      }
+    },
+    "/v1/billing/checkout": {
+      "post": {
+        "operationId": "createSandboxCheckout",
+        "tags": ["Billing"],
+        "summary": "Create checkout for a server-configured plan",
+        "description": "Only configured price aliases are accepted. Billing requires Stripe test-mode settings; live-mode credentials are rejected. PostgreSQL permits one pending checkout per tenant. Stripe sessions expire after 22 hours, but only a signature-verified matching checkout.session.expired event releases the reservation; completed-session webhooks must match the tenant, attempt key, and session before changing entitlements. The same idempotency key safely retries the pinned provider request and terminal attempts require a new key for intentional renewal.",
+        "security": [{ "tenantApiKey": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["plan"], "properties": { "plan": { "type": "string", "enum": ["production", "business", "infrastructure"] } }, "additionalProperties": false } } } },
+        "responses": { "200": { "description": "Sandbox Checkout URL." }, "400": { "$ref": "#/components/responses/ClientError" }, "401": { "$ref": "#/components/responses/Unauthorized" }, "409": { "description": "A checkout is already pending, an expired provider session is not confirmed, the idempotency key belongs to a terminal attempt, or a subscription already exists." }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
+      }
+    },
+    "/v1/billing/portal": {
+      "post": {
+        "operationId": "createSandboxBillingPortal",
+        "tags": ["Billing"],
+        "summary": "Create a billing portal session for an entitled tenant",
+        "description": "Requires an active Stripe customer association and configured test-mode billing.",
+        "security": [{ "tenantApiKey": [] }],
+        "responses": { "200": { "description": "Sandbox billing portal URL." }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
+      }
+    },
+    "/v1/stripe/webhook": {
+      "post": {
+        "operationId": "receiveStripeSandboxWebhook",
+        "tags": ["Billing"],
+        "summary": "Process a signed Stripe snapshot webhook",
+        "description": "Available only when sandbox billing is configured. Verifies the exact raw body and rejects live-mode events.",
+        "parameters": [{ "name": "Stripe-Signature", "in": "header", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "description": "Exact Stripe test-mode event body; signature verification uses the original raw bytes." } } } },
+        "responses": { "200": { "description": "Event accepted or safely identified as duplicate." }, "400": { "$ref": "#/components/responses/ClientError" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
+      }
+    },
+    "/v1/stripe/meter-errors": {
+      "post": {
+        "operationId": "receiveStripeMeterErrorEvent",
+        "tags": ["Billing"],
+        "summary": "Process a signed Stripe test-mode meter error event",
+        "description": "Fetches the event through the configured test-mode Stripe client and reconciles validated sample identifiers. A sent meter event is not proof of invoice settlement.",
+        "parameters": [{ "name": "Stripe-Signature", "in": "header", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "description": "Exact Stripe test-mode notification body; signature verification uses the original raw bytes." } } } },
+        "responses": { "200": { "description": "Event accepted or safely identified as duplicate." }, "400": { "$ref": "#/components/responses/ClientError" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "tenantApiKey": { "type": "http", "scheme": "bearer", "bearerFormat": "BESA tenant API key" },
+      "accountSession": { "type": "apiKey", "in": "cookie", "name": "__Host-besa_session" },
+      "csrfToken": { "type": "apiKey", "in": "header", "name": "X-CSRF-Token", "description": "Must equal the __Host-besa_csrf cookie value for unsafe browser requests." }
+    },
+    "parameters": {
+      "IdempotencyKey": { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$" } },
+      "ExactOrigin": { "name": "Origin", "in": "header", "required": true, "description": "Must exactly match the configured HTTPS public origin.", "schema": { "type": "string", "format": "uri" } },
+      "TenantId": { "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$" } },
+      "LoginStateCookie": { "name": "__Host-besa_login_state", "in": "cookie", "required": true, "schema": { "type": "string" } }
+    },
+    "requestBodies": {
+      "VerificationRequest": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VerificationRequest" } } } }
+    },
+    "schemas": {
+      "VerificationRequest": {
+        "type": "object",
+        "required": ["input", "receipt"],
+        "properties": {
+          "input": { "type": "object", "required": ["request", "authority"], "properties": { "request": { "type": "object" }, "authority": { "type": "object" }, "delegationChain": { "type": "array", "items": { "type": "object" } } }, "additionalProperties": true },
+          "receipt": { "type": "object" },
+          "execution": { "type": "object", "required": ["result", "evidence"], "properties": { "result": {}, "evidence": { "type": "object" } }, "additionalProperties": false },
+          "regulatory": { "type": "object", "required": ["evidence", "approvals"], "properties": { "evidence": { "type": "object" }, "approvals": { "type": "array", "maxItems": 32, "items": { "type": "object" } } }, "additionalProperties": false }
+        },
+        "additionalProperties": false
+      },
+      "VerificationResult": {
+        "type": "object",
+        "required": ["valid", "admissionValid", "decision", "authorizedNow", "reasonCode", "checkedAt", "usage"],
+        "properties": {
+          "valid": { "type": "boolean" },
+          "admissionValid": { "type": "boolean" },
+          "decision": { "type": ["string", "null"], "enum": ["allow", "deny", null] },
+          "authorizedNow": { "const": false },
+          "reasonCode": { "type": "string" },
+          "checkedAt": { "type": "string", "format": "date-time" },
+          "usage": { "type": "object", "required": ["idempotent"], "properties": { "idempotent": { "type": "boolean" } }, "additionalProperties": false },
+          "checks": { "type": "object" },
+          "executionEvidence": { "type": "object" },
+          "regulatoryEvidence": { "type": "object" }
+        },
+        "additionalProperties": true
+      },
+      "CreateTenantRequest": {
+        "type": "object",
+        "required": ["name", "policy", "audience"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "policy": { "type": "object" },
+          "classificationPolicy": { "type": "object" },
+          "regulatory": { "type": "object" },
+          "audience": { "type": "string", "format": "uri", "pattern": "^https://" },
+          "executorId": { "type": "string" },
+          "recorderPublicKeyId": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+        },
+        "additionalProperties": false
+      },
+      "Tenant": {
+        "type": "object",
+        "required": ["id", "name", "entitlement", "monthlyLimit"],
+        "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "entitlement": { "type": "string" }, "monthlyLimit": { "type": "integer" } },
+        "additionalProperties": false
+      },
+      "Error": { "type": "object", "required": ["reasonCode"], "properties": { "reasonCode": { "type": "string" }, "valid": { "type": "boolean" }, "loginPath": { "type": "string" } }, "additionalProperties": true }
+    },
+    "responses": {
+      "VerificationResult": { "description": "Historical verification result; never an authorization to execute now.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VerificationResult" } } } },
+      "ClientError": { "description": "Malformed, invalid, or unsupported request.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Unauthorized": { "description": "Authentication failed or account session is required.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "Forbidden": { "description": "Owner, CSRF, trust, or entitlement policy rejected the request.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "NotFound": { "description": "Tenant or managed object was not found for this owner.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "EntitlementInactive": { "description": "Tenant entitlement is inactive.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "IdempotencyConflict": { "description": "Idempotency key was already used with different request bytes.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "LimitReached": { "description": "Rate, account, or monthly usage limit reached.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+      "ServiceUnavailable": { "description": "Required authentication, database, billing, or verifier dependency is unavailable.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+    }
+  }
+}

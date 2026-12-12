@@ -9,9 +9,13 @@ import { test } from "node:test";
 import {
   addTrustAnchor, admitPreExecution, createExternalAuthority, emptyTrustStore,
   generateKeyPair, hashActionClassificationPolicy, hashActionPolicy,
-  hashAuthorityAssertion, hashRequest,
+  createRegulatoryEvidenceV2, evaluateRegulatoryPolicyV2, hashPreExecutionRequest,
+  publicKeyId, verifyRegulatoryEvidenceV2,
+  hashAuthorityAssertion, hashRequest, validateReceiverSubmissionProfilesV2,
 } from "@dorigjo/besa";
-import { createVerificationEngine, tenantApiKeyHash } from "../src/engine.mjs";
+import { createVerificationEngine, tenantApiKeyHash,
+  verifyTenantRegulatorySubmissionBinding } from "../src/engine.mjs";
+import { CPSC_EFILING_API_V4_CONTRACT } from "../src/official-schema.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const apiKey = "test_api_key_for_commercial_engine_0001";
@@ -49,14 +53,450 @@ class MemoryUsageStore {
     this.reservations.push(input);
     const key = `${input.tenantId}:${input.idempotencyKey}`;
     const previous = this.idempotency.get(key);
-    if (previous) return previous === input.requestDigest ? "duplicate" : "conflict";
+    if (previous) {
+      if (previous.requestDigest !== input.requestDigest) return "conflict";
+      if (previous.result) return "duplicate";
+      if (previous.leaseUntil > input.at.getTime()) return "in-progress";
+      previous.leaseToken = input.verificationLeaseToken;
+      previous.leaseUntil = input.at.getTime() + 300_000;
+      return "retry";
+    }
     const count = this.counts.get(input.tenantId) ?? 0;
     if (count >= input.monthlyLimit) return "limit";
-    this.idempotency.set(key, input.requestDigest);
+    this.idempotency.set(key, { requestDigest: input.requestDigest, leaseToken: input.verificationLeaseToken,
+      leaseUntil: input.at.getTime() + 300_000, result: undefined });
     this.counts.set(input.tenantId, count + 1);
     return "recorded";
   }
+  async getVerificationResult({ tenantId, idempotencyKey, requestDigest }) {
+    const stored = this.idempotency.get(`${tenantId}:${idempotencyKey}`);
+    return stored?.requestDigest === requestDigest ? stored.result : undefined;
+  }
+  async completeVerification({ tenantId, idempotencyKey, requestDigest, verificationLeaseToken, result }) {
+    const stored = this.idempotency.get(`${tenantId}:${idempotencyKey}`);
+    if (!stored || stored.requestDigest !== requestDigest || stored.leaseToken !== verificationLeaseToken || stored.result) return false;
+    stored.result = structuredClone(result);
+    stored.leaseToken = undefined;
+    stored.leaseUntil = 0;
+    return true;
+  }
 }
+
+test("commercial verifier binds submission envelopes to tenant-owned receiver policy", async () => {
+  const audience = "https://receiver.example.test/tools";
+  const policy = { version: 2, policyId: "regulatory:tenant-cra", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "cra-de", framework: "CRA", jurisdiction: "EU",
+      entityCategory: "operator-configured", controlIds: ["CRA-2024-2847-ART14"] }], rules: [] };
+  const regulatory = { policy, submissionProfiles: { CRA: { entityReference: "manufacturer:tenant-a",
+    destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU",
+    schemaVersions: ["v1"], actionTypes: ["cra.report.submit"] } } };
+  const payload = { syntheticReportReference: "report:fixture" };
+  const parameters = { submissionPayload: payload, besaRegulatorySubmissionV2: {
+    version: 2, profileId: "CRA", schemaVersion: "v1", actionType: "cra.report.submit",
+    entityReference: "manufacturer:tenant-a", destination: audience, reportingPeriod: null,
+    payloadDigest: hashRequest(payload), authorizationReference: "authorization:fixture",
+    evidenceReferences: ["evidence:fixture"], attributes: {
+      manufacturerReference: "manufacturer:tenant-a", productReference: "product:fixture",
+      incidentOrChangeReference: "change:fixture", reportingStage: "initial",
+    },
+  } };
+  const input = { request: { action: { principalId: "principal:filing-agent", agentId: "agent:reporter",
+    tool: "cra.report", operation: "submit" }, audience, parameters } };
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+    valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
+  });
+  const altered = structuredClone(input);
+  altered.request.parameters.submissionPayload.syntheticReportReference = "report:changed";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(altered, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_PAYLOAD_DIGEST_MISMATCH");
+  const substituted = structuredClone(input);
+  substituted.request.parameters.besaRegulatorySubmissionV2.entityReference = "manufacturer:tenant-b";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(substituted, regulatory, audience)).valid, false);
+  const wrongAudience = await verifyTenantRegulatorySubmissionBinding(input, regulatory, "https://other.example.test");
+  assert.equal(wrongAudience.reasonCode, "REGULATORY_SUBMISSION_PROFILE_BINDING_MISMATCH");
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(input, { policy }, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED");
+});
+
+test("commercial verifier pins the FDA filing method to receiver-owned configuration", async () => {
+  const audience = "https://receiver.example.test/fda";
+  const policy = { version: 2, policyId: "regulatory:fda-us", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "fda-us", framework: "FDA_PRIOR_NOTICE", jurisdiction: "US",
+      entityCategory: "operator-configured", controlIds: ["FDA-21CFR-1-279"] }], rules: [] };
+  const regulatory = { policy, submissionProfiles: { FDA_PRIOR_NOTICE: { entityReference: "submitter:synthetic",
+    destination: audience, payloadParameter: "submissionPayload", jurisdiction: "US", schemaVersions: ["v1"],
+    actionTypes: ["fda.prior-notice.submit"], submissionMethod: "ACE" } } };
+  const payload = { syntheticFixture: "FDA_PRIOR_NOTICE" };
+  const submission = { version: 2, profileId: "FDA_PRIOR_NOTICE", schemaVersion: "v1",
+    actionType: "fda.prior-notice.submit", entityReference: "submitter:synthetic", destination: audience,
+    reportingPeriod: null, payloadDigest: hashRequest(payload), authorizationReference: "authorization:fda",
+    evidenceReferences: ["evidence:fda"], attributes: { submitterReference: "submitter:synthetic",
+      shipmentReference: "shipment:synthetic", submissionMethod: "ACE", arrivalMode: "AIR",
+      arrivalAt: "2027-01-15T12:00:00.000Z" } };
+  const input = { request: { action: { principalId: "principal:fda", tool: "fda.prior-notice", operation: "submit" },
+    audience, parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: submission } } };
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+    valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
+  });
+  const substituted = structuredClone(input);
+  substituted.request.parameters.besaRegulatorySubmissionV2.attributes.submissionMethod = "PNSI";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(substituted, regulatory, audience)).reasonCode,
+    "FDA_PRIOR_NOTICE_METHOD_NOT_ACCEPTED");
+});
+
+test("commercial verifier requires tenant-pinned ICS2 sender and authenticated principal binding", async () => {
+  const audience = "https://receiver.example.test/tools";
+  const principalId = "principal:ics2-sender";
+  const senderReference = "sender:ics2-itsp";
+  const policy = { version: 2, policyId: "regulatory:tenant-ics2", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "ics2-eu", framework: "ICS2_AIR", jurisdiction: "EU",
+      entityCategory: "operator-configured", controlIds: ["ICS2-UCC-952-2013-ART127"] }], rules: [] };
+  const regulatory = { policy, submissionProfiles: { ICS2_AIR: { entityReference: "declarant:tenant-a",
+    destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU", schemaVersions: ["v1"],
+    actionTypes: ["ics2.ens.amend"], payloadValidationMode: "ENVELOPE_ONLY",
+    technicalSenderBinding: { senderReference, principalId } } } };
+  const payload = { syntheticShipment: "shipment:fixture" };
+  const input = { request: { action: { principalId, agentId: "agent:ics2", tool: "ics2.ens", operation: "amend" },
+    audience, parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: {
+      version: 2, profileId: "ICS2_AIR", schemaVersion: "v1", actionType: "ics2.ens.amend",
+      entityReference: "declarant:tenant-a", destination: audience, reportingPeriod: null,
+      payloadDigest: hashRequest(payload), authorizationReference: "authorization:ics2",
+      evidenceReferences: ["evidence:ics2"], attributes: {
+        filingPartyReference: "declarant:tenant-a", technicalSenderReference: senderReference,
+        shipmentReference: "shipment:fixture", airWaybillReference: "awb:fixture", filingStage: "PRE_LOADING",
+      },
+    } } } };
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+    valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
+  });
+  const implicitMode = structuredClone(regulatory);
+  delete implicitMode.submissionProfiles.ICS2_AIR.payloadValidationMode;
+  assert.equal(validateReceiverSubmissionProfilesV2(implicitMode.submissionProfiles, policy), false);
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(input, implicitMode, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED");
+  const submitEnvelopeOnly = structuredClone(regulatory);
+  submitEnvelopeOnly.submissionProfiles.ICS2_AIR.actionTypes = ["ics2.ens.submit"];
+  delete submitEnvelopeOnly.submissionProfiles.ICS2_AIR.payloadValidationMode;
+  submitEnvelopeOnly.submissionProfiles.ICS2_AIR.payloadValidationMode = "ENVELOPE_ONLY";
+  assert.equal(validateReceiverSubmissionProfilesV2(submitEnvelopeOnly.submissionProfiles, policy), false);
+  const submitInput = structuredClone(input);
+  submitInput.request.action.operation = "submit";
+  submitInput.request.parameters.besaRegulatorySubmissionV2.actionType = "ics2.ens.submit";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(submitInput, submitEnvelopeOnly, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED");
+  const unsupportedActionInput = structuredClone(input);
+  unsupportedActionInput.request.action.operation = "cancel";
+  unsupportedActionInput.request.parameters.besaRegulatorySubmissionV2.actionType = "ics2.ens.cancel";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(unsupportedActionInput, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED");
+  const amendmentOnly = structuredClone(regulatory.submissionProfiles);
+  amendmentOnly.ICS2_AIR.actionTypes = ["ics2.ens.amend"];
+  delete amendmentOnly.ICS2_AIR.payloadValidationMode;
+  assert.equal(validateReceiverSubmissionProfilesV2(amendmentOnly, policy), false);
+  amendmentOnly.ICS2_AIR.payloadValidationMode = "ENVELOPE_ONLY";
+  assert.equal(validateReceiverSubmissionProfilesV2(amendmentOnly, policy), true);
+  const otherSender = structuredClone(input);
+  otherSender.request.parameters.besaRegulatorySubmissionV2.attributes.technicalSenderReference = "sender:other";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(otherSender, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED");
+  const otherPrincipal = structuredClone(input);
+  otherPrincipal.request.action.principalId = "principal:other";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(otherPrincipal, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED");
+  const unpinned = structuredClone(regulatory);
+  delete unpinned.submissionProfiles.ICS2_AIR.technicalSenderBinding;
+  assert.equal(validateReceiverSubmissionProfilesV2(unpinned.submissionProfiles, policy), false);
+  const amendmentWithoutMode = structuredClone(regulatory);
+  amendmentWithoutMode.submissionProfiles.ICS2_AIR.actionTypes = ["ics2.ens.amend"];
+  delete amendmentWithoutMode.submissionProfiles.ICS2_AIR.payloadValidationMode;
+  const amendmentInput = structuredClone(input);
+  amendmentInput.request.action.operation = "amend";
+  amendmentInput.request.parameters.besaRegulatorySubmissionV2.actionType = "ics2.ens.amend";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(amendmentInput, amendmentWithoutMode, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED");
+  const amendmentOfficialPin = structuredClone(amendmentWithoutMode);
+  amendmentOfficialPin.submissionProfiles.ICS2_AIR.payloadValidationMode = "OFFICIAL_SCHEMA";
+  amendmentOfficialPin.submissionProfiles.ICS2_AIR.officialPayloadSchema = {
+    schemaId: "ICS2_AIR_IE3F20_XSD", version: "V2",
+    sha256: "405e014cec0ba219f0be66b181c05387107be760012b707553ad2afb35957c7e",
+  };
+  assert.equal(validateReceiverSubmissionProfilesV2(amendmentOfficialPin.submissionProfiles, policy), false);
+});
+
+test("commercial verifier binds EUDR V4 operator context to a tenant-pinned authenticated principal", async () => {
+  const audience = "https://receiver.example.test/tools";
+  const principalId = "principal:eudr-service";
+  const operatorAccessIdentifier = "operator-access:eudr-tenant";
+  const schema = { schemaId: "EUDR_DDS_V4_ACCEPTANCE", version: "V4",
+    sha256: "33c74e21a0eacfe0fe442333b3f5199620a73c6ce3ae206348a57769ef33c888" };
+  const policy = { version: 2, policyId: "regulatory:tenant-eudr", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "eudr-eu", framework: "EUDR", jurisdiction: "EU",
+      entityCategory: "large-medium-operator", controlIds: ["EUDR-2023-1115-ART4"] }], rules: [] };
+  const regulatory = { policy, submissionProfiles: { EUDR: { entityReference: "operator:tenant-a",
+    destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU", schemaVersions: ["v1"],
+    actionTypes: ["eudr.dds.submit"], operatorAccessBinding: { operatorAccessIdentifier, principalId },
+    officialPayloadSchema: schema } } };
+  const payload = `<dds:SubmitDdsRequest xmlns:dds="http://ec.europa.eu/tracesnt/certificate/eudr/due-diligence-statement/v4" xmlns:eudrCommon="http://ec.europa.eu/tracesnt/certificate/eudr/common/v4">
+    <dds:operatorRole>OPERATOR</dds:operatorRole><dds:statement><dds:activityType>IMPORT</dds:activityType>
+    <dds:countryOfActivity>BE</dds:countryOfActivity><dds:borderCrossCountry>BE</dds:borderCrossCountry>
+    <dds:commodities><dds:descriptors><eudrCommon:descriptionOfGoods>Synthetic product</eudrCommon:descriptionOfGoods>
+    <eudrCommon:goodsMeasure><eudrCommon:netWeight>12</eudrCommon:netWeight></eudrCommon:goodsMeasure></dds:descriptors>
+    <dds:hsHeading>4410</dds:hsHeading><dds:producers><dds:country>FR</dds:country>
+    <dds:geometryGeojson>eyJ0eXBlIjoiUG9pbnQiLCJjb29yZGluYXRlcyI6WzAsMF19</dds:geometryGeojson></dds:producers>
+    </dds:commodities><dds:geoLocationConfidential>false</dds:geoLocationConfidential></dds:statement>
+    </dds:SubmitDdsRequest>`;
+  const input = { request: { action: { principalId, agentId: "agent:eudr", tool: "eudr.dds", operation: "submit" },
+    audience, parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: {
+      version: 2, profileId: "EUDR", schemaVersion: "v1", actionType: "eudr.dds.submit",
+      payloadValidation: { kind: "schema", pin: schema },
+      entityReference: "operator:tenant-a", destination: audience, reportingPeriod: null,
+      payloadDigest: hashRequest(payload), authorizationReference: "authorization:eudr",
+      evidenceReferences: ["evidence:eudr"], attributes: {
+        operatorReference: "operator:tenant-a", operatorAccessIdentifier,
+        productClassification: "product:synthetic", dueDiligenceStatementReference: "dds:fixture",
+        geolocationEvidenceDigest: "a".repeat(64),
+      },
+    } } } };
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+    valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
+  });
+  const changedIdentifier = structuredClone(input);
+  changedIdentifier.request.parameters.besaRegulatorySubmissionV2.attributes.operatorAccessIdentifier = "operator-access:other";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(changedIdentifier, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED");
+  const changedPrincipal = structuredClone(input);
+  changedPrincipal.request.action.principalId = "principal:other";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(changedPrincipal, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED");
+  const unpinned = structuredClone(regulatory);
+  delete unpinned.submissionProfiles.EUDR.operatorAccessBinding;
+  assert.equal(validateReceiverSubmissionProfilesV2(unpinned.submissionProfiles, policy), true);
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(input, unpinned, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED");
+});
+
+test("commercial verifier validates EUDR official DDS body only against the tenant-pinned environment schema", async () => {
+  const audience = "https://receiver.example.test/eudr";
+  const payload = `<dds:SubmitDdsRequest xmlns:dds="http://ec.europa.eu/tracesnt/certificate/eudr/due-diligence-statement/v4" xmlns:eudrCommon="http://ec.europa.eu/tracesnt/certificate/eudr/common/v4">
+    <dds:operatorRole>OPERATOR</dds:operatorRole><dds:statement><dds:activityType>IMPORT</dds:activityType>
+    <dds:countryOfActivity>BE</dds:countryOfActivity><dds:borderCrossCountry>BE</dds:borderCrossCountry>
+    <dds:commodities><dds:descriptors><eudrCommon:descriptionOfGoods>Synthetic product</eudrCommon:descriptionOfGoods>
+    <eudrCommon:goodsMeasure><eudrCommon:netWeight>12</eudrCommon:netWeight></eudrCommon:goodsMeasure></dds:descriptors>
+    <dds:hsHeading>4410</dds:hsHeading><dds:producers><dds:country>FR</dds:country>
+    <dds:geometryGeojson>eyJ0eXBlIjoiUG9pbnQiLCJjb29yZGluYXRlcyI6WzAsMF19</dds:geometryGeojson></dds:producers>
+    </dds:commodities><dds:geoLocationConfidential>false</dds:geoLocationConfidential></dds:statement>
+    </dds:SubmitDdsRequest>`;
+  const schema = { schemaId: "EUDR_DDS_V4_ACCEPTANCE", version: "V4",
+    sha256: "33c74e21a0eacfe0fe442333b3f5199620a73c6ce3ae206348a57769ef33c888" };
+  const policy = { version: 2, policyId: "regulatory:eudr-eu", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "eudr-eu", framework: "EUDR", jurisdiction: "EU",
+      entityCategory: "operator-configured", controlIds: ["EUDR-2023-1115-ART4"] }], rules: [] };
+  const regulatory = { policy, submissionProfiles: { EUDR: { entityReference: "operator:synthetic",
+    destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU", schemaVersions: ["v1"],
+    actionTypes: ["eudr.dds.submit"], officialPayloadSchema: schema } } };
+  const submission = { version: 2, profileId: "EUDR", schemaVersion: "v1", actionType: "eudr.dds.submit",
+    payloadValidation: { kind: "schema", pin: schema },
+    entityReference: "operator:synthetic", destination: audience, reportingPeriod: null,
+    payloadDigest: hashRequest(payload), authorizationReference: "authorization:eudr", evidenceReferences: ["evidence:eudr"],
+    attributes: { operatorReference: "operator:synthetic", productClassification: "product:synthetic",
+      dueDiligenceStatementReference: "dds:synthetic", geolocationEvidenceDigest: "a".repeat(64) } };
+  const input = { request: { action: { principalId: "principal:eudr", agentId: "agent:eudr",
+    tool: "eudr.dds", operation: "submit" }, audience,
+    parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: submission } } };
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+    valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
+  });
+  const missingSchemaPin = structuredClone(input);
+  delete missingSchemaPin.request.parameters.besaRegulatorySubmissionV2.payloadValidation;
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(missingSchemaPin, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_VALIDATOR_PIN_MISMATCH");
+  const invalid = structuredClone(input);
+  invalid.request.parameters.submissionPayload = payload.replace("<dds:countryOfActivity>BE", "<dds:countryOfActivity>XX");
+  invalid.request.parameters.besaRegulatorySubmissionV2.payloadDigest = hashRequest(
+    invalid.request.parameters.submissionPayload);
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(invalid, regulatory, audience)).reasonCode,
+    "OFFICIAL_SCHEMA_PAYLOAD_INVALID");
+});
+
+test("commercial verifier applies receiver-pinned EU CARF XSD validation to the exact submitted payload", async () => {
+  const audience = "https://receiver.example.test/carf";
+  const payload = `<carf:CARF_OECD xmlns:carf="urn:oecd:ties:carf:v1" version="1.3">
+    <carf:MessageSpec><carf:TransmittingCountry>DE</carf:TransmittingCountry>
+    <carf:ReceivingCountry>FR</carf:ReceivingCountry><carf:MessageType>CARF</carf:MessageType>
+    <carf:MessageRefId>synthetic-receiver-test</carf:MessageRefId><carf:MessageTypeIndic>CARF703</carf:MessageTypeIndic>
+    <carf:ReportingPeriod>2025-12-31</carf:ReportingPeriod><carf:Timestamp>2026-01-01T00:00:00Z</carf:Timestamp>
+    </carf:MessageSpec></carf:CARF_OECD>`;
+  const schema = { schemaId: "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3", version: "1.3",
+    sha256: "a6c22af18d72dc94244cbe7941b30bb7bd0fa3976e832e774f710ec3ba47215c" };
+  const policy = { version: 2, policyId: "regulatory:carf-eu", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "carf-eu-exchange", framework: "CARF_DAC8", jurisdiction: "EU",
+      entityCategory: "operator-configured", controlIds: ["CARF-DAC8-2023-2226-ART8AD"] }], rules: [] };
+  const regulatory = { policy, submissionProfiles: { CARF_DAC8: { entityReference: "reporter:synthetic",
+    destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU", schemaVersions: ["v1"],
+    actionTypes: ["carf.report.submit"], officialPayloadSchema: schema,
+    officialPayloadBindings: { transmittingCountry: "DE", receivingCountry: "FR", reportingPeriod: "2025-12-31" } } } };
+  const submissionPayload = payload;
+  const input = { request: { action: { principalId: "principal:reporter", agentId: "agent:reporter",
+    tool: "carf.report", operation: "submit" }, audience, parameters: { submissionPayload,
+    besaRegulatorySubmissionV2: { version: 2, profileId: "CARF_DAC8", schemaVersion: "v1",
+      payloadValidation: { kind: "schema", pin: schema },
+      actionType: "carf.report.submit", entityReference: "reporter:synthetic", destination: audience,
+      reportingPeriod: "2025", payloadDigest: hashRequest(submissionPayload),
+      authorizationReference: "authorization:synthetic", evidenceReferences: ["evidence:synthetic"],
+      attributes: { reportingEntityReference: "reporter:synthetic", jurisdiction: "EU",
+        reportingPeriod: "2025", reportDigest: hashRequest(submissionPayload) } } } } };
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+    valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
+  });
+  const missingSchemaPin = structuredClone(input);
+  delete missingSchemaPin.request.parameters.besaRegulatorySubmissionV2.payloadValidation;
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(missingSchemaPin, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_VALIDATOR_PIN_MISMATCH");
+  const invalidXml = structuredClone(input);
+  invalidXml.request.parameters.submissionPayload = payload.replace("CARF703", "CARF999");
+  invalidXml.request.parameters.besaRegulatorySubmissionV2.payloadDigest = hashRequest(
+    invalidXml.request.parameters.submissionPayload);
+  invalidXml.request.parameters.besaRegulatorySubmissionV2.attributes.reportDigest = hashRequest(
+    invalidXml.request.parameters.submissionPayload);
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(invalidXml, regulatory, audience)).reasonCode,
+    "OFFICIAL_SCHEMA_PAYLOAD_INVALID");
+  const wrongReceiver = structuredClone(input);
+  wrongReceiver.request.parameters.submissionPayload = payload.replace("<carf:ReceivingCountry>FR",
+    "<carf:ReceivingCountry>BE");
+  wrongReceiver.request.parameters.besaRegulatorySubmissionV2.payloadDigest = hashRequest(
+    wrongReceiver.request.parameters.submissionPayload);
+  wrongReceiver.request.parameters.besaRegulatorySubmissionV2.attributes.reportDigest = hashRequest(
+    wrongReceiver.request.parameters.submissionPayload);
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(wrongReceiver, regulatory, audience)).reasonCode,
+    "CARF_RECEIVER_BINDING_MISMATCH");
+  const noSchemaPin = structuredClone(regulatory);
+  delete noSchemaPin.submissionProfiles.CARF_DAC8.officialPayloadSchema;
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(input, noSchemaPin, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED");
+  const unsupportedReceiverPin = structuredClone(regulatory);
+  unsupportedReceiverPin.submissionProfiles.CARF_DAC8.officialPayloadSchema.sha256 = "f".repeat(64);
+  assert.equal(validateReceiverSubmissionProfilesV2(unsupportedReceiverPin.submissionProfiles, policy), false);
+});
+
+test("commercial verifier accepts only the receiver-pinned EMIR incoming schema and fails closed without licensed XSD", {
+  skip: process.env.BESA_EMIR_SCHEMA_ROOT
+    ? "A licensed operator schema is provisioned; use an authorized EMIR sample for the positive instance test."
+    : false,
+}, async () => {
+  const audience = "https://tr.example.test/emir";
+  const schema = { schemaId: "EU_EMIR_ART9_INCOMING_DATTAR_1_1_0", version: "1.1.0",
+    sha256: "cdff94d4b4de8dc5b6981190c2130622b68a77c26cda0bf813fd4c1f2fd06a7a" };
+  const policy = { profiles: [{ framework: "EU_EMIR", jurisdiction: "EU" }] };
+  const profile = { entityReference: "counterparty:synthetic", destination: audience,
+    payloadParameter: "submissionPayload", jurisdiction: "EU", schemaVersions: ["v1"],
+    actionTypes: ["emir.report.submit"], officialPayloadSchema: schema };
+  assert.equal(validateReceiverSubmissionProfilesV2({ EU_EMIR: profile }, policy), true);
+  assert.equal(validateReceiverSubmissionProfilesV2({ EU_EMIR: { ...profile, jurisdiction: "US" } },
+    { profiles: [{ framework: "EU_EMIR", jurisdiction: "US" }] }), false);
+  assert.equal(validateReceiverSubmissionProfilesV2({ EU_EMIR: { ...profile,
+    actionTypes: ["emir.report.correct"] } }, policy), false);
+  assert.equal(validateReceiverSubmissionProfilesV2({ EU_EMIR: { ...profile,
+    officialPayloadSchema: { ...schema, sha256: "0".repeat(64) } } }, policy), false);
+
+  const payload = "<Document/>";
+  const submission = { version: 2, profileId: "EU_EMIR", schemaVersion: "v1",
+    actionType: "emir.report.submit", payloadValidation: { kind: "schema", pin: schema },
+    entityReference: profile.entityReference, destination: audience, reportingPeriod: "2026-Q4",
+    payloadDigest: hashRequest(payload), authorizationReference: "authorization:synthetic-emir",
+    evidenceReferences: ["evidence:synthetic-emir"], attributes: {
+      reportingCounterpartyReference: profile.entityReference,
+      tradeRepositoryReference: "repository:synthetic", transactionReference: "transaction:synthetic",
+      lifecycleEvent: "event:synthetic",
+    } };
+  const input = { request: { action: { principalId: "principal:emir", agentId: "agent:emir",
+    tool: "emir.report", operation: "submit" }, audience,
+    parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: submission } } };
+  const result = await verifyTenantRegulatorySubmissionBinding(input,
+    { policy, submissionProfiles: { EU_EMIR: profile } }, audience);
+  assert.equal(result.valid, false);
+  assert.equal(result.reasonCode, "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE");
+
+  const changedAction = structuredClone(input);
+  changedAction.request.parameters.besaRegulatorySubmissionV2.actionType = "emir.report.correct";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(changedAction,
+    { policy, submissionProfiles: { EU_EMIR: profile } }, audience)).reasonCode,
+  "REGULATORY_SUBMISSION_SCHEMA_INVALID");
+});
+
+test("commercial verifier validates the exact CPSC API V4 payload under receiver-owned contract pin", async () => {
+  const audience = "https://receiver.example.test/cpsc";
+  const contract = { contractId: CPSC_EFILING_API_V4_CONTRACT.contractId,
+    version: CPSC_EFILING_API_V4_CONTRACT.version, sha256: CPSC_EFILING_API_V4_CONTRACT.sha256 };
+  const policy = { version: 2, policyId: "regulatory:cpsc-us", effectiveFrom: "2026-07-08T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "cpsc-us", framework: "CPSC", jurisdiction: "US",
+      entityCategory: "operator-configured", controlIds: ["CPSC-CPSA-14"] }], rules: [] };
+  const regulatory = { policy, submissionProfiles: { CPSC: { entityReference: "certifier:synthetic",
+    destination: audience, payloadParameter: "submissionPayload", jurisdiction: "US", schemaVersions: ["v1"],
+    actionTypes: ["cpsc.certificate.submit"], officialPayloadContract: contract } } };
+  const payload = { productList: [{ coreProduct: {
+    versionId: "V1", primaryProductId: "SYNTHETIC-PRODUCT-1", primaryProductIdType: "Alternate ID",
+    certificateType: "GCC", name: "Synthetic household item", manufacturer: {
+      alternateId: "synthetic-maker", name: "Synthetic Maker", addressLine1: "Example Street 1",
+    }, manufactureDate: "01/2026", lastTestDate: "01/15/2026", labs: [{
+      type: "LAB", alternateId: "synthetic-lab", citationCodes: ["SYNTHETIC-CITATION"], isComponent: false,
+    }], poc: { type: "Manufacturer" },
+  }, directives: { productUpdate: "N", manufacturer: { isNew: "N" },
+    labs: [{ isNew: "N" }], poc: { isNew: "N" } } }] };
+  const submission = { version: 2, profileId: "CPSC", schemaVersion: "v1", actionType: "cpsc.certificate.submit",
+    payloadValidation: { kind: "contract", pin: contract },
+    entityReference: "certifier:synthetic", destination: audience, reportingPeriod: null,
+    payloadDigest: hashRequest(payload), authorizationReference: "authorization:cpsc",
+    evidenceReferences: ["evidence:cpsc"], attributes: {
+      responsiblePartyReference: "certifier:synthetic", productReference: "product:synthetic",
+      certificateReference: "certificate:synthetic", testingEvidenceReference: "test-report:synthetic",
+    } };
+  const input = { request: { action: { principalId: "principal:cpsc", agentId: "agent:cpsc",
+    tool: "cpsc.certificate", operation: "submit" }, audience,
+    parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: submission } } };
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience), {
+    valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED",
+  });
+  const missingContractPin = structuredClone(input);
+  delete missingContractPin.request.parameters.besaRegulatorySubmissionV2.payloadValidation;
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(missingContractPin, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_VALIDATOR_PIN_MISMATCH");
+  const changed = structuredClone(input);
+  changed.request.parameters.submissionPayload.productList[0].coreProduct.certificateType = "CPC";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(changed, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_PAYLOAD_DIGEST_MISMATCH");
+  changed.request.parameters.submissionPayload.productList[0].coreProduct.lastTestDate = "02/30/2026";
+  changed.request.parameters.besaRegulatorySubmissionV2.payloadDigest = hashRequest(
+    changed.request.parameters.submissionPayload);
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(changed, regulatory, audience)).reasonCode,
+    "OFFICIAL_PAYLOAD_CONTRACT_INVALID");
+  const wrongContract = structuredClone(regulatory);
+  wrongContract.submissionProfiles.CPSC.officialPayloadContract.sha256 = "f".repeat(64);
+  assert.equal(validateReceiverSubmissionProfilesV2(wrongContract.submissionProfiles, policy), false);
+});
+
+test("commercial verifier rejects a missing submission envelope after verifying admission", async (t) => {
+  const fixture = proofFixture();
+  t.after(() => rmSync(fixture.directory, { recursive: true, force: true }));
+  const audience = fixture.verification.audience;
+  const policy = { version: 2, policyId: "regulatory:tenant-cra", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "cra-eu", framework: "CRA", jurisdiction: "EU",
+      entityCategory: "operator-configured", controlIds: ["CRA-2024-2847-ART14"] }], rules: [] };
+  const verification = { ...fixture.verification, regulatory: { policy, issuerId: "regulatory:receiver",
+    issuerPublicKeyId: "a".repeat(64), executorId: "executor:receiver", trustedApprovers: [],
+    trustStore: emptyTrustStore(), submissionProfiles: { CRA: { entityReference: "manufacturer:tenant-a",
+      destination: audience, payloadParameter: "submissionPayload", jurisdiction: "EU",
+      schemaVersions: ["v1"], actionTypes: [`${fixture.body.input.request.action.tool}.` +
+        fixture.body.input.request.action.operation] } } } };
+  const engine = createVerificationEngine({ tenants: [{ id: "tenant-a", apiKeySha256: tenantApiKeyHash(apiKey),
+    monthlyLimit: 10, verification }], usageStore: new MemoryUsageStore(),
+  clock: () => new Date(fixture.execution.evidence.recordedAt) });
+  const response = await engine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "regulatory-submission-missing-0001",
+    rawBody: Buffer.from(JSON.stringify({ ...fixture.body, regulatory: { evidence: {}, approvals: [] } })) });
+  assert.equal(response.body.admissionValid, true);
+  assert.equal(response.body.valid, false);
+  assert.equal(response.body.regulatoryEvidence.reasonCode, "REGULATORY_SUBMISSION_SCHEMA_INVALID");
+});
 
 function classifiedProof(outcome, includeBinding = true, admissionAllows = true) {
   const now = new Date("2026-12-08T12:00:00.000Z");
@@ -173,8 +613,10 @@ test("tenant API verifies real multi-hop evidence and meters idempotently", asyn
     verification: fixture.verification,
   }];
   const fixtureTime = new Date(fixture.execution.evidence.recordedAt);
+  let admissionChecks = 0;
   const engine = createVerificationEngine({ tenants, usageStore,
-    clock: () => new Date(fixtureTime) });
+    clock: () => new Date(fixtureTime),
+    benchmarkMetrics: { observe: (name) => { if (name === "crypto.admission_verification") admissionChecks++; } } });
   const completeBody = { ...fixture.body, execution: fixture.execution };
   const rawBody = Buffer.from(JSON.stringify(completeBody));
 
@@ -194,6 +636,9 @@ test("tenant API verifies real multi-hop evidence and meters idempotently", asyn
   const duplicate = await engine.verify({ authorization: `Bearer ${apiKey}`,
     idempotencyKey: "verify-request-000001", rawBody });
   assert.equal(duplicate.body.usage.idempotent, true);
+  assert.deepEqual({ ...duplicate.body, usage: { idempotent: false } }, allowed.body,
+    "a completed retry returns the cached historical result without changing its verification time");
+  assert.equal(admissionChecks, 1, "idempotent retries must not repeat signature or policy verification");
   assert.equal(usageStore.reservations[0].meterIdentifier, usageStore.reservations[1].meterIdentifier);
   assert.equal(usageStore.counts.get("tenant-a"), 1);
 
@@ -226,6 +671,167 @@ test("tenant API verifies real multi-hop evidence and meters idempotently", asyn
     idempotencyKey: "verify-request-000001", rawBody: Buffer.from(JSON.stringify(changed)) });
   assert.equal(conflict.status, 409);
   assert.equal(conflict.body.reasonCode, "IDEMPOTENCY_CONFLICT");
+});
+
+test("concurrent idempotent requests do not repeat verification and recover after an expired lease", async (t) => {
+  const fixture = proofFixture();
+  t.after(() => rmSync(fixture.directory, { recursive: true, force: true }));
+  const usageStore = new MemoryUsageStore();
+  const tenant = { id: "tenant-idempotency-race", apiKeySha256: tenantApiKeyHash(apiKey), monthlyLimit: 5,
+    verification: fixture.verification };
+  let now = new Date(fixture.execution.evidence.recordedAt);
+  let admissionChecks = 0;
+  const engine = createVerificationEngine({ tenants: [tenant], usageStore, clock: () => new Date(now),
+    benchmarkMetrics: { observe: (name) => { if (name === "crypto.admission_verification") admissionChecks++; } } });
+  const rawBody = Buffer.from(JSON.stringify({ ...fixture.body, execution: fixture.execution }));
+  const request = { authorization: `Bearer ${apiKey}`, idempotencyKey: "idempotency-race-request-01", rawBody };
+  const parallel = await Promise.all([engine.verify(request), engine.verify(request)]);
+  assert.deepEqual(parallel.map((result) => result.status).sort(), [200, 409]);
+  assert.equal(parallel.find((result) => result.status === 409)?.body.reasonCode, "IDEMPOTENCY_IN_PROGRESS");
+  assert.equal(admissionChecks, 1);
+  assert.equal(usageStore.counts.get(tenant.id), 1);
+
+  const stored = await engine.verify(request);
+  assert.equal(stored.status, 200);
+  assert.equal(stored.body.usage.idempotent, true);
+  assert.equal(admissionChecks, 1, "the completed result is served from the tenant-scoped cache");
+
+  const abandonedStore = new MemoryUsageStore();
+  const complete = abandonedStore.completeVerification.bind(abandonedStore);
+  let failOnce = true;
+  abandonedStore.completeVerification = async (...args) => {
+    if (failOnce) { failOnce = false; throw new Error("synthetic result-store outage"); }
+    return complete(...args);
+  };
+  const abandonedEngine = createVerificationEngine({ tenants: [tenant], usageStore: abandonedStore,
+    clock: () => new Date(now), benchmarkMetrics: { observe: (name) => {
+      if (name === "crypto.admission_verification") admissionChecks++;
+    } } });
+  const unavailable = await abandonedEngine.verify(request);
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.body.reasonCode, "IDEMPOTENCY_RESULT_STORE_UNAVAILABLE");
+  assert.equal((await abandonedEngine.verify(request)).body.reasonCode, "IDEMPOTENCY_IN_PROGRESS");
+  now = new Date(now.getTime() + 301_000);
+  const recovered = await abandonedEngine.verify(request);
+  assert.equal(recovered.status, 200);
+  assert.equal(recovered.body.usage.idempotent, true);
+  assert.equal(abandonedStore.counts.get(tenant.id), 1, "reclaiming an abandoned result does not meter twice");
+  assert.equal((await abandonedEngine.verify(request)).body.usage.idempotent, true,
+    "recovered results remain cacheable by subsequent duplicates");
+  assert.equal(admissionChecks, 3, "lease recovery verifies once and subsequent duplicates reuse its result");
+});
+
+test("commercial verifier checks regulatory evidence against tenant-owned trust and policy", async (t) => {
+  const fixture = proofFixture();
+  t.after(() => rmSync(fixture.directory, { recursive: true, force: true }));
+  const now = new Date(fixture.execution.evidence.recordedAt);
+  const issuer = generateKeyPair();
+  const issuerId = "regulatory:tenant-a";
+  const issuerKeyId = publicKeyId(issuer.publicKeyDer);
+  const policy = { version: 2, policyId: "regulatory:tenant-a", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "dora", framework: "DORA", jurisdiction: "EU",
+      entityCategory: "financial-entity", controlIds: ["DORA-2022-2554-ART9-2"] }],
+    rules: [{ ruleId: "release", controlId: "DORA-2022-2554-ART9-2",
+      tools: [fixture.body.input.request.action.tool], operations: [fixture.body.input.request.action.operation],
+      resources: [fixture.body.input.request.action.resource], outcome: "ALLOW", required: true,
+      approvalRoles: [], minApprovers: 0, separationFromAgent: false }] };
+  const evaluation = evaluateRegulatoryPolicyV2(fixture.body.input.request.action, policy, now);
+  const regulatoryEvidence = createRegulatoryEvidenceV2({
+    requestDigest: hashPreExecutionRequest(fixture.body.input.request), evaluation, tenantId: "tenant-a",
+    audience: fixture.verification.audience, executorId: fixture.verification.executorId,
+    issuedAt: now.toISOString(), validUntil: fixture.body.input.request.action.expiresAt, issuerId,
+  }, issuer);
+  const regulatory = { evidence: regulatoryEvidence, approvals: [] };
+  const verification = { ...fixture.verification, regulatory: { policy, issuerId,
+    issuerPublicKeyId: issuerKeyId, executorId: fixture.verification.executorId, trustedApprovers: [],
+    trustStore: addTrustAnchor(emptyTrustStore(), issuer.publicKeyDer,
+      new Date(now.getTime() - 60_000).toISOString()) } };
+  const engine = createVerificationEngine({ tenants: [{ id: "tenant-a", apiKeySha256: tenantApiKeyHash(apiKey),
+    monthlyLimit: 10, verification }], usageStore: new MemoryUsageStore(), clock: () => now });
+  const verify = (idempotencyKey, body) => engine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey, rawBody: Buffer.from(JSON.stringify(body)) });
+
+  const allowed = await verify("regulatory-evidence-0001", { ...fixture.body, regulatory });
+  assert.equal(allowed.body.valid, true);
+  assert.equal(allowed.body.authorizedNow, false);
+  assert.equal(allowed.body.checks.regulatoryEvidence, "verified");
+  assert.equal(allowed.body.regulatoryEvidence.outcome, "ALLOW");
+  assert.equal(allowed.body.regulatoryEvidence.controls[0].controlId, "DORA-2022-2554-ART9-2");
+
+  const retiredAt = new Date(now.getTime() + 1_000);
+  const replacementIssuer = generateKeyPair();
+  const replacementKeyId = publicKeyId(replacementIssuer.publicKeyDer);
+  const rotatedTrustStore = {
+    version: 1,
+    keys: [
+      ...verification.regulatory.trustStore.keys.map((key) => key.publicKeyId === issuerKeyId
+        ? { ...key, status: "retired", retiredAt: retiredAt.toISOString() }
+        : key),
+      ...addTrustAnchor(emptyTrustStore(), replacementIssuer.publicKeyDer, now.toISOString()).keys,
+    ],
+  };
+  const rotatedVerification = { ...verification, regulatory: { ...verification.regulatory,
+    issuerPublicKeyId: replacementKeyId, trustStore: rotatedTrustStore } };
+  const afterRotation = new Date(retiredAt.getTime() + 2_000);
+  const rotatedEngine = createVerificationEngine({ tenants: [{ id: "tenant-a",
+    apiKeySha256: tenantApiKeyHash(apiKey), monthlyLimit: 10, verification: rotatedVerification }],
+    usageStore: new MemoryUsageStore(), clock: () => afterRotation });
+  const historical = await rotatedEngine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "regulatory-history-rotation-01",
+    rawBody: Buffer.from(JSON.stringify({ ...fixture.body, regulatory })) });
+  assert.equal(historical.body.valid, true,
+    "receiver configuration accepts pre-retirement evidence from a previously active issuer");
+  assert.equal(historical.body.authorizedNow, false,
+    "historical evidence verification never grants current execution authority");
+
+  const postRetirementEvidence = createRegulatoryEvidenceV2({
+    requestDigest: hashPreExecutionRequest(fixture.body.input.request), evaluation, tenantId: "tenant-a",
+    audience: fixture.verification.audience, executorId: fixture.verification.executorId,
+    issuedAt: new Date(retiredAt.getTime() + 1_000).toISOString(),
+    validUntil: fixture.body.input.request.action.expiresAt, issuerId,
+  }, issuer);
+  const postRetirement = await rotatedEngine.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "regulatory-history-rotation-02",
+    rawBody: Buffer.from(JSON.stringify({ ...fixture.body,
+      regulatory: { evidence: postRetirementEvidence, approvals: [] } })) });
+  assert.equal(postRetirement.body.valid, false,
+    "a retired issuer cannot create evidence after its retirement timestamp");
+  assert.equal(postRetirement.body.regulatoryEvidence.reasonCode, "REGULATORY_EVIDENCE_ISSUER_UNTRUSTED");
+
+  const changedAction = structuredClone(fixture.body);
+  changedAction.input.request.parameters.content = "changed after signing";
+  const changed = await verify("regulatory-evidence-0004", { ...changedAction, regulatory });
+  assert.equal(changed.body.valid, false);
+  assert.equal(changed.body.regulatoryEvidence.valid, false);
+  assert.equal(changed.body.regulatoryEvidence.reasonCode, "REGULATORY_EVIDENCE_BINDING_MISMATCH");
+
+  const otherTenantEvidence = createRegulatoryEvidenceV2({
+    requestDigest: hashPreExecutionRequest(fixture.body.input.request), evaluation, tenantId: "tenant-b",
+    audience: fixture.verification.audience, executorId: fixture.verification.executorId,
+    issuedAt: now.toISOString(), validUntil: fixture.body.input.request.action.expiresAt, issuerId,
+  }, issuer);
+  const substituted = await verify("regulatory-evidence-0002", { ...fixture.body,
+    regulatory: { evidence: otherTenantEvidence, approvals: [] } });
+  assert.equal(substituted.body.valid, false);
+  assert.equal(substituted.body.regulatoryEvidence.reasonCode, "REGULATORY_EVIDENCE_BINDING_MISMATCH");
+
+  const unconfigured = createVerificationEngine({ tenants: [{ id: "tenant-a",
+    apiKeySha256: tenantApiKeyHash(apiKey), monthlyLimit: 10, verification: fixture.verification }],
+    usageStore: new MemoryUsageStore(), clock: () => now });
+  const noTenantTrust = await unconfigured.verify({ authorization: `Bearer ${apiKey}`,
+    idempotencyKey: "regulatory-evidence-0003",
+    rawBody: Buffer.from(JSON.stringify({ ...fixture.body, regulatory })) });
+  assert.equal(noTenantTrust.body.valid, false);
+  assert.equal(noTenantTrust.body.regulatoryEvidence.reasonCode, "REGULATORY_VERIFIER_NOT_CONFIGURED");
+  const callerSuppliedPolicy = await verify("regulatory-evidence-0005", { ...fixture.body,
+    regulatory: { ...regulatory, policy } });
+  assert.equal(callerSuppliedPolicy.status, 400);
+  assert.equal(callerSuppliedPolicy.body.reasonCode, "SCHEMA_REQUEST_INVALID");
+  assert.equal(verifyRegulatoryEvidenceV2(regulatoryEvidence, { action: fixture.body.input.request.action,
+    requestDigest: hashPreExecutionRequest(fixture.body.input.request), tenantId: "tenant-a",
+    audience: fixture.verification.audience, executorId: fixture.verification.executorId,
+    issuerId, issuerPublicKeyId: issuerKeyId, policy, approvals: [], trustedApprovers: [] },
+    verification.regulatory.trustStore, now).valid, true);
 });
 
 test("commercial verifier re-evaluates tenant-bound classification and never validates a contradictory ALLOW", async (t) => {

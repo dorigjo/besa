@@ -4,12 +4,18 @@ import { hashAccountToken } from "./oidc-account-auth.mjs";
 
 function cookies(header) {
   const result = Object.create(null);
+  const securityNames = new Set(["__Host-besa_session", "__Host-besa_csrf", "__Host-besa_login_state"]);
   for (const part of (header ?? "").split(";")) {
     const split = part.indexOf("=");
     if (split < 1) continue;
     const key = part.slice(0, split).trim();
     const value = part.slice(split + 1).trim();
-    if (/^[A-Za-z0-9_-]{1,40}$/.test(key) && /^[A-Za-z0-9._~-]{1,512}$/.test(value)) result[key] = value;
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(key)) continue;
+    if (securityNames.has(key) && !/^[A-Za-z0-9._~-]{1,512}$/.test(value)) {
+      result[key] = undefined;
+    } else if (/^[A-Za-z0-9._~-]{1,512}$/.test(value)) {
+      result[key] = Object.hasOwn(result, key) ? undefined : value;
+    }
   }
   return result;
 }
@@ -138,7 +144,7 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
     if (path === "/v1/tenants" && req.method === "POST") {
       let body;
       try { body = objectBody(await readBody(req)); } catch { send(res, 400, { reasonCode: "JSON_INVALID" }); return true; }
-      if (!body || !hasOnlyKeys(body, ["name", "policy", "classificationPolicy", "audience", "executorId", "recorderPublicKeyId"]) ||
+      if (!body || !hasOnlyKeys(body, ["name", "policy", "classificationPolicy", "regulatory", "audience", "executorId", "recorderPublicKeyId"]) ||
           !["name", "policy", "audience"].every((key) => Object.hasOwn(body, key))) {
         send(res, 400, { reasonCode: "TENANT_REQUEST_INVALID" }); return true;
       }
@@ -169,6 +175,19 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
         const revoked = await control.revokeApiKey(account, match[1], match[2]);
         send(res, revoked ? 200 : 404, revoked ? { revoked: true } : { reasonCode: "API_KEY_NOT_FOUND" });
       } catch { send(res, 503, { reasonCode: "API_KEY_REVOCATION_FAILED" }); }
+      return true;
+    }
+    match = /^\/v1\/tenants\/([^/]+)\/api-keys\/([^/]+)\/rotate$/.exec(path);
+    if (match && req.method === "POST") {
+      let body;
+      try { body = objectBody(await readBody(req)); } catch { send(res, 400, { reasonCode: "JSON_INVALID" }); return true; }
+      if (!body || Object.keys(body).length) { send(res, 400, { reasonCode: "API_KEY_ROTATION_REQUEST_INVALID" }); return true; }
+      try {
+        const result = await control.rotateApiKey(account, match[1], match[2]);
+        send(res, result ? 201 : 404, result
+          ? { keyId: result.keyId, secret: result.secret }
+          : { reasonCode: "API_KEY_NOT_FOUND" });
+      } catch { send(res, 503, { reasonCode: "API_KEY_ROTATION_FAILED" }); }
       return true;
     }
     match = /^\/v1\/tenants\/([^/]+)\/trust-challenges$/.exec(path);
@@ -207,6 +226,18 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
         const revoked = await control.revokeTrustAnchor(account, match[1], match[2], match[3]);
         send(res, revoked ? 200 : 404, revoked ? { revoked: true } : { reasonCode: "TRUST_ANCHOR_NOT_FOUND" });
       } catch { send(res, 503, { reasonCode: "TRUST_ANCHOR_REVOCATION_FAILED" }); }
+      return true;
+    }
+    match = /^\/v1\/tenants\/([^/]+)\/trust-anchors\/regulatory\/([a-f0-9]{64})\/activate$/.exec(path);
+    if (match && req.method === "POST") {
+      let body;
+      try { body = objectBody(await readBody(req)); } catch { send(res, 400, { reasonCode: "JSON_INVALID" }); return true; }
+      if (!body || Object.keys(body).length) { send(res, 400, { reasonCode: "TRUST_ACTIVATION_REQUEST_INVALID" }); return true; }
+      try {
+        const activated = await control.activateTrustAnchor(account, match[1], "regulatory", match[2]);
+        send(res, activated ? 200 : 404, activated ? { active: true, keyId: match[2] }
+          : { reasonCode: "TRUST_ANCHOR_NOT_ACTIVE_OR_NOT_FOUND" });
+      } catch { send(res, 503, { reasonCode: "TRUST_ANCHOR_ACTIVATION_FAILED" }); }
       return true;
     }
     match = /^\/v1\/tenants\/([^/]+)\/audit$/.exec(path);

@@ -63,7 +63,6 @@ export function withAgentgatewayMcpAdmission<TResult>(
   identity: TrustedAgentgatewayIdentity,
 ) => Promise<BesaExecutionResult<TResult> & {
   receipt: PreExecutionAdmissionReceiptV1;
-  admissionInput: PreExecutionAdmissionInput;
 }> {
   const { describeAction, gatewayVersion, routeId, ...runtimeConfig } = config;
   const guarded = withPreExecutionAdmission(runtimeConfig, (input) => execute({
@@ -121,6 +120,6 @@ export function withAgentgatewayMcpAdmission<TResult>(
       authority: identity.authority,
     };
     const result = await guarded(input);
-    return { ...result, admissionInput: snapshot(input) };
+    return result;
   };
 }

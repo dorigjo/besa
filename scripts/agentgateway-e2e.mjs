@@ -358,6 +358,183 @@ function createProtectedBackend(fixture, state, backendToken) {
   });
 }
 
+function createNativePolicyBackend(state) {
+  return createServer(async (request, response) => {
+    state.backendRequests++;
+    try {
+      if (request.method !== "POST" || request.url !== "/mcp") {
+        sendJson(response, 404, { error: "not found" });
+        return;
+      }
+      const message = await readJsonBody(request);
+      if (message.method === "notifications/initialized") {
+        response.writeHead(202).end();
+        return;
+      }
+      if (message.method === "initialize") {
+        sendJson(response, 200, {
+          jsonrpc: "2.0",
+          id: message.id,
+          result: {
+            protocolVersion: "2025-06-18",
+            capabilities: { tools: { listChanged: false } },
+            serverInfo: { name: "native-policy-refund-e2e", version: "1.0.0" },
+          },
+        }, { "mcp-session-id": "native-policy-session" });
+        return;
+      }
+      if (message.method === "tools/list") {
+        sendJson(response, 200, {
+          jsonrpc: "2.0",
+          id: message.id,
+          result: {
+            tools: [{
+              name: "refund",
+              description: "Synthetic refund protected by native gateway CEL",
+              inputSchema: { type: "object" },
+            }],
+          },
+        });
+        return;
+      }
+      if (message.method !== "tools/call" || message.params?.name !== "refund") {
+        sendJson(response, 200, {
+          jsonrpc: "2.0",
+          id: message.id,
+          error: { code: -32601, message: "method or tool not found" },
+        });
+        return;
+      }
+      state.handlerCalls++;
+      state.lastArguments = message.params.arguments;
+      sendJson(response, 200, {
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          content: [{ type: "text", text: "synthetic refund accepted" }],
+          structuredContent: { status: "accepted" },
+        },
+      });
+    } catch (error) {
+      sendJson(response, 400, { error: error instanceof Error ? error.message : "bad request" });
+    }
+  });
+}
+
+async function runNativePolicyE2E(image) {
+  const fixture = createFixture();
+  const binding = backendNetworkBinding();
+  const state = { backendRequests: 0, handlerCalls: 0, lastArguments: undefined };
+  const backend = createNativePolicyBackend(state);
+  backend.listen(0, binding.bindAddress);
+  await once(backend, "listening");
+  const backendAddress = backend.address();
+  const backendPort = typeof backendAddress === "object" && backendAddress ? backendAddress.port : 0;
+  const gatewayPort = await freePort();
+  const containerName = `besa-agentgateway-native-e2e-${randomUUID()}`;
+  const apiKey = randomBytes(32).toString("base64url");
+  const config = JSON.stringify({
+    mcp: {
+      port: 3000,
+      policies: {
+        apiKey: { mode: "strict", keys: [{ key: apiKey, metadata: { user: fixture.caller.principalId } }] },
+        mcpGuardrails: { processors: [{
+          kind: "expression",
+          methods: { "tools/call": "request" },
+          condition: "mcp.params.name == 'refund' && (apiKey.user != 'principal:support' || !has(mcp.params.arguments) || !has(mcp.params.arguments.amountCents) || mcp.params.arguments.amountCents > 480000 || !has(mcp.params.arguments.currency) || mcp.params.arguments.currency != 'EUR' || !has(mcp.params.arguments.recipientAccount) || mcp.params.arguments.recipientAccount != 'account:original-payment')",
+          reject: "refund violates receiver CEL policy",
+        }] },
+      },
+      targets: [{ name: "native-policy", mcp: { host: `http://${binding.containerHost}:${backendPort}/mcp` } }],
+    },
+  });
+  const validation = spawnSync("docker", [
+    "run", "--rm", "--pull=never", image, "--validate-only", "-c", config,
+  ], { encoding: "utf8", timeout: 30_000 });
+  expect(validation.status === 0,
+    `native CEL config invalid: ${validation.stderr || validation.stdout}`);
+
+  const dockerArgs = ["run", "--rm", "--name", containerName, "--pull=never"];
+  if (process.platform !== "linux") dockerArgs.push("--add-host", "host.docker.internal:host-gateway");
+  dockerArgs.push("-p", `127.0.0.1:${gatewayPort}:3000`, image, "-c", config);
+  const child = spawn("docker", dockerArgs, { stdio: ["ignore", "pipe", "pipe"] });
+  let logs = "";
+  const capture = (chunk) => { logs = `${logs}${chunk.toString("utf8")}`.slice(-32_768); };
+  child.stdout.on("data", capture);
+  child.stderr.on("data", capture);
+  const url = `http://127.0.0.1:${gatewayPort}/mcp`;
+  try {
+    await waitForGateway(url, child, () => logs);
+    const unauthenticated = await rpc(url, undefined, {
+      jsonrpc: "2.0", id: 1, method: "initialize",
+      params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "native-comparison", version: "1" } },
+    });
+    const unauthenticatedStatus = requireUnauthenticatedHttpStatus(unauthenticated.status);
+    expect(state.backendRequests === 0, "native gateway forwarded unauthenticated traffic");
+
+    const initialized = await rpc(url, apiKey, {
+      jsonrpc: "2.0", id: 2, method: "initialize",
+      params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "native-comparison", version: "1" } },
+    });
+    expect(initialized.status === 200, `native gateway initialize failed (${initialized.status}): ${logs}`);
+    const sessionId = initialized.sessionId;
+    await rpc(url, apiKey, { jsonrpc: "2.0", method: "notifications/initialized" }, sessionId);
+    const listed = await rpc(url, apiKey, { jsonrpc: "2.0", id: 20, method: "tools/list", params: {} }, sessionId);
+    const tool = listed.body?.result?.tools?.find((candidate) => candidate.name.includes("refund"));
+    expect(tool, "native gateway did not expose synthetic refund tool");
+
+    const allowedArguments = {
+      tenantId: fixture.input.request.parameters.tenantId,
+      customerId: fixture.input.request.parameters.customerId,
+      recipientAccount: "account:original-payment",
+      amountCents: 480_000,
+      currency: "EUR",
+    };
+    const allowed = await rpc(url, apiKey, {
+      jsonrpc: "2.0", id: 3, method: "tools/call",
+      params: { name: tool.name, arguments: allowedArguments },
+    }, sessionId);
+    expect(allowed.body?.result?.isError !== true, "native CEL policy rejected the authorized synthetic action");
+    expect(state.handlerCalls === 1,
+      `native allowed call did not reach handler exactly once; calls=${state.handlerCalls}, backendRequests=${state.backendRequests}, response=${JSON.stringify(allowed.body)}`);
+    expect(JSON.stringify(state.lastArguments) === JSON.stringify(allowedArguments),
+      "native gateway forwarded arguments different from those evaluated by the handler");
+
+    const deniedCases = [
+      { ...allowedArguments, amountCents: 480_001 },
+      { ...allowedArguments, recipientAccount: "account:attacker" },
+    ];
+    let denialTransportProtocolError = false;
+    for (const [index, args] of deniedCases.entries()) {
+      const denied = await rpcExpectCelDenial(url, apiKey, {
+        jsonrpc: "2.0", id: 4 + index, method: "tools/call",
+        params: { name: tool.name, arguments: args },
+      }, sessionId);
+      expect(denied.body?.result?.isError === true,
+        `native CEL policy accepted adversarial argument mutation ${index + 1}`);
+      denialTransportProtocolError ||= Boolean(denied.transportProtocolError);
+      expect(state.handlerCalls === 1,
+        `native-denied action reached handler; expected one total call, got ${state.handlerCalls}`);
+    }
+    return {
+      nativePolicy: "Agentgateway 1.7.0 request-phase MCP CEL guardrail",
+      unauthenticatedStatus,
+      exactActionAllowed: true,
+      changedAmountRejected: true,
+      changedPayeeRejected: true,
+      handlerCalls: state.handlerCalls,
+      denialTransportProtocolError,
+      portableBesaEvidenceProduced: false,
+      limitation: "The comparison proves native gateway-edge allow/deny only; it does not test backend network isolation or third-party evidence acceptance.",
+    };
+  } finally {
+    spawnSync("docker", ["rm", "--force", containerName], { encoding: "utf8", timeout: 15_000 });
+    child.kill();
+    backend.closeIdleConnections();
+    await new Promise((resolve) => backend.close(resolve));
+  }
+}
+
 async function freePort() {
   const server = createServer();
   server.listen(0, "127.0.0.1");
@@ -462,6 +639,21 @@ async function rpc(url, apiKey, message, sessionId, extraHeaders = {}) {
   };
 }
 
+async function rpcExpectCelDenial(url, apiKey, message, sessionId) {
+  try {
+    return await rpc(url, apiKey, message, sessionId);
+  } catch (error) {
+    const raw = error?.cause?.data;
+    if (typeof raw !== "string") throw error;
+    const body = parseRpc(raw);
+    expect(body.result?.isError === true,
+      "native CEL denial transport failure did not contain an MCP isError result");
+    expect(body.result?.content?.some((item) => item.text === "refund violates receiver CEL policy"),
+      "native CEL denial carried an unexpected rejection reason");
+    return { status: 200, body, transportProtocolError: error.message };
+  }
+}
+
 export async function runBackendAuthSelfTest() {
   const fixture = createFixture();
   const backendToken = randomBytes(32).toString("base64url");
@@ -506,12 +698,11 @@ export async function runBackendAuthSelfTest() {
   }
 }
 
-function classifyUnauthenticatedTransportError(error) {
-  if (error instanceof TypeError && error.cause?.name === "HTTPParserError" &&
-      error.cause?.data === "uthentication failed") {
-    return "malformed-auth-failure-response";
+export function requireUnauthenticatedHttpStatus(status) {
+  if (status !== 401 && status !== 403) {
+    throw new Error(`expected a valid HTTP 401/403 response, received ${String(status)}`);
   }
-  return undefined;
+  return String(status);
 }
 
 export async function runAgentgatewayE2E() {
@@ -588,6 +779,7 @@ export async function runAgentgatewayE2E() {
   child.stdout.on("data", capture);
   child.stderr.on("data", capture);
   const url = `http://127.0.0.1:${gatewayPort}/mcp`;
+  let besaResults;
   try {
     const directBypass = await rpc(`http://${backendBinding.directHost}:${backendPort}/mcp`, undefined, {
       jsonrpc: "2.0", id: 0, method: "tools/call",
@@ -601,27 +793,12 @@ export async function runAgentgatewayE2E() {
       "direct backend bypass reached the protected tool");
 
     await waitForGateway(url, child, () => containerLogs);
-    let unauthenticatedStatus;
-    let unauthenticatedTransportFailure;
     const backendCallsBeforeUnauthenticated = state.backendRequests;
-    try {
-      const unauthenticated = await rpc(url, undefined, {
-        jsonrpc: "2.0", id: 1, method: "initialize",
-        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "besa-e2e", version: "1" } },
-      });
-      expect(unauthenticated.status === 401 || unauthenticated.status === 403,
-        `gateway accepted unauthenticated MCP request (${unauthenticated.status})`);
-      unauthenticatedStatus = String(unauthenticated.status);
-    } catch (error) {
-      unauthenticatedTransportFailure = classifyUnauthenticatedTransportError(error);
-      expect(unauthenticatedTransportFailure !== undefined,
-        `unexpected unauthenticated transport failure: ${error instanceof Error ? error.message : String(error)}`);
-      unauthenticatedStatus = "transport-rejected";
-    }
-    expect(unauthenticatedStatus === "401" || unauthenticatedStatus === "403" ||
-      (unauthenticatedStatus === "transport-rejected" &&
-        unauthenticatedTransportFailure === "malformed-auth-failure-response"),
-    "unauthenticated request did not receive a recognized rejection");
+    const unauthenticated = await rpc(url, undefined, {
+      jsonrpc: "2.0", id: 1, method: "initialize",
+      params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "besa-e2e", version: "1" } },
+    });
+    const unauthenticatedStatus = requireUnauthenticatedHttpStatus(unauthenticated.status);
     expect(state.backendRequests === backendCallsBeforeUnauthenticated,
       "gateway forwarded an unauthenticated request to the backend");
     expect(state.toolCalls === 0 && state.handlerCalls === 0,
@@ -692,7 +869,7 @@ export async function runAgentgatewayE2E() {
       verificationTime: NOW.toISOString(),
     });
 
-    return {
+    besaResults = {
       image: IMAGE,
       gatewayVersion: gatewayBuild.version,
       gatewayRevision: gatewayBuild.git_revision,
@@ -701,7 +878,6 @@ export async function runAgentgatewayE2E() {
       backendAuthRejections: state.backendAuthRejected,
       backendRequests: state.backendRequests,
       unauthenticatedStatus,
-      unauthenticatedTransportFailure: unauthenticatedTransportFailure ?? null,
       protectedTool: tool.name,
       gatewayToolCalls: state.toolCalls,
       handlerCalls: state.handlerCalls,
@@ -720,6 +896,7 @@ export async function runAgentgatewayE2E() {
     backend.closeIdleConnections();
     await new Promise((resolve) => backend.close(resolve));
   }
+  return { besa: besaResults, nativeControls: await runNativePolicyE2E(IMAGE) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

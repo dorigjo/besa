@@ -12,3 +12,14 @@ examples
 conformance
 *.log
 *.tgz
+.env
+.env.*
+.npmrc
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.crt
+**/*.cer
+**/*.jks
+**/*.keystore

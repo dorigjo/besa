@@ -16,15 +16,31 @@ class MemoryUsageStore {
   #requests = new Map();
   #counts = new Map();
 
-  async reserve({ tenantId, idempotencyKey, requestDigest, monthlyLimit }) {
+  async reserve({ tenantId, idempotencyKey, requestDigest, monthlyLimit, verificationLeaseToken }) {
     const key = `${tenantId}:${idempotencyKey}`;
     const previous = this.#requests.get(key);
-    if (previous !== undefined) return previous === requestDigest ? "duplicate" : "conflict";
+    if (previous !== undefined) {
+      if (previous.requestDigest !== requestDigest) return "conflict";
+      if (previous.result) return "duplicate";
+      return "in-progress";
+    }
     const count = this.#counts.get(tenantId) ?? 0;
     if (count >= monthlyLimit) return "limit";
-    this.#requests.set(key, requestDigest);
+    this.#requests.set(key, { requestDigest, leaseToken: verificationLeaseToken, result: undefined });
     this.#counts.set(tenantId, count + 1);
     return "recorded";
+  }
+
+  async getVerificationResult({ tenantId, idempotencyKey, requestDigest }) {
+    const stored = this.#requests.get(`${tenantId}:${idempotencyKey}`);
+    return stored?.requestDigest === requestDigest ? stored.result : undefined;
+  }
+
+  async completeVerification({ tenantId, idempotencyKey, requestDigest, verificationLeaseToken, result }) {
+    const stored = this.#requests.get(`${tenantId}:${idempotencyKey}`);
+    if (!stored || stored.requestDigest !== requestDigest || stored.leaseToken !== verificationLeaseToken || stored.result) return false;
+    stored.result = structuredClone(result);
+    return true;
   }
 
   count(tenantId) {
