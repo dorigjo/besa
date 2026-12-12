@@ -140,6 +140,13 @@ separate Python/OpenSSL implementation. This is a local clean-checkout result,
 not an external operator, customer, production integration, or third-party
 security review.
 
+When Node's test runner emits a summary, the final JSON records its counts in
+the corresponding `steps[].testSummary` object. Tests requiring operator-
+provisioned or licensed official schemas may be skipped in this no-credential
+quickstart; they are counted as skipped, not passed. The local evaluation's
+`passed` status means its configured commands exited successfully and does not
+mean every optional schema integration or external acceptance gate ran.
+
 The credential demo uses only synthetic credentials and a local resource. It
 checks a broad direct-write credential, a restricted read-only credential, and
 the conditional BESA executor path. The optional

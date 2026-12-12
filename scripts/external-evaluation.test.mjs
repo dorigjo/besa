@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { EVALUATION_COMMANDS, runExternalEvaluation } from "./external-evaluation.mjs";
+import { EVALUATION_COMMANDS, parseNodeTestSummary, runExternalEvaluation } from "./external-evaluation.mjs";
 
 test("independent evaluation runs the documented checks in order and fails closed", async () => {
   const invoked = [];
@@ -24,6 +24,25 @@ test("independent evaluation runs the documented checks in order and fails close
   assert.equal(failed.steps[1].exitCode, 7);
   assert.equal((output.match(/"status":"passed"/g) ?? []).length, 1);
   assert.equal((output.match(/"status":"failed"/g) ?? []).length, 1);
+});
+
+test("independent evaluation preserves skipped Node test counts in machine-readable results", async () => {
+  const result = await runExternalEvaluation({ npmCli: "npm-cli.js", root: process.cwd(),
+    run: async (_npmCli, script) => script === "test:commercial-verifier"
+      ? { exitCode: 0, testSummary: parseNodeTestSummary("\u2139 tests 103\n\u2139 pass 90\n\u2139 fail 0\n\u2139 skipped 13\n") }
+      : 0,
+    write: () => {} });
+  assert.deepEqual(result.steps.find((step) => step.script === "test:commercial-verifier").testSummary,
+    { tests: 103, pass: 90, fail: 0, skipped: 13 });
+  assert.equal(result.status, "passed", "optional schema skips do not block the local adoption path");
+});
+
+test("Node test summary parser handles TAP and ANSI-decorated reporter output", () => {
+  assert.deepEqual(parseNodeTestSummary("# tests 12\n# pass 10\n# fail 0\n# skipped 2\n"),
+    { tests: 12, pass: 10, fail: 0, skipped: 2 });
+  assert.deepEqual(parseNodeTestSummary("\u001b[36m\u2139 tests 8\u001b[0m\n\u2139 pass 8\n\u2139 fail 0\n"),
+    { tests: 8, pass: 8, fail: 0 });
+  assert.equal(parseNodeTestSummary("no test reporter summary"), undefined);
 });
 
 test("evaluation plan lists prerequisites and excludes live services", () => {
