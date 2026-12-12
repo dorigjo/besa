@@ -86,12 +86,19 @@
         "scripts/credential-isolation.test.mjs",
         "PR #63",
         "PR #64",
-        "GitHub container CI on merge commit 42f354e80f769cc86e2ffb41f75f2b795cd20371"
+        "GitHub container CI on merge commit 42f354e80f769cc86e2ffb41f75f2b795cd20371",
+        "2026-12-12 failed CI run 48959588051, job 150585446498: step 7 started at 09:48:35.505Z and invoked docker run with node:24.22.3-alpine3.24; the runner logged the image absent locally and began pulling it at 09:48:53.481Z, while the combined docker run command had a 15-second timeout. The image-acquisition phase therefore consumed the execution timeout before the proof could start.",
+        "Replacement proof image is derived from the exact digest-pinned Node 24.24.0 / Alpine 3.25 Dockerfile build image. Local Docker pull resolved digest sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4; execution reported Node v24.24.0 and Alpine 3.25.0.",
+        "Local cold-reference-cache test removed the exact pinned image reference, verified it absent, pulled it again from the registry, then ran the credential-isolation container proof twice (cold-pulled and warm cache); both passed with networkNamespaceIsolated=true, no privileged credential in the agent, one authorized protected-handler invocation, and mutation/replay rejection.",
+        "Proof now acquires no image implicitly: docker create uses --pull=never after a separately bounded CI pull (180 seconds); create (15 seconds), inspect (10 seconds), execution (30 seconds), orphan lookup (5 seconds), and removal (10 seconds) have separate bounds. The workflow removes any leftover run-labeled containers in an always() cleanup step with bounded Docker commands.",
+        "Pre-start docker inspect assertions verify network=none, read-only root, Privileged=false, no added capabilities, all capabilities dropped, no-new-privileges, PID/memory/CPU limits, only a bounded rw/noexec/nosuid /tmp tmpfs, no bind/inherited/declared volumes, and no privileged resource or agent credential in the container environment.",
+        "Local validation on the unpushed implementation: npm test passed 455 main and 11 supplementary tests (0 failures, 0 skips); npm run conformance passed 58 Node vectors, 23 Python tests (1 existing skip), and 5 DORA validator tests; the container static contract test passed 2/2; git diff --check passed. Exact-head GitHub CI is pending push."
       ],
       "limitations": [
         "Synthetic local resource only",
         "Container proof is not a general sandbox or host-compromise defense",
-        "BESA protects only execution paths that enforce it"
+        "BESA protects only execution paths that enforce it",
+        "The revised cold-pull/cold-run/warm-run workflow and cleanup path still require exact-head GitHub CI qualification before the PR change is verified."
       ]
     },
     {

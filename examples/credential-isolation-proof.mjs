@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { timingSafeEqual } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { execFile, execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -18,7 +19,15 @@ import {
 } from "@dorigjo/besa";
 
 const MAX_BODY_BYTES = 4_096;
-const CREDENTIAL_PROOF_IMAGE = "node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5";
+const PROOF_CONTAINER_LABEL = "com.dorigjo.besa.credential-proof.run";
+const dockerfile = readFileSync(fileURLToPath(new URL("../Dockerfile", import.meta.url)), "utf8");
+const proofImages = [...dockerfile.matchAll(/^FROM (node:[^\s]+@sha256:[0-9a-f]{64}) AS (?:build|production-deps)$/gm)]
+  .map((match) => match[1]);
+if (proofImages.length !== 2 || new Set(proofImages).size !== 1 ||
+    !/node:24\.24\.0-alpine3\.25@sha256:/u.test(proofImages[0] ?? "")) {
+  throw new Error("Dockerfile must pin the current Node 24.24.0 Alpine 3.25 image identically in both build stages");
+}
+const CREDENTIAL_PROOF_IMAGE = proofImages[0];
 const writeCalls = [];
 const dockerAgentMode = process.argv.includes("--docker-agent");
 
@@ -63,22 +72,97 @@ async function spawnAgent(url, mode, token) {
       `catch(e){blocked=true;errorClass=e?.constructor?.name??"Error";}` +
       `process.stdout.write(JSON.stringify({directNetworkBlocked:blocked,` +
       `directWriteErrorClass:errorClass,privilegedCredentialPresent:Boolean(process.env.BESA_RESOURCE_TOKEN),proposal}));`;
+    const runLabel = process.env.BESA_CREDENTIAL_PROOF_RUN_LABEL ?? `local-${process.pid}`;
+    if (!/^[A-Za-z0-9_.-]{1,128}$/.test(runLabel)) throw new Error("invalid credential proof run label");
+    const containerName = `besa-credential-proof-${process.pid}-${randomBytes(6).toString("hex")}`;
+    const containerLabels = [`${PROOF_CONTAINER_LABEL}=${runLabel}`];
+    let containerCreated = false;
+    let containerCreateAttempted = false;
     let result;
+    let executionError;
+    let cleanupError;
     try {
-      result = await promisify(execFile)("docker", ["run", "--rm", "--network", "none",
+      containerCreateAttempted = true;
+      await promisify(execFile)("docker", ["create", "--pull=never", "--name", containerName,
+        ...containerLabels.flatMap((label) => ["--label", label]), "--network", "none",
         "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m", "--cap-drop=ALL",
         "--security-opt=no-new-privileges", "--pids-limit=32", "--memory=64m",
         "--cpus=0.5", "--env", `BESA_RESOURCE_URL=${url}`,
         "--entrypoint", "node", CREDENTIAL_PROOF_IMAGE, "-e", source], {
         cwd: process.cwd(), encoding: "utf8", timeout: 15_000, maxBuffer: 8_192,
       });
+      containerCreated = true;
+      const { stdout: inspectOutput } = await promisify(execFile)("docker", ["inspect", "--format", "{{json .}}", containerName], {
+        cwd: process.cwd(), encoding: "utf8", timeout: 10_000, maxBuffer: 8_192,
+      });
+      const containerConfig = JSON.parse(inspectOutput);
+      const hostConfig = containerConfig.HostConfig;
+      assert.equal(hostConfig.NetworkMode, "none", "isolated agent container must have no network");
+      assert.equal(hostConfig.ReadonlyRootfs, true, "isolated agent root filesystem must be read-only");
+      assert.equal(hostConfig.Privileged, false, "isolated agent container must not be privileged");
+      assert.equal(hostConfig.CapAdd?.length ?? 0, 0, "isolated agent container must not add Linux capabilities");
+      assert.ok(hostConfig.CapDrop?.some((capability) => capability.toUpperCase() === "ALL"),
+        "isolated agent container must drop every Linux capability");
+      assert.ok(hostConfig.SecurityOpt?.some((option) => option.startsWith("no-new-privileges")),
+        "isolated agent container must forbid privilege gain");
+      assert.equal(hostConfig.PidsLimit, 32, "isolated agent process count must remain bounded");
+      assert.equal(hostConfig.Memory, 64 * 1024 * 1024, "isolated agent memory must remain bounded");
+      assert.equal(hostConfig.NanoCpus, 500_000_000, "isolated agent CPU must remain bounded");
+      assert.deepEqual(Object.keys(hostConfig.Tmpfs ?? {}), ["/tmp"],
+        "only the temporary directory may use a writable mount");
+      assert.match(hostConfig.Tmpfs["/tmp"], /(?:^|,)rw(?:,|$)/u,
+        "the temporary mount must be writable only for the isolated process");
+      assert.match(hostConfig.Tmpfs["/tmp"], /(?:^|,)noexec(?:,|$)/u,
+        "the temporary mount must not permit execution");
+      assert.match(hostConfig.Tmpfs["/tmp"], /(?:^|,)nosuid(?:,|$)/u,
+        "the temporary mount must not permit set-user-ID execution");
+      assert.match(hostConfig.Tmpfs["/tmp"], /(?:^|,)size=16m(?:,|$)/u,
+        "the temporary mount must remain size-bounded");
+      assert.equal(hostConfig.Binds?.length ?? 0, 0, "the isolated agent must not receive host bind mounts");
+      assert.equal(hostConfig.VolumesFrom?.length ?? 0, 0, "the isolated agent must not inherit host volumes");
+      assert.deepEqual(Object.keys(containerConfig.Config?.Volumes ?? {}), [],
+        "the isolated agent must not receive declared volumes");
+      const environment = containerConfig.Config?.Env ?? [];
+      assert.ok(environment.some((entry) => entry === `BESA_RESOURCE_URL=${url}`));
+      assert.ok(!environment.some((entry) => /^(?:BESA_RESOURCE_TOKEN|BESA_AGENT_TOKEN)=/u.test(entry)),
+        "no protected-resource credential may enter the isolated agent container");
+
+      result = await promisify(execFile)("docker", ["start", "--attach", containerName], {
+        cwd: process.cwd(), encoding: "utf8", timeout: 30_000, maxBuffer: 8_192,
+      });
     } catch (error) {
-      const details = error && typeof error === "object" ? error : {};
-      const stderr = typeof details.stderr === "string" ? details.stderr.slice(0, 2_000) : "";
+      executionError = error;
+    }
+    if (containerCreated) {
+      try {
+        await promisify(execFile)("docker", ["rm", "--force", "--volumes", containerName], {
+          cwd: process.cwd(), encoding: "utf8", timeout: 10_000, maxBuffer: 8_192,
+        });
+      } catch (error) { cleanupError = error; }
+    } else if (containerCreateAttempted) {
+      try {
+        const { stdout } = await promisify(execFile)("docker", ["ps", "--all", "--quiet",
+          "--filter", `name=^/${containerName}$`], {
+          cwd: process.cwd(), encoding: "utf8", timeout: 5_000, maxBuffer: 8_192,
+        });
+        const orphanIds = stdout.trim().split(/\s+/u).filter((id) => /^[a-f0-9]{64}$/u.test(id));
+        if (orphanIds.length > 0) {
+          await promisify(execFile)("docker", ["rm", "--force", "--volumes", ...orphanIds], {
+            cwd: process.cwd(), encoding: "utf8", timeout: 10_000, maxBuffer: 8_192,
+          });
+        }
+      } catch (error) { cleanupError = error; }
+    }
+    if (executionError || cleanupError) {
+      const diagnostic = (error) => {
+        const details = error && typeof error === "object" ? error : {};
+        return { code: details.code ?? null, signal: details.signal ?? null,
+          message: typeof details.message === "string" ? details.message.slice(0, 1_000) : "",
+          stderr: typeof details.stderr === "string" ? details.stderr.slice(0, 2_000) : "" };
+      };
       throw new Error(`isolated agent container failed (${JSON.stringify({
-        code: details.code ?? null,
-        signal: details.signal ?? null,
-        stderr,
+        execution: executionError ? diagnostic(executionError) : null,
+        cleanup: cleanupError ? diagnostic(cleanupError) : null,
       })})`);
     }
     return JSON.parse(result.stdout);
@@ -326,7 +410,11 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  process.stderr.write(`${error?.message ?? "credential isolation proof failed"}\n`);
-  process.exitCode = 1;
-});
+if (process.argv.includes("--print-proof-image")) {
+  process.stdout.write(`${CREDENTIAL_PROOF_IMAGE}\n`);
+} else {
+  main().catch((error) => {
+    process.stderr.write(`${error?.message ?? "credential isolation proof failed"}\n`);
+    process.exitCode = 1;
+  });
+}
