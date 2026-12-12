@@ -314,18 +314,18 @@
       "npm run adoption:evaluate"
     ],
     "latestAdoptionEvaluation": {
-      "commit": "884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
+      "commit": "038bd3610009fc056bd9579752f32967d60b78c0",
       "status": "passed",
-      "workingTreeClean": false,
+      "workingTreeClean": true,
       "runtime": "Node.js v24.22.2 on win32-x64",
       "steps": [
-        "commercial:evaluate (local fixture-backed; admission and execution evidence valid; no external effect verified)",
-        "test:commercial-verifier (44/44)",
-        "test:receiver-audit",
-        "demo:credential-isolation",
-        "test:docs"
+        "commercial:evaluate (local fixture-backed; two-hop delegation verified; modified action rejected; cross-tenant trust rejected; no current authorization or external effect asserted)",
+        "test:commercial-verifier (107 total; 94 pass, 0 fail, 13 operator-schema-dependent skips)",
+        "test:receiver-audit (PASS; independent Python/OpenSSL multi-hop verifier rejected revocation, scope widening, parent substitution, missing/reordered chain and grant mutation)",
+        "demo:credential-isolation (PASS on local synthetic loopback; no OS sandbox claim)",
+        "test:docs (PASS)"
       ],
-      "durationMs": 86627,
+      "durationMs": 57488,
       "externalOperatorVerified": false,
       "customerOrRevenueVerified": false
     },
@@ -353,28 +353,26 @@
     "latestMainCodeQL": "Post-merge CodeQL run 47764848850 succeeded on exact Main commit 884a3feb17f17a92e54ef90910c6fc5ec5e1646a; no open CodeQL alerts observed",
     "latestPullRequestChecks": "PR #82 head 2d24c43140dbdfc6c4bb634de335f1979de2e632 merged as 884a3feb17f17a92e54ef90910c6fc5ec5e1646a; exact-head Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container, CodeQL and Manifest Gate passed",
     "currentPr101Candidate": {
-      "head": "3ed92407daf2aa6c730da95f209243d231ac7a12",
+      "head": "038bd3610009fc056bd9579752f32967d60b78c0",
       "url": "https://github.com/dorigjo/besa/pull/101",
       "state": "open_draft_unmerged",
-      "ciRun": "48918703832: success; Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container smoke and surveillance contract where configured",
-      "codeqlRun": "48918703805: success",
-      "manifestRun": "48918703781: success",
-      "n8nRun": "48918703854: success",
-      "pagesRun": "48918703861: build success; deploy skipped",
-      "strictOfficialSchemaGate": "102/102 commercial verifier tests; 10/10 independent Python XSD tests; zero failed, skipped or todo on this candidate",
+      "ciRun": "PR CI 48962512615 and push CI 48962509045: success on this exact head; Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24 and container smoke passed",
+      "codeqlRun": "48962512624: success on this exact head",
+      "manifestRun": "48962512628: success on this exact head",
+      "n8nRun": "48962512622: success on this exact head",
+      "pagesRun": "48962512625: build success; deployment skipped",
+      "strictOfficialSchemaGate": "Not qualified on this latest head: the commercial verifier suite reports 13 operator-provisioned official-schema tests skipped; do not infer official schema coverage for those skipped profiles",
       "localNativeComparisonDocumentation": "Updated MCP and AgentCore substitution analysis; no external receiver acceptance or commercial validation claimed",
       "containerSurveillance": "Daily UTC schedule including weekends, manual dispatch restricted to the default branch, immutable latest tagged GHCR digest plus exact default-branch commit build, SHA-pinned Trivy, all severities including unfixed, retained 90-day SBOM/reports, deduplicated owner issue alert; no container image is currently published, so the digest scan is skipped while the default-branch image remains scanned",
       "containerSurveillancePagination": "GHCR version lookup now collects every page up to a finite 100-page bound, selects the newest tagged immutable digest across pages, and fails closed on malformed pages or a bound overflow; local workflow contract and resolver regression tests pass",
       "commercialVerifierIdempotency": "Local fix adds an atomic Postgres verification lease, tenant-scoped bounded cached response, duplicate-work rejection, stale-lease recovery, and a migration test for existing usage tables; no usage or Stripe meter event is duplicated",
       "localQualificationAfterIdempotencyChange": {
-        "build": "PASS",
-        "rootTests": "453 passed, 0 failed, 0 skipped",
-        "containerSurveillanceContract": "PASS",
-        "commercialVerifierTests": "90 passed, 0 failed, 13 skipped because operator-provisioned official schemas are absent from this environment",
-        "commercialVerifierEngineTests": "17 passed, 0 failed, 0 skipped",
-        "postgresE2E": "PASS on pinned Postgres image; reservation concurrency, result persistence, tenant isolation, stale lease ownership and legacy schema migration verified",
-        "docsGate": "PASS",
-        "officialSchemaStrictGate": "NOT RUN on this uncommitted diff; operator-provisioned schemas and Arelle environment were not found in the searched local paths"
+        "build": "PASS on 038bd3610009fc056bd9579752f32967d60b78c0",
+        "rootTests": "455 main plus 11 supplementary passed, 0 failures, 0 skips",
+        "conformance": "58 Node; 23 Python with 1 existing skip; 5 DORA validator tests",
+        "commercialVerifierTests": "94 passed, 0 failed, 13 official-schema-dependent tests skipped in the local environment",
+        "containerCredentialIsolation": "Cold pull, cold proof, warm proof and cleanup passed on the exact CI head",
+        "officialSchemaStrictGate": "Not qualified for skipped operator-provisioned schemas"
       }
     },
     "pagesDeployment": "SKIPPED; no production deployment performed",
