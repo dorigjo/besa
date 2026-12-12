@@ -1059,7 +1059,9 @@ test("an admission expiring during replay consumption is rejected before the han
   const run = withPreExecutionAdmission({ ...f.runtime, clock: () => new Date(now), replayStore: delayedStore },
     () => { calls++; return "unexpected"; });
 
-  await assert.rejects(run(f.input), /EXPIRY_ACTION_EXPIRED/);
+  await assert.rejects(run(f.input), (error: unknown) =>
+    typeof error === "object" && error !== null && "reasonCode" in error &&
+    error.reasonCode === "EXPIRY_CAPABILITY_NOT_ACTIVE");
   assert.equal(claimStatus, "consumed", "a claim made before expiry stays consumed after the wait");
   assert.equal(calls, 0, "an admission expiring during replay I/O never reaches the protected handler");
 });
