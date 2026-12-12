@@ -404,9 +404,9 @@
       "rootProduction": 0,
       "commercialVerifierProduction": 0,
       "n8nProduction": 0,
-      "n8nDevelopmentAggregateEntries": 7,
-      "n8nDevelopmentUnderlyingAdvisories": 3,
-      "n8nDevelopmentRemediation": "unresolved; minimatch fix requires compatible upstream lint-plugin dependency updates; zod has no patched v3 and n8n workflow still pins zod 3; tested plugin downgrade to 0.32.0 removes 10 lint rules and was rejected",
+      "n8nDevelopmentAggregateEntries": 9,
+      "n8nDevelopmentUnderlyingAdvisories": 6,
+      "n8nDevelopmentRemediation": "unresolved; the current locked n8n development tree has nine affected package entries across six advisories (four high, five moderate); compatible upstream releases are required for minimatch, Zod v3 and css-what without violating n8n lint-policy constraints",
       "openDependabotAlerts": [
         "GHSA-g3hv-75wg-m249 (minimatch; n8n development dependency)",
         "GHSA-c859-jr93-m5j4 (minimatch; n8n development dependency)"
@@ -430,7 +430,7 @@
         "Verify manifest and policy",
         "Analyze JavaScript and TypeScript"
       ],
-      "observedAt": "2026-12-07"
+      "observedAt": "2026-12-12"
     }
   },
   "latestReconciliation": {
