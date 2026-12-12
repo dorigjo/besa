@@ -2817,17 +2817,17 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
 
   const modelPayload = { synthetic: true, energyClass: "A" };
   const modelDigest = hashRequest(modelPayload);
-  cases.push({ id: "eprel", tool: "eprel.model", operation: "publish", resource: "product-model:MODEL-1",
+  cases.push({ id: "eprel", tool: "eprel.model", operation: "register", resource: "product-model:MODEL-1",
     entity: "supplier:test", definition: (id) => createEprelPublicationProfileDefinitionV2(id, "issuer:supplier", "issuer:product"),
-    payload: { version: 1, action: "publish", supplierReference: "supplier:test", modelIdentifier: "MODEL-1",
+    payload: { version: 1, operationType: "REGISTER_PRODUCT_MODEL", supplierReference: "supplier:test", modelIdentifier: "MODEL-1",
       modelVersion: "1", technicalDocumentationDigest: "b".repeat(64), modelPayload, modelPayloadDigest: modelDigest },
-    invalidPayload: { version: 1, action: "publish", supplierReference: "supplier:test", modelIdentifier: "MODEL-1",
+    invalidPayload: { version: 1, operationType: "REGISTER_PRODUCT_MODEL", supplierReference: "supplier:test", modelIdentifier: "MODEL-1",
       modelVersion: "1", technicalDocumentationDigest: "b".repeat(64), modelPayload, modelPayloadDigest: "c".repeat(64) },
     evidence: [
       { kind: "eprel-supplier-authority", issuerId: "issuer:supplier", reference: "authority:1", digest: "e".repeat(64) },
       { kind: "eprel-product-evidence", issuerId: "issuer:product", reference: "MODEL-1", digest: "b".repeat(64) },
     ],
-    attributes: { supplierReference: "supplier:test", modelIdentifier: "MODEL-1", modelVersion: "1", action: "publish",
+    attributes: { supplierReference: "supplier:test", modelIdentifier: "MODEL-1", modelVersion: "1", operationType: "REGISTER_PRODUCT_MODEL",
       technicalDocumentationDigest: "b".repeat(64) }, validate: validateEprelModelPublicationV2 });
 
   const diwassPayload = { version: 1, facilityReference: "facility:test", movementDocumentReference: "movement:1",

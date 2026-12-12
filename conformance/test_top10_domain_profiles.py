@@ -32,17 +32,18 @@ def valid_ched(payload, attributes, evidence, request):
 
 
 def valid_eprel(payload, attributes, evidence, request):
-    keys = {"version", "action", "supplierReference", "modelIdentifier", "modelVersion",
+    keys = {"version", "operationType", "supplierReference", "modelIdentifier", "modelVersion",
             "technicalDocumentationDigest", "modelPayload", "modelPayloadDigest"}
     return (isinstance(payload, dict) and set(payload) == keys and payload["version"] == 1 and
-            payload["action"] in {"create", "update", "publish"} and
+            payload["operationType"] in {"PREREGISTER_PRODUCT_MODEL", "REGISTER_PRODUCT_MODEL", "UPDATE_PRODUCT_MODEL",
+                                          "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET"} and
             all(ID.fullmatch(payload[k] or "") for k in ("supplierReference", "modelIdentifier", "modelVersion")) and
             HEX.fullmatch(payload["technicalDocumentationDigest"] or "") and HEX.fullmatch(payload["modelPayloadDigest"] or "") and
             request_digest(payload["modelPayload"]) == payload["modelPayloadDigest"] and
             any(e.get("kind") == "eprel-product-evidence" and e.get("reference") == payload["modelIdentifier"] and
                 e.get("digest") == payload["technicalDocumentationDigest"] for e in evidence) and
-            attributes == {k: payload[k] for k in ("supplierReference", "modelIdentifier", "modelVersion", "action", "technicalDocumentationDigest")} and
-            request == {"tool": "eprel.model", "operation": "publish", "resource": f"product-model:{payload['modelIdentifier']}"})
+            attributes == {k: payload[k] for k in ("supplierReference", "modelIdentifier", "modelVersion", "operationType", "technicalDocumentationDigest")} and
+            request == {"tool": "eprel.model", "operation": "register", "resource": f"product-model:{payload['modelIdentifier']}"})
 
 
 def valid_diwass(payload, attributes, evidence, request):
@@ -81,14 +82,15 @@ class TestTop10DomainProfiles(unittest.TestCase):
 
     def test_eprel_payload_and_document_digest_are_bound(self):
         model = {"synthetic": True, "energyClass": "A"}
-        data = {"version": 1, "action": "publish", "supplierReference": "supplier-1", "modelIdentifier": "MODEL-1",
+        data = {"version": 1, "operationType": "REGISTER_PRODUCT_MODEL", "supplierReference": "supplier-1", "modelIdentifier": "MODEL-1",
                 "modelVersion": "1", "technicalDocumentationDigest": "b" * 64, "modelPayload": model,
                 "modelPayloadDigest": request_digest(model)}
-        attrs = {k: data[k] for k in ("supplierReference", "modelIdentifier", "modelVersion", "action", "technicalDocumentationDigest")}
+        attrs = {k: data[k] for k in ("supplierReference", "modelIdentifier", "modelVersion", "operationType", "technicalDocumentationDigest")}
         evidence = [{"kind": "eprel-product-evidence", "reference": "MODEL-1", "digest": "b" * 64}]
-        req = {"tool": "eprel.model", "operation": "publish", "resource": "product-model:MODEL-1"}
+        req = {"tool": "eprel.model", "operation": "register", "resource": "product-model:MODEL-1"}
         self.assertTrue(valid_eprel(data, attrs, evidence, req))
         self.assertFalse(valid_eprel(dict(data, modelPayloadDigest="c" * 64), attrs, evidence, req))
+        self.assertFalse(valid_eprel(dict(data, operationType="PUBLISH_PRODUCT_MODEL"), attrs, evidence, req))
         self.assertFalse(valid_eprel(data, attrs, evidence, dict(req, resource="product-model:other")))
 
     def test_diwass_event_time_and_movement_evidence_are_bound(self):

@@ -50,7 +50,7 @@ test("EPREL binds a supplier model operation to its exact payload and documentat
   const definition = createEprelPublicationProfileDefinitionV2("urn:example.test:eprel", "issuer:supplier", "issuer:product");
   const profile = createOperationProfileV2(definition, "publisher:test", issuerKey, ISSUED, EXPIRES);
   const modelPayload = { synthetic: true, energyClass: "A" };
-  const payload = { version: 1 as const, action: "publish" as const, supplierReference: "supplier:test",
+  const payload = { version: 1 as const, operationType: "REGISTER_PRODUCT_MODEL" as const, supplierReference: "supplier:test",
     modelIdentifier: "MODEL-1", modelVersion: "1", technicalDocumentationDigest: "b".repeat(64),
     modelPayload, modelPayloadDigest: digest(modelPayload) };
   const pin = { profile, tenantId: "tenant:test", entityReference: payload.supplierReference,
@@ -61,15 +61,19 @@ test("EPREL binds a supplier model operation to its exact payload and documentat
       digest: payload.technicalDocumentationDigest },
   ], {
     supplierReference: payload.supplierReference, modelIdentifier: payload.modelIdentifier,
-    modelVersion: payload.modelVersion, action: payload.action,
+    modelVersion: payload.modelVersion, operationType: payload.operationType,
     technicalDocumentationDigest: payload.technicalDocumentationDigest,
   });
   assert.equal(validateEprelModelPublicationV2(profile, payload, intent,
-    input("eprel.model", "publish", "product-model:MODEL-1")), true);
+    input("eprel.model", "register", "product-model:MODEL-1")), true);
   assert.equal(validateEprelModelPublicationV2(profile, { ...payload, modelPayloadDigest: "c".repeat(64) }, intent,
-    input("eprel.model", "publish", "product-model:MODEL-1")), false);
+    input("eprel.model", "register", "product-model:MODEL-1")), false);
   assert.equal(validateEprelModelPublicationV2(profile, payload, intent,
-    input("eprel.model", "publish", "product-model:other")), false);
+    input("eprel.model", "register", "product-model:other")), false);
+  assert.equal(validateEprelModelPublicationV2(profile, payload, intent,
+    input("eprel.model", "publish", "product-model:MODEL-1")), false);
+  assert.equal(validateEprelModelPublicationV2(profile, { ...payload, operationType: "PUBLISH_PRODUCT_MODEL" }, intent,
+    input("eprel.model", "register", "product-model:MODEL-1")), false);
 });
 
 test("DIWASS receipt confirmation binds facility authority and movement evidence references", () => {

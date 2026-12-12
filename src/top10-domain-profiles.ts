@@ -73,8 +73,8 @@ export function createEprelPublicationProfileDefinitionV2(
 ): OperationProfileDefinitionBodyV2 {
   if (!exact(ID, supplierAuthorityIssuerId) || !exact(ID, productEvidenceIssuerId) ||
       supplierAuthorityIssuerId === productEvidenceIssuerId) throw new TypeError("EPREL evidence issuer IDs are invalid");
-  return profileDefinition(profileId, "eprel.model.publish",
-    ["supplierReference", "modelIdentifier", "modelVersion", "action", "technicalDocumentationDigest"], [
+  return profileDefinition(profileId, "eprel.model.register",
+    ["supplierReference", "modelIdentifier", "modelVersion", "operationType", "technicalDocumentationDigest"], [
       { kind: "eprel-supplier-authority", trustedIssuerIds: [supplierAuthorityIssuerId] },
       { kind: "eprel-product-evidence", trustedIssuerIds: [productEvidenceIssuerId] },
     ]);
@@ -82,7 +82,8 @@ export function createEprelPublicationProfileDefinitionV2(
 
 export interface EprelModelPublicationPayloadV2 {
   version: 1;
-  action: "create" | "update" | "publish";
+  operationType: "PREREGISTER_PRODUCT_MODEL" | "REGISTER_PRODUCT_MODEL" | "UPDATE_PRODUCT_MODEL" |
+    "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET";
   supplierReference: string;
   modelIdentifier: string;
   modelVersion: string;
@@ -93,11 +94,12 @@ export interface EprelModelPublicationPayloadV2 {
 
 export function validateEprelModelPublicationV2(profile: SignedOperationProfileV2, payload: unknown,
   intent: OperationProfileIntentV2, input: PreExecutionAdmissionInput): boolean {
-  if (profile.actionType !== "eprel.model.publish" || !payload || typeof payload !== "object" || Array.isArray(payload)) return false;
+  if (profile.actionType !== "eprel.model.register" || !payload || typeof payload !== "object" || Array.isArray(payload)) return false;
   const body = payload as Record<string, unknown>;
-  const keys = "action,modelIdentifier,modelPayload,modelPayloadDigest,modelVersion,supplierReference,technicalDocumentationDigest,version";
+  const keys = "modelIdentifier,modelPayload,modelPayloadDigest,modelVersion,operationType,supplierReference,technicalDocumentationDigest,version";
   if (Object.keys(body).sort().join(",") !== keys || body.version !== 1 ||
-      !["create", "update", "publish"].includes(body.action as string) || !exact(ID, body.supplierReference) ||
+      !["PREREGISTER_PRODUCT_MODEL", "REGISTER_PRODUCT_MODEL", "UPDATE_PRODUCT_MODEL",
+        "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET"].includes(body.operationType as string) || !exact(ID, body.supplierReference) ||
       !exact(ID, body.modelIdentifier) || !exact(ID, body.modelVersion) ||
       !exact(SHA256, body.technicalDocumentationDigest) || !exact(SHA256, body.modelPayloadDigest)) return false;
   try { if (hashRequest(body.modelPayload) !== body.modelPayloadDigest) return false; } catch { return false; }
@@ -106,8 +108,8 @@ export function validateEprelModelPublicationV2(profile: SignedOperationProfileV
   return intent.entityReference === body.supplierReference && intent.jurisdiction === "EU" &&
     intent.attributes.supplierReference === body.supplierReference &&
     intent.attributes.modelIdentifier === body.modelIdentifier && intent.attributes.modelVersion === body.modelVersion &&
-    intent.attributes.action === body.action && intent.attributes.technicalDocumentationDigest === body.technicalDocumentationDigest &&
-    input.request.action.tool === "eprel.model" && input.request.action.operation === "publish" &&
+    intent.attributes.operationType === body.operationType && intent.attributes.technicalDocumentationDigest === body.technicalDocumentationDigest &&
+    input.request.action.tool === "eprel.model" && input.request.action.operation === "register" &&
     input.request.action.resource === `product-model:${body.modelIdentifier}`;
 }
 
@@ -171,7 +173,7 @@ export function withChedPreNotificationAdmissionV2<TResult>(runtime: PreExecutio
 
 export function withEprelModelPublicationAdmissionV2<TResult>(runtime: PreExecutionRuntimeConfig,
   receiver: OperationProfileReceiverConfigV2, execute: (input: PreExecutionAdmissionInput) => TResult | Promise<TResult>) {
-  return withDomainAdmission(runtime, receiver, "eprel.model.publish", validateEprelModelPublicationV2, execute);
+  return withDomainAdmission(runtime, receiver, "eprel.model.register", validateEprelModelPublicationV2, execute);
 }
 
 export function withDiwassReceiptConfirmationAdmissionV2<TResult>(runtime: PreExecutionRuntimeConfig,
