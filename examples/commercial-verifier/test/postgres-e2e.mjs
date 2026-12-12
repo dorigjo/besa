@@ -8,6 +8,7 @@ import { COMMERCIAL_SCHEMA_SQL, PostgresCommercialStore } from "../src/postgres-
 import { canonicalize, generateKeyPair, publicKeyId, signWithKeyPair } from "@dorigjo/besa";
 import { tenantApiKeyHash } from "../src/engine.mjs";
 import { createTenantControlPlane } from "../src/tenant-control.mjs";
+import { createStripeSandbox } from "../src/stripe-billing.mjs";
 
 const image = "postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73";
 const name = `besa-commercial-${process.pid}-${randomBytes(5).toString("hex")}`;
@@ -100,6 +101,8 @@ try {
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit) VALUES ($1,'active',5)", ["tenant:idempotency"]);
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit) VALUES ($1,'active',5),($2,'active',5)",
     ["tenant:checkout", "tenant:checkout-other"]);
+  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit) VALUES ($1,'canceled',5)",
+    ["tenant:checkout-recovery"]);
   await pool.query("INSERT INTO public.besa_verification_usage (tenant_id, usage_month, idempotency_key, request_digest, created_at) VALUES ($1,$2::date,$3,$4,$5::timestamptz)",
     ["tenant:integration", previousMonth, "legacy-usage-entry-01", "b".repeat(64), new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - 1, 15)).toISOString()]);
   await pool.query(COMMERCIAL_SCHEMA_SQL);
@@ -219,6 +222,51 @@ try {
     cancelUrl: "https://app.example/cancel", idempotencyKey: "checkout-active-tenant-01",
     expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000) })).status, "subscription-exists",
   "an already-subscribed tenant cannot create another checkout session");
+
+  const recoveryAttempt = await store.reserveStripeCheckout({ tenantId: "tenant:checkout-recovery", plan: "business",
+    priceId: "price_Business", successUrl: "https://app.example/success",
+    cancelUrl: "https://app.example/cancel", idempotencyKey: "checkout-recovery-attempt-01",
+    expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000) });
+  assert.equal(recoveryAttempt.status, "reserved");
+  const recoverySession = "cs_test_recoveryE2E01";
+  assert.equal(await store.recordStripeCheckoutSession({ tenantId: "tenant:checkout-recovery",
+    idempotencyKey: "checkout-recovery-attempt-01", providerIdempotencyKey: recoveryAttempt.providerIdempotencyKey,
+    sessionId: recoverySession }), true);
+  const checkoutEvent = { id: "evt_checkoutRecovery01", type: "checkout.session.completed", created: Math.floor(Date.now() / 1000),
+    livemode: false, data: { object: { object: "checkout.session", id: recoverySession, mode: "subscription",
+      status: "complete", payment_status: "paid", customer: "cus_checkoutRecovery",
+      metadata: { tenant_id: "tenant:checkout-recovery", besa_checkout_attempt: recoveryAttempt.providerIdempotencyKey } } } };
+  await pool.query(`CREATE SEQUENCE public.besa_test_entitlement_failure_seq START 1;
+    CREATE FUNCTION public.besa_test_fail_first_entitlement() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW.tenant_id = 'tenant:checkout-recovery' AND nextval('public.besa_test_entitlement_failure_seq') = 1 THEN
+        RAISE EXCEPTION 'synthetic transient entitlement database failure';
+      END IF;
+      RETURN NEW;
+    END $$;
+    CREATE TRIGGER besa_test_fail_first_entitlement BEFORE INSERT ON public.besa_stripe_events
+    FOR EACH ROW EXECUTE FUNCTION public.besa_test_fail_first_entitlement();`);
+  const billing = createStripeSandbox({ stripe: { webhooks: { constructEvent: () => checkoutEvent } },
+    secretKey: "sk_test_disposable_key_12345678", webhookSecret: "whsec_disposable", store });
+  assert.deepEqual(await billing.handleWebhook(Buffer.from("synthetic"), "synthetic-signature"),
+    { status: 503, reasonCode: "STRIPE_ENTITLEMENT_STORE_UNAVAILABLE" });
+  assert.equal((await pool.query("SELECT attempt_state FROM public.besa_stripe_checkout_attempts WHERE tenant_id=$1",
+    ["tenant:checkout-recovery"])).rows[0].attempt_state, "completed",
+  "successful provider checkout remains recorded while local entitlement application is retried");
+  assert.equal((await pool.query("SELECT entitlement_status FROM public.besa_commercial_tenants WHERE tenant_id=$1",
+    ["tenant:checkout-recovery"])).rows[0].entitlement_status, "canceled",
+  "failed entitlement transaction does not partially activate the tenant");
+  assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_stripe_events WHERE tenant_id=$1",
+    ["tenant:checkout-recovery"])).rows[0].count, 0,
+  "database failure rolls back the billing event and entitlement transaction");
+  assert.deepEqual(await billing.handleWebhook(Buffer.from("synthetic"), "synthetic-signature"),
+    { status: 200, reasonCode: "STRIPE_EVENT_APPLIED" },
+  "a Stripe retry can idempotently reapply entitlement after checkout terminal state was committed");
+  assert.deepEqual((await pool.query("SELECT entitlement_status,stripe_customer_id FROM public.besa_commercial_tenants WHERE tenant_id=$1",
+    ["tenant:checkout-recovery"])).rows[0], { entitlement_status: "active", stripe_customer_id: "cus_checkoutRecovery" });
+  assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_stripe_events WHERE tenant_id=$1",
+    ["tenant:checkout-recovery"])).rows[0].count, 1, "retried webhook event is persisted exactly once");
+
   await assert.rejects(() => store.reserve({ tenantId: "tenant:bad-meter", idempotencyKey: "bad-meter-request-01",
     requestDigest: "c".repeat(64), meterIdentifier: "d".repeat(64), monthlyLimit: 5, at,
     verificationLeaseToken: randomUUID() }), /incomplete billing configuration/);
