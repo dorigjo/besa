@@ -1,8 +1,8 @@
 {
   "ledgerVersion": 1,
-  "recordedAt": "2026-12-07",
+  "recordedAt": "2026-12-12",
   "repository": "dorigjo/besa",
-  "mainCommit": "d449d4ad0a1b67ec201b61123cb22454b3296926",
+  "mainCommit": "53b5f9b91f3a5d7ec03eb24fc8424de80708302e",
   "package": {
     "sourceVersion": "1.6.0",
     "publishedVersion": "1.6.0",
@@ -10,6 +10,21 @@
     "republishAuthorized": false
   },
   "workstreams": [
+    {
+      "id": "container-cve-surveillance",
+      "status": "IMPLEMENTED_PARTIAL",
+      "evidence": [
+        ".github/workflows/container-security-surveillance.yml",
+        "scripts/test-container-surveillance.mjs",
+        "PR #101 commit 5d4abd32e0f731786799b5afa932a6b0d229c415",
+        "Exact-head CI run 48904926069 passed; CodeQL run 150405743156 passed"
+      ],
+      "limitations": [
+        "The daily/manual workflow is guarded to the default branch and becomes active only after PR #101 is merged; PR #101 remains Draft",
+        "No scheduled default-branch scan has run for this candidate yet",
+        "Published-image scanning is conditional on a tagged immutable GHCR image being available; current-branch scanning is a separate local build"
+      ]
+    },
     {
       "id": "reddit-objections",
       "status": "IMPLEMENTED_AND_VERIFIED",
