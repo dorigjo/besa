@@ -276,4 +276,7 @@ verifier still decides which public keys and operators it trusts.
 SignedManifest and non-consuming `admit()` flow. It has no authentication, TLS,
 durable metering, real tool forwarding, or signed exact-action evidence. Do not
 use that skeleton as the v1.1 production integration; use the wrappers and
-self-hosted verifier described above.
+self-hosted verifier described above. Its HTTP example rejects bodies larger
+than 1 MiB and uses `parseArtifactJson` to reject duplicate keys and ambiguous
+JSON before interpreting the manifest. These parsing limits do not make the
+skeleton a production gateway or provide caller authentication.

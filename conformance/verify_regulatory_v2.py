@@ -872,5 +872,13 @@ def verify_bundle(openssl, bundle, receiver_context):
     require(evaluation["outcome"] in ("ALLOW", "NOT_APPLICABLE") or
             (evaluation["outcome"] == "REQUIRE_APPROVAL" and requirements and approval_hashes),
             "REGULATORY_DECISION_NOT_SATISFIED")
+    historically_authorized = evaluation["outcome"] == "ALLOW" or (
+        evaluation["outcome"] == "REQUIRE_APPROVAL" and bool(requirements) and bool(approval_hashes))
+    submission_envelope_present = isinstance(expected_profile, str) and expected_profile in submission_profiles
     return {"valid": True, "scope": "regulatory-evidence-v2", "outcome": evaluation["outcome"],
-            "authorizedNow": False, "legalComplianceVerified": False, "externalEffectVerified": False}
+            "authorizedNow": False, "historicalAuthorizationVerified": historically_authorized,
+            "submissionEnvelopeStatus": "validated" if submission_envelope_present else "not-present",
+            "officialPayloadSchemaStatus": "not-performed-by-independent-verifier",
+            "regulatoryApplicabilityStatus": "not-verified", "currentTrustStatus": "not-evaluated",
+            "authorityAcceptanceStatus": "not-verified", "legalComplianceVerified": False,
+            "externalEffectVerified": False}

@@ -536,6 +536,12 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
             "scope": "regulatory-evidence-v2",
             "outcome": "REQUIRE_APPROVAL",
             "authorizedNow": False,
+            "historicalAuthorizationVerified": True,
+            "submissionEnvelopeStatus": "not-present",
+            "officialPayloadSchemaStatus": "not-performed-by-independent-verifier",
+            "regulatoryApplicabilityStatus": "not-verified",
+            "currentTrustStatus": "not-evaluated",
+            "authorityAcceptanceStatus": "not-verified",
             "legalComplianceVerified": False,
             "externalEffectVerified": False,
         })
@@ -610,6 +616,13 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                     "scope": "regulatory-evidence-v2",
                     "outcome": "REQUIRE_APPROVAL",
                     "authorizedNow": False,
+                    "historicalAuthorizationVerified": True,
+                    "submissionEnvelopeStatus": "validated" if case["expected"]["framework"] in {
+                        item["profileId"] for item in SUBMISSIONS["cases"]} else "not-present",
+                    "officialPayloadSchemaStatus": "not-performed-by-independent-verifier",
+                    "regulatoryApplicabilityStatus": "not-verified",
+                    "currentTrustStatus": "not-evaluated",
+                    "authorityAcceptanceStatus": "not-verified",
                     "legalComplianceVerified": False,
                     "externalEffectVerified": False,
                 })
