@@ -135,6 +135,8 @@ const workflowText = readFileSync(workflowPath, "utf8");
 const workflow = parse(workflowText);
 assert.equal(workflow.on.schedule[0].cron, "17 4 * * *", "daily schedule must include all weekdays and weekends");
 assert.ok(workflow.on.workflow_dispatch, "manual workflow dispatch is required");
+assert.deepEqual(workflow.on.workflow_dispatch, {},
+  "manual dispatch must run the same latest-digest scan rather than accept a digest override");
 assert.equal(workflow.permissions, undefined, "token permissions must not be inherited globally");
 assert.equal(workflow.jobs.scan.permissions.contents, "read");
 assert.equal(workflow.jobs.scan.permissions.packages, "read");
@@ -147,6 +149,8 @@ assert.equal(workflow.jobs.scan.if,
 const resolverStep = steps.find((step) => step.id === "resolve_published");
 assert.ok(resolverStep?.run?.includes("scripts/container-image-resolver.mjs"),
   "workflow must use the tested immutable tagged-digest resolver");
+assert.ok(!resolverStep?.env.MANUAL_DIGEST && !resolverStep?.run?.includes("MANUAL_DIGEST"),
+  "every scheduled and manual run must resolve the latest published immutable digest");
 assert.equal(resolverStep?.env.PUBLISHED_CONTAINER_EXPECTED, "${{ vars.BESA_GHCR_CONTAINER_EXPECTED }}",
   "published image scans must use an explicit trusted repository state, not infer absence from API 404");
 assert.match(resolverStep?.run ?? "", /case "\$PUBLISHED_CONTAINER_EXPECTED" in[\s\S]*false\|true\)[\s\S]*Set the repository Actions variable/u,
