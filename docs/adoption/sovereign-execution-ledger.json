@@ -19,7 +19,9 @@
         "PR #101 commit 5d4abd32e0f731786799b5afa932a6b0d229c415",
         "PR #101 head 1bc2a823c088f43777b880714bec907b184dd3a4 includes the workflow; node scripts/test-container-surveillance.mjs passed on this head",
         "PR #101 exact-head CI run 48914376960 and CodeQL run 48914377023 passed on 1bc2a823c088f43777b880714bec907b184dd3a4",
-        "PR #101 head 3ed92407daf2aa6c730da95f209243d231ac7a12: node scripts/test-container-surveillance.mjs passed; PR CI run 48918703832 passed, CodeQL 48918703805 passed, Manifest Gate 48918703781 passed, and n8n integration CI 48918703854 passed"
+        "PR #101 head 3ed92407daf2aa6c730da95f209243d231ac7a12: node scripts/test-container-surveillance.mjs passed; PR CI run 48918703832 passed, CodeQL 48918703805 passed, Manifest Gate 48918703781 passed, and n8n integration CI 48918703854 passed",
+        "PR #101 head d7ab8408d6702f22395d56c3ca7c0fd0c27aa9d3: node scripts/test-container-surveillance.mjs passed; exact-head CI and CodeQL passed",
+        "PR #101 head 1392a60ab5857ea53fab33b29999fc90022a95bc: Node 24 CI log confirms the surveillance contract test passed; CI, CodeQL, Manifest Gate, n8n integration CI and container smoke passed; Pages deployment was skipped"
       ],
       "limitations": [
         "The daily/manual workflow is guarded to the default branch and becomes active only after PR #101 is merged; PR #101 remains Draft",
@@ -188,7 +190,8 @@
         "scripts/external-evaluation.mjs",
         "scripts/external-evaluation.test.mjs",
         "PR #70, merged as 821d170e926715d3fb4d0d64c9fae740575d8ee7",
-        "npm run adoption:evaluate on clean main at 821d170e926715d3fb4d0d64c9fae740575d8ee7"
+        "npm run adoption:evaluate on clean main at 821d170e926715d3fb4d0d64c9fae740575d8ee7",
+        "Clean clone of PR #101 head 1392a60ab5857ea53fab33b29999fc90022a95bc: npm ci and npm run adoption:evaluate passed in 53.265 seconds on Node v24.22.2 win32-x64; workingTreeClean=true; commercial verifier 103 tests, 90 passed, 0 failed, 13 operator-schema-dependent skipped; externalOperatorVerified=false; customerOrRevenueVerified=false"
       ],
       "limitations": [
         "Evaluation is a local clean-checkout run, not independent external reproduction",
