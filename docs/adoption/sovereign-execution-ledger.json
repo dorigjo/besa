@@ -161,7 +161,8 @@
       ],
       "limitations": [
         "Official schema validity is limited to the exact pinned local formats and test fixtures; it does not establish legal applicability, authority acceptance, production interoperability or external reproduction",
-        "EMIR Article 9 licensed XSD remains unavailable and fail-closed; DORA validation is the pinned EBA 4.0 technical profile only"
+        "EMIR Article 9 licensed XSD remains unavailable and fail-closed; DORA validation is the pinned EBA 4.0 technical profile only",
+        "On exact PR #101 head c6accf684e8a6bf0b5d886331632dfde9bac7822, npm run conformance passed (58 Node, 23 Python with 1 optional skip, 5 DORA tests); npm run test:commercial-verifier passed 95/108, with 13 skips due to absent operator-provisioned schemas. The strict official-schema runner was not executed: this machine lacks the provisioned schema files and qualified Arelle 2.48.1 path, and the runner exited at its required-arguments check before tests. This does not replace the earlier strict schema qualification on the cited commits."
       ]
     },
     {
