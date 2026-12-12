@@ -179,7 +179,7 @@ assert.ok(trivySteps.every((step) => step.uses === "aquasecurity/trivy-action@a9
 const trivySetup = steps.filter((step) => step.uses?.startsWith("aquasecurity/setup-trivy@"));
 assert.equal(trivySetup.length, 1, "install the pinned Trivy binary only once per workflow run");
 assert.equal(trivySetup[0].uses, "aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514");
-assert.equal(trivySetup[0].with.version, "v0.70.0", "the scanner binary version must be explicit");
+assert.equal(trivySetup[0].with.version, "v0.77.0", "the scanner binary version must be explicit and current");
 assert.ok(trivySteps.every((step) => step.with["skip-setup-trivy"] === "true"),
   "all scans must reuse the one pinned scanner installation");
 assert.ok(trivySteps.every((step) => step.with.cache === "false"),
@@ -228,6 +228,12 @@ assert.ok(recoveryStep, "a passing scan must resolve an existing owner alert");
 assert.match(recoveryStep.if, /steps\.summary\.outputs\.passed == 'true'/u);
 assert.match(recoveryStep.with.script, /state:\s*'closed'/u,
   "a passing scan should close the open failure alert");
+
+const ciWorkflow = parse(readFileSync(fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)), "utf8"));
+const ciContainerScan = ciWorkflow.jobs.container.steps.find((step) =>
+  step.uses === "aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8");
+assert.equal(ciContainerScan?.with.version, trivySetup[0].with.version,
+  "scheduled surveillance and mandatory container CI must use the same Trivy engine version");
 assert.ok(!/\b(?:npm publish|docker push|gh pr merge|kubectl apply)\b/i.test(workflowText),
   "surveillance must not publish, merge, or deploy");
 
