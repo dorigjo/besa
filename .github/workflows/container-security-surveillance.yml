@@ -3,12 +3,7 @@ name: Container security surveillance
 on:
   schedule:
     - cron: '17 4 * * *'
-  workflow_dispatch:
-    inputs:
-      published_digest:
-        description: Optional immutable GHCR sha256 digest to rescan instead of resolving the newest published image
-        required: false
-        type: string
+  workflow_dispatch: {}
 
 concurrency:
   group: container-security-surveillance-${{ github.repository }}
@@ -49,24 +44,12 @@ jobs:
         if: steps.checkout.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
-          MANUAL_DIGEST: ${{ inputs.published_digest }}
           # This records whether a missing package is expected; an available package is always scanned.
           PUBLISHED_CONTAINER_EXPECTED: ${{ vars.BESA_GHCR_CONTAINER_EXPECTED }}
         shell: bash
         run: |
           set -euo pipefail
           image='ghcr.io/dorigjo/besa'
-          if [[ -n "$MANUAL_DIGEST" ]]; then
-            if [[ ! "$MANUAL_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-              echo 'published_digest must be a complete sha256:<64 lowercase hex> digest' >&2
-              exit 1
-            fi
-            echo 'available=true' >> "$GITHUB_OUTPUT"
-            echo "image=${image}@${MANUAL_DIGEST}" >> "$GITHUB_OUTPUT"
-            echo "digest=${MANUAL_DIGEST}" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
           case "$PUBLISHED_CONTAINER_EXPECTED" in
             false|true) ;;
             *)
