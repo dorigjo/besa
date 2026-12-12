@@ -93,13 +93,14 @@
         "Proof now acquires no image implicitly: docker create uses --pull=never after a separately bounded CI pull (180 seconds); create (15 seconds), inspect (10 seconds), execution (30 seconds), orphan lookup (5 seconds), and removal (10 seconds) have separate bounds. The workflow removes any leftover run-labeled containers in an always() cleanup step with bounded Docker commands.",
         "Pre-start docker inspect assertions verify network=none, read-only root, Privileged=false, no added capabilities, all capabilities dropped, no-new-privileges, PID/memory/CPU limits, only a bounded rw/noexec/nosuid /tmp tmpfs, no bind/inherited/declared volumes, and no privileged resource or agent credential in the container environment.",
         "Exact-head CI run 48961859803 on commit 11f3a26e2013313c430ff333429a5965badbc2c8 exposed a separate setup defect before the pull step: the image-print CLI imported the built SDK at module load, but the container job had not built dist/sdk.js. The workflow now builds the SDK before resolving the image and invokes the proof directly for cold/warm runs to avoid repeated builds.",
-        "On the follow-up candidate after fixing the missing SDK-build prerequisite: npm test passed 455 main and 11 supplementary tests (0 failures, 0 skips); npm run conformance passed 58 Node vectors, 23 Python tests (1 existing skip), and 5 DORA validator tests; test:examples, test:docs, package-surface verification, smoke, the 2-test credential-isolation contract, two direct Docker proof runs, and git diff --check passed locally. The exact-head remote CI for this follow-up candidate is pending."
+        "On follow-up code commit df99b9423caa24c89f813921642ae5ad2baa0724, local npm test passed 455 main and 11 supplementary tests (0 failures, 0 skips); npm run conformance passed 58 Node vectors, 23 Python tests (1 existing skip), and 5 DORA validator tests; test:examples, test:docs, package-surface verification, smoke, the 2-test credential-isolation contract, two direct Docker proof runs, and git diff --check passed.",
+        "Exact PR-head qualification for df99b9423caa24c89f813921642ae5ad2baa0724: PR CI run 48962205322 passed; push CI run 48962201164 passed; CodeQL run 48962205370 passed; Manifest Gate run 48962205347 passed; n8n package validation run 48962205414 passed. Container smoke job 150593757994 logged the pinned digest pulled after cold-cache eviction, cold proof success, warm proof success, cleanup success, and Trivy success. Pages deployment was skipped."
       ],
       "limitations": [
         "Synthetic local resource only",
         "Container proof is not a general sandbox or host-compromise defense",
         "BESA protects only execution paths that enforce it",
-        "The revised cold-pull/cold-run/warm-run workflow and cleanup path still require exact-head GitHub CI qualification before the PR change is verified."
+        "Remote cold/warm execution evidence covers the configured Linux amd64 GitHub-hosted Docker runner; other host operating systems and container runtimes are not covered by this workflow."
       ]
     },
     {
