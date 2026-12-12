@@ -197,6 +197,12 @@ cookie. Sessions and API-key secrets are stored only as SHA-256 digests; an API
 key is returned once. Workspaces start with empty trust stores and a 1,000
 verification monthly cap, with at most ten workspaces, five active keys per
 workspace, ten pending trust challenges, and 128 anchors per trust purpose.
+Tenant API keys expire after 90 days by default. Operators may set
+`BESA_API_KEY_TTL_SECONDS` from 300 seconds through 31,536,000 seconds (365
+days); the selected expiry is returned at issuance and checked by PostgreSQL's
+clock on every authentication. Existing keys are migrated to expire 90 days
+after their recorded creation time. Expiry is independent of tenant entitlement
+and trust-anchor lifecycle.
 
 Trust enrollment requires the authenticated owner, a short-lived server
 challenge, and an Ed25519 proof of possession over BESA's domain-separated
@@ -232,9 +238,9 @@ Account route contract:
 | `GET /v1/account/session` | List the signed-in owner's workspaces | Secure session cookie |
 | `POST /v1/account/logout` | Revoke the current session | Session, exact `Origin`, CSRF cookie/header |
 | `POST /v1/tenants` | Create a workspace with policy, optional classification and regulatory profiles, and audience | Recent session, exact `Origin`, CSRF |
-| `POST /v1/tenants/{id}/api-keys` | Issue a one-time API secret | Recent owner session, exact `Origin`, CSRF |
+| `POST /v1/tenants/{id}/api-keys` | Issue a one-time API secret with configured expiry | Recent owner session, exact `Origin`, CSRF |
 | `DELETE /v1/tenants/{id}/api-keys/{keyId}` | Revoke an API key | Recent owner session, exact `Origin`, CSRF |
-| `POST /v1/tenants/{id}/api-keys/{keyId}/rotate` | Atomically revoke one key and issue its one-time replacement | Recent owner session, exact `Origin`, CSRF |
+| `POST /v1/tenants/{id}/api-keys/{keyId}/rotate` | Atomically revoke one key and issue its one-time replacement with a fresh configured expiry | Recent owner session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/trust-challenges` | Create a short-lived issuer-key challenge | Recent owner session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/trust-challenges/{challengeId}/confirm` | Activate a key after signed proof of possession | Recent owner session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/trust-anchors/regulatory/{keyId}/activate` | Atomically activate an enrolled regulatory issuer key and retire the previous one | Recent owner session, exact `Origin`, CSRF |

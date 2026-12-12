@@ -16,6 +16,14 @@ test("OIDC account mode starts without billing credentials and leaves billing di
   assert.equal(config.accountMode, true);
   assert.equal(config.billingConfigured, false);
   assert.equal(config.billingOrigin, undefined);
+  assert.equal(config.apiKeyTtlSeconds, 7_776_000);
+});
+
+test("API-key expiry is bounded and explicitly configurable", () => {
+  assert.equal(loadCommercialVerifierConfig({ ...account, BESA_API_KEY_TTL_SECONDS: "3600" }).apiKeyTtlSeconds, 3600);
+  for (const BESA_API_KEY_TTL_SECONDS of ["299", "31536001", "1.5", "NaN", ""]) {
+    assert.throws(() => loadCommercialVerifierConfig({ ...account, BESA_API_KEY_TTL_SECONDS }), /API_KEY_TTL_SECONDS/u);
+  }
 });
 
 test("billing requires a complete sandbox credential and callback configuration", () => {

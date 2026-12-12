@@ -204,11 +204,14 @@ test("tenant owner pins regulatory submission schema, entity, audience and actio
 
 test("API-key secret is returned once and management remains tenant-owner scoped", async () => {
   const store = new MemoryControlStore();
-  const control = createTenantControlPlane({ store });
+  const at = new Date("2026-12-01T00:00:00.000Z");
+  const control = createTenantControlPlane({ store, clock: () => at, apiKeyTtlSeconds: 3600 });
   const tenant = await control.createTenant(owner, { name: "Pilot", policy,
     audience: "https://receiver.example.test" });
   const issued = await control.issueApiKey(owner, tenant.id);
   assert.match(issued.secret, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(issued.expiresAt, "2026-12-01T01:00:00.000Z");
+  assert.equal(store.apiKeys[0].expiresAt, issued.expiresAt);
   assert.equal(store.apiKeys[0].keyHash.length, 64);
   assert.equal(Object.hasOwn(store.apiKeys[0], "secret"), false);
   assert.equal(await control.revokeApiKey(other, tenant.id, issued.keyId), false);
@@ -225,11 +228,23 @@ test("API-key rotation returns a one-time secret and delegates an owner-scoped a
   assert.equal(await control.rotateApiKey(other, tenant.id, original.keyId), undefined);
   const rotated = await control.rotateApiKey(owner, tenant.id, original.keyId);
   assert.match(rotated.secret, /^[A-Za-z0-9_-]{43}$/);
+  assert.ok(Number.isFinite(Date.parse(rotated.expiresAt)));
   assert.notEqual(rotated.keyId, original.keyId);
   assert.equal(store.apiKeys.find((key) => key.keyId === original.keyId).revoked, true);
   const current = store.apiKeys.find((key) => key.keyId === rotated.keyId);
   assert.equal(current.keyHash.length, 64);
   assert.equal(Object.hasOwn(current, "secret"), false);
+});
+
+test("API-key TTL must be bounded and creation time valid", async () => {
+  const store = new MemoryControlStore();
+  for (const apiKeyTtlSeconds of [299, 31_536_001, 1.5, Number.NaN]) {
+    assert.throws(() => createTenantControlPlane({ store, apiKeyTtlSeconds }), /API_KEY_TTL_INVALID/u);
+  }
+  const control = createTenantControlPlane({ store, clock: () => new Date(Number.NaN) });
+  const tenant = await control.createTenant(owner, { name: "Pilot", policy,
+    audience: "https://receiver.example.test" }).catch(() => undefined);
+  if (tenant) await assert.rejects(() => control.issueApiKey(owner, tenant.id), /API_KEY_CLOCK_INVALID/u);
 });
 
 test("trust enrollment requires owner authorization and Ed25519 proof of possession exactly once", async () => {

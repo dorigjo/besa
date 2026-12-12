@@ -32,8 +32,17 @@ function trustPayload(row) {
   };
 }
 
-export function createTenantControlPlane({ store, clock = () => new Date() }) {
+export function createTenantControlPlane({ store, clock = () => new Date(), apiKeyTtlSeconds = 7_776_000 }) {
   if (!store) throw new TypeError("commercial account store required");
+  if (!Number.isSafeInteger(apiKeyTtlSeconds) || apiKeyTtlSeconds < 300 || apiKeyTtlSeconds > 31_536_000) {
+    throw new TypeError("API_KEY_TTL_INVALID");
+  }
+
+  function keyExpiresAt(at) {
+    const instant = at instanceof Date ? at.getTime() : Number.NaN;
+    if (!Number.isFinite(instant)) throw new TypeError("API_KEY_CLOCK_INVALID");
+    return new Date(instant + apiKeyTtlSeconds * 1000).toISOString();
+  }
 
   return Object.freeze({
     async createTenant(account, { name, policy, classificationPolicy, regulatory, audience, executorId, recorderPublicKeyId }) {
@@ -97,10 +106,12 @@ export function createTenantControlPlane({ store, clock = () => new Date() }) {
 
     async issueApiKey(account, tenantId) {
       const owner = identity(account);
+      const at = clock();
+      const expiresAt = keyExpiresAt(at);
       const secret = randomBytes(32).toString("base64url");
       const created = await store.createTenantApiKey({ tenantId, ...owner,
-        keyHash: tenantApiKeyHash(secret), at: clock() });
-      return created ? { keyId: created.keyId, secret } : undefined;
+        keyHash: tenantApiKeyHash(secret), expiresAt, at });
+      return created ? { keyId: created.keyId, secret, expiresAt } : undefined;
     },
 
     async revokeApiKey(account, tenantId, keyId) {
@@ -109,10 +120,12 @@ export function createTenantControlPlane({ store, clock = () => new Date() }) {
 
     async rotateApiKey(account, tenantId, keyId) {
       const owner = identity(account);
+      const at = clock();
+      const expiresAt = keyExpiresAt(at);
       const secret = randomBytes(32).toString("base64url");
       const rotated = await store.rotateTenantApiKey({ tenantId, keyId, ...owner,
-        keyHash: tenantApiKeyHash(secret), at: clock() });
-      return rotated ? { keyId: rotated.keyId, secret } : undefined;
+        keyHash: tenantApiKeyHash(secret), expiresAt, at });
+      return rotated ? { keyId: rotated.keyId, secret, expiresAt } : undefined;
     },
 
     async createTrustChallenge(account, tenantId, { purpose, publicKey }) {

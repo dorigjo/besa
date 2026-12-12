@@ -112,7 +112,7 @@ test("tenant mutation receives only the issuer and subject from the resolved OID
 });
 
 test("API-key rotation can issue a replacement before owner-scoped revocation", async () => {
-  const replacement = { keyId: "key:replacement", secret: "r".repeat(43) };
+  const replacement = { keyId: "key:replacement", secret: "r".repeat(43), expiresAt: "2027-01-01T00:00:00.000Z" };
   const f = harness({ issueApiKey: async () => replacement, revokeApiKey: async () => true });
   const issued = f.response();
   await f.route(f.request("/v1/tenants/tenant:owned/api-keys", {}), issued,
@@ -151,7 +151,7 @@ test("API-key issuance rejects caller-selected metadata and reports store failur
 });
 
 test("atomic API-key rotation is owner-authenticated and rejects caller-selected metadata", async () => {
-  const replacement = { keyId: "key:replacement", secret: "r".repeat(43) };
+  const replacement = { keyId: "key:replacement", secret: "r".repeat(43), expiresAt: "2027-01-01T00:00:00.000Z" };
   const f = harness({ rotateApiKey: async () => replacement });
   const rotated = f.response();
   await f.route(f.request("/v1/tenants/tenant:owned/api-keys/key:previous/rotate", {}), rotated,

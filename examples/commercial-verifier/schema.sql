@@ -182,8 +182,15 @@ CREATE TABLE IF NOT EXISTS public.besa_tenant_api_keys (
   created_by_issuer text NOT NULL,
   created_by_subject text NOT NULL,
   created_at timestamptz NOT NULL,
+  expires_at timestamptz NOT NULL,
   revoked_at timestamptz
 );
+
+ALTER TABLE public.besa_tenant_api_keys ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+UPDATE public.besa_tenant_api_keys
+SET expires_at = created_at + interval '90 days'
+WHERE expires_at IS NULL;
+ALTER TABLE public.besa_tenant_api_keys ALTER COLUMN expires_at SET NOT NULL;
 
 CREATE INDEX IF NOT EXISTS besa_tenant_api_keys_active_idx
   ON public.besa_tenant_api_keys (tenant_id, key_id)

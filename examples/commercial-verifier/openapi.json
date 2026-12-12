@@ -106,11 +106,11 @@
         "operationId": "issueTenantApiKey",
         "tags": ["Tenants"],
         "summary": "Issue a tenant API key",
-        "description": "The secret is returned once. Only its SHA-256 digest is persisted. For rotation, issue and verify a replacement before revoking the old key; both remain valid during this brief overlap. Creation and revocation are separate audited transactions.",
+        "description": "The secret is returned once. Only its SHA-256 digest and expiry are persisted. New keys expire after the server-configured BESA_API_KEY_TTL_SECONDS (default 90 days; maximum 365 days). Expiry is enforced using the PostgreSQL clock. For rotation, issue and verify a replacement before revoking the old key; both remain valid during this brief overlap.",
         "security": [{ "accountSession": [], "csrfToken": [] }],
         "parameters": [{ "$ref": "#/components/parameters/TenantId" }, { "$ref": "#/components/parameters/ExactOrigin" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "maxProperties": 0, "additionalProperties": false } } } },
-        "responses": { "201": { "description": "One-time API key secret and key identifier." }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
+        "responses": { "201": { "description": "One-time API key secret, key identifier, and ISO-8601 expiry." }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }
       }
     },
     "/v1/tenants/{tenantId}/api-keys/{keyId}": {
@@ -129,7 +129,7 @@
         "operationId": "rotateTenantApiKey",
         "tags": ["Tenants"],
         "summary": "Atomically rotate a tenant API key",
-        "description": "Revokes the active key and creates its replacement in one audited PostgreSQL transaction. The new secret is returned once and only its SHA-256 digest is persisted. A lost response may require the owner to issue another key.",
+        "description": "Revokes the active key and creates its replacement in one audited PostgreSQL transaction. The new key uses the configured TTL and is enforced against the PostgreSQL clock. Its secret is returned once and only its SHA-256 digest and expiry are persisted. A lost response may require the owner to issue another key.",
         "security": [{ "accountSession": [], "csrfToken": [] }],
         "parameters": [{ "$ref": "#/components/parameters/TenantId" }, { "name": "keyId", "in": "path", "required": true, "schema": { "type": "string" } }, { "$ref": "#/components/parameters/ExactOrigin" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "maxProperties": 0, "additionalProperties": false } } } },

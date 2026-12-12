@@ -165,7 +165,9 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
       if (!body || Object.keys(body).length) { send(res, 400, { reasonCode: "API_KEY_REQUEST_INVALID" }); return true; }
       try {
         const result = await control.issueApiKey(account, match[1]);
-        send(res, result ? 201 : 404, result ? { keyId: result.keyId, secret: result.secret } : { reasonCode: "TENANT_NOT_FOUND" });
+        send(res, result ? 201 : 404, result
+          ? { keyId: result.keyId, secret: result.secret, expiresAt: result.expiresAt }
+          : { reasonCode: "TENANT_NOT_FOUND" });
       } catch { send(res, 503, { reasonCode: "API_KEY_ISSUANCE_FAILED" }); }
       return true;
     }
@@ -185,7 +187,7 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
       try {
         const result = await control.rotateApiKey(account, match[1], match[2]);
         send(res, result ? 201 : 404, result
-          ? { keyId: result.keyId, secret: result.secret }
+          ? { keyId: result.keyId, secret: result.secret, expiresAt: result.expiresAt }
           : { reasonCode: "API_KEY_NOT_FOUND" });
       } catch { send(res, 503, { reasonCode: "API_KEY_ROTATION_FAILED" }); }
       return true;

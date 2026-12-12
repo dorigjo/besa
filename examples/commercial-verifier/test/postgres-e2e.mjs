@@ -51,6 +51,19 @@ try {
     created_at timestamptz NOT NULL,
     PRIMARY KEY (tenant_id, idempotency_key)
   )`);
+  await pool.query(`CREATE TABLE public.besa_tenant_api_keys (
+    key_id text PRIMARY KEY, tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id),
+    key_hash text NOT NULL UNIQUE, created_by_issuer text NOT NULL, created_by_subject text NOT NULL,
+    created_at timestamptz NOT NULL, revoked_at timestamptz
+  )`);
+  const legacyKeySecret = randomBytes(32).toString("base64url");
+  const legacyKeyCreatedAt = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000);
+  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit) VALUES ('tenant:legacy-key','active',10)");
+  await pool.query(`INSERT INTO public.besa_tenant_api_keys
+    (key_id,tenant_id,key_hash,created_by_issuer,created_by_subject,created_at)
+    VALUES ($1,$2,$3,$4,$5,$6::timestamptz)`,
+    ["key:legacy", "tenant:legacy-key", tenantApiKeyHash(legacyKeySecret),
+      "https://identity.example.test/", "legacy-owner", legacyKeyCreatedAt.toISOString()]);
   await pool.query(COMMERCIAL_SCHEMA_SQL);
   await pool.query("ALTER TABLE public.besa_tenant_control_audit DROP CONSTRAINT besa_tenant_control_audit_event_type_check");
   await pool.query(`ALTER TABLE public.besa_tenant_control_audit
@@ -68,6 +81,14 @@ try {
     "schema migration adds result caching to an existing usage table");
   assert.ok((await pool.query("SELECT 1 FROM pg_constraint WHERE conname='besa_verification_lease_check' AND conrelid='public.besa_verification_usage'::regclass")).rowCount === 1,
     "schema migration installs the lease consistency constraint on existing tables");
+  const apiKeyExpiryColumn = await pool.query(
+    "SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='besa_tenant_api_keys' AND column_name='expires_at'");
+  assert.equal(apiKeyExpiryColumn.rows[0]?.is_nullable, "NO",
+    "API keys must have a non-null expiration after both fresh install and migration");
+  const migratedKey = await pool.query("SELECT expires_at FROM public.besa_tenant_api_keys WHERE key_id='key:legacy'");
+  assert.equal(new Date(migratedKey.rows[0].expires_at).getTime(),
+    legacyKeyCreatedAt.getTime() + 90 * 24 * 60 * 60 * 1000,
+    "legacy keys receive a deterministic 90-day expiry from their recorded creation time");
   const at = new Date();
   const currentMonth = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1)).toISOString().slice(0, 10);
   const previousMonth = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
@@ -85,6 +106,8 @@ try {
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
     ["tenant:integration", previousMonth])).rows[0].count, 1, "schema migration backfills existing usage");
   const store = new PostgresCommercialStore(pool);
+  assert.equal(await store.tenantForApiKeyHash(tenantApiKeyHash(legacyKeySecret)), undefined,
+    "legacy API keys already beyond their migration expiry must not authenticate");
   const secondStore = new PostgresCommercialStore(pool);
   const checkoutExpiry = new Date(Date.now() + 22 * 60 * 60 * 1000);
   const checkoutClaims = await Promise.all(Array.from({ length: 12 }, (_, index) => {
@@ -488,6 +511,14 @@ try {
   assert.equal(await store.tenantForApiKeyHash(tenantApiKeyHash(rotationSourceSecret)), undefined,
     "successful rotation immediately revokes the replaced key");
   assert.equal((await store.tenantForApiKeyHash(tenantApiKeyHash(replacementSecret))).id, owned.id);
+  const expirySecret = randomBytes(32).toString("base64url");
+  const expiryKey = await store.createTenantApiKey({ tenantId: owned.id, ...account,
+    keyHash: tenantApiKeyHash(expirySecret), at, expiresAt: new Date(at.getTime() + 60_000).toISOString() });
+  assert.ok(expiryKey?.keyId);
+  assert.equal((await store.tenantForApiKeyHash(tenantApiKeyHash(expirySecret))).id, owned.id);
+  await pool.query("UPDATE public.besa_tenant_api_keys SET expires_at=clock_timestamp() WHERE key_id=$1", [expiryKey.keyId]);
+  assert.equal(await store.tenantForApiKeyHash(tenantApiKeyHash(expirySecret)), undefined,
+    "a key at the database-clock expiration boundary must no longer authenticate");
   const rotationAudit = (await pool.query(
     "SELECT event_type,object_id,details FROM public.besa_tenant_control_audit WHERE tenant_id=$1 AND event_type='api_key.rotated' ORDER BY occurred_at DESC LIMIT 1",
     [owned.id])).rows[0];

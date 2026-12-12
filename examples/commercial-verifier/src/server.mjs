@@ -73,7 +73,8 @@ async function resolveTenant(authorization) {
 }
 const oidcAuth = accountMode ? await createOidcAccountAuth({ ...oidc, store }) : undefined;
 const accountRoutes = accountMode ? createAccountRoutes({ oidc: oidcAuth,
-  control: createTenantControlPlane({ store }), store, publicOrigin: oidc.publicOrigin }) : undefined;
+  control: createTenantControlPlane({ store, apiKeyTtlSeconds: config.apiKeyTtlSeconds }),
+  store, publicOrigin: oidc.publicOrigin }) : undefined;
 const engine = createVerificationEngine({ tenants, usageStore: store, benchmarkMetrics,
   resolveTenant: accountMode ? resolveTenant : undefined,
   tenantRateLimiter: ({ tenantId }) => store.consumeTenantRequestLimit({ tenantId,
