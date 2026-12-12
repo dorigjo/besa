@@ -494,6 +494,24 @@ try {
   assert.equal(rotationAudit.object_id, replacement.keyId);
   assert.deepEqual(rotationAudit.details, { replacedKeyId: rotationSource.keyId });
 
+  const concurrentSourceSecret = randomBytes(32).toString("base64url");
+  const concurrentSource = await store.createTenantApiKey({ tenantId: owned.id, ...account,
+    keyHash: tenantApiKeyHash(concurrentSourceSecret), at });
+  const concurrentSecrets = [randomBytes(32).toString("base64url"), randomBytes(32).toString("base64url")];
+  const concurrentRotations = await Promise.all(concurrentSecrets.map((secret) => store.rotateTenantApiKey({
+    tenantId: owned.id, keyId: concurrentSource.keyId, ...account, keyHash: tenantApiKeyHash(secret), at,
+  })));
+  assert.equal(concurrentRotations.filter(Boolean).length, 1,
+    "concurrent rotations of one source key must create exactly one replacement");
+  assert.equal(await store.tenantForApiKeyHash(tenantApiKeyHash(concurrentSourceSecret)), undefined,
+    "the source key cannot remain active after a successful concurrent rotation");
+  assert.equal((await Promise.all(concurrentSecrets.map((secret) => store.tenantForApiKeyHash(tenantApiKeyHash(secret)))))
+    .filter(Boolean).length, 1, "exactly one concurrent replacement secret is active");
+  const concurrentAudit = await pool.query(
+    "SELECT count(*)::int AS count FROM public.besa_tenant_control_audit WHERE tenant_id=$1 AND event_type='api_key.rotated' AND details->>'replacedKeyId'=$2",
+    [owned.id, concurrentSource.keyId]);
+  assert.equal(concurrentAudit.rows[0].count, 1, "the source key has exactly one rotation audit event");
+
   const issuerKey = generateKeyPair();
   const issuerId = publicKeyId(issuerKey.publicKeyDer);
   const tenantControl = createTenantControlPlane({ store, clock: () => at });
