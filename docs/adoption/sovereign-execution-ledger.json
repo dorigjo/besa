@@ -214,10 +214,14 @@
     {
       "id": "operational-http-economics",
       "status": "IMPLEMENTED_PARTIAL",
-      "evidence": ["npm run benchmark", "scripts/commercial-economics.mjs"],
+      "evidence": [
+        "npm run benchmark; scripts/commercial-economics.mjs",
+        "HTTP/PostgreSQL benchmark on PR candidate c531cd188e0b7ce7b97d79abd5229ddce236b7b6: 56 full-profile trials, 5,600 measured requests, 1,120 warm-ups, zero errors",
+        "Pool-size comparison at 10 and 32 connections: 12 trials per setting; results in docs/COMMERCIAL_VERIFICATION.md"
+      ],
       "limitations": [
-        "Current benchmark measures local synchronous core operations only",
-        "No full HTTP/PostgreSQL hosted throughput or total cost of service measured"
+        "Measurements use one Windows host, loopback HTTP, synthetic evidence, and ephemeral local PostgreSQL; they are not production capacity or SLA evidence",
+        "No hosted cloud cost, managed database, TLS proxy, billing fee, monitoring, backup, abuse, or support cost measured"
       ]
     },
     {
