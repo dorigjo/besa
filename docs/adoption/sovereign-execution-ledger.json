@@ -17,12 +17,13 @@
         ".github/workflows/container-security-surveillance.yml",
         "scripts/test-container-surveillance.mjs",
         "PR #101 commit 5d4abd32e0f731786799b5afa932a6b0d229c415",
-        "PR #101 exact-head checks on 348fc84e3629837b6957baa19518a49e64f12883 passed, including CodeQL run 150415768964"
+        "PR #101 head 1bc2a823c088f43777b880714bec907b184dd3a4 includes the workflow; node scripts/test-container-surveillance.mjs passed on this head",
+        "PR #101 exact-head CI run 48914376960 and CodeQL run 48914377023 passed on 1bc2a823c088f43777b880714bec907b184dd3a4"
       ],
       "limitations": [
         "The daily/manual workflow is guarded to the default branch and becomes active only after PR #101 is merged; PR #101 remains Draft",
         "No scheduled default-branch scan has run for this candidate yet",
-        "GitHub Packages currently returns 404 for ghcr.io/dorigjo/besa, so there is no published container digest to scan; current-default-branch scanning remains independent"
+        "GitHub Packages currently returns Package not found for ghcr.io/dorigjo/besa, so there is no published container digest to scan; current-default-branch scanning remains independent"
       ]
     },
     {
@@ -103,6 +104,20 @@
         "OIDC account-management and proof-of-possession trust-enrollment path is merged, but no real provider has been configured",
         "OIDC identity proves control of an issuer/subject, not legal organization ownership; trust-key legitimacy still requires out-of-band verification",
         "Historical verification does not authorize current execution or consume replay state"
+      ]
+    },
+    {
+      "id": "official-schema-local-qualification",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "PR #101 head 1bc2a823c088f43777b880714bec907b184dd3a4: scripts/test-commercial-official-schemas.mjs passed 102/102 commercial verifier tests with 0 failed, 0 skipped; operator-provisioned ICS2 V2/V3, Slovak DAC7, UPU M33, German INSTAT/XML and ESMA AAR material passed pinned SHA-256 checks",
+        "The same strict gate ran EBA DORA RoI synthetic positive and unsupported-header negative cases using Arelle 2.48.1 and EBA taxonomy 4.0; both passed",
+        "Independent Python XSD verifier passed 10/10 tests with 0 skips against the same operator-provisioned schemas",
+        "npm test --prefix examples/commercial-verifier passed 101/102 with 1 DORA schema-dependent skip before provisioning; the strict run after provisioning passed all 102"
+      ],
+      "limitations": [
+        "Official schema validity is limited to the exact pinned local formats and test fixtures; it does not establish legal applicability, authority acceptance, production interoperability or external reproduction",
+        "EMIR Article 9 licensed XSD remains unavailable and fail-closed; DORA validation is the pinned EBA 4.0 technical profile only"
       ]
     },
     {
@@ -232,6 +247,7 @@
         "Current n8n lock audit reports 9 affected package entries (4 high, 5 moderate) across 6 unique GHSA advisories; GitHub Dependabot has two open moderate alerts GHSA-c859-jr93-m5j4 and GHSA-g3hv-75wg-m249 (#72 and #69)",
         "Locked paths: @n8n/eslint-plugin-community-nodes@1.6.1 -> @typescript-eslint/typescript-estree@8.70.0 -> minimatch@10.2.6; n8n-workflow@2.50.9 -> @n8n/expression-runtime@0.41.8 -> zod@3.25.76; css-select@6.0.0 -> css-what@7.0.0",
         "A trial override aligning the plugin's typescript-eslint packages to the existing 8.74.0 tree reduced npm audit from 9 entries to 6, but n8n's no-overrides lint rule rejected it; the experiment and lockfile changes were fully reverted",
+        "Registry recheck on 2026-12-12: latest @n8n/eslint-plugin-community-nodes remains 1.6.1 with the exact TypeScript-ESLint 8.70.0 pins; n8n-workflow 2.50.9 and 3.5.3 both resolve to expression-runtime versions pinning zod 3.25.76",
         "After clean npm ci on the original lock: lint had 0 errors and 7 warnings; test passed 33/33; pack:check passed"
       ],
       "affectedPackageEntries": 9,
