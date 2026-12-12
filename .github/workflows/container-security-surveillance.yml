@@ -50,7 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MANUAL_DIGEST: ${{ inputs.published_digest }}
-          # Set false only while no image is published; switch to true when GHCR publication begins.
+          # This records whether a missing package is expected; an available package is always scanned.
           PUBLISHED_CONTAINER_EXPECTED: ${{ vars.BESA_GHCR_CONTAINER_EXPECTED }}
         shell: bash
         run: |
@@ -68,12 +68,7 @@ jobs:
           fi
 
           case "$PUBLISHED_CONTAINER_EXPECTED" in
-            false)
-              echo 'available=false' >> "$GITHUB_OUTPUT"
-              echo 'The repository variable explicitly records that no GHCR container is currently expected.' >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-              ;;
-            true) ;;
+            false|true) ;;
             *)
               echo 'Set the repository Actions variable BESA_GHCR_CONTAINER_EXPECTED to true or false.' >&2
               exit 1
@@ -93,6 +88,11 @@ jobs:
               -o "$page_response" -w '%{http_code}' \
               "https://api.github.com/users/dorigjo/packages/container/besa/versions?per_page=100&page=${page}")
             if [[ "$status" == '404' && "$page" == '1' ]]; then
+              if [[ "$PUBLISHED_CONTAINER_EXPECTED" == 'false' ]]; then
+                echo 'available=false' >> "$GITHUB_OUTPUT"
+                echo 'GHCR currently has no visible package; the default-branch image will still be scanned.' >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
               echo 'GHCR package lookup returned 404 although a published container is expected; refusing to skip its scan.' >&2
               exit 1
             fi
