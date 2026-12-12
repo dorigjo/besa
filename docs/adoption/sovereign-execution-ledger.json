@@ -47,7 +47,7 @@
       "evidence": [
         "PR #101 commit 7ce01582ae2304c3e281f2e2969361fc45372e21; exact remote head verified on 2026-12-12",
         "src/regulatory-submission.ts runs receiver-pinned payload validation only after exact-action authorization, receiver policy, approval and replay checks, while still before the protected business handler",
-        "src/tests/pre-execution.test.ts proves an invalid authority never invokes the validator; validator rejection/unavailability never invokes the protected handler; failed validation consumes the one-time authorization; successful validation admits one handler call",
+        "src/tests/pre-execution.test.ts proves an invalid authority never invokes the validator; validator rejection/unavailability never invokes the protected handler; both action replay state and a trusted required-approval nonce are consumed before a rejected validation; successful validation admits one handler call",
         "Local npm test: 464 main tests and 12 supplementary tests passed; npm run conformance: 58 Node vectors and 23 independent Python regulatory tests passed (one optional ESMA AAR skip)",
         "Local commercial verifier: 101 passed, 0 failed, 13 skipped because operator-provisioned schemas were absent; these skips are not official-schema qualification",
         "Local PostgreSQL replay E2E and commercial PostgreSQL E2E passed; Agentgateway 1.7.0 E2E passed with direct-backend bypass, missing admission, mutation, replay and offline evidence checks",

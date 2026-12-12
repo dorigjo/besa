@@ -2458,8 +2458,13 @@ test("FDA prior-notice timing is rechecked at the protected handler after admiss
 });
 
 test("receiver-pinned official payload validation runs after admission and before protected execution", async () => {
-  const build = () => {
+  const build = (requireApproval = false) => {
     const a = fixture();
+    const approverKey = requireApproval ? generateKeyPair() : undefined;
+    const approvalStore = requireApproval ? new InMemoryReplayStore() : undefined;
+    const trustStore = approverKey
+      ? addTrustAnchor(a.admissionConfig.trustStore, approverKey.publicKeyDer, BEFORE)
+      : a.admissionConfig.trustStore;
     const payload = { synthetic: true, report: "schema-bound-fixture" };
     const actionType = "carf.report.submit";
     const policy = { version: 2 as const, policyId: "carf-schema-admission", effectiveFrom: BEFORE,
@@ -2467,12 +2472,16 @@ test("receiver-pinned official payload validation runs after admission and befor
       framework: "CARF_DAC8" as const, jurisdiction: "EU", entityCategory: "reporting-entity",
       controlIds: ["CARF-DAC8-2023-2226-ART8AD"] }], rules: [{ ruleId: "carf-report-submit",
         controlId: "CARF-DAC8-2023-2226-ART8AD", tools: ["carf.report"], operations: ["submit"],
-        resources: ["report:2026"], outcome: "ALLOW" as const, required: true,
-        approvalRoles: [], minApprovers: 0, separationFromAgent: false }] };
+        resources: ["report:2026"], outcome: (requireApproval ? "REQUIRE_APPROVAL" : "ALLOW") as "ALLOW" | "REQUIRE_APPROVAL",
+        required: true, approvalRoles: requireApproval ? ["report-approver"] : [],
+        minApprovers: requireApproval ? 1 : 0, separationFromAgent: requireApproval }] };
     const baseConfig = { ...a.runtime, regulatoryPolicy: policy,
-      regulatoryTrustStore: a.admissionConfig.trustStore, regulatoryTenantId: "tenant:reporter",
+      regulatoryTrustStore: trustStore, regulatoryTenantId: "tenant:reporter",
       regulatoryIssuerId: "regulatory:receiver", regulatoryIssuerPublicKeyId: publicKeyId(a.issuer.publicKeyDer),
-      trustedApprovers: [] };
+      trustedApprovers: approverKey ? [{ publicKeyId: publicKeyId(approverKey.publicKeyDer),
+        approverId: "person:report-approver", authorityReference: "org:reporting-control",
+        roles: ["report-approver"] }] : [],
+      ...(approvalStore ? { approvalNonceStore: approvalStore } : {}) };
     const receiverProfiles = { CARF_DAC8: { entityReference: "entity:reporter", destination: a.input.request.audience,
       jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"],
       actionTypes: [actionType],
@@ -2496,16 +2505,21 @@ test("receiver-pinned official payload validation runs after admission and befor
       hash: hashActionPolicy(a.policy) } };
     const bound = bindRegulatoryPolicyToRequest(a.input, baseConfig);
     const evaluation = evaluateRegulatoryPolicyV2(bound.request.action, policy, NOW);
+    const approvals = approverKey ? [createHumanApprovalV2({ actionDigest: evaluation.actionDigest,
+      decision: "APPROVE", approverId: "person:report-approver", authorityReference: "org:reporting-control",
+      role: "report-approver", tenantId: baseConfig.regulatoryTenantId, audience: a.claims.audience,
+      policyDigest: evaluation.policyDigest, approvedAt: NOW.toISOString(), expiresAt: EXPIRY,
+      nonce: "approval_nonce_schema_0123456789" }, approverKey)] : [];
     const evidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request), evaluation,
-      approvalDigests: [], tenantId: baseConfig.regulatoryTenantId, audience: a.claims.audience,
+      approvalDigests: approvals.map(hashHumanApprovalV2), tenantId: baseConfig.regulatoryTenantId, audience: a.claims.audience,
       issuedAt: NOW.toISOString(), executorId: a.runtime.executorId, validUntil: a.expiresAt,
       issuerId: baseConfig.regulatoryIssuerId }, a.issuer);
-    const input = { ...bound, request: { ...bound.request, parameters }, regulatoryEvidence: evidence, approvals: [] };
+    const input = { ...bound, request: { ...bound.request, parameters }, regulatoryEvidence: evidence, approvals };
     let protectedCalls = 0;
     const run = (validatePayload?: NonNullable<Parameters<typeof withRegulatorySubmissionAdmission>[3]>["validatePayload"]) =>
       withRegulatorySubmissionAdmission(baseConfig, receiverProfiles,
         () => { protectedCalls++; return "executed"; }, validatePayload ? { validatePayload } : undefined);
-    return { a, payload, actionType, input, run, protectedCalls: () => protectedCalls };
+    return { a, payload, actionType, input, approvals, approvalStore, run, protectedCalls: () => protectedCalls };
   };
 
   const unauthorized = build();
@@ -2531,6 +2545,16 @@ test("receiver-pinned official payload validation runs after admission and befor
   assert.equal(rejected.protectedCalls(), 0, "schema rejection must remain before the protected side effect");
   await assert.rejects(rejected.run(async () => ({ valid: true }))(rejected.input as never), /replay key has already been consumed/);
   assert.equal(rejected.protectedCalls(), 0, "a failed schema gate cannot make the authorization reusable");
+
+  const rejectedApproval = build(true);
+  await assert.rejects(rejectedApproval.run(async () => ({ valid: false }))(rejectedApproval.input as never),
+    /REGULATORY_OFFICIAL_PAYLOAD_INVALID/);
+  assert.ok(rejectedApproval.approvalStore);
+  assert.equal((await rejectedApproval.approvalStore.consume(
+    approvalNonceKeyV2(rejectedApproval.approvals[0]!.approvalId, rejectedApproval.approvals[0]!.nonce),
+    rejectedApproval.approvals[0]!.expiresAt, NOW)).status, "replay",
+  "required approval nonce must already be consumed when official schema validation rejects");
+  assert.equal(rejectedApproval.protectedCalls(), 0);
 
   const allowed = build();
   await allowed.run(async () => ({ valid: true }))(allowed.input as never);
