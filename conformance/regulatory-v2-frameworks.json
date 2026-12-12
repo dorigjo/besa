@@ -633,6 +633,26 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
+          "controlId": "ICS2-MARITIME-UCC-952-2013-ART127",
+          "framework": "ICS2_MARITIME",
+          "regulationId": "EU 952/2013",
+          "article": "127-132",
+          "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+          "sourceVersion": "ICS2 Release 3 public technical materials; national filing arrangements must be confirmed",
+          "appliesFrom": "operator and filing-model dependent",
+          "entityCategories": [
+            "economic-operator-with-maritime-ENS-duty-or-authority"
+          ],
+          "technicalMapping": "Bind the exact maritime ENS payload, filing party, authenticated technical sender, receiving audience and submission action before the customer-controlled sender transmits it.",
+          "externalEvidence": [
+            "EORI and sender registration, filing responsibility, vessel/consignment references, customs response and any risk-mitigation referral"
+          ],
+          "limitations": [
+            "BESA does not perform customs risk analysis, establish ENS completeness, authenticate Commission responses, provide STI/UUM&DS connectivity, pass mandatory self-conformance, or establish clearance; a do-not-load/referral must not be overridden."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
@@ -949,7 +969,7 @@
           "version": 2,
           "policyId": "regulatory-dora-fixture-v1",
           "policyDigest": "83261486f399bd12fd25f55a632392159ae118fa43ddf531814b34a251bfcbe4",
-          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
           "actionDigest": "bb19c1e6bcd05c039b3f903d6bda0fdb4555b1b3b22cb4e144c884b7db089312",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -986,7 +1006,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "G6vNeg7hf1zzN7tQv2OSWpLdwEWXbx0Tc0aQX9NUCmt/YgYRhpUswmR5jz8yaV8ZF60Cfdzf7WCqBuzIy581BQ=="
+        "signature": "OsKYSq+WFHVLUWryLV7oD4ocqIRaIKCbf51BrugGJa8G7gMkeDx2rlqymTBNIZY+RNWNNDFTN8EJ3pRHkoOmCA=="
       },
       "trustStore": {
         "version": 1,
@@ -1700,6 +1720,26 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
+          "controlId": "ICS2-MARITIME-UCC-952-2013-ART127",
+          "framework": "ICS2_MARITIME",
+          "regulationId": "EU 952/2013",
+          "article": "127-132",
+          "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+          "sourceVersion": "ICS2 Release 3 public technical materials; national filing arrangements must be confirmed",
+          "appliesFrom": "operator and filing-model dependent",
+          "entityCategories": [
+            "economic-operator-with-maritime-ENS-duty-or-authority"
+          ],
+          "technicalMapping": "Bind the exact maritime ENS payload, filing party, authenticated technical sender, receiving audience and submission action before the customer-controlled sender transmits it.",
+          "externalEvidence": [
+            "EORI and sender registration, filing responsibility, vessel/consignment references, customs response and any risk-mitigation referral"
+          ],
+          "limitations": [
+            "BESA does not perform customs risk analysis, establish ENS completeness, authenticate Commission responses, provide STI/UUM&DS connectivity, pass mandatory self-conformance, or establish clearance; a do-not-load/referral must not be overridden."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
@@ -2016,7 +2056,7 @@
           "version": 2,
           "policyId": "regulatory-psd2-fixture-v1",
           "policyDigest": "07f9b97e4ef45a5a9eea3749c673497b014925afba4e749124dc52a3a8d2cff7",
-          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
           "actionDigest": "0cf5b70c585827e3367f0d3eb853f42d55c1399fb314d3792016796c7b2f0d4f",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -2065,7 +2105,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "vB6citmE8ptj6oWERNnS+UV9L9Jq9owKAXhY1FUznEd52iTeVgjVtN027OrlbC/9ZYnbsY2xjozFrkVwZTaoBQ=="
+        "signature": "k24jjuM+y40tXdt7K3mPnhhN2d1VtBarEZR+1m/mWmsrm9bGAqjS23ZZtR6nAiAH8gZOWkvIx+NCK1pD2PFdDg=="
       },
       "trustStore": {
         "version": 1,
@@ -2773,6 +2813,26 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
+          "controlId": "ICS2-MARITIME-UCC-952-2013-ART127",
+          "framework": "ICS2_MARITIME",
+          "regulationId": "EU 952/2013",
+          "article": "127-132",
+          "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+          "sourceVersion": "ICS2 Release 3 public technical materials; national filing arrangements must be confirmed",
+          "appliesFrom": "operator and filing-model dependent",
+          "entityCategories": [
+            "economic-operator-with-maritime-ENS-duty-or-authority"
+          ],
+          "technicalMapping": "Bind the exact maritime ENS payload, filing party, authenticated technical sender, receiving audience and submission action before the customer-controlled sender transmits it.",
+          "externalEvidence": [
+            "EORI and sender registration, filing responsibility, vessel/consignment references, customs response and any risk-mitigation referral"
+          ],
+          "limitations": [
+            "BESA does not perform customs risk analysis, establish ENS completeness, authenticate Commission responses, provide STI/UUM&DS connectivity, pass mandatory self-conformance, or establish clearance; a do-not-load/referral must not be overridden."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
@@ -3089,7 +3149,7 @@
           "version": 2,
           "policyId": "regulatory-eu_ai_act-fixture-v1",
           "policyDigest": "4f1f35f19ce40c7675376312fe9b1fc625d36862e978e91f6c93faa0253956e9",
-          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
           "actionDigest": "af36f9ed052eac68357128e62ca99fc49915318e1ad3ea36b977a0ade30bf75b",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -3138,7 +3198,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "9WOuR1wLk7+x9M6LE2IJa0dcx3KQYpHtV2Iwsy67YYeez+ek60xXMCO2TjQwzGIL26I6oYj1M0vNnHKFA8feDg=="
+        "signature": "koEXvLUN1hRTbktLQzVCkdAtfNNtqnkXJarT5/yeqkaB+W8CKpBkJzW0QAvUphlaghc9snXPEB9dh9ms86VsCA=="
       },
       "trustStore": {
         "version": 1,
@@ -3875,6 +3935,26 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
+          "controlId": "ICS2-MARITIME-UCC-952-2013-ART127",
+          "framework": "ICS2_MARITIME",
+          "regulationId": "EU 952/2013",
+          "article": "127-132",
+          "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+          "sourceVersion": "ICS2 Release 3 public technical materials; national filing arrangements must be confirmed",
+          "appliesFrom": "operator and filing-model dependent",
+          "entityCategories": [
+            "economic-operator-with-maritime-ENS-duty-or-authority"
+          ],
+          "technicalMapping": "Bind the exact maritime ENS payload, filing party, authenticated technical sender, receiving audience and submission action before the customer-controlled sender transmits it.",
+          "externalEvidence": [
+            "EORI and sender registration, filing responsibility, vessel/consignment references, customs response and any risk-mitigation referral"
+          ],
+          "limitations": [
+            "BESA does not perform customs risk analysis, establish ENS completeness, authenticate Commission responses, provide STI/UUM&DS connectivity, pass mandatory self-conformance, or establish clearance; a do-not-load/referral must not be overridden."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
@@ -4191,7 +4271,7 @@
           "version": 2,
           "policyId": "regulatory-nis2_bsig-fixture-v1",
           "policyDigest": "a3ae4bdc44ac68a9b87ef5c23c285125ed9d85a02f81140bf9a11a84e976875b",
-          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
           "actionDigest": "d5f26f5fc0491edd271b85ae7cacdd6e06a810b9cd0f6a9cb87e92a5573388ae",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -4253,7 +4333,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "Uvj1VrSLwaWm40X8GgXmjx7llQhlRcLBHn7SreHX6+PiuB9O0H4CRJN3KmjNATkD+bJBw3oDVHGOA423MM+TBQ=="
+        "signature": "z/dYudMiecnAhC202K8EaVGoidoEOzGIlExwcoKEeDMVCbbMsVYGegFJL3nIrEaWOJzDj0F8ZKw4iXOd+SorCw=="
       },
       "trustStore": {
         "version": 1,
@@ -4943,6 +5023,26 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
+          "controlId": "ICS2-MARITIME-UCC-952-2013-ART127",
+          "framework": "ICS2_MARITIME",
+          "regulationId": "EU 952/2013",
+          "article": "127-132",
+          "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+          "sourceVersion": "ICS2 Release 3 public technical materials; national filing arrangements must be confirmed",
+          "appliesFrom": "operator and filing-model dependent",
+          "entityCategories": [
+            "economic-operator-with-maritime-ENS-duty-or-authority"
+          ],
+          "technicalMapping": "Bind the exact maritime ENS payload, filing party, authenticated technical sender, receiving audience and submission action before the customer-controlled sender transmits it.",
+          "externalEvidence": [
+            "EORI and sender registration, filing responsibility, vessel/consignment references, customs response and any risk-mitigation referral"
+          ],
+          "limitations": [
+            "BESA does not perform customs risk analysis, establish ENS completeness, authenticate Commission responses, provide STI/UUM&DS connectivity, pass mandatory self-conformance, or establish clearance; a do-not-load/referral must not be overridden."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
@@ -5259,7 +5359,7 @@
           "version": 2,
           "policyId": "regulatory-gdpr-fixture-v1",
           "policyDigest": "6b901b46499e8aa8cfc8c087584e66df8ca0d08d11edbc93c3edf4b83739cfa5",
-          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
           "actionDigest": "3341b2809ec1b0af49d6773e05cdf4ed998be0e95833e4c2571a7ddba8c8ba7b",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -5296,7 +5396,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "JTHDaF4ZAeeHtw91s/jp2PXyUkFA6CUryxeTiDFT48BUYXDRZHqk55OShv2uWK1H8ck3zRlQmLCJ2MjLD+ccAQ=="
+        "signature": "XltiX5EIQw2pbCncfyJwbqVnwZs2n5ZhrN5jGKWeUDFRekAteUHGErYyJYcJnImO7FlTp0p4fJLar76je5RkCQ=="
       },
       "trustStore": {
         "version": 1,
@@ -6058,6 +6158,26 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
+          "controlId": "ICS2-MARITIME-UCC-952-2013-ART127",
+          "framework": "ICS2_MARITIME",
+          "regulationId": "EU 952/2013",
+          "article": "127-132",
+          "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+          "sourceVersion": "ICS2 Release 3 public technical materials; national filing arrangements must be confirmed",
+          "appliesFrom": "operator and filing-model dependent",
+          "entityCategories": [
+            "economic-operator-with-maritime-ENS-duty-or-authority"
+          ],
+          "technicalMapping": "Bind the exact maritime ENS payload, filing party, authenticated technical sender, receiving audience and submission action before the customer-controlled sender transmits it.",
+          "externalEvidence": [
+            "EORI and sender registration, filing responsibility, vessel/consignment references, customs response and any risk-mitigation referral"
+          ],
+          "limitations": [
+            "BESA does not perform customs risk analysis, establish ENS completeness, authenticate Commission responses, provide STI/UUM&DS connectivity, pass mandatory self-conformance, or establish clearance; a do-not-load/referral must not be overridden."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
@@ -6374,7 +6494,7 @@
           "version": 2,
           "policyId": "regulatory-cra-fixture-v1",
           "policyDigest": "45e523e102579f3cfce66f534e105c00de5d3a7de92e2817a8b51c9c4e5c1e10",
-          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
           "actionDigest": "0bb0702aa82ccd400dce5723b3264076a5fed7447bb0c08756eeb3d33c751860",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -6411,7 +6531,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "A6sJtI+EawuMknRG8AclblDzBYDauGMmQtOWw42QGxbqez/s7R1OTEfDAUF61rZNzlMSH3+wg2cYCsjx5JBTBw=="
+        "signature": "v/Aee9Wd1msGpBGoDX8ep31IrJf1R/EqpyRYrNbQXoIenr3U/HbntcidrMe7KkVxvukH1SAX7VTzjeE7I/HLCQ=="
       },
       "trustStore": {
         "version": 1,
@@ -7189,6 +7309,26 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
+          "controlId": "ICS2-MARITIME-UCC-952-2013-ART127",
+          "framework": "ICS2_MARITIME",
+          "regulationId": "EU 952/2013",
+          "article": "127-132",
+          "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+          "sourceVersion": "ICS2 Release 3 public technical materials; national filing arrangements must be confirmed",
+          "appliesFrom": "operator and filing-model dependent",
+          "entityCategories": [
+            "economic-operator-with-maritime-ENS-duty-or-authority"
+          ],
+          "technicalMapping": "Bind the exact maritime ENS payload, filing party, authenticated technical sender, receiving audience and submission action before the customer-controlled sender transmits it.",
+          "externalEvidence": [
+            "EORI and sender registration, filing responsibility, vessel/consignment references, customs response and any risk-mitigation referral"
+          ],
+          "limitations": [
+            "BESA does not perform customs risk analysis, establish ENS completeness, authenticate Commission responses, provide STI/UUM&DS connectivity, pass mandatory self-conformance, or establish clearance; a do-not-load/referral must not be overridden."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
@@ -7505,7 +7645,7 @@
           "version": 2,
           "policyId": "regulatory-carf_dac8-fixture-v1",
           "policyDigest": "e314d1b78906bc6145190c7d8dc16cd83580cea15b77d2edc9459db516004e25",
-          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
           "actionDigest": "8d0bc9391e8f6bb2639da545539ae25340226fb7a7f7c53cbdc09f2be95a3463",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -7542,7 +7682,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "+0Vq356lgUzr/AP0QFwKxEa/5EmvZGnnAq7VehlG41616Tly0AxkFKAd1OZ4piE8Y0LRdqfys82WdSph/+w9Cg=="
+        "signature": "8ylCXQEAHbi8yVidaAAmR/g/RqDbUVUgAn4eUTlHBqtF//3FDZkJR7YmVyEXzo9NWa8YL5JpqNDkgzMkSSIbAQ=="
       },
       "trustStore": {
         "version": 1,
@@ -8313,6 +8453,26 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
+          "controlId": "ICS2-MARITIME-UCC-952-2013-ART127",
+          "framework": "ICS2_MARITIME",
+          "regulationId": "EU 952/2013",
+          "article": "127-132",
+          "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+          "sourceVersion": "ICS2 Release 3 public technical materials; national filing arrangements must be confirmed",
+          "appliesFrom": "operator and filing-model dependent",
+          "entityCategories": [
+            "economic-operator-with-maritime-ENS-duty-or-authority"
+          ],
+          "technicalMapping": "Bind the exact maritime ENS payload, filing party, authenticated technical sender, receiving audience and submission action before the customer-controlled sender transmits it.",
+          "externalEvidence": [
+            "EORI and sender registration, filing responsibility, vessel/consignment references, customs response and any risk-mitigation referral"
+          ],
+          "limitations": [
+            "BESA does not perform customs risk analysis, establish ENS completeness, authenticate Commission responses, provide STI/UUM&DS connectivity, pass mandatory self-conformance, or establish clearance; a do-not-load/referral must not be overridden."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
@@ -8629,7 +8789,7 @@
           "version": 2,
           "policyId": "regulatory-eu_emir-fixture-v1",
           "policyDigest": "0426e7e5fca124c04f914f495746c178061a86a463d9049c62b823a08a57846a",
-          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
           "actionDigest": "4e6eddce4e6859cc77dce68bf8ce4384820f90328f3a54484c39451e17e9e291",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -8666,7 +8826,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "a1h2YB8T4IG4Ua5P3nNfZXXxc5YbkOihyR/W8IQ5FGXpD6ZxAfK6SSU6VEpk7rdi0DfkmJnSJWVdaaSmj5SWBw=="
+        "signature": "IoRcpjHrdk2sDqvqqn/4arfXhc/9z5X8ioenA/GwS7WPSqYEgYERrHSrqW+/cNCiz6rhslukGHYNZNuEva+eCw=="
       },
       "trustStore": {
         "version": 1,
@@ -9432,6 +9592,26 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
+          "controlId": "ICS2-MARITIME-UCC-952-2013-ART127",
+          "framework": "ICS2_MARITIME",
+          "regulationId": "EU 952/2013",
+          "article": "127-132",
+          "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+          "sourceVersion": "ICS2 Release 3 public technical materials; national filing arrangements must be confirmed",
+          "appliesFrom": "operator and filing-model dependent",
+          "entityCategories": [
+            "economic-operator-with-maritime-ENS-duty-or-authority"
+          ],
+          "technicalMapping": "Bind the exact maritime ENS payload, filing party, authenticated technical sender, receiving audience and submission action before the customer-controlled sender transmits it.",
+          "externalEvidence": [
+            "EORI and sender registration, filing responsibility, vessel/consignment references, customs response and any risk-mitigation referral"
+          ],
+          "limitations": [
+            "BESA does not perform customs risk analysis, establish ENS completeness, authenticate Commission responses, provide STI/UUM&DS connectivity, pass mandatory self-conformance, or establish clearance; a do-not-load/referral must not be overridden."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
@@ -9748,7 +9928,7 @@
           "version": 2,
           "policyId": "regulatory-ics2_air-fixture-v1",
           "policyDigest": "c5109cd2c3be8f1ff2dbac475c9f2134bee65a3d51b1d54cbea4eb69f22329f7",
-          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
           "actionDigest": "97156422006588a6ae8c703387d38d2e931e34e8a7923b1985ced602beeed52d",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -9785,7 +9965,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "g5dLKM+RTQLy8MTnJYubhJD9VakIBRvHn+4JPnLMgovv4a9d1DeeTZxjKdIKORFx79ClzfPv55FcFAL4J53lAg=="
+        "signature": "TYnf0YmT9PGtThwDwUyJQcnK3Llo/wO3vbi3kiVoRsyxKoWu7zrLa0nFEeN/MhzQ9bhNk/UGtIgqEu/G+tZsCw=="
       },
       "trustStore": {
         "version": 1,
@@ -10551,6 +10731,26 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
+          "controlId": "ICS2-MARITIME-UCC-952-2013-ART127",
+          "framework": "ICS2_MARITIME",
+          "regulationId": "EU 952/2013",
+          "article": "127-132",
+          "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+          "sourceVersion": "ICS2 Release 3 public technical materials; national filing arrangements must be confirmed",
+          "appliesFrom": "operator and filing-model dependent",
+          "entityCategories": [
+            "economic-operator-with-maritime-ENS-duty-or-authority"
+          ],
+          "technicalMapping": "Bind the exact maritime ENS payload, filing party, authenticated technical sender, receiving audience and submission action before the customer-controlled sender transmits it.",
+          "externalEvidence": [
+            "EORI and sender registration, filing responsibility, vessel/consignment references, customs response and any risk-mitigation referral"
+          ],
+          "limitations": [
+            "BESA does not perform customs risk analysis, establish ENS completeness, authenticate Commission responses, provide STI/UUM&DS connectivity, pass mandatory self-conformance, or establish clearance; a do-not-load/referral must not be overridden."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
@@ -10867,7 +11067,7 @@
           "version": 2,
           "policyId": "regulatory-eudr-fixture-v1",
           "policyDigest": "e86ce1a7a2866d45f181f0862fa46d6152cc1e32936e426deed5829bfa1fd492",
-          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
           "actionDigest": "398cf09d9094eff9abd5af6a89f51cef14b1eef6ee1f5953f82ab85f7fbaeb6b",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -10904,7 +11104,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "nVZ21rpG9Z58HnRjsrWov9al9Or0wkuPS9CQU/HH/xGXyoq+TGEA5Y0UzxTDIMD+xsJTB2cpD1CDJEA/XfzbBA=="
+        "signature": "SGbd1Jx7gnd4jrF2IVaoE6unObla5ZRsQscVs17oG/IyKq+aPgqaTaZ3ichRH6przwFKJrFMZlak8QX+CbxRAg=="
       },
       "trustStore": {
         "version": 1,
@@ -11667,6 +11867,26 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
+          "controlId": "ICS2-MARITIME-UCC-952-2013-ART127",
+          "framework": "ICS2_MARITIME",
+          "regulationId": "EU 952/2013",
+          "article": "127-132",
+          "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+          "sourceVersion": "ICS2 Release 3 public technical materials; national filing arrangements must be confirmed",
+          "appliesFrom": "operator and filing-model dependent",
+          "entityCategories": [
+            "economic-operator-with-maritime-ENS-duty-or-authority"
+          ],
+          "technicalMapping": "Bind the exact maritime ENS payload, filing party, authenticated technical sender, receiving audience and submission action before the customer-controlled sender transmits it.",
+          "externalEvidence": [
+            "EORI and sender registration, filing responsibility, vessel/consignment references, customs response and any risk-mitigation referral"
+          ],
+          "limitations": [
+            "BESA does not perform customs risk analysis, establish ENS completeness, authenticate Commission responses, provide STI/UUM&DS connectivity, pass mandatory self-conformance, or establish clearance; a do-not-load/referral must not be overridden."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
@@ -11983,7 +12203,7 @@
           "version": 2,
           "policyId": "regulatory-cpsc-fixture-v1",
           "policyDigest": "26028224ee94a2bbf3b6cc9f77dc76eb2d6c2288afe2ece5d03007965700dd7c",
-          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
           "actionDigest": "aa7a041c193ba9b067a148705e726e60713b7f7021f1fbdd856e436917ea6223",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -12020,7 +12240,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "JCbzVQ6Ky5IGscNJRIy/+RwZ+qOfrkTdM3byDyczETUZ6DRvCPLNM9nje9EXoK0mWvjUQW5GK4MtDBxuAiGVCA=="
+        "signature": "1OV3KEQEa9G+uzQUdFkj6culgmc6brz61Gr6TeP+fAmrnWa9s/Pxob2tOaXtDGKo26GVnpcbAmH4XFJuMapmDA=="
       },
       "trustStore": {
         "version": 1,
@@ -12783,6 +13003,26 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
+          "controlId": "ICS2-MARITIME-UCC-952-2013-ART127",
+          "framework": "ICS2_MARITIME",
+          "regulationId": "EU 952/2013",
+          "article": "127-132",
+          "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+          "sourceVersion": "ICS2 Release 3 public technical materials; national filing arrangements must be confirmed",
+          "appliesFrom": "operator and filing-model dependent",
+          "entityCategories": [
+            "economic-operator-with-maritime-ENS-duty-or-authority"
+          ],
+          "technicalMapping": "Bind the exact maritime ENS payload, filing party, authenticated technical sender, receiving audience and submission action before the customer-controlled sender transmits it.",
+          "externalEvidence": [
+            "EORI and sender registration, filing responsibility, vessel/consignment references, customs response and any risk-mitigation referral"
+          ],
+          "limitations": [
+            "BESA does not perform customs risk analysis, establish ENS completeness, authenticate Commission responses, provide STI/UUM&DS connectivity, pass mandatory self-conformance, or establish clearance; a do-not-load/referral must not be overridden."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
@@ -13099,7 +13339,7 @@
           "version": 2,
           "policyId": "regulatory-dac7-fixture-v1",
           "policyDigest": "1e2cec40960c822e2cdf6873c3c41d4d655c4c0c200c7abf7bd8eabc11507b43",
-          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
           "actionDigest": "4cfbfa2367bc264e3dc0a51ca0bfa2767a4a64af870ee5d1bb37b24190f8778d",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -13136,7 +13376,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "PU/9/M/MxHNzY0UiQB4UbSalwk5qKV9HZtpd3LkSzzlu7W3vDD0H/OaH9jN/SFqVBEqtZ1fxOEokDCoj0HThDA=="
+        "signature": "OpF8f+ZqCeU5Vd1Zqzf6Fs82axs8Asaa4zLseEhHvutcTRiWGebCRZB4Z+wzBVq0K6fSt3rJ2YfDO6wjNe/uDA=="
       },
       "trustStore": {
         "version": 1,
@@ -13902,6 +14142,26 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
+          "controlId": "ICS2-MARITIME-UCC-952-2013-ART127",
+          "framework": "ICS2_MARITIME",
+          "regulationId": "EU 952/2013",
+          "article": "127-132",
+          "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+          "sourceVersion": "ICS2 Release 3 public technical materials; national filing arrangements must be confirmed",
+          "appliesFrom": "operator and filing-model dependent",
+          "entityCategories": [
+            "economic-operator-with-maritime-ENS-duty-or-authority"
+          ],
+          "technicalMapping": "Bind the exact maritime ENS payload, filing party, authenticated technical sender, receiving audience and submission action before the customer-controlled sender transmits it.",
+          "externalEvidence": [
+            "EORI and sender registration, filing responsibility, vessel/consignment references, customs response and any risk-mitigation referral"
+          ],
+          "limitations": [
+            "BESA does not perform customs risk analysis, establish ENS completeness, authenticate Commission responses, provide STI/UUM&DS connectivity, pass mandatory self-conformance, or establish clearance; a do-not-load/referral must not be overridden."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
@@ -14218,7 +14478,7 @@
           "version": 2,
           "policyId": "regulatory-intrastat_de-fixture-v1",
           "policyDigest": "fff86372d30ec7ee9c4d5e4a7495511c3645a3bcb829af59bbb16597564287d3",
-          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
           "actionDigest": "98c0139f2736c978687afa09b458b7fb77e28319aac4c3af983a7d1f2cccab12",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -14255,7 +14515,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "G1VfaCdxzZRY5FugfKVkOOJ/KulLBNeRHlse32JZ+C4g9AXUnmugn1RJYC2scC/AS/JX0au0iu0CKsVNQQr0AA=="
+        "signature": "pukZr6aWDpc+0PgE9Z9jBiS27mEWQYTj7VBA7dvy3NerrFAbcv49dwBqLGMOjvHzBtOHBD9JGZ4nDMW1rdzMCA=="
       },
       "trustStore": {
         "version": 1,
@@ -15021,6 +15281,26 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
+          "controlId": "ICS2-MARITIME-UCC-952-2013-ART127",
+          "framework": "ICS2_MARITIME",
+          "regulationId": "EU 952/2013",
+          "article": "127-132",
+          "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+          "sourceVersion": "ICS2 Release 3 public technical materials; national filing arrangements must be confirmed",
+          "appliesFrom": "operator and filing-model dependent",
+          "entityCategories": [
+            "economic-operator-with-maritime-ENS-duty-or-authority"
+          ],
+          "technicalMapping": "Bind the exact maritime ENS payload, filing party, authenticated technical sender, receiving audience and submission action before the customer-controlled sender transmits it.",
+          "externalEvidence": [
+            "EORI and sender registration, filing responsibility, vessel/consignment references, customs response and any risk-mitigation referral"
+          ],
+          "limitations": [
+            "BESA does not perform customs risk analysis, establish ENS completeness, authenticate Commission responses, provide STI/UUM&DS connectivity, pass mandatory self-conformance, or establish clearance; a do-not-load/referral must not be overridden."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
@@ -15337,7 +15617,7 @@
           "version": 2,
           "policyId": "regulatory-fda_prior_notice-fixture-v1",
           "policyDigest": "de9c699e582b0cbf5640d1313f8461965b20290c3cf357d0d4d5eb946821a35f",
-          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
           "actionDigest": "0ea80546681347297035d75b2647715a99d3835e7f7c49cee394c976d7bbfaea",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -15374,7 +15654,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "ccLIcSAE/DmxwAvU03rvdM5Q4QIHxQEF+Uwrrx5IeuEkHt71q3r3qLZNzZ0s1CzXCnChoReCHF/GPqkz3xqBBg=="
+        "signature": "0sBijJhmvjlKpd3z+/rNU7faB9udblhB1d0rlKPSOycncck+TuICjq2kxi37ACocfH7g1WeJYAGDvk8JQNOkAQ=="
       },
       "trustStore": {
         "version": 1,
@@ -16140,6 +16420,26 @@
           "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
         },
         {
+          "controlId": "ICS2-MARITIME-UCC-952-2013-ART127",
+          "framework": "ICS2_MARITIME",
+          "regulationId": "EU 952/2013",
+          "article": "127-132",
+          "officialSource": "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+          "sourceVersion": "ICS2 Release 3 public technical materials; national filing arrangements must be confirmed",
+          "appliesFrom": "operator and filing-model dependent",
+          "entityCategories": [
+            "economic-operator-with-maritime-ENS-duty-or-authority"
+          ],
+          "technicalMapping": "Bind the exact maritime ENS payload, filing party, authenticated technical sender, receiving audience and submission action before the customer-controlled sender transmits it.",
+          "externalEvidence": [
+            "EORI and sender registration, filing responsibility, vessel/consignment references, customs response and any risk-mitigation referral"
+          ],
+          "limitations": [
+            "BESA does not perform customs risk analysis, establish ENS completeness, authenticate Commission responses, provide STI/UUM&DS connectivity, pass mandatory self-conformance, or establish clearance; a do-not-load/referral must not be overridden."
+          ],
+          "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+        },
+        {
           "controlId": "EUDR-2023-1115-ART4",
           "framework": "EUDR",
           "regulationId": "EU 2023/1115 as amended",
@@ -16456,7 +16756,7 @@
           "version": 2,
           "policyId": "regulatory-postal_customs-fixture-v1",
           "policyDigest": "662914c1899e16dde8eca8a65a0877ba76fe254bfe2ce36f79a11e5136edb559",
-          "catalogDigest": "eaa2647421effc4962befd49c91af85f56d35639b7db3b42906444ac2b3ccb6f",
+          "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
           "actionDigest": "9f2c2f064d9169a5c06ac87ebe056771051ee94a648779c4aa6c44cc1e5607eb",
           "evaluatedAt": "2028-08-03T12:00:00.000Z",
           "outcome": "REQUIRE_APPROVAL",
@@ -16493,7 +16793,7 @@
         "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
         "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
         "algorithm": "ed25519",
-        "signature": "lE1XJLUahvI7bic6ZUbdcBVxfIcCnAk+o8zKtv3Igz+J0/pwbK0EjPT8MWOYwQ2KdzBnrhRo560yvJtMnDZ/DQ=="
+        "signature": "hAxSERvcz2bopESwHwBFUNRiSwmlFgQ4eXFB/y6cV0yY3wbGfcz9MvuO375m1G6FZXY8IqpHazj7tN1UoqtgAw=="
       },
       "trustStore": {
         "version": 1,

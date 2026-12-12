@@ -223,6 +223,50 @@ test("commercial verifier requires tenant-pinned ICS2 sender and authenticated p
   assert.equal(validateReceiverSubmissionProfilesV2(amendmentOfficialPin.submissionProfiles, policy), false);
 });
 
+test("commercial verifier fails closed when the receiver-pinned maritime IE3F10 V3 schema is unavailable", async () => {
+  const audience = "https://receiver.example.test/ics2-maritime";
+  const principalId = "principal:maritime-itsp";
+  const senderReference = "party:maritime-itsp";
+  const schema = { schemaId: "ICS2_MARITIME_IE3F10_V3_XSD", version: "V3",
+    sha256: "76cfb0f41dfbc9cf68664dc336efb95b25de9ec69256a930173df26cccf681ef" };
+  const policy = { version: 2, policyId: "regulatory:ics2-maritime", effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "ics2-maritime-eu", framework: "ICS2_MARITIME", jurisdiction: "EU",
+      entityCategory: "operator-configured", controlIds: ["ICS2-MARITIME-UCC-952-2013-ART127"] }], rules: [] };
+  const profile = { entityReference: "eori:DE_SYNTHETIC", destination: audience,
+    payloadParameter: "submissionPayload", jurisdiction: "EU", schemaVersions: ["v1"],
+    actionTypes: ["ics2.ens.submit"], officialPayloadSchema: schema,
+    technicalSenderBinding: { principalId, senderReference } };
+  const regulatory = { policy, submissionProfiles: { ICS2_MARITIME: profile } };
+  const payload = "<IE3F10 synthetic=\"fixture-only\"/>";
+  const envelope = { version: 2, profileId: "ICS2_MARITIME", schemaVersion: "v1", actionType: "ics2.ens.submit",
+    entityReference: profile.entityReference, destination: audience, reportingPeriod: null,
+    payloadDigest: hashRequest(payload), authorizationReference: "authorization:synthetic",
+    evidenceReferences: ["evidence:synthetic"], payloadValidation: { kind: "schema", pin: schema },
+    attributes: { filingPartyReference: profile.entityReference, technicalSenderReference: senderReference,
+      shipmentReference: "shipment:synthetic", transportDocumentReference: "bill:synthetic", filingStage: "PRE_ARRIVAL" } };
+  const input = { request: { action: { principalId, agentId: "agent:maritime", tool: "ics2.ens", operation: "submit" },
+    audience, parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: envelope } } };
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience),
+    { valid: false, reasonCode: "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" });
+  const changedPayload = structuredClone(input);
+  changedPayload.request.parameters.submissionPayload += " ";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(changedPayload, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_PAYLOAD_DIGEST_MISMATCH");
+  const changedSender = structuredClone(input);
+  changedSender.request.parameters.besaRegulatorySubmissionV2.attributes.technicalSenderReference = "party:attacker";
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(changedSender, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED");
+  const wrongMode = structuredClone(regulatory);
+  wrongMode.submissionProfiles.ICS2_MARITIME.officialPayloadSchema.sha256 = "0".repeat(64);
+  assert.equal(validateReceiverSubmissionProfilesV2(wrongMode.submissionProfiles, policy), false);
+  const airSchemaSubstitution = structuredClone(regulatory);
+  airSchemaSubstitution.submissionProfiles.ICS2_MARITIME.officialPayloadSchema = {
+    schemaId: "ICS2_AIR_IE3F20_XSD", version: "V2",
+    sha256: "405e014cec0ba219f0be66b181c05387107be760012b707553ad2afb35957c7e",
+  };
+  assert.equal(validateReceiverSubmissionProfilesV2(airSchemaSubstitution.submissionProfiles, policy), false);
+});
+
 test("commercial verifier binds EUDR V4 operator context to a tenant-pinned authenticated principal", async () => {
   const audience = "https://receiver.example.test/tools";
   const principalId = "principal:eudr-service";

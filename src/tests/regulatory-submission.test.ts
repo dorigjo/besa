@@ -21,6 +21,7 @@ function submission(profileId: keyof typeof REGULATORY_SUBMISSION_PROFILES_V2) {
         profileId === "DORA_INCIDENT" ? "dora.incident.report.submit" :
           profileId === "CRA" ? "cra.report.submit" :
             profileId === "CARF_DAC8" ? "carf.report.submit" :
+              profileId === "ICS2_MARITIME" ? "ics2.ens.submit" :
               profileId === "FDA_PRIOR_NOTICE" ? "fda.prior-notice.submit" : "report.submit",
     entityReference,
     destination: "authority:synthetic",
@@ -43,7 +44,7 @@ function submission(profileId: keyof typeof REGULATORY_SUBMISSION_PROFILES_V2) {
 }
 
 test("all additional regulatory submission envelopes validate strictly", () => {
-  assert.equal(profileIds.length, 12);
+  assert.equal(profileIds.length, 13);
   for (const id of profileIds) {
     assert.equal(Object.isFrozen(REGULATORY_SUBMISSION_PROFILES_V2[id]), true, `${id} profile must be immutable`);
     assert.equal(Object.isFrozen(REGULATORY_SUBMISSION_PROFILES_V2[id].requiredAttributes), true,
@@ -84,6 +85,27 @@ test("all additional regulatory submission envelopes validate strictly", () => {
       }
     }
   }
+});
+
+test("ICS2 maritime profile pins only the official Release 3 F10 contract and sender", () => {
+  const pin = { schemaId: "ICS2_MARITIME_IE3F10_V3_XSD", version: "V3",
+    sha256: "76cfb0f41dfbc9cf68664dc336efb95b25de9ec69256a930173df26cccf681ef" };
+  const base = { ICS2_MARITIME: { entityReference: "eori:de:synthetic", destination: "audience:ics2",
+    jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"],
+    actionTypes: ["ics2.ens.submit"], officialPayloadSchema: pin,
+    technicalSenderBinding: { principalId: "principal:itsp", senderReference: "party:synthetic" } } };
+  assert.equal(validateReceiverSubmissionProfilesV2(base, { profiles: [{ framework: "ICS2_MARITIME", jurisdiction: "EU" }] }), true);
+  assert.equal(validateReceiverSubmissionProfilesV2({ ICS2_MARITIME: { ...base.ICS2_MARITIME,
+    actionTypes: ["ics2.ens.amend"] } }, { profiles: [{ framework: "ICS2_MARITIME", jurisdiction: "EU" }] }), false);
+  assert.equal(validateReceiverSubmissionProfilesV2({ ICS2_MARITIME: { ...base.ICS2_MARITIME,
+    officialPayloadSchema: { ...pin, version: "V2" } } }, { profiles: [{ framework: "ICS2_MARITIME", jurisdiction: "EU" }] }), false);
+  assert.equal(validateReceiverSubmissionProfilesV2({ ICS2_MARITIME: { ...base.ICS2_MARITIME,
+    technicalSenderBinding: { principalId: "principal:itsp", senderReference: "party:substituted" } } },
+  { profiles: [{ framework: "ICS2_MARITIME", jurisdiction: "EU" }] }), true,
+  "receiver may configure its sender reference, but submitted bindings must match that exact configuration");
+  const envelope = submission("ICS2_MARITIME");
+  assert.equal(validateRegulatorySubmissionV2({ ...envelope, actionType: "ics2.ens.submit" }), true);
+  assert.equal(validateRegulatorySubmissionV2({ ...envelope, actionType: "ics2.ens.amend" }), false);
 });
 
 test("DORA incident envelopes bind the Annex II submission type and reclassification explanation", () => {
@@ -154,7 +176,8 @@ test("TypeScript accepts exactly the frozen receiver validator pins", () => {
     const schemaActions: Record<string, string> = {
       EUDR_DDS_V4_ACCEPTANCE: "eudr.dds.submit", EUDR_DDS_V4_PRODUCTION: "eudr.dds.submit",
       EUDR_SD_V4_ACCEPTANCE: "eudr.sd.submit", EUDR_SD_V4_PRODUCTION: "eudr.sd.submit",
-      ICS2_AIR_IE3F20_XSD: "ics2.ens.submit", DAC7_SK_DPI_OECD_V1_0: "dac7.submit",
+      ICS2_AIR_IE3F20_XSD: "ics2.ens.submit", ICS2_MARITIME_IE3F10_V3_XSD: "ics2.ens.submit",
+      DAC7_SK_DPI_OECD_V1_0: "dac7.submit",
       UPU_M33_ITMATT_V1_6_STRICT: "postal.itmatt.exchange",
       INTRASTAT_DE_INSTAT_XML_6_2: "intrastat.report.submit",
       EU_EMIR_ART9_INCOMING_DATTAR_1_1_0: "emir.report.submit",

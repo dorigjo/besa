@@ -52,6 +52,11 @@ const PROFILE_DEFINITIONS_V2 = {
     framework: "ICS2_AIR",
     entityAttribute: "filingPartyReference", jurisdictionAttribute: null,
     requiredAttributes: ["filingPartyReference", "technicalSenderReference", "shipmentReference", "airWaybillReference", "filingStage"] }),
+  ICS2_MARITIME: Object.freeze({ source: "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en", instrument: "Union Customs Code / ICS2 Release 3",
+    provision: "Maritime Entry Summary Declaration filing; filing model and filing-party responsibility are operator-dependent",
+    appliesFrom: "V3 message contract available from 2025-05-06; confirm local filing model and national rollout",
+    framework: "ICS2_MARITIME", entityAttribute: "filingPartyReference", jurisdictionAttribute: null,
+    requiredAttributes: ["filingPartyReference", "technicalSenderReference", "shipmentReference", "transportDocumentReference", "filingStage"] }),
   EUDR: Object.freeze({ source: "https://environment.ec.europa.eu/topics/forests/eu-deforestation-regulation-eudr_en", instrument: "EU 2023/1115 as amended",
     provision: "Articles 4, 9-12, 31, 38(2)-(3); Delegated Regulation (EU) 2026/2102 Annex I", appliesFrom: "2026-12-30 (large/medium and micro/small covered by EUTR); 2027-06-30 (other qualifying micro/small); 2027-12-30 (products added by EU 2026/2102)",
     framework: "EUDR",
@@ -144,6 +149,10 @@ const REGULATORY_OFFICIAL_PAYLOAD_SCHEMAS_V2 = Object.freeze({
     actionTypes: ["eudr.sd.submit", "eudr.sd.update", "eudr.sd.withdraw"] }),
   ICS2_AIR_IE3F20_XSD: Object.freeze({ schemaId: "ICS2_AIR_IE3F20_XSD", version: "V2",
     sha256: "405e014cec0ba219f0be66b181c05387107be760012b707553ad2afb35957c7e",
+    source: "https://www.bmf.gv.at/themen/zoll/ACCS/ics2-import-control-system/ICS2-Spezifikationen.html",
+    actionType: "ics2.ens.submit" }),
+  ICS2_MARITIME_IE3F10_V3_XSD: Object.freeze({ schemaId: "ICS2_MARITIME_IE3F10_V3_XSD", version: "V3",
+    sha256: "76cfb0f41dfbc9cf68664dc336efb95b25de9ec69256a930173df26cccf681ef",
     source: "https://www.bmf.gv.at/themen/zoll/ACCS/ics2-import-control-system/ICS2-Spezifikationen.html",
     actionType: "ics2.ens.submit" }),
   DAC7_SK_DPI_OECD_V1_0: Object.freeze({ schemaId: "DAC7_SK_DPI_OECD_V1_0", version: "1.0",
@@ -281,12 +290,12 @@ export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { 
             "EU_EMIR_ART7B_AAR_CSV_2026_04"));
       const baseKeys = ["actionTypes", "destination", "entityReference", "jurisdiction", "payloadParameter", "schemaVersions"];
       const optionalKeys = [
-        ...(profileId === "ICS2_AIR" ? ["technicalSenderBinding"] : []),
+        ...(profileId === "ICS2_AIR" || profileId === "ICS2_MARITIME" ? ["technicalSenderBinding"] : []),
         ...(profileId === "EUDR" ? ["operatorAccessBinding"] : []),
         ...(profileId === "FDA_PRIOR_NOTICE" ? ["submissionMethod"] : []),
         ...(profileId === "ICS2_AIR" ? ["payloadValidationMode"] : []),
         ...(aarPinned ? ["representativenessRequired"] : []),
-        ...(profileId === "DORA_ROI" || profileId === "CARF_DAC8" || profileId === "EUDR" || profileId === "ICS2_AIR" || profileId === "DAC7" || profileId === "POSTAL_CUSTOMS" || profileId === "INTRASTAT_DE" || profileId === "EU_EMIR" ? ["officialPayloadSchema"] : []),
+        ...(profileId === "DORA_ROI" || profileId === "CARF_DAC8" || profileId === "EUDR" || profileId === "ICS2_AIR" || profileId === "ICS2_MARITIME" || profileId === "DAC7" || profileId === "POSTAL_CUSTOMS" || profileId === "INTRASTAT_DE" || profileId === "EU_EMIR" ? ["officialPayloadSchema"] : []),
         ...(profileId === "EU_EMIR" ? ["officialPayloadSchemas"] : []),
         ...(profileId === "CPSC" ? ["officialPayloadContract"] : []),
         ...(profileId === "CARF_DAC8" ? ["officialPayloadBindings"] : []),
@@ -302,9 +311,10 @@ export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { 
           profile.actionTypes.some((action) => typeof action !== "string" || !id.test(action)) ||
           new Set(profile.actionTypes).size !== profile.actionTypes.length) return false;
       const profileActions = profile.actionTypes as string[];
-      if (profileId === "ICS2_AIR") {
-        if (!(profileActions.length === 1 &&
-            ["ics2.ens.submit", "ics2.ens.amend"].includes(profileActions[0]))) return false;
+      if (profileId === "ICS2_AIR" || profileId === "ICS2_MARITIME") {
+        if (!(profileActions.length === 1 && (profileId === "ICS2_AIR"
+          ? ["ics2.ens.submit", "ics2.ens.amend"].includes(profileActions[0])
+          : profileActions[0] === "ics2.ens.submit"))) return false;
         const binding = profile.technicalSenderBinding as Record<string, unknown> | undefined;
         if (!binding || typeof binding !== "object" || Array.isArray(binding) ||
             Object.keys(binding).sort().join(",") !== "principalId,senderReference" ||
@@ -331,6 +341,7 @@ export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { 
       if (profileId === "EUDR" && profileActions.some((action) =>
         ["eudr.dds.submit", "eudr.dds.amend", "eudr.dds.withdraw", "eudr.sd.submit", "eudr.sd.update", "eudr.sd.withdraw"].includes(action)) &&
           !Object.hasOwn(profile, "officialPayloadSchema")) return false;
+      if (profileId === "ICS2_MARITIME" && !Object.hasOwn(profile, "officialPayloadSchema")) return false;
       if (profileId === "CPSC" && profileActions.includes("cpsc.certificate.submit") &&
           !Object.hasOwn(profile, "officialPayloadContract")) return false;
       if (Object.hasOwn(profile, "officialPayloadSchema")) {
@@ -343,6 +354,7 @@ export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { 
           : pin?.schemaId === "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3" ? "CARF_DAC8"
           : typeof pin?.schemaId === "string" && pin.schemaId.startsWith("EUDR_") ? "EUDR"
             : pin?.schemaId === "ICS2_AIR_IE3F20_XSD" ? "ICS2_AIR"
+              : pin?.schemaId === "ICS2_MARITIME_IE3F10_V3_XSD" ? "ICS2_MARITIME"
           : pin?.schemaId === "DAC7_SK_DPI_OECD_V1_0" ? "DAC7"
             : pin?.schemaId === "UPU_M33_ITMATT_V1_6_STRICT" ? "POSTAL_CUSTOMS"
               : pin?.schemaId === "INTRASTAT_DE_INSTAT_XML_6_2" ? "INTRASTAT_DE"
@@ -350,15 +362,16 @@ export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { 
         const allowsProfileAction = knownActions?.actionTypes
           ? knownActions.actionTypes.some((action) => profileActions.includes(action))
           : typeof knownActions?.actionType === "string" && profileActions.includes(knownActions.actionType);
-        if ((profileId !== "DORA_ROI" && profileId !== "CARF_DAC8" && profileId !== "EUDR" && profileId !== "ICS2_AIR" && profileId !== "DAC7" && profileId !== "POSTAL_CUSTOMS" && profileId !== "INTRASTAT_DE" && profileId !== "EU_EMIR") || !pin || typeof pin !== "object" || Array.isArray(pin) || !known ||
+        if ((profileId !== "DORA_ROI" && profileId !== "CARF_DAC8" && profileId !== "EUDR" && profileId !== "ICS2_AIR" && profileId !== "ICS2_MARITIME" && profileId !== "DAC7" && profileId !== "POSTAL_CUSTOMS" && profileId !== "INTRASTAT_DE" && profileId !== "EU_EMIR") || !pin || typeof pin !== "object" || Array.isArray(pin) || !known ||
             ownerProfile !== profileId ||
             Object.keys(pin).sort().join(",") !== "schemaId,sha256,version" ||
             pin.schemaId !== known.schemaId || pin.version !== known.version || pin.sha256 !== known.sha256 ||
-            ((profileId === "EUDR" || profileId === "ICS2_AIR") && (profile.jurisdiction !== "EU" ||
+            ((profileId === "EUDR" || profileId === "ICS2_AIR" || profileId === "ICS2_MARITIME") && (profile.jurisdiction !== "EU" ||
               !allowsProfileAction)) ||
             (profileId === "EUDR" && (!knownActions?.actionTypes ||
               profileActions.some((action) => !knownActions.actionTypes?.includes(action))))) return false;
         if (profileId === "ICS2_AIR" && !profileActions.includes("ics2.ens.submit")) return false;
+        if (profileId === "ICS2_MARITIME" && (profileActions.length !== 1 || profileActions[0] !== "ics2.ens.submit")) return false;
         if (profileId === "DORA_ROI" && profile.jurisdiction !== "EU") return false;
         if (profileId === "DORA_ROI" && profileActions.includes("dora.roi.submit") &&
             (!validLei(profile.entityReference as string) || !Object.hasOwn(profile, "officialPayloadSchema"))) return false;
@@ -451,6 +464,7 @@ function validSubmissionPayloadValidation(profileId: string, value: unknown, act
       : pin.schemaId === "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3" ? "CARF_DAC8"
       : typeof pin.schemaId === "string" && pin.schemaId.startsWith("EUDR_") ? "EUDR"
         : pin.schemaId === "ICS2_AIR_IE3F20_XSD" ? "ICS2_AIR"
+          : pin.schemaId === "ICS2_MARITIME_IE3F10_V3_XSD" ? "ICS2_MARITIME"
           : pin.schemaId === "DAC7_SK_DPI_OECD_V1_0" ? "DAC7"
             : pin.schemaId === "UPU_M33_ITMATT_V1_6_STRICT" ? "POSTAL_CUSTOMS"
         : pin.schemaId === "INTRASTAT_DE_INSTAT_XML_6_2" ? "INTRASTAT_DE"
@@ -517,6 +531,7 @@ export function validateRegulatorySubmissionV2(value: unknown): value is Regulat
       !item.attributes || typeof item.attributes !== "object" || Array.isArray(item.attributes)) return false;
   const profile = REGULATORY_SUBMISSION_PROFILES_V2[item.profileId as RegulatorySubmissionProfileIdV2];
   const attributes = item.attributes as Record<string, unknown>;
+  if (item.profileId === "ICS2_MARITIME" && item.actionType !== "ics2.ens.submit") return false;
   const actionRequirements = "actionRequirements" in profile
     ? profile.actionRequirements[item.actionType as keyof typeof profile.actionRequirements] : undefined;
   const requiredAttributes = actionRequirements ?? profile.requiredAttributes;
@@ -634,7 +649,7 @@ export function withRegulatorySubmissionAdmission<TResult>(
         submission.actionType !== `${action.tool}.${action.operation}`) {
       throw new BesaAdmissionError("REGULATORY_SUBMISSION_BINDING_INVALID");
     }
-    if (submission.profileId === "ICS2_AIR" &&
+    if ((submission.profileId === "ICS2_AIR" || submission.profileId === "ICS2_MARITIME") &&
         (action.principalId !== pinned.technicalSenderBinding?.principalId ||
           submission.attributes.technicalSenderReference !== pinned.technicalSenderBinding?.senderReference)) {
       throw new BesaAdmissionError("REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED");

@@ -96,6 +96,22 @@ const ICS2_AIR_IE3F20 = Object.freeze({
     "stypes.xsd": "b8828a266edd10459f3e56228f665e85a38d79b2dd68a6884e410810ce6f8f91",
   }),
 });
+const ICS2_MARITIME_IE3F10 = Object.freeze({
+  schemaId: "ICS2_MARITIME_IE3F10_V3_XSD",
+  version: "V3",
+  availableFrom: "2025-05-06T00:00:00.000Z",
+  sha256: "76cfb0f41dfbc9cf68664dc336efb95b25de9ec69256a930173df26cccf681ef",
+  actionType: "ics2.ens.submit",
+  namespace: "urn:wco:datamodel:eu:ics2:3",
+  entry: "IE3F10.xsd",
+  directory: "V3",
+  files: Object.freeze({
+    "IE3F10.xsd": "d1928949e01bf9a3252a9d2ecb1b10fae29c06051fe65723cf66a8bca0518a09",
+    "ctypes.xsd": "88c6dcd0ae361bec5ad9545c25b963b7ac9345b6e7ffcee3d833715ecefb20bf",
+    "htypes.xsd": "8e26629680c8f548bac13a4d091a2b2ba2512a691ad693a3433c92694a440481",
+    "stypes.xsd": "7b2c3996f5d48a7f8c2ba61011c63994e3784384d271390979fa6725dbd97d8a",
+  }),
+});
 const ICS2_COMMON_FILES = Object.freeze({
   "ctypes.xsd": ICS2_AIR_IE3F20.files["ctypes.xsd"],
   "htypes.xsd": ICS2_AIR_IE3F20.files["htypes.xsd"],
@@ -986,6 +1002,9 @@ export function isSupportedOfficialSchemaPin(pin) {
   if (pin.schemaId === ICS2_AIR_IE3F20.schemaId) {
     return pin.version === ICS2_AIR_IE3F20.version && pin.sha256 === ICS2_AIR_IE3F20.sha256;
   }
+  if (pin.schemaId === ICS2_MARITIME_IE3F10.schemaId) {
+    return pin.version === ICS2_MARITIME_IE3F10.version && pin.sha256 === ICS2_MARITIME_IE3F10.sha256;
+  }
   if (pin.schemaId === DAC7_SK_DPI.schemaId) {
     return pin.version === DAC7_SK_DPI.version && pin.sha256 === DAC7_SK_DPI.sha256;
   }
@@ -1009,7 +1028,8 @@ export async function validateOfficialRegulatoryPayload(pin, payload, at = new D
   if (!isSupportedOfficialSchemaPin(pin)) return { valid: false, reasonCode: "OFFICIAL_SCHEMA_PIN_UNSUPPORTED" };
   const doraSchema = pin.schemaId === DORA_ROI_SCHEMA.schemaId ? DORA_ROI_SCHEMA : undefined;
   const eudrSchema = pin.schemaId.startsWith("EUDR_") ? EUDR_SCHEMAS[pin.schemaId] : undefined;
-  const ics2Schema = pin.schemaId === ICS2_AIR_IE3F20.schemaId ? ICS2_AIR_IE3F20 : undefined;
+  const ics2Schema = pin.schemaId === ICS2_AIR_IE3F20.schemaId ? ICS2_AIR_IE3F20
+    : pin.schemaId === ICS2_MARITIME_IE3F10.schemaId ? ICS2_MARITIME_IE3F10 : undefined;
   const dac7Schema = pin.schemaId === DAC7_SK_DPI.schemaId ? DAC7_SK_DPI : undefined;
   const upuSchema = pin.schemaId === UPU_M33_ITMATT.schemaId ? UPU_M33_ITMATT : undefined;
   const intrastatSchema = pin.schemaId === INTRASTAT_DE_INSTAT_XML_6_2.schemaId ? INTRASTAT_DE_INSTAT_XML_6_2 : undefined;
@@ -1477,6 +1497,7 @@ export async function verifyOfficialEudrResponse(pin, operation, payload, expect
 export const EU_CARF_EXCHANGE_SCHEMA_V1_3 = SCHEMA;
 export const EUDR_OPERATOR_API_V4_SCHEMAS = EUDR_SCHEMAS;
 export const ICS2_AIR_IE3F20_SCHEMA = ICS2_AIR_IE3F20;
+export const ICS2_MARITIME_IE3F10_V3_SCHEMA = ICS2_MARITIME_IE3F10;
 export const ICS2_RESPONSE_SCHEMA_PINS = ICS2_RESPONSE_SCHEMAS;
 export const DAC7_SK_DPI_OECD_SCHEMA = DAC7_SK_DPI;
 export const UPU_M33_ITMATT_SCHEMA = UPU_M33_ITMATT;

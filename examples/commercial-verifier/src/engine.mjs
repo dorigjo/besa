@@ -116,6 +116,10 @@ export async function verifyTenantRegulatorySubmissionBinding(input, regulatoryC
         !["OFFICIAL_SCHEMA", "ENVELOPE_ONLY"].includes(pinned?.payloadValidationMode))) {
     return { valid: false, reasonCode: "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED" };
   }
+  if (submitted.profileId === "ICS2_MARITIME" &&
+      (submitted.actionType !== "ics2.ens.submit" || pinnedSchema?.schemaId !== "ICS2_MARITIME_IE3F10_V3_XSD")) {
+    return { valid: false, reasonCode: "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED" };
+  }
   if (submitted.profileId === "CARF_DAC8" &&
       pinnedSchema?.schemaId !== "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3") {
     return { valid: false, reasonCode: "REGULATORY_SUBMISSION_PROFILE_NOT_CONFIGURED" };
@@ -141,6 +145,11 @@ export async function verifyTenantRegulatorySubmissionBinding(input, regulatoryC
       validationPinMatches ? "REGULATORY_SUBMISSION_PROFILE_BINDING_MISMATCH" : "REGULATORY_SUBMISSION_VALIDATOR_PIN_MISMATCH" };
   }
   if (submitted.profileId === "ICS2_AIR" &&
+      (action.principalId !== pinned.technicalSenderBinding?.principalId ||
+        submitted.attributes.technicalSenderReference !== pinned.technicalSenderBinding?.senderReference)) {
+    return { valid: false, reasonCode: "REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED" };
+  }
+  if (submitted.profileId === "ICS2_MARITIME" &&
       (action.principalId !== pinned.technicalSenderBinding?.principalId ||
         submitted.attributes.technicalSenderReference !== pinned.technicalSenderBinding?.senderReference)) {
     return { valid: false, reasonCode: "REGULATORY_SUBMISSION_SENDER_NOT_ACCEPTED" };

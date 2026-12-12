@@ -25,6 +25,8 @@ const ics2N12V320Vector = JSON.parse(await readFile(resolve(root, "conformance/i
 const syntheticIntrastatXml = await readFile(resolve(root, "conformance/fixtures/intrastat-de-instat-6.2.xml"), "utf8");
 const ics2SchemaSkip = process.env.BESA_ICS2_SCHEMA_ROOT ? false
   : "Provision the BMF ICS2 IE3F20 XSD locally; the schema files are not redistributed by this repository.";
+const ics2MaritimeSchemaSkip = process.env.BESA_ICS2_SCHEMA_ROOT ? false
+  : "Provision the BMF ICS2 IE3F10 V3 XSD bundle locally; the schema files are not redistributed by this repository.";
 const dac7SchemaSkip = process.env.BESA_DAC7_SCHEMA_ROOT && process.env.BESA_DAC7_SAMPLE_PATH ? false
   : "Provision the Slovak authority's DAC7 DPI XSD and published sample locally; neither is redistributed by this repository.";
 const upuSchemaSkip = process.env.BESA_UPU_SCHEMA_ROOT && process.env.BESA_UPU_SAMPLE_PATH ? false
@@ -333,6 +335,26 @@ test("ICS2 IE3F20 uses the operator-provisioned pinned XSD and rejects mutations
     { valid: true, reasonCode: "OFFICIAL_SCHEMA_VALID" });
     assert.equal((await validateOfficialRegulatoryPayload(ics2Pin, `<!DOCTYPE x [<!ENTITY x "y">]>${ics2F20}`,
       new Date(), "ics2.ens.submit")).reasonCode, "OFFICIAL_SCHEMA_PAYLOAD_REJECTED");
+  } finally {
+    if (previous === undefined) delete process.env.BESA_ICS2_SCHEMA_ROOT;
+    else process.env.BESA_ICS2_SCHEMA_ROOT = previous;
+  }
+});
+
+test("ICS2 maritime IE3F10 V3 pin loads the exact operator-provisioned bundle and rejects wrong message roots", { skip: ics2MaritimeSchemaSkip }, async () => {
+  const pin = { schemaId: "ICS2_MARITIME_IE3F10_V3_XSD", version: "V3",
+    sha256: "76cfb0f41dfbc9cf68664dc336efb95b25de9ec69256a930173df26cccf681ef" };
+  const previous = process.env.BESA_ICS2_SCHEMA_ROOT;
+  process.env.BESA_ICS2_SCHEMA_ROOT = resolve(process.env.BESA_ICS2_SCHEMA_ROOT);
+  try {
+    assert.deepEqual(await validateOfficialRegulatoryPayload(pin,
+      '<WrongMessage xmlns="urn:wco:datamodel:eu:ics2:3"/>', new Date("2026-12-12T00:00:00.000Z"), "ics2.ens.submit"),
+    { valid: false, reasonCode: "OFFICIAL_SCHEMA_PAYLOAD_INVALID" });
+    assert.equal((await validateOfficialRegulatoryPayload(pin,
+      '<WrongMessage xmlns="urn:wco:datamodel:eu:ics2:3"/>', new Date(), "ics2.ens.amend")).reasonCode,
+    "OFFICIAL_SCHEMA_ACTION_MISMATCH");
+    assert.equal((await validateOfficialRegulatoryPayload({ ...pin, sha256: "0".repeat(64) },
+      "<WrongMessage/>", new Date(), "ics2.ens.submit")).reasonCode, "OFFICIAL_SCHEMA_PIN_UNSUPPORTED");
   } finally {
     if (previous === undefined) delete process.env.BESA_ICS2_SCHEMA_ROOT;
     else process.env.BESA_ICS2_SCHEMA_ROOT = previous;

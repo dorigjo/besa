@@ -272,6 +272,11 @@ ICS2_IE3F20_PIN = {
     "version": "V2",
     "sha256": "405e014cec0ba219f0be66b181c05387107be760012b707553ad2afb35957c7e",
 }
+ICS2_MARITIME_IE3F10_V3_PIN = {
+    "schemaId": "ICS2_MARITIME_IE3F10_V3_XSD",
+    "version": "V3",
+    "sha256": "76cfb0f41dfbc9cf68664dc336efb95b25de9ec69256a930173df26cccf681ef",
+}
 ICS2_NAMESPACE = "urn:wco:datamodel:eu:ics2:2"
 ICS2_IE3N12_V3_NAMESPACE = "urn:wco:datamodel:eu:ics2:3"
 ICS2_IE3N12_V3_PIN = {
@@ -418,6 +423,7 @@ def valid_regulatory_submission_envelope(value):
             "EUDR_SD_V4_ACCEPTANCE": {"eudr.sd.submit", "eudr.sd.update", "eudr.sd.withdraw"},
             "EUDR_SD_V4_PRODUCTION": {"eudr.sd.submit", "eudr.sd.update", "eudr.sd.withdraw"},
             "ICS2_AIR_IE3F20_XSD": {"ics2.ens.submit"},
+            "ICS2_MARITIME_IE3F10_V3_XSD": {"ics2.ens.submit"},
             "DAC7_SK_DPI_OECD_V1_0": {"dac7.submit"},
             "UPU_M33_ITMATT_V1_6_STRICT": {"postal.itmatt.exchange"},
             "INTRASTAT_DE_INSTAT_XML_6_2": {"intrastat.report.submit"},

@@ -231,11 +231,11 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
             self.assertFalse(valid_regulatory_submission_envelope(mutation))
 
     def test_new_domain_envelope_registry_is_frozen_for_independent_implementations(self):
-        expected = ["DORA_ROI", "DORA_INCIDENT", "CRA", "CARF_DAC8", "EU_EMIR", "ICS2_AIR", "EUDR", "CPSC",
+        expected = ["DORA_ROI", "DORA_INCIDENT", "CRA", "CARF_DAC8", "EU_EMIR", "ICS2_AIR", "ICS2_MARITIME", "EUDR", "CPSC",
                     "DAC7", "INTRASTAT_DE", "FDA_PRIOR_NOTICE", "POSTAL_CUSTOMS"]
         self.assertEqual(SUBMISSIONS["format"], "besa-regulatory-submission-envelope-v2")
         self.assertEqual([case["profileId"] for case in SUBMISSIONS["cases"]], expected)
-        self.assertEqual(len(set(expected)), 12)
+        self.assertEqual(len(set(expected)), 13)
         self.assertEqual(len(SUBMISSIONS["negativeCases"]), 14)
         for case in SUBMISSIONS["cases"]:
             with self.subTest(profile=case["profileId"]):
@@ -248,7 +248,7 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                 self.assertTrue(set(optional).isdisjoint(case["requiredAttributes"]))
 
     def test_receiver_selected_validator_pins_are_strict_and_profile_bound(self):
-        self.assertEqual(len(SUBMISSIONS["payloadValidationPins"]), 13)
+        self.assertEqual(len(SUBMISSIONS["payloadValidationPins"]), 14)
         for pin in SUBMISSIONS["payloadValidationPins"]:
             case = next(item for item in SUBMISSIONS["cases"] if item["profileId"] == pin["profileId"])
             action = {
@@ -257,7 +257,8 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                     "EUDR_DDS_V4_ACCEPTANCE": "eudr.dds.submit", "EUDR_DDS_V4_PRODUCTION": "eudr.dds.submit",
                     "EUDR_SD_V4_ACCEPTANCE": "eudr.sd.submit", "EUDR_SD_V4_PRODUCTION": "eudr.sd.submit",
                 }.get(pin["pin"].get("schemaId"), "report.submit"),
-                "ICS2_AIR": "ics2.ens.submit", "DAC7": "dac7.submit", "POSTAL_CUSTOMS": "postal.itmatt.exchange",
+                "ICS2_AIR": "ics2.ens.submit", "ICS2_MARITIME": "ics2.ens.submit",
+                "DAC7": "dac7.submit", "POSTAL_CUSTOMS": "postal.itmatt.exchange",
                 "INTRASTAT_DE": "intrastat.report.submit",
                 "EU_EMIR": "emir.aar.submit" if pin["pin"].get("schemaId") == "EU_EMIR_ART7B_AAR_CSV_2026_04" else "emir.report.submit",
                 "CPSC": "cpsc.certificate.submit",
