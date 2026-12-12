@@ -18,7 +18,8 @@
         "scripts/test-container-surveillance.mjs",
         "PR #101 commit 5d4abd32e0f731786799b5afa932a6b0d229c415",
         "PR #101 head 1bc2a823c088f43777b880714bec907b184dd3a4 includes the workflow; node scripts/test-container-surveillance.mjs passed on this head",
-        "PR #101 exact-head CI run 48914376960 and CodeQL run 48914377023 passed on 1bc2a823c088f43777b880714bec907b184dd3a4"
+        "PR #101 exact-head CI run 48914376960 and CodeQL run 48914377023 passed on 1bc2a823c088f43777b880714bec907b184dd3a4",
+        "PR #101 head 3ed92407daf2aa6c730da95f209243d231ac7a12: node scripts/test-container-surveillance.mjs passed; PR CI run 48918703832 passed, CodeQL 48918703805 passed, Manifest Gate 48918703781 passed, and n8n integration CI 48918703854 passed"
       ],
       "limitations": [
         "The daily/manual workflow is guarded to the default branch and becomes active only after PR #101 is merged; PR #101 remains Draft",
@@ -42,7 +43,7 @@
       "limitations": [
         "Follow-up is an unpublished draft",
         "No commenters are counted as adopters",
-        "Independent external reproduction and native-control comparison remain pending"
+        "The native-control comparison is locally documented and exercised for Agentgateway 1.7.0; independent external reproduction and receiver acceptance remain pending"
       ]
     },
     {
@@ -307,6 +308,30 @@
     "latestMainManifestGate": "Post-merge Manifest Gate run 47764848873 succeeded on exact Main commit 884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
     "latestMainCodeQL": "Post-merge CodeQL run 47764848850 succeeded on exact Main commit 884a3feb17f17a92e54ef90910c6fc5ec5e1646a; no open CodeQL alerts observed",
     "latestPullRequestChecks": "PR #82 head 2d24c43140dbdfc6c4bb634de335f1979de2e632 merged as 884a3feb17f17a92e54ef90910c6fc5ec5e1646a; exact-head Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container, CodeQL and Manifest Gate passed",
+    "currentPr101Candidate": {
+      "head": "3ed92407daf2aa6c730da95f209243d231ac7a12",
+      "url": "https://github.com/dorigjo/besa/pull/101",
+      "state": "open_draft_unmerged",
+      "ciRun": "48918703832: success; Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container smoke and surveillance contract where configured",
+      "codeqlRun": "48918703805: success",
+      "manifestRun": "48918703781: success",
+      "n8nRun": "48918703854: success",
+      "pagesRun": "48918703861: build success; deploy skipped",
+      "strictOfficialSchemaGate": "102/102 commercial verifier tests; 10/10 independent Python XSD tests; zero failed, skipped or todo on this candidate",
+      "localNativeComparisonDocumentation": "Updated MCP and AgentCore substitution analysis; no external receiver acceptance or commercial validation claimed",
+      "containerSurveillance": "Daily UTC schedule including weekends, manual dispatch restricted to the default branch, immutable latest tagged GHCR digest plus exact default-branch commit build, SHA-pinned Trivy, all severities including unfixed, retained 90-day SBOM/reports, deduplicated owner issue alert; no container image is currently published, so the digest scan is skipped while the default-branch image remains scanned",
+      "commercialVerifierIdempotency": "Local fix adds an atomic Postgres verification lease, tenant-scoped bounded cached response, duplicate-work rejection, stale-lease recovery, and a migration test for existing usage tables; no usage or Stripe meter event is duplicated",
+      "localQualificationAfterIdempotencyChange": {
+        "build": "PASS",
+        "rootTests": "453 passed, 0 failed, 0 skipped",
+        "containerSurveillanceContract": "PASS",
+        "commercialVerifierTests": "90 passed, 0 failed, 13 skipped because operator-provisioned official schemas are absent from this environment",
+        "commercialVerifierEngineTests": "17 passed, 0 failed, 0 skipped",
+        "postgresE2E": "PASS on pinned Postgres image; reservation concurrency, result persistence, tenant isolation, stale lease ownership and legacy schema migration verified",
+        "docsGate": "PASS",
+        "officialSchemaStrictGate": "NOT RUN on this uncommitted diff; operator-provisioned schemas and Arelle environment were not found in the searched local paths"
+      }
+    },
     "pagesDeployment": "SKIPPED; no production deployment performed",
     "credentialIsolationContainer": "CI PASS on PR #68 and post-merge main; local rerun unavailable because Docker Desktop Linux engine was not running",
     "realStripeSandbox": "NOT RUN",

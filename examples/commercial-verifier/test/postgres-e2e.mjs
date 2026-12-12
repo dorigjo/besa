@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { Pool } from "pg";
 import { readFileSync } from "node:fs";
@@ -42,7 +42,20 @@ try {
     last_billing_event_created bigint NOT NULL DEFAULT 0,
     last_billing_event_status text NOT NULL DEFAULT 'indeterminate'
   )`);
+  await pool.query(`CREATE TABLE public.besa_verification_usage (
+    tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id),
+    usage_month date NOT NULL,
+    idempotency_key text NOT NULL CHECK (length(idempotency_key) BETWEEN 16 AND 128),
+    request_digest text NOT NULL CHECK (length(request_digest) = 64 AND request_digest ~ '^[0-9a-f]{64}$'),
+    created_at timestamptz NOT NULL,
+    PRIMARY KEY (tenant_id, idempotency_key)
+  )`);
   await pool.query(COMMERCIAL_SCHEMA_SQL);
+  const usageColumns = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='besa_verification_usage'");
+  assert.ok(usageColumns.rows.some((row) => row.column_name === "verification_result"),
+    "schema migration adds result caching to an existing usage table");
+  assert.ok((await pool.query("SELECT 1 FROM pg_constraint WHERE conname='besa_verification_lease_check' AND conrelid='public.besa_verification_usage'::regclass")).rowCount === 1,
+    "schema migration installs the lease consistency constraint on existing tables");
   const at = new Date();
   const currentMonth = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1)).toISOString().slice(0, 10);
   const previousMonth = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
@@ -51,6 +64,7 @@ try {
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit, stripe_customer_id, stripe_meter_event_name) VALUES ($1,'active',2,'cus_besaTest','besa_verification')", ["tenant:integration"]);
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit) VALUES ($1,'active',1)", ["tenant:other"]);
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit, stripe_meter_event_name) VALUES ($1,'active',5,'besa_verification')", ["tenant:bad-meter"]);
+  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit) VALUES ($1,'active',5)", ["tenant:idempotency"]);
   await pool.query("INSERT INTO public.besa_verification_usage (tenant_id, usage_month, idempotency_key, request_digest, created_at) VALUES ($1,$2::date,$3,$4,$5::timestamptz)",
     ["tenant:integration", previousMonth, "legacy-usage-entry-01", "b".repeat(64), new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - 1, 15)).toISOString()]);
   await pool.query(COMMERCIAL_SCHEMA_SQL);
@@ -58,12 +72,15 @@ try {
     ["tenant:integration", previousMonth])).rows[0].count, 1, "schema migration backfills existing usage");
   const store = new PostgresCommercialStore(pool);
   await assert.rejects(() => store.reserve({ tenantId: "tenant:bad-meter", idempotencyKey: "bad-meter-request-01",
-    requestDigest: "c".repeat(64), meterIdentifier: "d".repeat(64), monthlyLimit: 5, at }), /incomplete billing configuration/);
+    requestDigest: "c".repeat(64), meterIdentifier: "d".repeat(64), monthlyLimit: 5, at,
+    verificationLeaseToken: randomUUID() }), /incomplete billing configuration/);
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE tenant_id=$1", ["tenant:bad-meter"])).rows[0].count, 0,
     "metered tenant without a customer fails closed before usage reservation");
+  const candidateTokens = Array.from({ length: 12 }, () => randomUUID());
   const candidates = Array.from({ length: 12 }, (_, index) => store.reserve({
     tenantId: "tenant:integration", idempotencyKey: `integration-request-${String(index).padStart(4, "0")}`,
     requestDigest: String(index).padStart(64, "0"), meterIdentifier: String(index + 1).padStart(64, "0"), monthlyLimit: 99, at,
+    verificationLeaseToken: candidateTokens[index],
   }));
   const results = await Promise.all(candidates);
   assert.equal(results.filter((result) => result === "recorded").length, 2);
@@ -77,23 +94,68 @@ try {
   const reservedKey = `integration-request-${String(firstReserved).padStart(4, "0")}`;
   const reservedDigest = String(firstReserved).padStart(64, "0");
   assert.equal(await store.reserve({ tenantId: "tenant:integration", idempotencyKey: reservedKey,
-    requestDigest: reservedDigest, monthlyLimit: 99, at }), "duplicate");
+    requestDigest: reservedDigest, monthlyLimit: 99, at, verificationLeaseToken: randomUUID() }), "in-progress");
+  const originalResult = { status: 200, body: { tenantId: "tenant:integration", valid: true,
+    checkedAt: at.toISOString(), usage: { idempotent: false } } };
+  assert.equal(await store.completeVerification({ tenantId: "tenant:integration", idempotencyKey: reservedKey,
+    requestDigest: reservedDigest, verificationLeaseToken: candidateTokens[firstReserved], result: originalResult }), true);
+  const secondStore = new PostgresCommercialStore(pool);
+  assert.deepEqual(await secondStore.getVerificationResult({ tenantId: "tenant:integration", idempotencyKey: reservedKey,
+    requestDigest: reservedDigest }), originalResult, "completed response persists across store instances");
+  assert.equal(await secondStore.reserve({ tenantId: "tenant:integration", idempotencyKey: reservedKey,
+    requestDigest: reservedDigest, monthlyLimit: 99, at, verificationLeaseToken: randomUUID() }), "duplicate");
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_stripe_meter_outbox WHERE tenant_id=$1", ["tenant:integration"])).rows[0].count, 2,
     "idempotent usage retries do not duplicate outbox events");
   assert.equal(await store.reserve({ tenantId: "tenant:integration", idempotencyKey: reservedKey,
-    requestDigest: "f".repeat(64), monthlyLimit: 99, at }), "conflict");
+    requestDigest: "f".repeat(64), monthlyLimit: 99, at, verificationLeaseToken: randomUUID() }), "conflict");
   assert.equal(await store.reserve({ tenantId: "tenant:missing", idempotencyKey: "integration-request-0099",
-    requestDigest: "9".repeat(64), monthlyLimit: 99, at }), "inactive");
+    requestDigest: "9".repeat(64), monthlyLimit: 99, at, verificationLeaseToken: randomUUID() }), "inactive");
   assert.equal(await store.reserve({ tenantId: "tenant:other", idempotencyKey: "next-month-request-01",
-    requestDigest: "a".repeat(64), monthlyLimit: 1, at: nextMonthAt }), "recorded");
+    requestDigest: "a".repeat(64), monthlyLimit: 1, at: nextMonthAt, verificationLeaseToken: randomUUID() }), "recorded");
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
     ["tenant:other", nextMonth])).rows[0].count, 1);
   assert.equal(await store.reserve({ tenantId: "tenant:other", idempotencyKey: reservedKey,
-    requestDigest: reservedDigest, monthlyLimit: 99, at }), "recorded");
+    requestDigest: reservedDigest, monthlyLimit: 99, at, verificationLeaseToken: randomUUID() }), "recorded");
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
     ["tenant:other", currentMonth])).rows[0].count, 1);
 
-  const secondStore = new PostgresCommercialStore(pool);
+  const duplicateKey = "concurrent-idempotency-0001";
+  const duplicateDigest = "e".repeat(64);
+  const duplicateTokens = Array.from({ length: 8 }, () => randomUUID());
+  const duplicateClaims = await Promise.all(duplicateTokens.map((token, index) =>
+    (index % 2 ? store : secondStore).reserve({ tenantId: "tenant:idempotency", idempotencyKey: duplicateKey,
+      requestDigest: duplicateDigest, monthlyLimit: 5, at, verificationLeaseToken: token })));
+  assert.equal(duplicateClaims.filter((result) => result === "recorded").length, 1);
+  assert.equal(duplicateClaims.filter((result) => result === "in-progress").length, 7,
+    "concurrent duplicate requests across independent store instances must not acquire verification work");
+  const winnerIndex = duplicateClaims.indexOf("recorded");
+  const duplicateResult = { status: 200, body: { tenantId: "tenant:idempotency", valid: false,
+    checkedAt: at.toISOString(), usage: { idempotent: false } } };
+  assert.equal(await secondStore.completeVerification({ tenantId: "tenant:idempotency", idempotencyKey: duplicateKey,
+    requestDigest: duplicateDigest, verificationLeaseToken: duplicateTokens[winnerIndex], result: duplicateResult }), true);
+  assert.deepEqual(await store.getVerificationResult({ tenantId: "tenant:idempotency", idempotencyKey: duplicateKey,
+    requestDigest: duplicateDigest }), duplicateResult);
+  assert.equal(await store.getVerificationResult({ tenantId: "tenant:other", idempotencyKey: duplicateKey,
+    requestDigest: duplicateDigest }), undefined, "cached results remain tenant scoped");
+  assert.equal(await store.reserve({ tenantId: "tenant:idempotency", idempotencyKey: duplicateKey,
+    requestDigest: duplicateDigest, monthlyLimit: 5, at, verificationLeaseToken: randomUUID() }), "duplicate");
+
+  const abandonedKey = "abandoned-verification-0001";
+  const abandonedDigest = "d".repeat(64);
+  const oldToken = randomUUID();
+  assert.equal(await store.reserve({ tenantId: "tenant:idempotency", idempotencyKey: abandonedKey,
+    requestDigest: abandonedDigest, monthlyLimit: 5, at, verificationLeaseToken: oldToken }), "recorded");
+  await pool.query("UPDATE public.besa_verification_usage SET verification_lease_until=clock_timestamp()-interval '1 second' WHERE tenant_id=$1 AND idempotency_key=$2",
+    ["tenant:idempotency", abandonedKey]);
+  const newToken = randomUUID();
+  assert.equal(await secondStore.reserve({ tenantId: "tenant:idempotency", idempotencyKey: abandonedKey,
+    requestDigest: abandonedDigest, monthlyLimit: 5, at, verificationLeaseToken: newToken }), "retry");
+  assert.equal(await store.completeVerification({ tenantId: "tenant:idempotency", idempotencyKey: abandonedKey,
+    requestDigest: abandonedDigest, verificationLeaseToken: oldToken, result: duplicateResult }), false,
+  "an expired worker cannot overwrite the reclaimed result");
+  assert.equal(await secondStore.completeVerification({ tenantId: "tenant:idempotency", idempotencyKey: abandonedKey,
+    requestDigest: abandonedDigest, verificationLeaseToken: newToken, result: duplicateResult }), true);
+
   await assert.rejects(store.consumeTenantRequestLimit({ tenantId: "tenant:integration", limit: 121 }),
     /valid tenant rate-limit claim required/);
   await pool.query(

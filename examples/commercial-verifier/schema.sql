@@ -39,8 +39,26 @@ CREATE TABLE IF NOT EXISTS public.besa_verification_usage (
   idempotency_key text NOT NULL CHECK (length(idempotency_key) BETWEEN 16 AND 128),
   request_digest text NOT NULL CHECK (length(request_digest) = 64 AND request_digest ~ '^[0-9a-f]{64}$'),
   created_at timestamptz NOT NULL,
+  verification_lease_token uuid,
+  verification_lease_until timestamptz,
+  verification_result jsonb,
+  CHECK ((verification_lease_token IS NULL) = (verification_lease_until IS NULL)),
   PRIMARY KEY (tenant_id, idempotency_key)
 );
+
+ALTER TABLE public.besa_verification_usage
+  ADD COLUMN IF NOT EXISTS verification_lease_token uuid,
+  ADD COLUMN IF NOT EXISTS verification_lease_until timestamptz,
+  ADD COLUMN IF NOT EXISTS verification_result jsonb;
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'besa_verification_lease_check'
+      AND conrelid = 'public.besa_verification_usage'::regclass) THEN
+    ALTER TABLE public.besa_verification_usage
+      ADD CONSTRAINT besa_verification_lease_check
+      CHECK ((verification_lease_token IS NULL) = (verification_lease_until IS NULL));
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS public.besa_verification_usage_monthly (
   tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id),

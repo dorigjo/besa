@@ -53,12 +53,32 @@ class MemoryUsageStore {
     this.reservations.push(input);
     const key = `${input.tenantId}:${input.idempotencyKey}`;
     const previous = this.idempotency.get(key);
-    if (previous) return previous === input.requestDigest ? "duplicate" : "conflict";
+    if (previous) {
+      if (previous.requestDigest !== input.requestDigest) return "conflict";
+      if (previous.result) return "duplicate";
+      if (previous.leaseUntil > input.at.getTime()) return "in-progress";
+      previous.leaseToken = input.verificationLeaseToken;
+      previous.leaseUntil = input.at.getTime() + 300_000;
+      return "retry";
+    }
     const count = this.counts.get(input.tenantId) ?? 0;
     if (count >= input.monthlyLimit) return "limit";
-    this.idempotency.set(key, input.requestDigest);
+    this.idempotency.set(key, { requestDigest: input.requestDigest, leaseToken: input.verificationLeaseToken,
+      leaseUntil: input.at.getTime() + 300_000, result: undefined });
     this.counts.set(input.tenantId, count + 1);
     return "recorded";
+  }
+  async getVerificationResult({ tenantId, idempotencyKey, requestDigest }) {
+    const stored = this.idempotency.get(`${tenantId}:${idempotencyKey}`);
+    return stored?.requestDigest === requestDigest ? stored.result : undefined;
+  }
+  async completeVerification({ tenantId, idempotencyKey, requestDigest, verificationLeaseToken, result }) {
+    const stored = this.idempotency.get(`${tenantId}:${idempotencyKey}`);
+    if (!stored || stored.requestDigest !== requestDigest || stored.leaseToken !== verificationLeaseToken || stored.result) return false;
+    stored.result = structuredClone(result);
+    stored.leaseToken = undefined;
+    stored.leaseUntil = 0;
+    return true;
   }
 }
 
@@ -593,8 +613,10 @@ test("tenant API verifies real multi-hop evidence and meters idempotently", asyn
     verification: fixture.verification,
   }];
   const fixtureTime = new Date(fixture.execution.evidence.recordedAt);
+  let admissionChecks = 0;
   const engine = createVerificationEngine({ tenants, usageStore,
-    clock: () => new Date(fixtureTime) });
+    clock: () => new Date(fixtureTime),
+    benchmarkMetrics: { observe: (name) => { if (name === "crypto.admission_verification") admissionChecks++; } } });
   const completeBody = { ...fixture.body, execution: fixture.execution };
   const rawBody = Buffer.from(JSON.stringify(completeBody));
 
@@ -614,6 +636,9 @@ test("tenant API verifies real multi-hop evidence and meters idempotently", asyn
   const duplicate = await engine.verify({ authorization: `Bearer ${apiKey}`,
     idempotencyKey: "verify-request-000001", rawBody });
   assert.equal(duplicate.body.usage.idempotent, true);
+  assert.deepEqual({ ...duplicate.body, usage: { idempotent: false } }, allowed.body,
+    "a completed retry returns the cached historical result without changing its verification time");
+  assert.equal(admissionChecks, 1, "idempotent retries must not repeat signature or policy verification");
   assert.equal(usageStore.reservations[0].meterIdentifier, usageStore.reservations[1].meterIdentifier);
   assert.equal(usageStore.counts.get("tenant-a"), 1);
 
@@ -646,6 +671,54 @@ test("tenant API verifies real multi-hop evidence and meters idempotently", asyn
     idempotencyKey: "verify-request-000001", rawBody: Buffer.from(JSON.stringify(changed)) });
   assert.equal(conflict.status, 409);
   assert.equal(conflict.body.reasonCode, "IDEMPOTENCY_CONFLICT");
+});
+
+test("concurrent idempotent requests do not repeat verification and recover after an expired lease", async (t) => {
+  const fixture = proofFixture();
+  t.after(() => rmSync(fixture.directory, { recursive: true, force: true }));
+  const usageStore = new MemoryUsageStore();
+  const tenant = { id: "tenant-idempotency-race", apiKeySha256: tenantApiKeyHash(apiKey), monthlyLimit: 5,
+    verification: fixture.verification };
+  let now = new Date(fixture.execution.evidence.recordedAt);
+  let admissionChecks = 0;
+  const engine = createVerificationEngine({ tenants: [tenant], usageStore, clock: () => new Date(now),
+    benchmarkMetrics: { observe: (name) => { if (name === "crypto.admission_verification") admissionChecks++; } } });
+  const rawBody = Buffer.from(JSON.stringify({ ...fixture.body, execution: fixture.execution }));
+  const request = { authorization: `Bearer ${apiKey}`, idempotencyKey: "idempotency-race-request-01", rawBody };
+  const parallel = await Promise.all([engine.verify(request), engine.verify(request)]);
+  assert.deepEqual(parallel.map((result) => result.status).sort(), [200, 409]);
+  assert.equal(parallel.find((result) => result.status === 409)?.body.reasonCode, "IDEMPOTENCY_IN_PROGRESS");
+  assert.equal(admissionChecks, 1);
+  assert.equal(usageStore.counts.get(tenant.id), 1);
+
+  const stored = await engine.verify(request);
+  assert.equal(stored.status, 200);
+  assert.equal(stored.body.usage.idempotent, true);
+  assert.equal(admissionChecks, 1, "the completed result is served from the tenant-scoped cache");
+
+  const abandonedStore = new MemoryUsageStore();
+  const complete = abandonedStore.completeVerification.bind(abandonedStore);
+  let failOnce = true;
+  abandonedStore.completeVerification = async (...args) => {
+    if (failOnce) { failOnce = false; throw new Error("synthetic result-store outage"); }
+    return complete(...args);
+  };
+  const abandonedEngine = createVerificationEngine({ tenants: [tenant], usageStore: abandonedStore,
+    clock: () => new Date(now), benchmarkMetrics: { observe: (name) => {
+      if (name === "crypto.admission_verification") admissionChecks++;
+    } } });
+  const unavailable = await abandonedEngine.verify(request);
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.body.reasonCode, "IDEMPOTENCY_RESULT_STORE_UNAVAILABLE");
+  assert.equal((await abandonedEngine.verify(request)).body.reasonCode, "IDEMPOTENCY_IN_PROGRESS");
+  now = new Date(now.getTime() + 301_000);
+  const recovered = await abandonedEngine.verify(request);
+  assert.equal(recovered.status, 200);
+  assert.equal(recovered.body.usage.idempotent, true);
+  assert.equal(abandonedStore.counts.get(tenant.id), 1, "reclaiming an abandoned result does not meter twice");
+  assert.equal((await abandonedEngine.verify(request)).body.usage.idempotent, true,
+    "recovered results remain cacheable by subsequent duplicates");
+  assert.equal(admissionChecks, 3, "lease recovery verifies once and subsequent duplicates reuse its result");
 });
 
 test("commercial verifier checks regulatory evidence against tenant-owned trust and policy", async (t) => {

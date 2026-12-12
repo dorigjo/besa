@@ -3,6 +3,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 
 export const COMMERCIAL_SCHEMA_SQL = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
+const VERIFICATION_LEASE_SECONDS = 300;
+const MAX_VERIFICATION_RESULT_BYTES = 262_144;
 
 function monthStart(date) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-01`;
@@ -350,8 +352,12 @@ export class PostgresCommercialStore {
     return result.rows ?? [];
   }
 
-  async reserve({ tenantId, idempotencyKey, requestDigest, meterIdentifier, monthlyLimit, at }) {
-    if (!(at instanceof Date) || !Number.isFinite(at.getTime())) throw new TypeError("invalid timestamp");
+  async reserve({ tenantId, idempotencyKey, requestDigest, meterIdentifier, monthlyLimit, at, verificationLeaseToken }) {
+    if (!(at instanceof Date) || !Number.isFinite(at.getTime()) ||
+        typeof verificationLeaseToken !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(verificationLeaseToken)) {
+      throw new TypeError("invalid usage reservation parameters");
+    }
     const transactionStarted = this.#benchmarkMetrics ? performance.now() : 0;
     const connectStarted = this.#benchmarkMetrics ? performance.now() : 0;
     const client = await this.#pool.connect();
@@ -380,13 +386,33 @@ export class PostgresCommercialStore {
       }
 
       const existing = await this.#reserveQuery(client, "idempotency_lookup",
-        "SELECT request_digest FROM public.besa_verification_usage WHERE tenant_id = $1 AND idempotency_key = $2",
+        "SELECT request_digest, verification_result, verification_lease_until > clock_timestamp() AS lease_active FROM public.besa_verification_usage WHERE tenant_id = $1 AND idempotency_key = $2 FOR UPDATE",
         [tenantId, idempotencyKey],
       );
       if (existing.rows?.length) {
+        if (existing.rows[0].request_digest !== requestDigest) {
+          await this.#reserveQuery(client, "commit", "COMMIT");
+          open = false;
+          return "conflict";
+        }
+        if (existing.rows[0].verification_result !== null) {
+          await this.#reserveQuery(client, "commit", "COMMIT");
+          open = false;
+          return "duplicate";
+        }
+        if (existing.rows[0].lease_active) {
+          await this.#reserveQuery(client, "commit", "COMMIT");
+          open = false;
+          return "in-progress";
+        }
+        const reclaimed = await this.#reserveQuery(client, "lease_reclaim",
+          "UPDATE public.besa_verification_usage SET verification_lease_token=$3::uuid, verification_lease_until=clock_timestamp() + ($4 * interval '1 second') WHERE tenant_id=$1 AND idempotency_key=$2 AND request_digest=$5 AND verification_result IS NULL RETURNING idempotency_key",
+          [tenantId, idempotencyKey, verificationLeaseToken, VERIFICATION_LEASE_SECONDS, requestDigest],
+        );
+        if (reclaimed.rows?.length !== 1) throw new Error("verification lease could not be reclaimed");
         await this.#reserveQuery(client, "commit", "COMMIT");
         open = false;
-        return existing.rows[0].request_digest === requestDigest ? "duplicate" : "conflict";
+        return "retry";
       }
 
       if (tenant.stripe_meter_event_name &&
@@ -412,8 +438,8 @@ export class PostgresCommercialStore {
       }
 
       await this.#reserveQuery(client, "usage_insert",
-        "INSERT INTO public.besa_verification_usage (tenant_id, usage_month, idempotency_key, request_digest, created_at) VALUES ($1, $2::date, $3, $4, $5::timestamptz)",
-        [tenantId, month, idempotencyKey, requestDigest, at.toISOString()],
+        "INSERT INTO public.besa_verification_usage (tenant_id, usage_month, idempotency_key, request_digest, created_at, verification_lease_token, verification_lease_until) VALUES ($1, $2::date, $3, $4, $5::timestamptz, $6::uuid, clock_timestamp() + ($7 * interval '1 second'))",
+        [tenantId, month, idempotencyKey, requestDigest, at.toISOString(), verificationLeaseToken, VERIFICATION_LEASE_SECONDS],
       );
       if (tenant.stripe_meter_event_name) {
         await this.#reserveQuery(client, "outbox_insert",
@@ -441,6 +467,34 @@ export class PostgresCommercialStore {
         this.#benchmarkMetrics.observe("db.reserve.transaction", performance.now() - transactionStarted);
       }
     }
+  }
+
+  async getVerificationResult({ tenantId, idempotencyKey, requestDigest }) {
+    const result = await this.#pool.query(
+      "SELECT request_digest AS \"requestDigest\", verification_result AS result FROM public.besa_verification_usage WHERE tenant_id=$1 AND idempotency_key=$2",
+      [tenantId, idempotencyKey],
+    );
+    const row = result.rows?.[0];
+    if (!row || row.requestDigest !== requestDigest || row.result === null) return undefined;
+    return row.result;
+  }
+
+  async completeVerification({ tenantId, idempotencyKey, requestDigest, verificationLeaseToken, result }) {
+    if (typeof verificationLeaseToken !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(verificationLeaseToken) ||
+        !result || typeof result !== "object" || Array.isArray(result) || result.status !== 200 ||
+        !result.body || typeof result.body !== "object" || Array.isArray(result.body)) {
+      throw new TypeError("verification result is invalid");
+    }
+    const serialized = JSON.stringify(result);
+    if (Buffer.byteLength(serialized, "utf8") > MAX_VERIFICATION_RESULT_BYTES) {
+      throw new RangeError("verification result exceeds the persistence limit");
+    }
+    const updated = await this.#pool.query(
+      "UPDATE public.besa_verification_usage SET verification_result=$5::jsonb, verification_lease_token=NULL, verification_lease_until=NULL WHERE tenant_id=$1 AND idempotency_key=$2 AND request_digest=$3 AND verification_lease_token=$4::uuid AND verification_result IS NULL RETURNING idempotency_key",
+      [tenantId, idempotencyKey, requestDigest, verificationLeaseToken, serialized],
+    );
+    return updated.rows?.length === 1;
   }
 
   async claimStripeMeterEvents({ limit = 20, leaseMs = 300_000 }) {

@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { validateCarfExchangePayloadBinding, validateEmirAarBundleV2, validateGermanIntrastatProfile } from "./official-schema.mjs";
 import {
@@ -259,8 +259,10 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
     throw new TypeError("tenantRateLimiter must be a function");
   }
   const configuredTenants = resolveTenant ? [] : validateTenants(tenants);
-  if (!usageStore || typeof usageStore.reserve !== "function") {
-    throw new TypeError("usageStore.reserve is required");
+  if (!usageStore || typeof usageStore.reserve !== "function" ||
+      typeof usageStore.getVerificationResult !== "function" ||
+      typeof usageStore.completeVerification !== "function") {
+    throw new TypeError("usage store reservation and idempotent result methods are required");
   }
   if (benchmarkMetrics !== undefined && typeof benchmarkMetrics.observe !== "function") {
     throw new TypeError("benchmark metric observer is invalid");
@@ -308,6 +310,7 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
       }
 
       let reservation;
+      const verificationLeaseToken = randomUUID();
       try {
         const reservationStarted = benchmarkMetrics ? performance.now() : 0;
         reservation = await usageStore.reserve({
@@ -317,6 +320,7 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
           meterIdentifier: meterIdentifier(tenant.id, idempotencyKey),
           monthlyLimit: tenant.monthlyLimit,
           at: clock(),
+          verificationLeaseToken,
         });
         if (benchmarkMetrics) benchmarkMetrics.observe("app.usage_reservation", performance.now() - reservationStarted);
       } catch {
@@ -331,11 +335,28 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
       if (reservation === "conflict") {
         return { status: 409, body: { valid: false, reasonCode: "IDEMPOTENCY_CONFLICT" } };
       }
-      if (reservation !== "recorded" && reservation !== "duplicate") {
+      if (reservation === "in-progress") {
+        return { status: 409, body: { valid: false, reasonCode: "IDEMPOTENCY_IN_PROGRESS", retryable: true } };
+      }
+      if (reservation !== "recorded" && reservation !== "retry" && reservation !== "duplicate") {
         return { status: 503, body: { valid: false, reasonCode: "USAGE_RESERVATION_INVALID" } };
+      }
+      if (reservation === "duplicate") {
+        try {
+          const cached = await usageStore.getVerificationResult({ tenantId: tenant.id, idempotencyKey, requestDigest });
+          if (!cached || cached.status !== 200 || cached.body?.tenantId !== tenant.id ||
+              cached.body?.usage?.idempotent !== false) {
+            return { status: 503, body: { valid: false, reasonCode: "IDEMPOTENCY_RESULT_UNAVAILABLE" } };
+          }
+          return { status: 200, body: { ...cached.body,
+            usage: { ...cached.body.usage, idempotent: true } } };
+        } catch {
+          return { status: 503, body: { valid: false, reasonCode: "IDEMPOTENCY_RESULT_UNAVAILABLE" } };
+        }
       }
 
       const checkedAt = clock();
+      let response;
       try {
         const admissionStarted = benchmarkMetrics ? performance.now() : 0;
         const verification = verifyPreExecutionAdmission(
@@ -445,7 +466,7 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
             }
           }
         }
-        return {
+        response = {
           status: 200,
           body: {
             schemaVersion: 1,
@@ -480,18 +501,39 @@ export function createVerificationEngine({ tenants, usageStore, resolveTenant, t
             externalEffectVerified: false,
             ...(regulatoryEvidence.reasonCode === "REGULATORY_EVIDENCE_NOT_REQUIRED" ? {} : { regulatoryEvidence }),
             checkedAt: checkedAt.toISOString(),
-            usage: { idempotent: reservation === "duplicate" },
+            usage: { idempotent: reservation !== "recorded" },
           },
         };
       } catch {
-        return { status: 200, body: {
+        response = { status: 200, body: {
           schemaVersion: 1, tenantId: tenant.id, verification: "historical", valid: false,
           admissionValid: false, decision: null, authorizedNow: false, reasonCode: "VERIFIER_FAILURE",
           checks: { signatureAndTrust: "failed", exactRequestAndAuthorityBinding: "failed",
             policyAndDelegation: "failed", historicalValidity: "failed", executionEvidence: "not-verified" },
           externalEffectVerified: false,
-          checkedAt: checkedAt.toISOString(), usage: { idempotent: reservation === "duplicate" },
+          checkedAt: checkedAt.toISOString(), usage: { idempotent: reservation !== "recorded" },
         } };
+      }
+      try {
+        const persistedResponse = response.body.usage?.idempotent === false
+          ? response
+          : { ...response, body: { ...response.body, usage: { ...response.body.usage, idempotent: false } } };
+        const stored = await usageStore.completeVerification({ tenantId: tenant.id, idempotencyKey, requestDigest,
+          verificationLeaseToken, result: persistedResponse });
+        if (stored) return response;
+        const winner = await usageStore.getVerificationResult({ tenantId: tenant.id, idempotencyKey, requestDigest });
+        if (winner?.status === 200 && winner.body?.tenantId === tenant.id && winner.body?.usage?.idempotent === false) {
+          return { status: 200, body: { ...winner.body, usage: { ...winner.body.usage, idempotent: true } } };
+        }
+        return { status: 409, body: { valid: false, reasonCode: "IDEMPOTENCY_LEASE_LOST", retryable: true } };
+      } catch {
+        try {
+          const stored = await usageStore.getVerificationResult({ tenantId: tenant.id, idempotencyKey, requestDigest });
+          if (stored?.status === 200 && stored.body?.tenantId === tenant.id && stored.body?.usage?.idempotent === false) {
+            return { status: 200, body: { ...stored.body, usage: { ...stored.body.usage, idempotent: true } } };
+          }
+        } catch { /* The lease remains active; a retry cannot re-run verification until recovery. */ }
+        return { status: 503, body: { valid: false, reasonCode: "IDEMPOTENCY_RESULT_STORE_UNAVAILABLE", retryable: true } };
       }
     },
   });
