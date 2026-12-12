@@ -145,7 +145,7 @@ export interface DiwassReceiptConfirmationPayloadV2 {
 }
 
 export function validateDiwassReceiptConfirmationV2(profile: SignedOperationProfileV2, payload: unknown,
-  intent: OperationProfileIntentV2, input: PreExecutionAdmissionInput): boolean {
+  intent: OperationProfileIntentV2, input: PreExecutionAdmissionInput, now = new Date()): boolean {
   if (profile.actionType !== "diwass.receipt.confirm" || !payload || typeof payload !== "object" || Array.isArray(payload)) return false;
   const body = payload as Record<string, unknown>;
   const keys = "documentDigest,facilityReference,movementDocumentReference,receiptReference,receiptStatus,receivedAt,version";
@@ -154,7 +154,9 @@ export function validateDiwassReceiptConfirmationV2(profile: SignedOperationProf
       !exact(SHA256, body.documentDigest) ||
       !["received", "partially-received", "not-received"].includes(body.receiptStatus as string) ||
       !exact(ISO_UTC, body.receivedAt) || !Number.isFinite(Date.parse(body.receivedAt)) ||
-      new Date(body.receivedAt).toISOString() !== body.receivedAt || CONTROL.test(body.receiptStatus as string)) return false;
+      new Date(body.receivedAt).toISOString() !== body.receivedAt || !(now instanceof Date) ||
+      !Number.isFinite(now.getTime()) || Date.parse(body.receivedAt) > now.getTime() ||
+      CONTROL.test(body.receiptStatus as string)) return false;
   return intent.evidence.some((item) => item.kind === "diwass-movement-document" &&
       item.reference === body.movementDocumentReference && item.digest === body.documentDigest) &&
     intent.entityReference === body.facilityReference && intent.jurisdiction === "EU" &&
@@ -189,5 +191,7 @@ export function withEprelModelPublicationAdmissionV2<TResult>(runtime: PreExecut
 
 export function withDiwassReceiptConfirmationAdmissionV2<TResult>(runtime: PreExecutionRuntimeConfig,
   receiver: OperationProfileReceiverConfigV2, execute: (input: PreExecutionAdmissionInput) => TResult | Promise<TResult>) {
-  return withDomainAdmission(runtime, receiver, "diwass.receipt.confirm", validateDiwassReceiptConfirmationV2, execute);
+  return withDomainAdmission(runtime, receiver, "diwass.receipt.confirm",
+    (profile, payload, intent, input) => validateDiwassReceiptConfirmationV2(profile, payload, intent, input,
+      runtime.clock?.() ?? new Date()), execute);
 }

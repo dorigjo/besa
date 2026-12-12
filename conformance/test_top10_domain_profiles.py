@@ -63,7 +63,8 @@ def valid_diwass(payload, attributes, evidence, request):
         return False
     try:
         parsed = __import__("datetime").datetime.strptime(payload["receivedAt"], "%Y-%m-%dT%H:%M:%S.%fZ")
-        time_valid = parsed.isoformat(timespec="milliseconds") + "Z" == payload["receivedAt"]
+        now = __import__("datetime").datetime.strptime(request["verificationTime"], "%Y-%m-%dT%H:%M:%S.%fZ")
+        time_valid = parsed.isoformat(timespec="milliseconds") + "Z" == payload["receivedAt"] and parsed <= now
     except (KeyError, TypeError, ValueError):
         time_valid = False
     return (payload["version"] == 1 and
@@ -73,7 +74,8 @@ def valid_diwass(payload, attributes, evidence, request):
             any(e.get("kind") == "diwass-movement-document" and e.get("reference") == payload["movementDocumentReference"] and
                 e.get("digest") == payload["documentDigest"] for e in evidence) and
             attributes == {k: payload[k] for k in ("facilityReference", "movementDocumentReference", "receiptReference", "receivedAt", "receiptStatus")} and
-            request == {"tool": "diwass.receipt", "operation": "confirm", "resource": f"waste-movement:{payload['movementDocumentReference']}"})
+            {k: request[k] for k in ("tool", "operation", "resource")} ==
+            {"tool": "diwass.receipt", "operation": "confirm", "resource": f"waste-movement:{payload['movementDocumentReference']}"})
 
 
 class TestTop10DomainProfiles(unittest.TestCase):
@@ -113,9 +115,11 @@ class TestTop10DomainProfiles(unittest.TestCase):
                 "receiptStatus": "received", "documentDigest": "d" * 64}
         attrs = {k: data[k] for k in ("facilityReference", "movementDocumentReference", "receiptReference", "receivedAt", "receiptStatus")}
         evidence = [{"kind": "diwass-movement-document", "reference": "movement-1", "digest": "d" * 64}]
-        req = {"tool": "diwass.receipt", "operation": "confirm", "resource": "waste-movement:movement-1"}
+        req = {"tool": "diwass.receipt", "operation": "confirm", "resource": "waste-movement:movement-1",
+               "verificationTime": "2026-12-12T11:00:00.000Z"}
         self.assertTrue(valid_diwass(data, attrs, evidence, req))
         self.assertFalse(valid_diwass(dict(data, receivedAt="2026-12-12"), attrs, evidence, req))
+        self.assertFalse(valid_diwass(data, attrs, evidence, dict(req, verificationTime="2026-12-12T10:29:59.999Z")))
         self.assertFalse(valid_diwass(data, attrs, [{**evidence[0], "digest": "e" * 64}], req))
 
 

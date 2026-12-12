@@ -98,9 +98,11 @@ test("DIWASS receipt confirmation binds facility authority and movement evidence
     receiptReference: payload.receiptReference, receivedAt: payload.receivedAt, receiptStatus: payload.receiptStatus,
   });
   assert.equal(validateDiwassReceiptConfirmationV2(profile, payload, intent,
-    input("diwass.receipt", "confirm", "waste-movement:movement:123")), true);
+    input("diwass.receipt", "confirm", "waste-movement:movement:123"), new Date("2026-12-12T11:00:00.000Z")), true);
   assert.equal(validateDiwassReceiptConfirmationV2(profile, { ...payload, receivedAt: "2026-12-12" }, intent,
-    input("diwass.receipt", "confirm", "waste-movement:movement:123")), false);
+    input("diwass.receipt", "confirm", "waste-movement:movement:123"), new Date("2026-12-12T11:00:00.000Z")), false);
+  assert.equal(validateDiwassReceiptConfirmationV2(profile, payload, intent,
+    input("diwass.receipt", "confirm", "waste-movement:movement:123"), new Date("2026-12-12T10:29:59.999Z")), false);
   assert.equal(validateDiwassReceiptConfirmationV2(profile, payload, intent,
     input("diwass.receipt", "confirm", "waste-movement:other")), false);
 });

@@ -2834,7 +2834,7 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       technicalDocumentationDigest: "b".repeat(64) }, validate: validateEprelModelPublicationV2 });
 
   const diwassPayload = { version: 1, facilityReference: "facility:test", movementDocumentReference: "movement:1",
-    receiptReference: "receipt:1", receivedAt: "2026-10-03T11:30:00.000Z", receiptStatus: "received",
+    receiptReference: "receipt:1", receivedAt: "2026-10-03T10:30:00.000Z", receiptStatus: "received",
     documentDigest: "d".repeat(64) };
   cases.push({ id: "diwass", tool: "diwass.receipt", operation: "confirm", resource: "waste-movement:movement:1",
     entity: "facility:test", definition: (id) => createDiwassReceiptProfileDefinitionV2(id, "issuer:facility", "issuer:movement"),
@@ -2844,7 +2844,7 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       { kind: "diwass-movement-document", issuerId: "issuer:movement", reference: "movement:1", digest: "d".repeat(64) },
     ],
     attributes: { facilityReference: "facility:test", movementDocumentReference: "movement:1", receiptReference: "receipt:1",
-      receivedAt: "2026-10-03T11:30:00.000Z", receiptStatus: "received" }, validate: validateDiwassReceiptConfirmationV2 });
+      receivedAt: diwassPayload.receivedAt, receiptStatus: "received" }, validate: validateDiwassReceiptConfirmationV2 });
 
   for (const candidate of cases) {
     const make = (payload: Record<string, unknown>) => {
@@ -2898,6 +2898,12 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       late.setClock(new Date(chedPlannedArrivalAt));
       await assert.rejects(late.execute(late.input), "CHED submission at the planned-arrival boundary must be rejected");
       assert.equal(late.calls(), 0, "late CHED submission must not invoke protected handler");
+    }
+    if (candidate.id === "diwass") {
+      const future = make(candidate.payload);
+      future.setClock(new Date(Date.parse(candidate.payload.receivedAt as string) - 1));
+      await assert.rejects(future.execute(future.input), "future DIWASS receipt time must be rejected");
+      assert.equal(future.calls(), 0, "future DIWASS receipt must not invoke protected handler");
     }
   }
 });
