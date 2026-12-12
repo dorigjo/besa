@@ -1,0 +1,9 @@
+# ICS2 Maritime Receiver Profile (V2)
+
+This profile binds one customer-controlled protected `ics2.maritime.ens.submit` partial-filing action to a receiver-pinned filer, tenant, audience, EU jurisdiction, exact ENS/consignment/transport-contract references, declaration payload digest, delegated authorization, replay state, and trusted filing-authority and multiple-filing-arrangement evidence callbacks. Complete single-filing is outside this profile.
+
+Run the TypeScript admission regression with `npm test` and the independent Python contract check with `python -B -m unittest conformance.test_ics2_maritime`. Both use synthetic identifiers only. The Python verifier does not import TypeScript.
+
+The European Commission states that the carrier is generally responsible for lodging an ENS and that multiple filing is an option when the carrier lacks some required data; the carrier and house-level filers agree and exchange linking references in advance. See [Commission ICS2 FAQ](https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2/faq_en), [Commission ICS2 page](https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en), and [Union Customs Code](https://eur-lex.europa.eu/eli/reg/2013/952/oj/eng).
+
+The official ICS2 functional and technical specification package is referenced by the Commission through the CIRCABC library. It is not bundled here and this code does not validate an official ICS2 schema, all business rules, filing deadlines, EORI validity, customs response signatures, risk referrals, hold/release state, or authority acceptance. A production receiver must obtain licensed/authorized official specifications, run the official self-conformance process, validate each exact message with a pinned official artifact, authenticate authority responses, and never override a customs hold or do-not-load instruction. The local contract is not legal advice or a customs clearance integration.

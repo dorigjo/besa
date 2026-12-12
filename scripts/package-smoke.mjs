@@ -158,6 +158,8 @@ try {
         "typeof b.createDsaStatementReasonsProfileDefinitionV2 !== 'function' || " +
         "typeof b.hashDsaReasonTextV2 !== 'function' || " +
         "typeof b.validateDsaStatementReasonsV2 !== 'function' || " +
+        "typeof b.createIcs2MaritimeProfileDefinitionV2 !== 'function' || " +
+        "typeof b.validateIcs2MaritimeEnsV2 !== 'function' || " +
         (expectsActionClassification ? "typeof b.classifyAction !== 'function' || " : "") +
         "false) process.exit(1); " +
         "let rejected=false; try { b.parseArtifactJson('{\"a\":1,\"a\":2}'); } " +

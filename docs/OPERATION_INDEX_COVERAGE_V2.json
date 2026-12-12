@@ -35,6 +35,23 @@
   },
   "top10OperationSpecificAdditions": [
     {
+      "operationId": "OP-181",
+      "name": "MANIFEST — ICS2 Maritime ENS submission",
+      "implementationLevel": "LOCAL_RECEIVER_ENFORCED_INTENT_AND_DOMAIN_SUBSET",
+      "contract": "src/ics2-maritime.ts",
+      "protectedAdmission": "src/operation-profile.ts + existing pre-execution runtime",
+      "independentVerifier": "conformance/verify_ics2_maritime.py",
+      "tests": ["src/tests/pre-execution.test.ts", "conformance/test_ics2_maritime.py"],
+      "authoritativeSources": [
+        "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2/faq_en",
+        "https://taxation-customs.ec.europa.eu/customs/customs-security/import-control-system-2_en",
+        "https://eur-lex.europa.eu/eli/reg/2013/952/oj/eng"
+      ],
+      "verifiedLocally": ["Maritime complete/partial filing contract subset", "carrier, filer, consignment, ENS and transport-contract binding", "receiver tenant/entity/audience/jurisdiction", "partial-filing arrangement evidence requirement", "delegated exact-action admission", "declaration payload digest", "existing atomic replay gate", "zero handler calls on invalid/substituted filings"],
+      "notVerified": ["official ICS2 schema", "all official business rules", "EORI registration or legal responsibility", "authority response authenticity", "customs hold/referral/acceptance", "sandbox or production interoperability"],
+      "classification": "PARTIALLY_IMPLEMENTED_OFFICIAL_SCHEMA_AND_CUSTOMS_INTEROPERABILITY_UNVERIFIED"
+    },
+    {
       "operationId": "OP-289",
       "name": "TOLL — NCTS transit declaration submission",
       "implementationLevel": "LOCAL_RECEIVER_ENFORCED_INTENT_AND_DOMAIN_SUBSET",

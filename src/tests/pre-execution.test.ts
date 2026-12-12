@@ -27,6 +27,7 @@ import {
   createOperationProfileV2, createOperationProfileIntentV2, withOperationProfileAdmissionV2,
   createNctsTransitProfileDefinitionV2, validateNctsTransitSubmissionV2,
   createDsaStatementReasonsProfileDefinitionV2, hashDsaReasonTextV2, validateDsaStatementReasonsV2,
+  createIcs2MaritimeProfileDefinitionV2, validateIcs2MaritimeEnsV2,
   STRICT_REGULATORY_SUBMISSION_ACTION_TYPES_V2,
   validateReceiverSubmissionProfilesV2,
   bindPaymentAuthorizationToRequest,
@@ -282,7 +283,6 @@ test("ICS2 maritime multiple-filing profile binds receiver-trusted authority and
   const f = fixture();
   const tool = "ics2.maritime.ens";
   const operation = "submit";
-  const actionType = `${tool}.${operation}`;
   const destination = "receiver:ics2-maritime-test";
   const tenantId = "tenant:carrier-test";
   f.input.request.audience = destination;
@@ -290,31 +290,26 @@ test("ICS2 maritime multiple-filing profile binds receiver-trusted authority and
   f.runtime.audience = destination;
   f.input.request.context = { ...f.input.request.context, tenantId };
   f.input.request.action.contextHash = hashRequest(f.input.request.context);
-  const payload = { transportContractReference: "transport-contract:synthetic-01", filingLevel: "house",
-    consignmentReference: "consignment:synthetic-01", synthetic: true };
-  const profile = createOperationProfileV2({
-    artifactVersion: 2,
-    profileId: "urn:besa.example:custom:ics2-maritime-multiple-filing",
-    profileVersion: "1.0.0",
-    actionType,
-    payloadParameter: "submissionPayload",
-    requiredAttributes: ["carrierEoriReference", "houseFilerEoriReference", "transportContractReference", "filingLevel"],
-    requiredEvidenceKinds: [
-      { kind: "filing-authority", trustedIssuerIds: ["issuer:operator-authorization-test"] },
-      { kind: "multiple-filing-arrangement", trustedIssuerIds: ["issuer:contract-registry-test"] },
-    ],
-  }, "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
-  const pin = { profile, tenantId, entityReference: "EORI:TEST-CARRIER", destination, jurisdiction: "EU" };
+  const payload = { version: 1 as const, transportMode: "maritime" as const, filingMode: "partial" as const,
+    filingLevel: "house" as const, ensReference: "ens:synthetic-01",
+    transportContractReference: "transport-contract:synthetic-01", consignmentReference: "consignment:synthetic-01",
+    carrierEori: "DE123456789012345", filerEori: "DE987654321098765", nextFilerEori: "FR123456789012345",
+    declarationPayload: { synthetic: true }, declarationPayloadDigest: hashRequest({ synthetic: true }) };
+  const profile = createOperationProfileV2(createIcs2MaritimeProfileDefinitionV2(
+    "urn:besa.example:custom:ics2-maritime-multiple-filing", "issuer:operator-authorization-test",
+    "issuer:contract-registry-test"), "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
+  const pin = { profile, tenantId, entityReference: payload.filerEori, destination, jurisdiction: "EU" };
   const evidence = [
-    { kind: "filing-authority", issuerId: "issuer:operator-authorization-test", reference: "authority:fixture-01", digest: "a".repeat(64) },
+    { kind: "ens-filing-authority", issuerId: "issuer:operator-authorization-test", reference: "authority:fixture-01", digest: "a".repeat(64) },
     { kind: "multiple-filing-arrangement", issuerId: "issuer:contract-registry-test", reference: "arrangement:fixture-01", digest: "b".repeat(64) },
   ];
-  const attributes = { carrierEoriReference: "EORI:TEST-CARRIER", houseFilerEoriReference: "EORI:TEST-FILER",
-    transportContractReference: "transport-contract:synthetic-01", filingLevel: "house" };
+  const attributes = { ensReference: payload.ensReference, transportContractReference: payload.transportContractReference,
+    consignmentReference: payload.consignmentReference, carrierEori: payload.carrierEori, filerEori: payload.filerEori,
+    filingMode: payload.filingMode, filingLevel: payload.filingLevel, nextFilerEori: payload.nextFilerEori };
   const intent = createOperationProfileIntentV2(pin, payload, evidence, attributes);
   const parameters = JSON.parse(JSON.stringify({ submissionPayload: payload, besaOperationProfileV2: intent })) as
     typeof f.input.request.parameters;
-  const resource = "consignment:synthetic-01";
+  const resource = `ens:${payload.ensReference}`;
   f.policy.rules[0].tools = [tool];
   f.policy.rules[0].operations = [operation];
   f.policy.rules[0].resources = [resource];
@@ -328,9 +323,12 @@ test("ICS2 maritime multiple-filing profile binds receiver-trusted authority and
   let handlerCalls = 0;
   const receiver = withOperationProfileAdmissionV2(f.runtime, {
     profiles: [pin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
-    verifyEvidence: (items, requirements) => items.length === 2 && requirements.length === 2 &&
+    verifyEvidence: (items, requirements, input) => items.length === 2 && requirements.length === 2 &&
       items.every((item) => requirements.some((requirement) => requirement.kind === item.kind &&
-        requirement.trustedIssuerIds.includes(item.issuerId))),
+        requirement.trustedIssuerIds.includes(item.issuerId)) ||
+        (item.kind === "multiple-filing-arrangement" && item.issuerId === "issuer:contract-registry-test")) &&
+      input.request.action.principalId === f.claims.principalId && input.request.action.agentId === f.claims.agentId,
+    validateOperation: validateIcs2MaritimeEnsV2,
   }, () => { handlerCalls++; return "submitted"; });
   assert.equal((await receiver(f.input)).result, "submitted");
   assert.equal(handlerCalls, 1);
@@ -343,6 +341,10 @@ test("ICS2 maritime multiple-filing profile binds receiver-trusted authority and
   ((substitutedArrangement.request.parameters.besaOperationProfileV2 as unknown as { evidence: Array<{ reference: string }> })
     .evidence[1]).reference = "arrangement:untrusted";
   await assert.rejects(receiver(substitutedArrangement));
+  const omittedArrangement = copy(f.input);
+  ((omittedArrangement.request.parameters.besaOperationProfileV2 as unknown as { evidence: Array<{ kind: string }> })
+    .evidence[1]).kind = "other-evidence";
+  await assert.rejects(receiver(omittedArrangement));
   assert.equal(handlerCalls, 1, "mutated or substituted submissions must not reach the protected handler");
 });
 
