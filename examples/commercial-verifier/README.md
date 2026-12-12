@@ -240,6 +240,14 @@ Account route contract:
 | `DELETE /v1/tenants/{id}/trust-anchors/{purpose}/{keyId}` | Revoke an enrolled trust anchor | Recent owner session, exact `Origin`, CSRF |
 | `GET /v1/tenants/{id}/audit` | Read workspace control events | Owner session |
 
+Rotate a tenant API key without an avoidable outage by issuing a replacement,
+installing and verifying the new secret in the client, then revoking the old
+key. The replacement secret is returned only by the issuance response; only
+its hash is stored. Both keys may be active during this brief migration window,
+and the tenant limit is five active keys. Revoke a suspected-compromised key
+immediately rather than preserving overlap. Key creation and revocation are
+separate audited transactions, not one atomic operation.
+
 Audit `eventType` distinguishes `trust_anchor.enrollment_challenge_created` from
 `trust_anchor.enrolled`: creating a challenge is not enrollment. The latter is
 recorded only after a valid proof of possession atomically consumes the

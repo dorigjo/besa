@@ -106,7 +106,7 @@
         "operationId": "issueTenantApiKey",
         "tags": ["Tenants"],
         "summary": "Issue a tenant API key",
-        "description": "The secret is returned once. Only its SHA-256 digest is persisted.",
+        "description": "The secret is returned once. Only its SHA-256 digest is persisted. For rotation, issue and verify a replacement before revoking the old key; both remain valid during this brief overlap. Creation and revocation are separate audited transactions.",
         "security": [{ "accountSession": [], "csrfToken": [] }],
         "parameters": [{ "$ref": "#/components/parameters/TenantId" }, { "$ref": "#/components/parameters/ExactOrigin" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "maxProperties": 0, "additionalProperties": false } } } },
@@ -118,6 +118,7 @@
         "operationId": "revokeTenantApiKey",
         "tags": ["Tenants"],
         "summary": "Revoke a tenant API key",
+        "description": "Revocation ends subsequent authentication using this key. For routine rotation, first issue and verify its replacement. Revoke a suspected-compromised key immediately.",
         "security": [{ "accountSession": [], "csrfToken": [] }],
         "parameters": [{ "$ref": "#/components/parameters/TenantId" }, { "name": "keyId", "in": "path", "required": true, "schema": { "type": "string" } }, { "$ref": "#/components/parameters/ExactOrigin" }],
         "responses": { "200": { "description": "Key revoked." }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" }, "503": { "$ref": "#/components/responses/ServiceUnavailable" } }

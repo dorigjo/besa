@@ -8,7 +8,9 @@ const sessionToken = "s".repeat(43);
 const csrfToken = "c".repeat(43);
 
 function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAccountToken(csrfToken),
-  revokeSession = async () => true } = {}) {
+  revokeSession = async () => true,
+  issueApiKey = async () => undefined,
+  revokeApiKey = async () => false } = {}) {
   const calls = [];
   const session = { issuer: "https://issuer.example.test/", subject: "verified-subject",
     authTime, csrfHash };
@@ -20,7 +22,12 @@ function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAcco
   };
   const control = {
     async createTenant(account, body) { calls.push({ operation: "createTenant", account, body }); return { id: "tenant:new" }; },
-    async issueApiKey(account, tenantId) { calls.push({ operation: "issueApiKey", account, tenantId }); return undefined; },
+    async issueApiKey(account, tenantId) {
+      calls.push({ operation: "issueApiKey", account, tenantId }); return issueApiKey();
+    },
+    async revokeApiKey(account, tenantId, keyId) {
+      calls.push({ operation: "revokeApiKey", account, tenantId, keyId }); return revokeApiKey();
+    },
     async activateTrustAnchor(account, tenantId, purpose, keyId) {
       calls.push({ operation: "activateTrustAnchor", account, tenantId, purpose, keyId }); return true;
     },
@@ -98,6 +105,45 @@ test("tenant mutation receives only the issuer and subject from the resolved OID
   assert.deepEqual(f.calls[0].account, {
     issuer: "https://issuer.example.test/", subject: "verified-subject",
   });
+});
+
+test("API-key rotation can issue a replacement before owner-scoped revocation", async () => {
+  const replacement = { keyId: "key:replacement", secret: "r".repeat(43) };
+  const f = harness({ issueApiKey: async () => replacement, revokeApiKey: async () => true });
+  const issued = f.response();
+  await f.route(f.request("/v1/tenants/tenant:owned/api-keys", {}), issued,
+    { send: f.send, readBody: f.readBody });
+  assert.equal(issued.status, 201);
+  assert.deepEqual(issued.body, replacement);
+
+  const revokeRequest = f.request("/v1/tenants/tenant:owned/api-keys/key:previous", {});
+  revokeRequest.method = "DELETE";
+  const revoked = f.response();
+  await f.route(revokeRequest, revoked, { send: f.send, readBody: f.readBody });
+  assert.equal(revoked.status, 200);
+  assert.deepEqual(revoked.body, { revoked: true });
+  assert.deepEqual(f.calls.map(({ operation, account, tenantId, keyId }) =>
+    ({ operation, account, tenantId, keyId })), [
+    { operation: "issueApiKey", account: { issuer: "https://issuer.example.test/",
+      subject: "verified-subject" }, tenantId: "tenant:owned", keyId: undefined },
+    { operation: "revokeApiKey", account: { issuer: "https://issuer.example.test/",
+      subject: "verified-subject" }, tenantId: "tenant:owned", keyId: "key:previous" },
+  ]);
+});
+
+test("API-key issuance rejects caller-selected metadata and reports store failure", async () => {
+  const f = harness({ issueApiKey: async () => { throw new Error("store unavailable"); } });
+  const invalid = f.response();
+  await f.route(f.request("/v1/tenants/tenant:owned/api-keys", { key: "caller-selected" }), invalid,
+    { send: f.send, readBody: f.readBody });
+  assert.equal(invalid.status, 400);
+  assert.equal(f.calls.length, 0);
+
+  const failed = f.response();
+  await f.route(f.request("/v1/tenants/tenant:owned/api-keys", {}), failed,
+    { send: f.send, readBody: f.readBody });
+  assert.equal(failed.status, 503);
+  assert.deepEqual(failed.body, { reasonCode: "API_KEY_ISSUANCE_FAILED" });
 });
 
 test("tenant creation forwards an optional receiver-owned classification policy", async () => {
