@@ -166,6 +166,24 @@ const REGULATORY_OFFICIAL_PAYLOAD_CONTRACTS_V2 = Object.freeze({
   }),
 });
 
+const strictSubmissionActions = new Set<string>();
+function collectStrictActions(value: unknown): void {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return;
+  const record = value as Record<string, unknown>;
+  if (typeof record.actionType === "string") strictSubmissionActions.add(record.actionType);
+  if (Array.isArray(record.actionTypes)) {
+    for (const action of record.actionTypes) if (typeof action === "string") strictSubmissionActions.add(action);
+  }
+  if (record.actionRequirements && typeof record.actionRequirements === "object" && !Array.isArray(record.actionRequirements)) {
+    for (const action of Object.keys(record.actionRequirements)) strictSubmissionActions.add(action);
+  }
+}
+Object.values(PROFILE_DEFINITIONS_V2).forEach(collectStrictActions);
+Object.values(REGULATORY_OFFICIAL_PAYLOAD_SCHEMAS_V2).forEach(collectStrictActions);
+export const STRICT_REGULATORY_SUBMISSION_ACTION_TYPES_V2: readonly string[] = Object.freeze(
+  [...strictSubmissionActions].sort(),
+);
+
 export interface RegulatorySubmissionV2 {
   version: 2;
   profileId: RegulatorySubmissionProfileIdV2;

@@ -593,6 +593,95 @@ def trusted_key(store, key_id, public_der, signed_at):
         require(status == "active", "UNTRUSTED_SIGNER")
 
 
+def verify_operation_profile_vector(openssl, vector):
+    profile = vector.get("profile")
+    require(isinstance(profile, dict), "OP_PROFILE_SCHEMA_INVALID")
+    profile_fields = {"artifactVersion", "profileId", "profileVersion", "actionType", "payloadParameter",
+                      "requiredAttributes", "requiredEvidenceKinds", "issuerId", "issuerPublicKey",
+                      "issuerPublicKeyId", "issuedAt", "expiresAt", "algorithm", "signature"}
+    if "payloadSchema" in profile:
+        profile_fields.add("payloadSchema")
+    require(set(profile) == profile_fields and profile.get("artifactVersion") == 2 and
+            profile.get("algorithm") == "ed25519" and
+            isinstance(profile.get("profileId"), str) and
+            re.fullmatch(r"urn:[A-Za-z0-9][A-Za-z0-9.-]{0,127}:[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}", profile["profileId"]) and
+            isinstance(profile.get("profileVersion"), str) and
+            re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", profile["profileVersion"]) and
+            all(bounded_text(profile.get(key), 256) for key in ("actionType", "payloadParameter", "issuerId")) and
+            isinstance(profile.get("requiredAttributes"), list) and len(profile["requiredAttributes"]) <= 32 and
+            all(bounded_text(name, 256) for name in profile["requiredAttributes"]) and
+            len(set(profile["requiredAttributes"])) == len(profile["requiredAttributes"]) and
+            isinstance(profile.get("requiredEvidenceKinds"), list) and len(profile["requiredEvidenceKinds"]) <= 16,
+            "OP_PROFILE_SCHEMA_INVALID")
+    kinds = set()
+    for requirement in profile["requiredEvidenceKinds"]:
+        require(isinstance(requirement, dict) and set(requirement) == {"kind", "trustedIssuerIds"} and
+                bounded_text(requirement.get("kind"), 256) and requirement["kind"] not in kinds and
+                isinstance(requirement.get("trustedIssuerIds"), list) and len(requirement["trustedIssuerIds"]) > 0 and
+                all(bounded_text(issuer, 256) for issuer in requirement["trustedIssuerIds"]) and
+                len(set(requirement["trustedIssuerIds"])) == len(requirement["trustedIssuerIds"]),
+                "OP_PROFILE_SCHEMA_INVALID")
+        kinds.add(requirement["kind"])
+    schema = profile.get("payloadSchema")
+    if schema is not None:
+        require(isinstance(schema, dict) and set(schema) == {"schemaId", "version", "sha256"} and
+                bounded_text(schema.get("schemaId"), 256) and
+                isinstance(schema.get("version"), str) and re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,3}", schema["version"]) and
+                isinstance(schema.get("sha256"), str) and re.fullmatch(r"[a-f0-9]{64}", schema["sha256"]),
+                "OP_PROFILE_SCHEMA_INVALID")
+    now = utc(vector.get("verificationTime"))
+    issued = utc(profile.get("issuedAt"))
+    expires = utc(profile.get("expiresAt"))
+    require(issued <= now < expires, "OP_PROFILE_EXPIRED")
+    key_id = signed(openssl, profile, "besa:operation-profile-v2:v1", "issuerPublicKey")
+    trusted_key(vector.get("trustStore"), key_id, profile["issuerPublicKey"], profile["issuedAt"])
+    signed_profile = {key: value for key, value in profile.items() if key != "signature"}
+    profile_digest = hashlib.sha256(b"operation-profile-v2:digest\0" + canonical_json(signed_profile)).hexdigest()
+    pin = vector.get("receiverPin")
+    require(isinstance(pin, dict) and set(pin) == {"tenantId", "entityReference", "destination", "jurisdiction",
+            "receiverConfigDigest"} and all(bounded_text(pin.get(key), 256) for key in
+            ("tenantId", "entityReference", "destination", "jurisdiction")), "OP_PROFILE_RECEIVER_PIN_INVALID")
+    receiver_body = {"profileId": profile["profileId"], "profileVersion": profile["profileVersion"],
+                     "profileDigest": profile_digest, "actionType": profile["actionType"],
+                     "payloadParameter": profile["payloadParameter"], "tenantId": pin["tenantId"],
+                     "entityReference": pin["entityReference"], "destination": pin["destination"],
+                     "jurisdiction": pin["jurisdiction"]}
+    receiver_digest = hashlib.sha256(b"operation-profile-v2:receiver\0" + canonical_json(receiver_body)).hexdigest()
+    require(vector.get("profileDigest") == profile_digest and pin["receiverConfigDigest"] == receiver_digest,
+            "OP_PROFILE_DIGEST_MISMATCH")
+    intent = vector.get("intent")
+    intent_fields = {"version", "profileId", "profileVersion", "profileDigest", "receiverConfigDigest", "actionType",
+                     "entityReference", "destination", "jurisdiction", "payloadDigest", "evidence", "attributes"}
+    require(isinstance(intent, dict) and set(intent) == intent_fields and intent.get("version") == 2 and
+            all(intent.get(key) == value for key, value in {
+                "profileId": profile["profileId"], "profileVersion": profile["profileVersion"],
+                "profileDigest": profile_digest, "receiverConfigDigest": receiver_digest,
+                "actionType": profile["actionType"], "entityReference": pin["entityReference"],
+                "destination": pin["destination"], "jurisdiction": pin["jurisdiction"]}.items()) and
+            intent.get("payloadDigest") == digest("besa:request:v1", vector.get("payload")),
+            "OP_PROFILE_INTENT_BINDING_INVALID")
+    attributes = intent.get("attributes")
+    require(isinstance(attributes, dict) and set(attributes) == set(profile["requiredAttributes"]) and
+            all(bounded_text(value, 256) for value in attributes.values()), "OP_PROFILE_ATTRIBUTES_INVALID")
+    evidence = intent.get("evidence")
+    require(isinstance(evidence, list) and len(evidence) == len(profile["requiredEvidenceKinds"]),
+            "OP_PROFILE_EVIDENCE_INVALID")
+    by_kind = {}
+    for item in evidence:
+        require(isinstance(item, dict) and set(item) == {"kind", "issuerId", "reference", "digest"} and
+                all(bounded_text(item.get(key), 256) for key in ("kind", "issuerId", "reference")) and
+                isinstance(item.get("digest"), str) and re.fullmatch(r"[a-f0-9]{64}", item["digest"]) and
+                item["kind"] not in by_kind, "OP_PROFILE_EVIDENCE_INVALID")
+        by_kind[item["kind"]] = item
+    for requirement in profile["requiredEvidenceKinds"]:
+        item = by_kind.get(requirement["kind"])
+        require(item is not None and item["issuerId"] in requirement["trustedIssuerIds"],
+                "OP_PROFILE_EVIDENCE_ISSUER_INVALID")
+    return {"valid": True, "profileDigest": profile_digest, "receiverConfigDigest": receiver_digest,
+            "legalApplicabilityVerified": False, "externalEvidenceTruthVerified": False,
+            "externalExecutionVerified": False}
+
+
 def bounded_text(value, maximum):
     return (isinstance(value, str) and 0 < len(value) <= maximum and value == value.strip() and
             unicodedata.normalize("NFC", value) == value and

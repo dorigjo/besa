@@ -26,6 +26,8 @@ const REQUIRED_PATHS = [
   "dist/regulatory-privacy.d.ts",
   "dist/regulatory-submission.js",
   "dist/regulatory-submission.d.ts",
+  "dist/operation-profile.js",
+  "dist/operation-profile.d.ts",
   "dist/json.js",
   "dist/json.d.ts",
   "dist/external-authority.js",
@@ -100,6 +102,8 @@ const REQUIRED_PATHS = [
   "conformance/regulatory-v2-frameworks.json",
   "conformance/privacy-reference-v2.json",
   "conformance/regulatory-submissions-v2.json",
+  "conformance/operation-profile-v2.json",
+  "docs/OPERATION_INDEX_COVERAGE_V2.json",
   "conformance/verify_regulatory_v2.py",
   "conformance/check_pre_execution_v1.py",
 ];

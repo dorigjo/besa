@@ -121,6 +121,20 @@ unaudited open-source implementation and conformance surface, not an industry
 standard, certification, or claim that vendor-native controls are insufficient
 for every deployment. Besa uses ESM modules and requires Node.js 20 or later.
 
+## Operation coverage
+
+The [250-operation coverage inventory](docs/OPERATION_INDEX_COVERAGE_V2.json)
+contains a distinct, synthetic custom-profile definition for each supplied
+operation identifier. The regression suite runs all 250 through the
+receiver-pinned profile and exact-action admission path, then rejects payload,
+profile-digest, profile-identity and evidence-issuer substitutions without a
+second protected-handler call. This tests the extensibility mechanism; the
+synthetic profiles are not domain implementations, official schema
+validations, legal applicability findings, authority acceptances or production
+integrations. See [Custom Operation Profiles](docs/OPERATION_PROFILES_V2.md)
+for the trust model and [regulatory profile readiness](docs/REGULATORY_PROFILE_READINESS_V2.json)
+for domain-specific evidence.
+
 ## v1.2 pre-execution admission and protected executor
 
 `withPreExecutionAdmission` adds externally verified authority, an exact policy

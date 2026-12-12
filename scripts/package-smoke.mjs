@@ -149,6 +149,10 @@ try {
         "typeof b.validatePrivacyActionContextV2 !== 'function' || " +
         "typeof b.validateRegulatorySubmissionV2 !== 'function' || " +
         "typeof b.withRegulatorySubmissionAdmission !== 'function' || " +
+        "typeof b.createOperationProfileV2 !== 'function' || " +
+        "typeof b.verifyOperationProfileV2 !== 'function' || " +
+        "typeof b.createOperationProfileIntentV2 !== 'function' || " +
+        "typeof b.withOperationProfileAdmissionV2 !== 'function' || " +
         (expectsActionClassification ? "typeof b.classifyAction !== 'function' || " : "") +
         "false) process.exit(1); " +
         "let rejected=false; try { b.parseArtifactJson('{\"a\":1,\"a\":2}'); } " +

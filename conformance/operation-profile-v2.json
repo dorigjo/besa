@@ -1,0 +1,88 @@
+{
+  "format": "besa-operation-profile-v2",
+  "verificationTime": "2026-12-02T00:00:00.000Z",
+  "profile": {
+    "artifactVersion": 2,
+    "profileId": "urn:example.org:besa:profile:invoice-payment",
+    "profileVersion": "1.0.0",
+    "actionType": "invoice.payment.submit",
+    "payloadParameter": "submissionPayload",
+    "requiredAttributes": [
+      "paymentReference"
+    ],
+    "requiredEvidenceKinds": [
+      {
+        "kind": "authorization-reference",
+        "trustedIssuerIds": [
+          "issuer:synthetic"
+        ]
+      }
+    ],
+    "payloadSchema": {
+      "schemaId": "example.invoice.v1",
+      "version": "1.0",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "issuerId": "profile-publisher:synthetic",
+    "issuerPublicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
+    "issuerPublicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
+    "issuedAt": "2026-12-01T12:00:00.000Z",
+    "expiresAt": "2027-12-01T12:00:00.000Z",
+    "algorithm": "ed25519",
+    "signature": "UD6jFj9AGhdmqEkwN/3q51Wda8LH+woh8MKgthuNBg5F86yx18AjVFz1Frpr80v3CZuxIicrIrvSJRs674+pBg=="
+  },
+  "profileDigest": "6ef18a1c13c7b492c29f4c3a28997719bdf7dd99e79222493607d698d89fe026",
+  "receiverPin": {
+    "tenantId": "tenant:fixture",
+    "entityReference": "entity:merchant",
+    "destination": "receiver:payments",
+    "jurisdiction": "EU",
+    "receiverConfigDigest": "19e88b531f2cf6dd7a5bfc3cdedc3a86b923ce37ec2b01fcbc614ca81fa28347"
+  },
+  "trustStore": {
+    "version": 1,
+    "keys": [
+      {
+        "publicKeyId": "60ed0b151e1f088d443a953a5ccaebe7377b0df8b5ccd2228f0d49eb08ae9bc5",
+        "publicKey": "MCowBQYDK2VwAyEArcFAEfgtHFbZVqpPnXPYhYNhpgYEhSXg0Ixjjcdd2Mc=",
+        "status": "active",
+        "addedAt": "2026-11-01T00:00:00.000Z"
+      }
+    ]
+  },
+  "intent": {
+    "version": 2,
+    "profileId": "urn:example.org:besa:profile:invoice-payment",
+    "profileVersion": "1.0.0",
+    "profileDigest": "6ef18a1c13c7b492c29f4c3a28997719bdf7dd99e79222493607d698d89fe026",
+    "receiverConfigDigest": "19e88b531f2cf6dd7a5bfc3cdedc3a86b923ce37ec2b01fcbc614ca81fa28347",
+    "actionType": "invoice.payment.submit",
+    "entityReference": "entity:merchant",
+    "destination": "receiver:payments",
+    "jurisdiction": "EU",
+    "payloadDigest": "dca4e44917a73bcd2528fd07f49a6b98c05186f74c5f9f0ba9239405689069a9",
+    "evidence": [
+      {
+        "kind": "authorization-reference",
+        "issuerId": "issuer:synthetic",
+        "reference": "authorization:fixture-01",
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "attributes": {
+      "paymentReference": "payment:fixture-01"
+    }
+  },
+  "payload": {
+    "paymentReference": "payment:fixture-01",
+    "amountMinor": 1250,
+    "currency": "EUR"
+  },
+  "expected": {
+    "profileSignatureValid": true,
+    "receiverPinValid": true,
+    "legalApplicabilityVerified": false,
+    "externalEvidenceTruthVerified": false,
+    "externalExecutionVerified": false
+  }
+}
