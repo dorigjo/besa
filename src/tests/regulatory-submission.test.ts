@@ -18,7 +18,10 @@ function submission(profileId: keyof typeof REGULATORY_SUBMISSION_PROFILES_V2) {
     schemaVersion: "v1",
     actionType: profileId === "EU_EMIR" ? "emir.report.submit" :
       profileId === "DORA_ROI" ? "dora.roi.submit" :
-        profileId === "DORA_INCIDENT" ? "dora.incident.report.submit" : "report.submit",
+        profileId === "DORA_INCIDENT" ? "dora.incident.report.submit" :
+          profileId === "CRA" ? "cra.report.submit" :
+            profileId === "CARF_DAC8" ? "carf.report.submit" :
+              profileId === "FDA_PRIOR_NOTICE" ? "fda.prior-notice.submit" : "report.submit",
     entityReference,
     destination: "authority:synthetic",
     reportingPeriod,

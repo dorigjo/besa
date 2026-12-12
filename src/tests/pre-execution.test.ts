@@ -25,6 +25,7 @@ import {
   withRegulatoryPreExecutionAdmission, bindRegulatoryPolicyToRequest,
   withRegulatorySubmissionAdmission,
   createOperationProfileV2, createOperationProfileIntentV2, withOperationProfileAdmissionV2,
+  STRICT_REGULATORY_SUBMISSION_ACTION_TYPES_V2,
   validateReceiverSubmissionProfilesV2,
   bindPaymentAuthorizationToRequest,
   verifyRegulatoryEvidenceV2,
@@ -183,6 +184,23 @@ test("the generic receiver boundary enforces exact action binding for every inde
     (changedDigest.request.parameters.besaOperationProfileV2 as unknown as { profileDigest: string }).profileDigest = "f".repeat(64);
     await assert.rejects(execute(changedDigest), (error: unknown) =>
       error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_BINDING_INVALID");
+    const changedVersion = copy(f.input);
+    (changedVersion.request.parameters.besaOperationProfileV2 as unknown as { profileVersion: string }).profileVersion = "0.9.0";
+    await assert.rejects(execute(changedVersion), (error: unknown) =>
+      error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_BINDING_INVALID");
+    const changedReceiverPin = copy(f.input);
+    (changedReceiverPin.request.parameters.besaOperationProfileV2 as unknown as { receiverConfigDigest: string })
+      .receiverConfigDigest = "e".repeat(64);
+    await assert.rejects(execute(changedReceiverPin), (error: unknown) =>
+      error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_BINDING_INVALID");
+    for (const [field, replacement] of [["entityReference", "entity:substituted"],
+      ["destination", "receiver:substituted"], ["jurisdiction", "US"]] as const) {
+      const changed = copy(f.input);
+      (changed.request.parameters.besaOperationProfileV2 as unknown as Record<string, unknown>)[field] = replacement;
+      await assert.rejects(execute(changed), (error: unknown) =>
+        error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_BINDING_INVALID",
+      `${operation}: ${field} substitution`);
+    }
     const substitutedProfile = copy(f.input);
     (substitutedProfile.request.parameters.besaOperationProfileV2 as unknown as { profileId: string }).profileId =
       "urn:example.org:besa:operation/untrusted-profile";
@@ -195,26 +213,114 @@ test("the generic receiver boundary enforces exact action binding for every inde
     await assert.rejects(execute(substitutedEvidence), (error: unknown) =>
       error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_EVIDENCE_REQUIRED");
     assert.equal(handlerCalls, 1, `${operation}: mutation must not invoke handler`);
+
+    const freshReplayRuntime = { ...f.runtime, replayStore: new InMemoryReplayStore() };
+    const rejectEvidenceWithFreshReplay = withOperationProfileAdmissionV2(freshReplayRuntime, {
+      profiles: [pin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
+      validatePayload: () => true, verifyEvidence: () => false,
+    }, () => { handlerCalls++; return operation; });
+    await assert.rejects(rejectEvidenceWithFreshReplay(f.input), (error: unknown) =>
+      error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_EVIDENCE_UNVERIFIED");
+    assert.equal(handlerCalls, 1, `${operation}: unverified evidence must not invoke handler`);
+
+    const missingPayloadValidator = withOperationProfileAdmissionV2({ ...f.runtime, replayStore: new InMemoryReplayStore() }, {
+      profiles: [pin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
+      verifyEvidence: () => true,
+    }, () => { handlerCalls++; return operation; });
+    await assert.rejects(missingPayloadValidator(f.input), (error: unknown) =>
+      error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_PAYLOAD_SCHEMA_REJECTED");
+    assert.equal(handlerCalls, 1, `${operation}: unavailable schema validation must not invoke handler`);
   }
 });
 
-test("custom operation profiles cannot shadow built-in strict regulatory submission actions", () => {
+test("custom operation profiles cannot shadow any built-in strict regulatory submission action", () => {
   const f = fixture();
+  assert.ok(STRICT_REGULATORY_SUBMISSION_ACTION_TYPES_V2.length >= 15);
+  for (const [index, actionType] of STRICT_REGULATORY_SUBMISSION_ACTION_TYPES_V2.entries()) {
+    const profile = createOperationProfileV2({
+      artifactVersion: 2,
+      profileId: `urn:thirdparty.example:profiles/strict-fallback-${index}`,
+      profileVersion: "1.0.0",
+      actionType,
+      payloadParameter: "payload",
+      requiredAttributes: [],
+      requiredEvidenceKinds: [],
+    }, "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
+    assert.throws(() => withOperationProfileAdmissionV2(f.runtime, {
+      profiles: [{ profile, tenantId: "tenant:synthetic", entityReference: "entity:synthetic",
+        destination: "receiver:synthetic", jurisdiction: "EU" }],
+      strictActionTypes: [],
+      profileTrustStore: f.admissionConfig.authorityTrustStore,
+    }, () => "must not run"), /conflicts with a strict profile/, actionType);
+  }
+});
+
+test("ICS2 maritime multiple-filing profile binds receiver-trusted authority and arrangement evidence", async () => {
+  const f = fixture();
+  const tool = "ics2.maritime.ens";
+  const operation = "submit";
+  const actionType = `${tool}.${operation}`;
+  const destination = "receiver:ics2-maritime-test";
+  const tenantId = "tenant:carrier-test";
+  f.input.request.audience = destination;
+  f.admissionConfig.audience = destination;
+  f.runtime.audience = destination;
+  f.input.request.context = { ...f.input.request.context, tenantId };
+  f.input.request.action.contextHash = hashRequest(f.input.request.context);
+  const payload = { transportContractReference: "transport-contract:synthetic-01", filingLevel: "house",
+    consignmentReference: "consignment:synthetic-01", synthetic: true };
   const profile = createOperationProfileV2({
     artifactVersion: 2,
-    profileId: "urn:thirdparty.example:profiles/emir-fallback",
+    profileId: "urn:besa.example:custom:ics2-maritime-multiple-filing",
     profileVersion: "1.0.0",
-    actionType: "emir.report.submit",
-    payloadParameter: "payload",
-    requiredAttributes: [],
-    requiredEvidenceKinds: [],
+    actionType,
+    payloadParameter: "submissionPayload",
+    requiredAttributes: ["carrierEoriReference", "houseFilerEoriReference", "transportContractReference", "filingLevel"],
+    requiredEvidenceKinds: [
+      { kind: "filing-authority", trustedIssuerIds: ["issuer:operator-authorization-test"] },
+      { kind: "multiple-filing-arrangement", trustedIssuerIds: ["issuer:contract-registry-test"] },
+    ],
   }, "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
-  assert.throws(() => withOperationProfileAdmissionV2(f.runtime, {
-    profiles: [{ profile, tenantId: "tenant:synthetic", entityReference: "entity:synthetic",
-      destination: "receiver:synthetic", jurisdiction: "EU" }],
-    strictActionTypes: [],
-    profileTrustStore: f.admissionConfig.authorityTrustStore,
-  }, () => "must not run"), /conflicts with a strict profile/);
+  const pin = { profile, tenantId, entityReference: "EORI:TEST-CARRIER", destination, jurisdiction: "EU" };
+  const evidence = [
+    { kind: "filing-authority", issuerId: "issuer:operator-authorization-test", reference: "authority:fixture-01", digest: "a".repeat(64) },
+    { kind: "multiple-filing-arrangement", issuerId: "issuer:contract-registry-test", reference: "arrangement:fixture-01", digest: "b".repeat(64) },
+  ];
+  const attributes = { carrierEoriReference: "EORI:TEST-CARRIER", houseFilerEoriReference: "EORI:TEST-FILER",
+    transportContractReference: "transport-contract:synthetic-01", filingLevel: "house" };
+  const intent = createOperationProfileIntentV2(pin, payload, evidence, attributes);
+  const parameters = JSON.parse(JSON.stringify({ submissionPayload: payload, besaOperationProfileV2: intent })) as
+    typeof f.input.request.parameters;
+  const resource = "consignment:synthetic-01";
+  f.policy.rules[0].tools = [tool];
+  f.policy.rules[0].operations = [operation];
+  f.policy.rules[0].resources = [resource];
+  f.policy.rules[0].constraints = { exact: parameters, maximums: {} };
+  f.input.request.parameters = parameters;
+  f.input.request.action = { ...f.input.request.action, tool, operation, resource,
+    requestHash: hashRequest(parameters), constraints: copy(parameters) };
+  f.input.request.policy.hash = hashActionPolicy(f.policy);
+  f.input.authority = f.signAuthority({ audience: destination, tools: [tool], operations: [operation], resources: [resource] });
+
+  let handlerCalls = 0;
+  const receiver = withOperationProfileAdmissionV2(f.runtime, {
+    profiles: [pin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
+    verifyEvidence: (items, requirements) => items.length === 2 && requirements.length === 2 &&
+      items.every((item) => requirements.some((requirement) => requirement.kind === item.kind &&
+        requirement.trustedIssuerIds.includes(item.issuerId))),
+  }, () => { handlerCalls++; return "submitted"; });
+  assert.equal((await receiver(f.input)).result, "submitted");
+  assert.equal(handlerCalls, 1);
+
+  const changedConsignment = copy(f.input);
+  (changedConsignment.request.parameters.submissionPayload as Record<string, unknown>).consignmentReference = "consignment:other";
+  await assert.rejects(receiver(changedConsignment), (error: unknown) =>
+    error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_BINDING_INVALID");
+  const substitutedArrangement = copy(f.input);
+  ((substitutedArrangement.request.parameters.besaOperationProfileV2 as unknown as { evidence: Array<{ reference: string }> })
+    .evidence[1]).reference = "arrangement:untrusted";
+  await assert.rejects(receiver(substitutedArrangement));
+  assert.equal(handlerCalls, 1, "mutated or substituted submissions must not reach the protected handler");
 });
 
 function classificationPolicy(outcome: "ALLOW" | "DENY" | "REQUIRE_APPROVAL"):

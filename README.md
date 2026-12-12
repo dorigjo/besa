@@ -125,7 +125,13 @@ for every deployment. Besa uses ESM modules and requires Node.js 20 or later.
 
 The [250-operation coverage inventory](docs/OPERATION_INDEX_COVERAGE_V2.json)
 contains a distinct, synthetic custom-profile definition for each supplied
-operation identifier. The regression suite runs all 250 through the
+operation identifier. Thirteen operation IDs also map to existing strict profiles
+for EU EMIR/AAR, DORA RoI, CRA reporting envelope, EUDR, the EU ICS2 Air slice,
+CARF/DAC8, Slovak DAC7, German Intrastat, FDA Prior Notice timing and UPU ITMATT.
+The per-operation records
+state each mapping's limitations; these do not extend EMIR to UK/CFTC, make
+ICS2 Air equivalent to maritime ICS2, generalize national schemas, or establish
+authority acceptance. The regression suite runs all 250 through the
 receiver-pinned profile and exact-action admission path, then rejects payload,
 profile-digest, profile-identity and evidence-issuer substitutions without a
 second protected-handler call. This tests the extensibility mechanism; the

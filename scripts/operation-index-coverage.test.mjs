@@ -1,8 +1,21 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { REGULATORY_SUBMISSION_PROFILES_V2, STRICT_REGULATORY_SUBMISSION_ACTION_TYPES_V2 } from "../dist/sdk.js";
 
 const coverage = JSON.parse(await readFile(new URL("../docs/OPERATION_INDEX_COVERAGE_V2.json", import.meta.url), "utf8"));
+const namedProfileActions = {
+  EU_EMIR: new Set(["emir.report.submit", "emir.aar.submit"]),
+  EUDR: new Set(["eudr.dds.submit", "eudr.dds.amend", "eudr.dds.withdraw"]),
+  POSTAL_CUSTOMS: new Set(["postal.itmatt.exchange"]),
+  CARF_DAC8: new Set(["carf.report.submit"]),
+  ICS2_AIR: new Set(["ics2.ens.submit"]),
+  CRA: new Set(["cra.report.submit"]),
+  DAC7: new Set(["dac7.submit"]),
+  FDA_PRIOR_NOTICE: new Set(["fda.prior-notice.submit"]),
+  DORA_ROI: new Set(["dora.roi.submit"]),
+  INTRASTAT_DE: new Set(["intrastat.report.submit"]),
+};
 
 test("the 250-operation inventory maps every unique source operation to generic admission without claiming domain validation", () => {
   assert.equal(coverage.format, "besa-operation-index-custom-profile-coverage-v2");
@@ -18,9 +31,7 @@ test("the 250-operation inventory maps every unique source operation to generic 
     ids.add(operation.operationId);
     assert.equal(typeof operation.technicalPrimitive, "string");
     assert.ok(operation.technicalPrimitive.length > 0);
-    assert.equal(operation.coverageDisposition, "CUSTOM_PROFILE_SYNTHETICALLY_ENFORCED_DOMAIN_VALIDATION_UNVERIFIED");
     assert.equal(operation.genericCapabilityId, coverage.implementation.capabilityId);
-    assert.equal(operation.domainSpecificSchemaValidation, "SYNTHETIC_TEST_SCHEMA_ONLY");
     assert.equal(operation.legalApplicability, "NOT_ESTABLISHED");
     assert.equal(operation.officialReceiverInteroperability, "NOT_ESTABLISHED");
     assert.equal(operation.externalExecutionOrAcceptance, "NOT_ESTABLISHED");
@@ -28,5 +39,31 @@ test("the 250-operation inventory maps every unique source operation to generic 
     assert.equal(operation.syntheticProfile.profileId, `urn:example.org:besa:operation/${operation.operationId.toLowerCase()}`);
     assert.equal(operation.syntheticProfile.payloadSchema.schemaId, "besa.synthetic.operation-fixture");
     assert.equal(operation.syntheticProfile.evidenceVerification, "SYNTHETIC_CALLBACK_ONLY");
+    if (operation.existingStrictMapping) {
+      assert.equal(operation.coverageDisposition.startsWith("PARTIALLY_MAPPED") ||
+        operation.coverageDisposition.startsWith("DUPLICATE_OPERATION_MAPPED"), true);
+      assert.ok(Object.hasOwn(REGULATORY_SUBMISSION_PROFILES_V2, operation.existingStrictMapping.profileId));
+      for (const actionType of operation.existingStrictMapping.actionTypes) {
+        assert.ok(STRICT_REGULATORY_SUBMISSION_ACTION_TYPES_V2.includes(actionType),
+          `${operation.operationId} action must remain protected by a named strict profile`);
+        assert.ok(namedProfileActions[operation.existingStrictMapping.profileId]?.has(actionType),
+          `${operation.operationId} action must belong to its mapped strict profile`);
+      }
+      assert.equal(typeof operation.existingStrictMapping.scopeLimit, "string");
+      assert.ok(operation.existingStrictMapping.scopeLimit.length > 40);
+    } else if (operation.customOperationProfile) {
+      assert.equal(operation.operationId, "OP-181");
+      assert.equal(operation.customOperationProfile.actionType, "ics2.maritime.ens.submit");
+      assert.deepEqual(operation.customOperationProfile.requiredEvidenceKinds,
+        ["filing-authority", "multiple-filing-arrangement"]);
+      assert.equal(operation.customOperationProfile.officialSchemaValidation, "NOT_IMPLEMENTED");
+    } else {
+      assert.equal(operation.coverageDisposition, "CUSTOM_PROFILE_SYNTHETICALLY_ENFORCED_DOMAIN_VALIDATION_UNVERIFIED");
+      assert.equal(operation.domainSpecificSchemaValidation, "SYNTHETIC_TEST_SCHEMA_ONLY");
+    }
   }
+  assert.deepEqual(coverage.operations.filter((operation) => operation.existingStrictMapping)
+    .map((operation) => operation.operationId), ["OP-022", "OP-060", "OP-102", "OP-148", "OP-149", "OP-162", "OP-167", "OP-176", "OP-182", "OP-197", "OP-253", "OP-280", "OP-282"]);
+  assert.deepEqual(coverage.operations.filter((operation) => operation.customOperationProfile)
+    .map((operation) => operation.operationId), ["OP-181"]);
 });
