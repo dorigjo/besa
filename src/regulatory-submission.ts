@@ -583,11 +583,33 @@ export function withRegulatorySubmissionAdmission<TResult>(
   }
   const pinnedProfiles = structuredClone(receiverProfiles);
   const receiverNow = () => config.clock ? config.clock() : new Date();
-  const admitted = withRegulatoryPreExecutionAdmission(config, (admissionInput) => {
+  const admitted = withRegulatoryPreExecutionAdmission(config, async (admissionInput) => {
     const finalSubmission = admissionInput.request.parameters.besaRegulatorySubmissionV2;
     if (validateRegulatorySubmissionV2(finalSubmission) && finalSubmission.profileId === "FDA_PRIOR_NOTICE") {
       const timing = evaluateFdaPriorNoticeTimingV2(finalSubmission.attributes, receiverNow());
       if (!timing.valid) throw new BesaAdmissionError(timing.reasonCode);
+    }
+    if (validateRegulatorySubmissionV2(finalSubmission)) {
+      const finalProfile = pinnedProfiles[finalSubmission.profileId];
+      if (!finalProfile) throw new BesaAdmissionError("REGULATORY_SUBMISSION_PROFILE_NOT_ACCEPTED");
+      const validation = expectedPayloadValidationForAction(finalProfile, finalSubmission.actionType);
+      if (validation) {
+        if (typeof options.validatePayload !== "function") {
+          throw new BesaAdmissionError("REGULATORY_OFFICIAL_PAYLOAD_VALIDATOR_UNAVAILABLE");
+        }
+        let result: { valid: boolean };
+        try {
+          result = await options.validatePayload(validation,
+            admissionInput.request.parameters[finalProfile.payloadParameter], finalSubmission.actionType,
+            receiverNow(), finalProfile, finalSubmission);
+        } catch {
+          throw new BesaAdmissionError("REGULATORY_OFFICIAL_PAYLOAD_VALIDATION_UNAVAILABLE");
+        }
+        if (!result || typeof result !== "object" || typeof result.valid !== "boolean") {
+          throw new BesaAdmissionError("REGULATORY_OFFICIAL_PAYLOAD_VALIDATION_UNAVAILABLE");
+        }
+        if (!result.valid) throw new BesaAdmissionError("REGULATORY_OFFICIAL_PAYLOAD_INVALID");
+      }
     }
     return execute(admissionInput);
   });
@@ -647,23 +669,6 @@ export function withRegulatorySubmissionAdmission<TResult>(
     }
     if (payloadDigest !== submission.payloadDigest) {
       throw new BesaAdmissionError("REGULATORY_SUBMISSION_PAYLOAD_DIGEST_MISMATCH");
-    }
-    const validation = expectedPayloadValidationForAction(pinned, submission.actionType);
-    if (validation) {
-      if (typeof options.validatePayload !== "function") {
-        throw new BesaAdmissionError("REGULATORY_OFFICIAL_PAYLOAD_VALIDATOR_UNAVAILABLE");
-      }
-      let result: { valid: boolean };
-      try {
-        result = await options.validatePayload(validation, input.request.parameters[pinned.payloadParameter],
-          submission.actionType, receiverNow(), pinned, submission);
-      } catch {
-        throw new BesaAdmissionError("REGULATORY_OFFICIAL_PAYLOAD_VALIDATION_UNAVAILABLE");
-      }
-      if (!result || typeof result !== "object" || typeof result.valid !== "boolean") {
-        throw new BesaAdmissionError("REGULATORY_OFFICIAL_PAYLOAD_VALIDATION_UNAVAILABLE");
-      }
-      if (!result.valid) throw new BesaAdmissionError("REGULATORY_OFFICIAL_PAYLOAD_INVALID");
     }
     if (submission.evidenceReferences.length === 0 ||
         (submission.reportingPeriod !== null && submission.attributes.reportingPeriod !== undefined &&

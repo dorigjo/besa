@@ -2457,60 +2457,104 @@ test("FDA prior-notice timing is rechecked at the protected handler after admiss
   assert.equal(protectedCalls, 0);
 });
 
-test("receiver-pinned official payload validation runs before admission and fails closed", async () => {
-  const a = approvalAdmissionFixture();
-  const payload = { synthetic: true, report: "schema-bound-fixture" };
-  const actionType = `${a.input.request.action.tool}.${a.input.request.action.operation}`;
-  const policy = { ...a.baseConfig.regulatoryPolicy, profiles: [{ profileId: "carf-receiver",
-    framework: "CARF_DAC8" as const, jurisdiction: "EU", entityCategory: "reporting-entity",
-    controlIds: ["CARF-DAC8-2023-2226-ART8AD"] }] };
-  const receiverProfiles = { CARF_DAC8: { entityReference: "entity:reporter", destination: a.input.request.audience,
-    jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"],
-    actionTypes: [actionType, "carf.report.submit"],
-    officialPayloadSchema: { schemaId: "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3" as const, version: "1.3",
-      sha256: "a6c22af18d72dc94244cbe7941b30bb7bd0fa3976e832e774f710ec3ba47215c" },
-    officialPayloadBindings: { transmittingCountry: "DE", receivingCountry: "FR", reportingPeriod: "2026-12-31" },
-  } };
-  const submission = { version: 2, profileId: "CARF_DAC8", schemaVersion: "v1", actionType,
-    entityReference: "entity:reporter", destination: a.input.request.audience, reportingPeriod: "2026",
-    payloadDigest: hashRequest(payload), authorizationReference: "authorization:synthetic-carf",
-    evidenceReferences: ["evidence:synthetic-carf"], payloadValidation: { kind: "schema" as const,
-      pin: receiverProfiles.CARF_DAC8.officialPayloadSchema }, attributes: { reportingEntityReference: "entity:reporter",
-      jurisdiction: "EU", reportingPeriod: "2026", reportDigest: "a".repeat(64) } };
-  const input = { ...a.input, request: { ...a.input.request, parameters: {
-    ...a.input.request.parameters, submissionPayload: payload, besaRegulatorySubmissionV2: submission,
-  } } };
-  let protectedCalls = 0;
-  const handler = () => { protectedCalls++; return "executed"; };
-  const run = (validatePayload?: NonNullable<Parameters<typeof withRegulatorySubmissionAdmission>[3]>["validatePayload"]) =>
-    withRegulatorySubmissionAdmission({ ...a.baseConfig, regulatoryPolicy: policy }, receiverProfiles, handler,
-      validatePayload ? { validatePayload } : undefined);
+test("receiver-pinned official payload validation runs after admission and before protected execution", async () => {
+  const build = () => {
+    const a = fixture();
+    const payload = { synthetic: true, report: "schema-bound-fixture" };
+    const actionType = "carf.report.submit";
+    const policy = { version: 2 as const, policyId: "carf-schema-admission", effectiveFrom: BEFORE,
+      expiresAt: null, profiles: [{ profileId: "carf-receiver",
+      framework: "CARF_DAC8" as const, jurisdiction: "EU", entityCategory: "reporting-entity",
+      controlIds: ["CARF-DAC8-2023-2226-ART8AD"] }], rules: [{ ruleId: "carf-report-submit",
+        controlId: "CARF-DAC8-2023-2226-ART8AD", tools: ["carf.report"], operations: ["submit"],
+        resources: ["report:2026"], outcome: "ALLOW" as const, required: true,
+        approvalRoles: [], minApprovers: 0, separationFromAgent: false }] };
+    const baseConfig = { ...a.runtime, regulatoryPolicy: policy,
+      regulatoryTrustStore: a.admissionConfig.trustStore, regulatoryTenantId: "tenant:reporter",
+      regulatoryIssuerId: "regulatory:receiver", regulatoryIssuerPublicKeyId: publicKeyId(a.issuer.publicKeyDer),
+      trustedApprovers: [] };
+    const receiverProfiles = { CARF_DAC8: { entityReference: "entity:reporter", destination: a.input.request.audience,
+      jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"],
+      actionTypes: [actionType],
+      officialPayloadSchema: { schemaId: "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3" as const, version: "1.3",
+        sha256: "a6c22af18d72dc94244cbe7941b30bb7bd0fa3976e832e774f710ec3ba47215c" },
+      officialPayloadBindings: { transmittingCountry: "DE", receivingCountry: "FR", reportingPeriod: "2026-12-31" },
+    } };
+    const submission = { version: 2, profileId: "CARF_DAC8", schemaVersion: "v1", actionType,
+      entityReference: "entity:reporter", destination: a.input.request.audience, reportingPeriod: "2026",
+      payloadDigest: hashRequest(payload), authorizationReference: "authorization:synthetic-carf",
+      evidenceReferences: ["evidence:synthetic-carf"], payloadValidation: { kind: "schema" as const,
+        pin: structuredClone(receiverProfiles.CARF_DAC8.officialPayloadSchema) }, attributes: { reportingEntityReference: "entity:reporter",
+        jurisdiction: "EU", reportingPeriod: "2026", reportDigest: "a".repeat(64) } };
+    const parameters = { submissionPayload: payload, besaRegulatorySubmissionV2: submission };
+    a.policy.rules[0] = { ...a.policy.rules[0]!, tools: ["carf.report"], operations: ["submit"],
+      resources: ["report:2026"], constraints: { exact: parameters, maximums: {} } };
+    a.input.authority = a.signAuthority({ tools: ["carf.report"], operations: ["submit"], resources: ["report:2026"] });
+    const action = { ...a.input.request.action, tool: "carf.report", operation: "submit", resource: "report:2026",
+      requestHash: hashRequest(parameters), constraints: structuredClone(parameters) };
+    a.input.request = { ...a.input.request, parameters, action, policy: { ...a.input.request.policy,
+      hash: hashActionPolicy(a.policy) } };
+    const bound = bindRegulatoryPolicyToRequest(a.input, baseConfig);
+    const evaluation = evaluateRegulatoryPolicyV2(bound.request.action, policy, NOW);
+    const evidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request), evaluation,
+      approvalDigests: [], tenantId: baseConfig.regulatoryTenantId, audience: a.claims.audience,
+      issuedAt: NOW.toISOString(), executorId: a.runtime.executorId, validUntil: a.expiresAt,
+      issuerId: baseConfig.regulatoryIssuerId }, a.issuer);
+    const input = { ...bound, request: { ...bound.request, parameters }, regulatoryEvidence: evidence, approvals: [] };
+    let protectedCalls = 0;
+    const run = (validatePayload?: NonNullable<Parameters<typeof withRegulatorySubmissionAdmission>[3]>["validatePayload"]) =>
+      withRegulatorySubmissionAdmission(baseConfig, receiverProfiles,
+        () => { protectedCalls++; return "executed"; }, validatePayload ? { validatePayload } : undefined);
+    return { a, payload, actionType, input, run, protectedCalls: () => protectedCalls };
+  };
 
-  await assert.rejects(run()(input as never), /REGULATORY_OFFICIAL_PAYLOAD_VALIDATOR_UNAVAILABLE/);
-  await assert.rejects(run(async (validation, actual, actualAction, at, receiver, submitted) => {
+  const unauthorized = build();
+  let validatorCalls = 0;
+  const forged = structuredClone(unauthorized.input);
+  (forged.authority as { signature: string }).signature = Buffer.alloc(64).toString("base64");
+  await assert.rejects(unauthorized.run(async () => { validatorCalls++; return { valid: true }; })(forged as never),
+    /SIGNATURE_AUTHORITY_INVALID/);
+  assert.equal(validatorCalls, 0, "unauthorized requests must not invoke an expensive official validator");
+  assert.equal(unauthorized.protectedCalls(), 0);
+
+  const rejected = build();
+  await assert.rejects(rejected.run(async (validation, actual, actualAction, at, receiver, submitted) => {
     assert.equal(validation.kind, "schema");
     assert.equal(validation.pin.schemaId, "EU_DAC8_MEMBER_STATE_EXCHANGE_CARF_1_3");
-    assert.deepEqual(actual, payload);
-    assert.equal(actualAction, actionType);
+    assert.deepEqual(actual, rejected.payload);
+    assert.equal(actualAction, rejected.actionType);
     assert.ok(at instanceof Date);
     assert.equal(receiver?.entityReference, "entity:reporter");
     assert.equal(submitted?.profileId, "CARF_DAC8");
     return { valid: false };
-  })(input as never), /REGULATORY_OFFICIAL_PAYLOAD_INVALID/);
-  const missingPin = structuredClone(input);
-  delete (missingPin.request.parameters.besaRegulatorySubmissionV2 as Record<string, unknown>).payloadValidation;
-  await assert.rejects(run(async () => ({ valid: true }))(missingPin as never),
+  })(rejected.input as never), /REGULATORY_OFFICIAL_PAYLOAD_INVALID/);
+  assert.equal(rejected.protectedCalls(), 0, "schema rejection must remain before the protected side effect");
+  await assert.rejects(rejected.run(async () => ({ valid: true }))(rejected.input as never), /replay key has already been consumed/);
+  assert.equal(rejected.protectedCalls(), 0, "a failed schema gate cannot make the authorization reusable");
+
+  const allowed = build();
+  await allowed.run(async () => ({ valid: true }))(allowed.input as never);
+  assert.equal(allowed.protectedCalls(), 1, "a valid pinned schema gate admits exactly one protected call");
+
+  const unavailable = build();
+  await assert.rejects(unavailable.run()(unavailable.input as never), /REGULATORY_OFFICIAL_PAYLOAD_VALIDATOR_UNAVAILABLE/);
+  assert.equal(unavailable.protectedCalls(), 0);
+  const unavailableValidator = build();
+  await assert.rejects(unavailableValidator.run(async () => { throw new Error("validator unavailable"); })(
+    unavailableValidator.input as never), /REGULATORY_OFFICIAL_PAYLOAD_VALIDATION_UNAVAILABLE/);
+  assert.equal(unavailableValidator.protectedCalls(), 0);
+
+  const missingPin = build();
+  delete (missingPin.input.request.parameters.besaRegulatorySubmissionV2 as Record<string, unknown>).payloadValidation;
+  await assert.rejects(missingPin.run(async () => ({ valid: true }))(missingPin.input as never),
     /REGULATORY_SUBMISSION_VALIDATOR_PIN_MISMATCH/);
-  const changedPin = structuredClone(input);
-  const changedSubmission = changedPin.request.parameters.besaRegulatorySubmissionV2 as {
+  const changedPin = build();
+  const changedSubmission = changedPin.input.request.parameters.besaRegulatorySubmissionV2 as {
     payloadValidation: { pin: { sha256: string } };
   };
   changedSubmission.payloadValidation.pin.sha256 = "f".repeat(64);
-  await assert.rejects(run(async () => ({ valid: true }))(changedPin as never),
+  await assert.rejects(changedPin.run(async () => ({ valid: true }))(changedPin.input as never),
     /REGULATORY_SUBMISSION_SCHEMA_INVALID/);
-  await assert.rejects(run(async () => { throw new Error("validator unavailable"); })(input as never),
-    /REGULATORY_OFFICIAL_PAYLOAD_VALIDATION_UNAVAILABLE/);
-  assert.equal(protectedCalls, 0);
 });
 
 test("regulatory submission gate separates filing entity from principal and binds receiver action and policy", async () => {
