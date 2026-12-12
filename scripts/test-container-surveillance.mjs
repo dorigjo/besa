@@ -187,7 +187,26 @@ assert.ok(trivySteps.every((step) => step.with["ignore-unfixed"] === false));
 assert.equal(trivySteps.filter((step) => step.with.format === "json").length, 2);
 assert.ok(trivySteps.filter((step) => step.with.format === "json").every((step) => step.with["exit-code"] === "1"));
 assert.ok(steps.some((step) => step.uses?.startsWith("actions/upload-artifact@") && step.with["retention-days"] === 90));
-assert.ok(steps.some((step) => step.name?.includes("Notify repository owner once per distinct failure")));
+const notificationStep = steps.find((step) => step.name?.includes("Notify repository owner once per distinct failure"));
+assert.ok(notificationStep, "scan failures must notify the repository owner");
+const notificationScript = notificationStep.with.script;
+assert.match(notificationScript, /assignees:\s*\['dorigjo'\]/u,
+  "a newly opened failure alert must be assigned to the repository owner");
+assert.match(notificationScript, /container-scan-fingerprint:\$\{summary\.fingerprint\}/u,
+  "failure alerts must carry the stable failure fingerprint");
+assert.match(notificationScript,
+  /existing\.body\?\.includes\(marker\)\s*\|\|\s*comments\.some\(\(comment\) => comment\.body\?\.includes\(marker\)\)/u,
+  "an existing issue or comment with the same fingerprint must suppress duplicate alerts");
+assert.match(notificationScript, /no duplicate notification sent/u,
+  "duplicate suppression must be observable in workflow logs");
+assert.match(notificationScript,
+  /createComment\([\s\S]*new container scan failure signature was observed[\s\S]*issues\.update\([\s\S]*body/u,
+  "a distinct failure should be added to the existing alert and refresh its current body");
+const recoveryStep = steps.find((step) => step.name?.includes("Close resolved surveillance alert"));
+assert.ok(recoveryStep, "a passing scan must resolve an existing owner alert");
+assert.match(recoveryStep.if, /steps\.summary\.outputs\.passed == 'true'/u);
+assert.match(recoveryStep.with.script, /state:\s*'closed'/u,
+  "a passing scan should close the open failure alert");
 assert.ok(!/\b(?:npm publish|docker push|gh pr merge|kubectl apply)\b/i.test(workflowText),
   "surveillance must not publish, merge, or deploy");
 
