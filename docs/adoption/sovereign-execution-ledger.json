@@ -23,6 +23,7 @@
         "PR #101 head d7ab8408d6702f22395d56c3ca7c0fd0c27aa9d3: node scripts/test-container-surveillance.mjs passed; exact-head CI and CodeQL passed",
         "PR #101 head 1392a60ab5857ea53fab33b29999fc90022a95bc: Node 24 CI log confirms the surveillance contract test passed; CI, CodeQL, Manifest Gate, n8n integration CI and container smoke passed; Pages deployment was skipped",
         "PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: node scripts/test-container-surveillance.mjs passed locally; exact-head CI, CodeQL, Manifest Gate, n8n validation, and container smoke passed",
+        "PR #101 head 981f1ce7f265775c85d936b63e65ca8cba8845b1: Node 24 surveillance contract, Node 20/22/24 CI, CodeQL, Manifest Gate, n8n matrix, commercial verifier, and container smoke passed; Pages deployment was skipped",
         "2026-12-12: latest local checks confirmed workflow contract, digest resolution, fail-closed summary parsing, and duplicate-alert behavior; repository variable BESA_GHCR_CONTAINER_EXPECTED=false and GHCR returned package-not-found, so only published-image scanning is currently inapplicable"
       ],
       "limitations": [
@@ -270,7 +271,7 @@
         "A trial override aligning the plugin's typescript-eslint packages to the existing 8.74.0 tree reduced npm audit from 9 entries to 6, but n8n's no-overrides lint rule rejected it; the experiment and lockfile changes were fully reverted",
         "Registry recheck on 2026-12-12: latest @n8n/eslint-plugin-community-nodes remains 1.6.1 with the exact TypeScript-ESLint 8.70.0 pins; n8n-workflow 2.50.9 and 3.5.3 both resolve to expression-runtime versions pinning zod 3.25.76",
         "After clean npm ci on the original lock: lint had 0 errors and 7 warnings; test passed 33/33; pack:check passed",
-        "2026-12-12 on PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: GitHub Dependabot still reports only the two minimatch alerts (#69 and #72); bounded registry recheck confirms @n8n/eslint-plugin-community-nodes latest is 1.6.1 and still pins typescript-estree/typescript-eslint 8.70.0",
+        "2026-12-12: the default branch has two open GitHub Dependabot minimatch alerts (#69 and #72); bounded registry recheck confirms @n8n/eslint-plugin-community-nodes latest is 1.6.1 and still pins typescript-estree/typescript-eslint 8.70.0",
         "2026-12-12: npm audit on n8n-nodes-besa reports 9 development-tree package entries (4 high, 5 moderate, 6 unique GHSA); root, commercial verifier, and n8n package production-only audits each report 0 findings; no compatible upstream fix was identified without violating the n8n lint rule contract"
       ],
       "affectedPackageEntries": 9,
