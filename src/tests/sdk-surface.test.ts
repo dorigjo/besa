@@ -168,6 +168,9 @@ const FROZEN_SDK_SURFACE = [
   "hashDsaReasonTextV2",
   "createIcs2MaritimeProfileDefinitionV2",
   "validateIcs2MaritimeEnsV2",
+  "createFficeFiledFlightPlanProfileDefinitionV2",
+  "hashFficeXmlPayloadV2",
+  "validateFficeFiledFlightPlanV2",
 ];
 
 test("public SDK export surface is frozen", () => {

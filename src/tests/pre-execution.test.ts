@@ -28,6 +28,7 @@ import {
   createNctsTransitProfileDefinitionV2, validateNctsTransitSubmissionV2,
   createDsaStatementReasonsProfileDefinitionV2, hashDsaReasonTextV2, validateDsaStatementReasonsV2,
   createIcs2MaritimeProfileDefinitionV2, validateIcs2MaritimeEnsV2,
+  createFficeFiledFlightPlanProfileDefinitionV2, hashFficeXmlPayloadV2, validateFficeFiledFlightPlanV2,
   STRICT_REGULATORY_SUBMISSION_ACTION_TYPES_V2,
   validateReceiverSubmissionProfilesV2,
   bindPaymentAuthorizationToRequest,
@@ -454,6 +455,70 @@ test("NCTS transit profile validates receiver-pinned IE015 intent at the protect
   (mutated.request.parameters.submissionPayload as Record<string, unknown>).declarationPayload = { synthetic: true };
   await assert.rejects(receiver(mutated));
   assert.equal(handlerCalls, 1, "payload substitution must not invoke the protected handler");
+});
+
+test("FF-ICE filed plan requires receiver-pinned FIXM schema validation before handler execution", async () => {
+  const f = fixture();
+  const tool = "ffice.flightplan";
+  const operation = "submit";
+  const destination = "receiver:ffice-test";
+  const tenantId = "tenant:aviation-test";
+  const operator = "operator:synthetic";
+  f.input.request.audience = destination;
+  f.admissionConfig.audience = destination;
+  f.runtime.audience = destination;
+  f.input.request.context = { ...f.input.request.context, tenantId };
+  f.input.request.action.contextHash = hashRequest(f.input.request.context);
+  const xmlPayload = "<synthetic-fixm/>";
+  const payload = { version: 1 as const, messageType: "FILED_FLIGHT_PLAN" as const,
+    flightId: "123e4567-e89b-42d3-a456-426614174000", operatorReference: operator,
+    messageIdentifier: "message:synthetic-01", xmlPayload, xmlPayloadSha256: hashFficeXmlPayloadV2(xmlPayload) };
+  const profile = createOperationProfileV2(createFficeFiledFlightPlanProfileDefinitionV2(
+    "urn:operator.test:profiles/ffice-filed-plan", "issuer:ffice-authority-test"),
+  "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
+  const pin = { profile, tenantId, entityReference: operator, destination, jurisdiction: "GLOBAL" };
+  const evidence = [{ kind: "ffice-filing-authority", issuerId: "issuer:ffice-authority-test",
+    reference: "authority:synthetic-01", digest: "a".repeat(64) }];
+  const attributes = { flightId: payload.flightId, operatorReference: operator,
+    messageIdentifier: payload.messageIdentifier, messageType: payload.messageType };
+  const intent = createOperationProfileIntentV2(pin, payload, evidence, attributes);
+  const parameters = JSON.parse(JSON.stringify({ submissionPayload: payload, besaOperationProfileV2: intent })) as
+    typeof f.input.request.parameters;
+  const resource = `flight-plan:${payload.flightId}`;
+  f.policy.rules[0].tools = [tool];
+  f.policy.rules[0].operations = [operation];
+  f.policy.rules[0].resources = [resource];
+  f.policy.rules[0].constraints = { exact: parameters, maximums: {} };
+  f.input.request.parameters = parameters;
+  f.input.request.action = { ...f.input.request.action, tool, operation, resource,
+    requestHash: hashRequest(parameters), constraints: copy(parameters) };
+  f.input.request.policy.hash = hashActionPolicy(f.policy);
+  f.input.authority = f.signAuthority({ audience: destination, tools: [tool], operations: [operation], resources: [resource] });
+
+  let handlerCalls = 0;
+  const receiver = (schemaValid: boolean) => withOperationProfileAdmissionV2(
+    { ...f.runtime, replayStore: new InMemoryReplayStore() }, {
+      profiles: [pin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
+      verifyEvidence: (items, requirements, input) => items.length === 1 && requirements.length === 1 &&
+        items[0].issuerId === requirements[0].trustedIssuerIds[0] &&
+        input.request.action.principalId === f.claims.principalId && input.request.action.agentId === f.claims.agentId,
+      validatePayload: (schema, inputPayload) => schema.schemaId === "FIXM-FFICE-FiledFlightPlan" &&
+        schema.version === "4.3.0" && schema.sha256 === profile.payloadSchema?.sha256 &&
+        schemaValid && hashRequest(inputPayload) === hashRequest(payload),
+      validateOperation: validateFficeFiledFlightPlanV2,
+    }, () => { handlerCalls++; return "admitted"; });
+
+  assert.equal(validateFficeFiledFlightPlanV2(profile, payload, intent, f.input), true);
+  assert.equal((await receiver(true)(f.input)).result, "admitted");
+  assert.equal(handlerCalls, 1);
+  await assert.rejects(receiver(false)(f.input), (error: unknown) =>
+    error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_PAYLOAD_SCHEMA_REJECTED");
+  assert.equal(handlerCalls, 1, "a failed official-schema callback must not invoke the protected handler");
+  const mutated = copy(f.input);
+  (mutated.request.parameters.submissionPayload as Record<string, unknown>).flightId =
+    "123e4567-e89b-42d3-a456-426614174001";
+  await assert.rejects(receiver(true)(mutated));
+  assert.equal(handlerCalls, 1, "a substituted flight identifier must not invoke the protected handler");
 });
 
 test("DSA statement-of-reasons submission is bound to the exact delegated platform decision", async () => {

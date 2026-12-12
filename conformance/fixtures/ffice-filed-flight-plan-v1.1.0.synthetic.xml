@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ffice:FficeMessage xmlns:ffice="http://www.fixm.aero/app/ffice/1.1"
+  xmlns:fx="http://www.fixm.aero/flight/4.3"
+  xmlns:fb="http://www.fixm.aero/base/4.3"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:type="ffice:FficeFFP_FficeMessageType">
+  <ffice:flight>
+    <fx:aircraft>
+      <fx:aircraftType><fx:icaoAircraftTypeDesignator>A320</fx:icaoAircraftTypeDesignator></fx:aircraftType>
+      <fx:capabilities/>
+      <fx:wakeTurbulence>M</fx:wakeTurbulence>
+    </fx:aircraft>
+    <fx:arrival><fx:destinationAerodrome><fb:locationIndicator>EHAM</fb:locationIndicator></fx:destinationAerodrome></fx:arrival>
+    <fx:departure>
+      <fx:departureAerodrome><fb:locationIndicator>EGLL</fb:locationIndicator></fx:departureAerodrome>
+      <fx:estimatedOffBlockTime>2027-01-01T10:00:00Z</fx:estimatedOffBlockTime>
+    </fx:departure>
+    <fx:flightIdentification>
+      <fx:aircraftIdentification>BA001</fx:aircraftIdentification>
+      <fx:gufi codeSpace="urn:uuid" creationTime="2027-01-01T09:00:00Z"
+        namespaceDomain="FULLY_QUALIFIED_DOMAIN_NAME" namespaceIdentifier="example.test">123e4567-e89b-42d3-a456-426614174000</fx:gufi>
+    </fx:flightIdentification>
+    <fx:flightRulesCategory>I</fx:flightRulesCategory>
+    <fx:routeTrajectoryGroup>
+      <fx:desired>
+        <fx:element/><fx:element/>
+        <fx:routeInformation>
+          <fx:cruisingLevel><fb:flightLevel uom="FL">350</fb:flightLevel></fx:cruisingLevel>
+          <fx:cruisingSpeed uom="KT">450</fx:cruisingSpeed>
+        </fx:routeInformation>
+      </fx:desired>
+    </fx:routeTrajectoryGroup>
+  </ffice:flight>
+  <ffice:operatorFlightPlanVersion>1</ffice:operatorFlightPlanVersion>
+  <ffice:relevantAtmServiceProvider>
+    <ffice:provider><fb:name>TEST AIR NAVIGATION SERVICE PROVIDER</fb:name></ffice:provider>
+    <ffice:providerType>FFICE_PARTICIPANT</ffice:providerType>
+  </ffice:relevantAtmServiceProvider>
+  <ffice:type>FILED_FLIGHT_PLAN</ffice:type>
+</ffice:FficeMessage>

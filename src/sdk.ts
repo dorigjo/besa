@@ -58,6 +58,7 @@ export * from "./operation-profile.js";
 export * from "./ncts-transit.js";
 export * from "./dsa-statement-reasons.js";
 export * from "./ics2-maritime.js";
+export * from "./ffice-flightplan.js";
 export * from "./regulatory-runtime.js";
 export * from "./file-replay-store.js";
 export * from "./postgres-replay-store.js";

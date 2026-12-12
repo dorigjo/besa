@@ -32,7 +32,9 @@ test("the 250-operation inventory maps every unique source operation to generic 
     assert.equal(typeof operation.technicalPrimitive, "string");
     assert.ok(operation.technicalPrimitive.length > 0);
     assert.equal(operation.genericCapabilityId, coverage.implementation.capabilityId);
-    assert.equal(operation.legalApplicability, "NOT_ESTABLISHED");
+    assert.ok(operation.legalApplicability === "NOT_ESTABLISHED" ||
+      (operation.operationId === "OP-153" &&
+       operation.legalApplicability === "NOT_ESTABLISHED_FOR_A_SPECIFIC_OPERATOR_OR_FLIGHT; applicability assessment required"));
     assert.equal(operation.officialReceiverInteroperability, "NOT_ESTABLISHED");
     assert.equal(operation.externalExecutionOrAcceptance, "NOT_ESTABLISHED");
     assert.equal(operation.syntheticProfile.actionType, `besa.operation.${operation.operationId}`);
@@ -57,6 +59,12 @@ test("the 250-operation inventory maps every unique source operation to generic 
       assert.deepEqual(operation.customOperationProfile.requiredEvidenceKinds,
         ["filing-authority", "multiple-filing-arrangement"]);
       assert.equal(operation.customOperationProfile.officialSchemaValidation, "NOT_IMPLEMENTED");
+    } else if (operation.operationId === "OP-153") {
+      assert.equal(operation.coverageDisposition,
+        "PARTIAL_CUSTOM_PROFILE_OFFICIAL_FIXM_FFP_XSD_VALIDATION_LOCALLY_VERIFIED");
+      assert.match(operation.domainSpecificSchemaValidation, /FIXM Core 4\.3\.0/u);
+      assert.equal(operation.implementationEvidence.officialSchemaAcceptance, "LOCAL_STRUCTURAL_VALIDATION_ONLY");
+      assert.equal(operation.implementationEvidence.authoritySandbox, "NOT_TESTED");
     } else {
       assert.equal(operation.coverageDisposition, "CUSTOM_PROFILE_SYNTHETICALLY_ENFORCED_DOMAIN_VALIDATION_UNVERIFIED");
       assert.equal(operation.domainSpecificSchemaValidation, "SYNTHETIC_TEST_SCHEMA_ONLY");

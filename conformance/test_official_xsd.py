@@ -15,6 +15,7 @@ import xmlschema
 from xmlschema import XMLResource
 from xmlschema.resources import xml_resource
 from xmlschema.validators.exceptions import XMLSchemaValidationError
+from ffice_official_xsd import load_filed_plan_schema, verify_fixm_tree
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +28,7 @@ DAC7_SAMPLE = Path(os.environ.get("BESA_DAC7_SAMPLE_PATH", ""))
 UPU_ROOT = Path(os.environ.get("BESA_UPU_SCHEMA_ROOT", ""))
 UPU_SAMPLE = Path(os.environ.get("BESA_UPU_SAMPLE_PATH", ""))
 INTRASTAT_ROOT = Path(os.environ.get("BESA_INTRASTAT_SCHEMA_ROOT", ""))
+FIXM_ROOT = Path(os.environ.get("BESA_FIXM_SCHEMA_ROOT", ""))
 MAX_XML_BYTES = 1_048_576
 
 CARF_FILES = {
@@ -64,6 +66,9 @@ INTRASTAT_FILES = {
     "instat6.2.xsd": "77ac585bb748ba3191289a620555e51eddedf4b4e505ab10752deb6aa4a75712",
 }
 INTRASTAT_BUNDLE = "709140613eb99f727f6503b61b275d39c61baf6002e877eccae7092a06ca75f2"
+FIXM_FFICE_BUNDLE = "cf2023e52f872fb56bab71fd2fa631f9bf5b06a0b81b1d0cd93cded318557e21"
+FIXM_FFICE_ROOT = "applications/fficemessage/fficetemplates/filedflightplan/FiledFlightPlan.xsd"
+FIXM_FFICE_XML = (ROOT / "conformance/fixtures/ffice-filed-flight-plan-v1.1.0.synthetic.xml").read_bytes()
 EUDR_BUNDLES = {
     ("EUDRDueDiligenceStatementServiceV4", "acceptance"): (
         "33c74e21a0eacfe0fe442333b3f5199620a73c6ce3ae206348a57769ef33c888",
@@ -237,6 +242,21 @@ class OfficialXsdIndependentTests(unittest.TestCase):
             cls.dac7 = _load_schema(DAC7_ROOT / "DPIXML_v1.0.xsd")
             cls.upu = _load_schema(UPU_ROOT / "M33_ITMATT_all_in_one_strict_schema.xsd")
             cls.intrastat = _load_schema(INTRASTAT_ROOT / "instat6.2.xsd")
+            if not str(FIXM_ROOT) or not (FIXM_ROOT / "schemas").is_dir():
+                raise RuntimeError("operator-provisioned FIXM FF-ICE schema directory is required")
+            verify_fixm_tree(FIXM_ROOT)
+            ffice_base = FIXM_ROOT / "schemas" / FIXM_FFICE_ROOT
+            cls.ffice = load_filed_plan_schema(FIXM_ROOT)
+            cls.ffice_update = xmlschema.XMLSchema(str(ffice_base.parents[1] / "flightplanupdate" / "FlightPlanUpdate.xsd"),
+                                                   allow="local", defuse="always", timeout=2)
+            cls.ffice_cancellation = xmlschema.XMLSchema(str(ffice_base.parents[1] / "flightcancellation" / "FlightCancellation.xsd"),
+                                                        allow="local", defuse="always", timeout=2)
+            cls.ffice_submission_response = xmlschema.XMLSchema(str(
+                FIXM_ROOT / "schemas/applications/fficemessage/fficetemplates/submissionresponse/SubmissionResponse.xsd"),
+                allow="local", defuse="always", timeout=2)
+            cls.ffice_filing_status = xmlschema.XMLSchema(str(
+                FIXM_ROOT / "schemas/applications/fficemessage/fficetemplates/filingstatus/FilingStatus.xsd"),
+                allow="local", defuse="always", timeout=2)
 
     def test_carf_positive_and_schema_mutations(self):
         _validate(self.carf, CARF_XML)
@@ -296,6 +316,26 @@ class OfficialXsdIndependentTests(unittest.TestCase):
         with self.assertRaises(XMLSchemaValidationError):
             _validate(self.intrastat, fixture.replace(b"<currencyCode>EUR</currencyCode>", b"", 1))
 
+    def test_fixm_ffice_11_filed_flight_plan_schema_positive_and_negative(self):
+        _validate(self.ffice, FIXM_FFICE_XML)
+        with self.assertRaises(XMLSchemaValidationError):
+            _validate(self.ffice, FIXM_FFICE_XML.replace(b"FILED_FLIGHT_PLAN", b"UNSUPPORTED_MESSAGE"))
+        with self.assertRaises(XMLSchemaValidationError):
+            _validate(self.ffice, FIXM_FFICE_XML.replace(b"<fx:element/>", b"", 1))
+        with self.assertRaises(XMLSchemaValidationError):
+            _validate(self.ffice, FIXM_FFICE_XML.replace(b"xsi:type=\"ffice:FficeFFP_FficeMessageType\"",
+                                                          b"xsi:type=\"ffice:FficeFPU_FficeMessageType\""))
+
+    def test_fixm_ffice_update_cancel_and_authority_response_templates_compile(self):
+        self.assertIn("http://www.fixm.aero/app/ffice/1.1", self.ffice_update.target_namespace)
+        self.assertIn("http://www.fixm.aero/app/ffice/1.1", self.ffice_cancellation.target_namespace)
+        self.assertIn("http://www.fixm.aero/app/ffice/1.1", self.ffice_submission_response.target_namespace)
+        self.assertIn("http://www.fixm.aero/app/ffice/1.1", self.ffice_filing_status.target_namespace)
+        with self.assertRaises(XMLSchemaValidationError):
+            _validate(self.ffice_update, b"<not-a-flight-plan-update/>")
+        with self.assertRaises(XMLSchemaValidationError):
+            _validate(self.ffice_cancellation, b"<not-a-flight-cancellation/>")
+
     def test_payload_external_entity_and_schema_hints_never_resolve(self):
         dtd = b'<!DOCTYPE x [<!ENTITY x SYSTEM "file:///not-a-real-secret">]>' + CARF_XML
         with self.assertRaises(ValueError):
@@ -304,6 +344,8 @@ class OfficialXsdIndependentTests(unittest.TestCase):
         _validate(self.carf, hinted)
         with self.assertRaises(ValueError):
             _validate(self.carf, b" " * (MAX_XML_BYTES + 1))
+        with self.assertRaises(ValueError):
+            _validate(self.ffice, b'<!DOCTYPE x [<!ENTITY x SYSTEM "file:///not-a-real-secret">]>' + FIXM_FFICE_XML)
 
     def test_eudr_import_mapper_rejects_host_path_and_version_substitution(self):
         directory = EUDR_ROOT / "EUDRDueDiligenceStatementServiceV4" / "acceptance"
