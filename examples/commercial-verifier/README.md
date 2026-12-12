@@ -199,8 +199,8 @@ verification monthly cap, with at most ten workspaces, five active keys per
 workspace, ten pending trust challenges, and 128 anchors per trust purpose.
 Tenant API keys expire after 90 days by default. Operators may set
 `BESA_API_KEY_TTL_SECONDS` from 300 seconds through 31,536,000 seconds (365
-days); the selected expiry is returned at issuance and checked by PostgreSQL's
-clock on every authentication. Existing keys are migrated to expire 90 days
+days); PostgreSQL establishes issuance and expiry timestamps and checks expiry
+against its own clock on every authentication. Existing keys are migrated to expire 90 days
 after their recorded creation time. Expiry is independent of tenant entitlement
 and trust-anchor lifecycle.
 

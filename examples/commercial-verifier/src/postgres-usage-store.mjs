@@ -5,19 +5,15 @@ import { performance } from "node:perf_hooks";
 export const COMMERCIAL_SCHEMA_SQL = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
 const VERIFICATION_LEASE_SECONDS = 300;
 const MAX_VERIFICATION_RESULT_BYTES = 262_144;
-const DEFAULT_API_KEY_TTL_MS = 90 * 24 * 60 * 60 * 1000;
-const MAX_API_KEY_TTL_MS = 365 * 24 * 60 * 60 * 1000;
+const DEFAULT_API_KEY_TTL_SECONDS = 7_776_000;
+const MAX_API_KEY_TTL_SECONDS = 31_536_000;
 
-function apiKeyExpiry(at, expiresAt) {
-  if (!(at instanceof Date) || !Number.isFinite(at.getTime())) throw new TypeError("API key creation time is invalid");
-  const expiry = expiresAt === undefined
-    ? new Date(at.getTime() + DEFAULT_API_KEY_TTL_MS)
-    : new Date(expiresAt);
-  if (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= at.getTime() ||
-      expiry.getTime() - at.getTime() > MAX_API_KEY_TTL_MS) {
-    throw new TypeError("API key expiry must be after creation and within 365 days");
+function validatedApiKeyTtlSeconds(value) {
+  const ttlSeconds = value ?? DEFAULT_API_KEY_TTL_SECONDS;
+  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 300 || ttlSeconds > MAX_API_KEY_TTL_SECONDS) {
+    throw new TypeError("API key TTL must be an integer from 300 through 31536000 seconds");
   }
-  return expiry.toISOString();
+  return ttlSeconds;
 }
 
 function monthStart(date) {
@@ -132,8 +128,8 @@ export class PostgresCommercialStore {
     return result.rows ?? [];
   }
 
-  async createTenantApiKey({ tenantId, issuer, subject, keyHash, expiresAt, at = new Date() }) {
-    const expiry = apiKeyExpiry(at, expiresAt);
+  async createTenantApiKey({ tenantId, issuer, subject, keyHash, ttlSeconds, at = new Date() }) {
+    const ttl = validatedApiKeyTtlSeconds(ttlSeconds);
     const keyId = randomUUID();
     const client = await this.#pool.connect();
     let open = false;
@@ -154,16 +150,23 @@ export class PostgresCommercialStore {
       if (activeKeys.rows?.[0]?.count >= 5) {
         await client.query("ROLLBACK"); open = false; return undefined;
       }
-      await client.query(
-        "INSERT INTO public.besa_tenant_api_keys (key_id,tenant_id,key_hash,created_by_issuer,created_by_subject,created_at,expires_at) VALUES ($1,$2,$3,$4,$5,$6::timestamptz,$7::timestamptz)",
-        [keyId, tenantId, keyHash, issuer, subject, at.toISOString(), expiry],
+      const issued = await client.query(
+        `WITH issuance AS (SELECT clock_timestamp() AS created_at)
+         INSERT INTO public.besa_tenant_api_keys
+           (key_id,tenant_id,key_hash,created_by_issuer,created_by_subject,created_at,expires_at)
+         SELECT $1,$2,$3,$4,$5,issuance.created_at,issuance.created_at + make_interval(secs => $6::double precision)
+         FROM issuance
+         RETURNING key_id,created_at,expires_at`,
+        [keyId, tenantId, keyHash, issuer, subject, ttl],
       );
+      const createdAt = new Date(issued.rows[0].created_at).toISOString();
+      const expiresAt = new Date(issued.rows[0].expires_at).toISOString();
       await client.query(
         "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,occurred_at) VALUES ($1,$2,$3,$4,'api_key.created',$5,$6::timestamptz)",
-        [randomUUID(), tenantId, issuer, subject, keyId, at.toISOString()],
+        [randomUUID(), tenantId, issuer, subject, keyId, createdAt],
       );
       await client.query("COMMIT"); open = false;
-      return { keyId };
+      return { keyId, expiresAt };
     } catch (error) {
       if (open) await client.query("ROLLBACK").catch(() => undefined);
       throw error;
@@ -193,8 +196,8 @@ export class PostgresCommercialStore {
     } finally { client.release(); }
   }
 
-  async rotateTenantApiKey({ tenantId, keyId, issuer, subject, keyHash, expiresAt, at = new Date() }) {
-    const expiry = apiKeyExpiry(at, expiresAt);
+  async rotateTenantApiKey({ tenantId, keyId, issuer, subject, keyHash, ttlSeconds, at = new Date() }) {
+    const ttl = validatedApiKeyTtlSeconds(ttlSeconds);
     const replacementKeyId = randomUUID();
     const client = await this.#pool.connect();
     let open = false;
@@ -214,16 +217,23 @@ export class PostgresCommercialStore {
       if (revoked.rows?.length !== 1) {
         await client.query("ROLLBACK"); open = false; return undefined;
       }
-      await client.query(
-        "INSERT INTO public.besa_tenant_api_keys (key_id,tenant_id,key_hash,created_by_issuer,created_by_subject,created_at,expires_at) VALUES ($1,$2,$3,$4,$5,$6::timestamptz,$7::timestamptz)",
-        [replacementKeyId, tenantId, keyHash, issuer, subject, at.toISOString(), expiry],
+      const issued = await client.query(
+        `WITH issuance AS (SELECT clock_timestamp() AS created_at)
+         INSERT INTO public.besa_tenant_api_keys
+           (key_id,tenant_id,key_hash,created_by_issuer,created_by_subject,created_at,expires_at)
+         SELECT $1,$2,$3,$4,$5,issuance.created_at,issuance.created_at + make_interval(secs => $6::double precision)
+         FROM issuance
+         RETURNING key_id,created_at,expires_at`,
+        [replacementKeyId, tenantId, keyHash, issuer, subject, ttl],
       );
+      const createdAt = new Date(issued.rows[0].created_at).toISOString();
+      const expiresAt = new Date(issued.rows[0].expires_at).toISOString();
       await client.query(
         "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at) VALUES ($1,$2,$3,$4,'api_key.rotated',$5,$6::jsonb,$7::timestamptz)",
-        [randomUUID(), tenantId, issuer, subject, replacementKeyId, JSON.stringify({ replacedKeyId: keyId }), at.toISOString()],
+        [randomUUID(), tenantId, issuer, subject, replacementKeyId, JSON.stringify({ replacedKeyId: keyId }), createdAt],
       );
       await client.query("COMMIT"); open = false;
-      return { keyId: replacementKeyId };
+      return { keyId: replacementKeyId, expiresAt };
     } catch (error) {
       if (open) await client.query("ROLLBACK").catch(() => undefined);
       throw error;

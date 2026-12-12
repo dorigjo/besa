@@ -424,6 +424,9 @@ try {
 
   const account = { issuer: "https://identity.example.test/", subject: "owner-1" };
   const otherAccount = { issuer: "https://identity.example.test/", subject: "owner-2" };
+  await assert.rejects(() => store.createTenantApiKey({ tenantId: "tenant:integration", ...account,
+    keyHash: tenantApiKeyHash(randomBytes(32).toString("base64url")), ttlSeconds: 299 }),
+  /API key TTL/u, "the persistence layer rejects invalid TTLs before issuing a key");
   const verificationConfig = {
     policy: { version: 1, policyId: "policy:test", delegationRequired: false, rules: [] },
     audience: "https://receiver.example.test",
@@ -482,8 +485,14 @@ try {
 
   const apiSecret = randomBytes(32).toString("base64url");
   const apiKey = await store.createTenantApiKey({ tenantId: owned.id, ...account,
-    keyHash: tenantApiKeyHash(apiSecret), at });
+    keyHash: tenantApiKeyHash(apiSecret), ttlSeconds: 86_400, at: new Date("2000-01-01T00:00:00.000Z") });
   assert.ok(apiKey?.keyId);
+  const issuedApiKeyTiming = await pool.query(
+    "SELECT created_at,expires_at,extract(epoch FROM expires_at-created_at)::int AS ttl_seconds FROM public.besa_tenant_api_keys WHERE key_id=$1",
+    [apiKey.keyId]);
+  assert.equal(issuedApiKeyTiming.rows[0].ttl_seconds, 86_400);
+  assert.ok(Math.abs(Date.now() - new Date(issuedApiKeyTiming.rows[0].created_at).getTime()) < 60_000,
+    "database time, not a skewed application clock, establishes issuance time");
   assert.equal((await store.tenantForApiKeyHash(tenantApiKeyHash(apiSecret))).id, owned.id);
   assert.equal(await store.revokeTenantApiKey({ tenantId: owned.id, keyId: apiKey.keyId,
     ...otherAccount, at }), false, "another account cannot revoke a tenant API key");
@@ -513,8 +522,14 @@ try {
   assert.equal((await store.tenantForApiKeyHash(tenantApiKeyHash(replacementSecret))).id, owned.id);
   const expirySecret = randomBytes(32).toString("base64url");
   const expiryKey = await store.createTenantApiKey({ tenantId: owned.id, ...account,
-    keyHash: tenantApiKeyHash(expirySecret), at, expiresAt: new Date(at.getTime() + 60_000).toISOString() });
+    keyHash: tenantApiKeyHash(expirySecret), at, ttlSeconds: 300 });
   assert.ok(expiryKey?.keyId);
+  const expiryTiming = await pool.query(
+    "SELECT created_at,expires_at,extract(epoch FROM expires_at-created_at)::int AS ttl_seconds FROM public.besa_tenant_api_keys WHERE key_id=$1",
+    [expiryKey.keyId]);
+  assert.equal(expiryTiming.rows[0].ttl_seconds, 300,
+    "the database clock anchors both creation and expiry so application clock skew cannot extend the key lifetime");
+  assert.equal(new Date(expiryKey.expiresAt).getTime(), new Date(expiryTiming.rows[0].expires_at).getTime());
   assert.equal((await store.tenantForApiKeyHash(tenantApiKeyHash(expirySecret))).id, owned.id);
   await pool.query("UPDATE public.besa_tenant_api_keys SET expires_at=clock_timestamp() WHERE key_id=$1", [expiryKey.keyId]);
   assert.equal(await store.tenantForApiKeyHash(tenantApiKeyHash(expirySecret)), undefined,

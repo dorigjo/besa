@@ -54,8 +54,9 @@ class MemoryControlStore {
       item.issuer === input.issuer && item.subject === input.subject);
     if (!tenant) return undefined;
     const keyId = `key-${this.apiKeys.length + 1}`;
-    this.apiKeys.push({ ...input, keyId });
-    return { keyId };
+    const expiresAt = new Date(input.at.getTime() + input.ttlSeconds * 1000).toISOString();
+    this.apiKeys.push({ ...input, keyId, expiresAt });
+    return { keyId, expiresAt };
   }
   async revokeTenantApiKey(input) {
     const key = this.apiKeys.find((item) => item.tenantId === input.tenantId &&
@@ -71,9 +72,10 @@ class MemoryControlStore {
       item.keyId === input.keyId && !item.revoked);
     if (!tenant || !key) return undefined;
     key.revoked = true;
-    const replacement = { ...input, keyId: `key-${this.apiKeys.length + 1}` };
+    const replacement = { ...input, keyId: `key-${this.apiKeys.length + 1}`,
+      expiresAt: new Date(input.at.getTime() + input.ttlSeconds * 1000).toISOString() };
     this.apiKeys.push(replacement);
-    return { keyId: replacement.keyId };
+    return { keyId: replacement.keyId, expiresAt: replacement.expiresAt };
   }
   async createTrustEnrollmentChallenge(input) {
     if (!this.tenants.some((item) => item.id === input.tenantId &&
@@ -212,6 +214,7 @@ test("API-key secret is returned once and management remains tenant-owner scoped
   assert.match(issued.secret, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(issued.expiresAt, "2026-12-01T01:00:00.000Z");
   assert.equal(store.apiKeys[0].expiresAt, issued.expiresAt);
+  assert.equal(Date.parse(issued.expiresAt) - Date.parse(at), 3600_000);
   assert.equal(store.apiKeys[0].keyHash.length, 64);
   assert.equal(Object.hasOwn(store.apiKeys[0], "secret"), false);
   assert.equal(await control.revokeApiKey(other, tenant.id, issued.keyId), false);
@@ -236,15 +239,15 @@ test("API-key rotation returns a one-time secret and delegates an owner-scoped a
   assert.equal(Object.hasOwn(current, "secret"), false);
 });
 
-test("API-key TTL must be bounded and creation time valid", async () => {
+test("API-key TTL is bounded and returned expiry comes from the store", async () => {
   const store = new MemoryControlStore();
   for (const apiKeyTtlSeconds of [299, 31_536_001, 1.5, Number.NaN]) {
     assert.throws(() => createTenantControlPlane({ store, apiKeyTtlSeconds }), /API_KEY_TTL_INVALID/u);
   }
+  const expiresAt = "2027-01-01T00:00:00.000Z";
+  store.createTenantApiKey = async () => ({ keyId: "key:db-clock", expiresAt });
   const control = createTenantControlPlane({ store, clock: () => new Date(Number.NaN) });
-  const tenant = await control.createTenant(owner, { name: "Pilot", policy,
-    audience: "https://receiver.example.test" }).catch(() => undefined);
-  if (tenant) await assert.rejects(() => control.issueApiKey(owner, tenant.id), /API_KEY_CLOCK_INVALID/u);
+  assert.equal((await control.issueApiKey(owner, "tenant:db-clock")).expiresAt, expiresAt);
 });
 
 test("trust enrollment requires owner authorization and Ed25519 proof of possession exactly once", async () => {
