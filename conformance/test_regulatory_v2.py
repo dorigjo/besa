@@ -614,7 +614,7 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
     def test_signed_policy_evidence_vectors_verify_independently_for_all_frameworks(self):
         expected_frameworks = ["DORA", "PSD2", "EU_AI_ACT", "NIS2_BSIG", "GDPR", "CRA",
                               "CARF_DAC8", "EU_EMIR", "ICS2_AIR", "EUDR", "CPSC", "DAC7",
-                              "INTRASTAT_DE", "FDA_PRIOR_NOTICE", "POSTAL_CUSTOMS"]
+                              "INTRASTAT_DE", "FDA_PRIOR_NOTICE", "POSTAL_CUSTOMS", "NCTS_P6_IE"]
         self.assertEqual(FRAMEWORKS["format"], "besa-regulatory-framework-vectors-v1")
         self.assertEqual([case["expected"]["framework"] for case in FRAMEWORKS["cases"]], expected_frameworks)
         self.assertIn("not authority/delegation validation", FRAMEWORKS["scope"])

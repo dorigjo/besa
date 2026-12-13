@@ -649,6 +649,27 @@
       "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
     },
     {
+      "controlId": "EU-UCC-952-2013-ART89-233",
+      "framework": "NCTS_P6_IE",
+      "regulationId": "EU 952/2013 (Union Customs Code)",
+      "article": "89; 233(1)(a)-(c)",
+      "officialSource": "https://eur-lex.europa.eu/eli/reg/2013/952/oj/eng",
+      "sourceVersion": "UCC consolidated text 2022-12-12; NCTS-P6 DDNTA 6.4.1-v1.00 / XSD 60.4.16; Irish national qualification not established",
+      "appliesFrom": "2016-06-01T00:00:00.000Z",
+      "entityCategories": [
+        "holder-of-transit-procedure",
+        "authorized-customs-representative"
+      ],
+      "technicalMapping": "Bind the configured holder/declarant, transit declaration or lifecycle operation, guarantee reference, receiver audience and exact payload to a single-use protected submission.",
+      "externalEvidence": [
+        "Whether transit and guarantee requirements apply, guarantee validity/coverage, holder or representative authority, current national message rules and customs acknowledgement"
+      ],
+      "limitations": [
+        "Article 89 guarantee requirements have exceptions and are not inferred by BESA. The shared DDNTA XSD is not Irish national qualification. BESA does not establish guarantee validity, customs acceptance or authorization to move goods."
+      ],
+      "legalReviewStatus": "REQUIRES_LEGAL_REVIEW"
+    },
+    {
       "controlId": "EUDR-2023-1115-ART4",
       "framework": "EUDR",
       "regulationId": "EU 2023/1115 as amended",
@@ -965,7 +986,7 @@
       "version": 2,
       "policyId": "fixture-dora-change-v1",
       "policyDigest": "2a8c2430e59e48b8ab81d506536aed8f157adcd23c0a77dd979434f72a5ec778",
-      "catalogDigest": "7537d13b0eaa27d81e83ec18f29e0ab1da7fafb2d3f4f52f97bed50872789a51",
+      "catalogDigest": "2bd2504c003c1448c05370029196276cc2abd23d98ec59b890a7111b1fccc0ee",
       "actionDigest": "e2633850efe3a47dd607ed193d872f9199b8f3281de4d382ef4b0b987e6a17fc",
       "evaluatedAt": "2026-12-01T11:59:30.000Z",
       "outcome": "REQUIRE_APPROVAL",
@@ -1002,7 +1023,7 @@
     "issuerPublicKey": "MCowBQYDK2VwAyEAebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=",
     "issuerPublicKeyId": "646d6be49d9f0048f94f67749eca35156eed4f7a7be18e4fc4a94bfd44e300b0",
     "algorithm": "ed25519",
-    "signature": "KaWlBnelHNaFDnEP4f6+R0Atdq6WjnWh49Mbda7mh1ZdDCa/bno6UB+TBLyPtUFc/cw7Eo7nVpMsr7CB4HIhCA=="
+    "signature": "e1f8LbYcIQ4NvZo0xIt9nOKiYyB/XIQQ8pa4xpJaNGVjUevdT0fQO+A+6LZ3Q0xv31b4T7C3bBpraeaBJ7p7Bg=="
   },
   "trustStore": {
     "version": 1,

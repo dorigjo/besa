@@ -1218,7 +1218,10 @@ test("regulatory control catalog is immutable and malformed action evaluation is
   assert.deepEqual(new Set(REGULATORY_CONTROL_CATALOG_V2.map((item) => item.framework)),
     new Set(["DORA", "PSD2", "EU_AI_ACT", "NIS2", "BSIG", "GDPR", "CRA", "CARF_DAC8",
       "EU_EMIR", "ICS2_AIR", "ICS2_MARITIME", "EUDR", "CPSC", "DAC7", "INTRASTAT_DE", "FDA_PRIOR_NOTICE",
-      "POSTAL_CUSTOMS"]));
+      "POSTAL_CUSTOMS", "NCTS_P6_IE"]));
+  const nctsControl = REGULATORY_CONTROL_CATALOG_V2.find((item) => item.controlId === "EU-UCC-952-2013-ART89-233");
+  assert.equal(nctsControl?.framework, "NCTS_P6_IE");
+  assert.equal(nctsControl?.article, "89; 233(1)(a)-(c)");
   const nis2ImplementingControl = REGULATORY_CONTROL_CATALOG_V2.find((item) =>
     item.regulationId === "EU 2024/2690");
   assert.equal(nis2ImplementingControl?.controlId, "NIS2-2024-2690-ANNEX-11-12");

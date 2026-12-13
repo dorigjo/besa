@@ -93,6 +93,12 @@ const frameworks = [
   { framework: "POSTAL_CUSTOMS", jurisdiction: "DE", entityCategory: "designated-postal-operator-or-authorized-declarant",
     controls: ["UPU-EAD-ITMATT"], tool: "postal.customs-declaration", operation: "submit", resource: "item:synthetic-01",
     submissionProfile: "POSTAL_CUSTOMS", parameters: { itemReference: "item:synthetic-01", payloadDigest: "4".repeat(64), destination: "customs:synthetic" }, scope: "postal:declare" },
+  { framework: "NCTS_P6_IE", jurisdiction: "IE", entityCategory: "holder-of-transit-procedure",
+    controls: ["EU-UCC-952-2013-ART89-233"], tool: "ncts.transit", operation: "submit",
+    resource: "transit-declaration:synthetic-01", submissionProfile: "NCTS_P6_IE",
+    payloadValidation: { kind: "schema", pin: { schemaId: "NCTS_P6_DDNTA_6_4_1_CC015C",
+      version: "DDNTA-6.4.1-v1.00/XSD-60.4.16", sha256: "caf829e8db2c653302f3b3f395124e7f7e72a2f5beb683f10b6355631adbe083" } },
+    parameters: { declarationReference: "SYNTHETIC-LRN-0001", payloadDigest: "5".repeat(64) }, scope: "ncts:transit:submit" },
 ];
 
 function makeVector(spec, index) {

@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { REGULATORY_SUBMISSION_PROFILES_V2, validateReceiverSubmissionProfilesV2, validateRegulatorySubmissionV2 } from "../sdk.js";
+import { REGULATORY_SUBMISSION_PROFILES_V2, validateReceiverSubmissionProfilesV2, validateRegulatoryPolicyBundleV2,
+  validateRegulatorySubmissionV2 } from "../sdk.js";
 import { evaluateFdaPriorNoticeTimingV2 } from "../regulatory-submission-rules.js";
 
 const profileIds = Object.keys(REGULATORY_SUBMISSION_PROFILES_V2) as Array<keyof typeof REGULATORY_SUBMISSION_PROFILES_V2>;
@@ -164,6 +165,25 @@ test("NCTS P6 submission envelope requires the receiver-pinned Irish schema and 
   assert.equal(validateReceiverSubmissionProfilesV2({ NCTS_P6_IE: { ...actionScoped,
     actionTypes: ["ncts.transit.amend", "ncts.transit.invalidate", "ncts.transit.submit"] } }, policy), false,
     "every enabled NCTS action must have an exact pin");
+});
+
+test("NCTS P6 receiver profiles compose with source-mapped regulatory policy", () => {
+  const controlId = "EU-UCC-952-2013-ART89-233";
+  const policy = { version: 2, policyId: "ncts-p6-receiver", effectiveFrom: "2026-03-24T00:00:00.000Z",
+    expiresAt: null, profiles: [{ profileId: "ncts-p6-ie", framework: "NCTS_P6_IE", jurisdiction: "IE",
+      entityCategory: "holder-of-transit-procedure", controlIds: [controlId] }], rules: [] };
+  const pin = { schemaId: "NCTS_P6_DDNTA_6_4_1_CC015C", version: "DDNTA-6.4.1-v1.00/XSD-60.4.16",
+    sha256: "caf829e8db2c653302f3b3f395124e7f7e72a2f5beb683f10b6355631adbe083" };
+  const receiver = { NCTS_P6_IE: { entityReference: "holder:synthetic", destination: "https://ncts.example.test/ie",
+    payloadParameter: "submissionPayload", jurisdiction: "IE", schemaVersions: ["v1"],
+    actionTypes: ["ncts.transit.submit"], officialPayloadSchema: pin } };
+  assert.equal(validateRegulatoryPolicyBundleV2(policy), true);
+  assert.equal(validateReceiverSubmissionProfilesV2(receiver, policy), true);
+  assert.equal(validateRegulatoryPolicyBundleV2({ ...policy, profiles: [{ ...policy.profiles[0],
+    controlIds: ["EU-UCC-952-2013-ART127"] }] }), false, "a different framework's control cannot be substituted");
+  assert.equal(validateReceiverSubmissionProfilesV2(receiver, { ...policy,
+    profiles: [{ ...policy.profiles[0], jurisdiction: "EU" }] }), false,
+  "the receiver's Irish national profile must not be silently generalized to EU");
 });
 
 test("DORA incident envelopes bind the Annex II submission type and reclassification explanation", () => {
