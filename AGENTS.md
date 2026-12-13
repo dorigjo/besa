@@ -2,6 +2,8 @@
 
 ## BESA V2 Launch Authorization
 
+`V2_LAUNCH_STATUS: FOUNDER_LOCKED`
+
 BESA V2 launch actions are founder-locked. The only valid authorization is the
 exact phrase `Launch Infrastruktur v2`, issued personally by Dorian Gjoni as a
 direct launch instruction in the conversation. Until that instruction is

@@ -5,6 +5,8 @@ fresh worktree with the committed lockfile.
 
 ## Founder Launch Lock
 
+`V2_LAUNCH_STATUS: FOUNDER_LOCKED`
+
 V2 launch authorization is reserved to Dorian Gjoni. The only valid
 authorization is the exact phrase `Launch Infrastruktur v2`, personally
 issued by the founder as a direct launch instruction in the conversation.
