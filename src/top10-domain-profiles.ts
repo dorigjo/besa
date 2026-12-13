@@ -32,11 +32,11 @@ export function createChedPreNotificationProfileDefinitionV2(
     ["operatorReference", "notificationReference", "consignmentReference", "consignmentDocumentDigest", "bcpReference", "chedType", "plannedArrivalAt"], [
       { kind: "ched-submission-authority", trustedIssuerIds: [operatorAuthorityIssuerId] },
       { kind: "ched-consignment-document", trustedIssuerIds: [consignmentEvidenceIssuerId] },
-    ], "2.0.0");
+    ], "2.1.0");
 }
 
 export interface ChedPreNotificationPayloadV2 {
-  version: 2;
+  version: 3;
   part: "I";
   chedType: "CHED-A" | "CHED-P" | "CHED-PP" | "CHED-D";
   operatorReference: string;
@@ -71,7 +71,7 @@ export function validateChedPreNotificationV2(profile: SignedOperationProfileV2,
     ? (body.notificationPayload as Record<string, unknown>).plannedArrivalAt : undefined;
   const normalizedPayload = body.notificationPayload && typeof body.notificationPayload === "object" && !Array.isArray(body.notificationPayload)
     ? body.notificationPayload as Record<string, unknown> : undefined;
-  return Object.keys(body).sort().join(",") === keys && body.version === 2 && body.part === "I" &&
+  return Object.keys(body).sort().join(",") === keys && body.version === 3 && body.part === "I" &&
     ["CHED-A", "CHED-P", "CHED-PP", "CHED-D"].includes(body.chedType as string) &&
     exact(ID, body.operatorReference) && exact(ID, body.notificationReference) &&
     exact(ID, body.consignmentReference) && exact(SHA256, body.consignmentDocumentDigest) &&

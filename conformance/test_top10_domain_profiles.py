@@ -30,7 +30,7 @@ def valid_ched(payload, attributes, evidence, request):
     except (KeyError, TypeError, ValueError):
         arrival_valid = False
     payload_data = payload.get("notificationPayload") if isinstance(payload, dict) else None
-    return (isinstance(payload, dict) and set(payload) == keys and payload["version"] == 2 and payload["part"] == "I" and
+    return (isinstance(payload, dict) and set(payload) == keys and payload["version"] == 3 and payload["part"] == "I" and
             payload["chedType"] in {"CHED-A", "CHED-P", "CHED-PP", "CHED-D"} and
             all(ID.fullmatch(payload[k] or "") for k in ("operatorReference", "notificationReference", "consignmentReference", "bcpReference")) and
             arrival_valid and isinstance(payload_data, dict) and payload_data.get("part") == payload["part"] and
@@ -131,7 +131,7 @@ class TestTop10DomainProfiles(unittest.TestCase):
         normalized = {"part": "I", "chedType": "CHED-P", "operatorReference": "operator-1",
                      "consignmentReference": "CN-1", "bcpReference": "DE123",
                      "plannedArrivalAt": arrival, "synthetic": True}
-        data = {"version": 2, "part": "I", "chedType": "CHED-P", "operatorReference": "operator-1",
+        data = {"version": 3, "part": "I", "chedType": "CHED-P", "operatorReference": "operator-1",
                 "notificationReference": "notice-1", "consignmentReference": "CN-1", "bcpReference": "DE123",
                 "consignmentDocumentDigest": "c" * 64, "plannedArrivalAt": arrival,
                 "notificationPayload": normalized, "notificationDigest": ""}
@@ -143,6 +143,7 @@ class TestTop10DomainProfiles(unittest.TestCase):
         req = {"tool": "ched.notification", "operation": "submit", "resource": "consignment:CN-1",
                "verificationTime": "2026-12-12T10:00:00.000Z"}
         self.assertTrue(valid_ched(data, attrs, evidence, req))
+        self.assertFalse(valid_ched(dict(data, version=2), attrs, evidence, req))
         substituted_authority = [{**item, "reference": "operator-2"} if item["kind"] == "ched-submission-authority" else item
                                  for item in evidence]
         self.assertFalse(valid_ched(data, attrs, substituted_authority, req))

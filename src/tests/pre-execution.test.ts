@@ -3199,11 +3199,11 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
   const chedDocumentDigest = "c".repeat(64);
   cases.push({ id: "ched", tool: "ched.notification", operation: "submit", resource: "consignment:CN-1",
     entity: "operator:test", definition: (id) => createChedPreNotificationProfileDefinitionV2(id, "issuer:operator", "issuer:documents"),
-    payload: { version: 2, part: "I", chedType: "CHED-P", operatorReference: "operator:test",
+    payload: { version: 3, part: "I", chedType: "CHED-P", operatorReference: "operator:test",
       notificationReference: "notice:1", consignmentReference: "CN-1", bcpReference: "bcp:DE123",
       consignmentDocumentDigest: chedDocumentDigest, plannedArrivalAt: chedPlannedArrivalAt,
       notificationPayload: chedNotification, notificationDigest: chedDigest },
-    invalidPayload: { version: 2, part: "II", chedType: "CHED-P", operatorReference: "operator:test",
+    invalidPayload: { version: 3, part: "II", chedType: "CHED-P", operatorReference: "operator:test",
       notificationReference: "notice:1", consignmentReference: "CN-1", bcpReference: "bcp:DE123",
       consignmentDocumentDigest: chedDocumentDigest, plannedArrivalAt: chedPlannedArrivalAt,
       notificationPayload: chedNotification, notificationDigest: chedDigest },

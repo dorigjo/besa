@@ -27,7 +27,7 @@ test("CHED binds a Part I notification to its operator, consignment, BCP and act
     consignmentReference: "CN-1", bcpReference: "bcp:DE123", synthetic: true,
     commodities: [{ code: "010121", quantity: 1 }], plannedArrivalAt };
   const consignmentDocumentDigest = "c".repeat(64);
-  const payload = { version: 2 as const, part: "I" as const, chedType: "CHED-P" as const,
+  const payload = { version: 3 as const, part: "I" as const, chedType: "CHED-P" as const,
     operatorReference: "operator:test", notificationReference: "notification:1", consignmentReference: "CN-1",
     consignmentDocumentDigest, bcpReference: "bcp:DE123", plannedArrivalAt, notificationPayload,
     notificationDigest: digest(notificationPayload) };
@@ -45,6 +45,9 @@ test("CHED binds a Part I notification to its operator, consignment, BCP and act
   });
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
     input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), true);
+  assert.equal(validateChedPreNotificationV2(profile, { ...payload, version: 2 }, intent,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false,
+  "the pre-evidence-separation payload version must not be interpreted under the updated profile");
   const substitutedAuthority = { ...intent, evidence: intent.evidence.map((item) => item.kind === "ched-submission-authority"
     ? { ...item, reference: "operator:other" } : item) };
   assert.equal(validateChedPreNotificationV2(profile, payload, substitutedAuthority,
