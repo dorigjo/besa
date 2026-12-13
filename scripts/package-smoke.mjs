@@ -25,6 +25,7 @@ if (registryVersion && registryVersion !== expectedVersion) {
   throw new Error("registry smoke version must match the release source");
 }
 const UPGRADE_BASE_COMMIT = "082157830006d8497bf2ba5c162e8503772b4a9b";
+const PUBLISHED_V1_UPGRADE_BASE_VERSION = "1.6.0";
 const DEFAULT_COMMAND_TIMEOUT_MS = 120_000;
 const commandTimeoutMs = Number(process.env.BESA_PACKAGE_SMOKE_TIMEOUT_MS ?? DEFAULT_COMMAND_TIMEOUT_MS);
 if (!Number.isSafeInteger(commandTimeoutMs) || commandTimeoutMs < 1_000 || commandTimeoutMs > 600_000) {
@@ -404,7 +405,39 @@ try {
     throw new Error(`release package did not upgrade Besa to ${expectedVersion}`);
   }
 
-  console.log(`PACKAGE SMOKE OK: ${registryVersion ? "public registry" : "tarball"} ${expectedVersion} SDK/CLI/types/executor install and v1 upgrade passed`);
+  const publishedUpgradeRoot = join(workspace, "published-upgrade");
+  mkdirSync(publishedUpgradeRoot, { recursive: true });
+  writeFileSync(
+    join(publishedUpgradeRoot, "package.json"),
+    JSON.stringify({ private: true, type: "module" }, null, 2) + "\n",
+    "utf8",
+  );
+  runNpm(
+    "install published Besa V1.6.0 baseline",
+    ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--registry=https://registry.npmjs.org",
+      `@dorigjo/besa@${PUBLISHED_V1_UPGRADE_BASE_VERSION}`],
+    publishedUpgradeRoot,
+  );
+  const publishedUpgradePackageJson = join(
+    publishedUpgradeRoot,
+    "node_modules",
+    "@dorigjo",
+    "besa",
+    "package.json",
+  );
+  if (JSON.parse(readFileSync(publishedUpgradePackageJson, "utf8")).version !== PUBLISHED_V1_UPGRADE_BASE_VERSION) {
+    throw new Error(`published upgrade fixture did not install Besa ${PUBLISHED_V1_UPGRADE_BASE_VERSION}`);
+  }
+  runNpm(
+    "upgrade published V1.6.0 baseline to release package",
+    ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--registry=https://registry.npmjs.org", packageSource],
+    publishedUpgradeRoot,
+  );
+  if (JSON.parse(readFileSync(publishedUpgradePackageJson, "utf8")).version !== expectedVersion) {
+    throw new Error(`release package did not upgrade published Besa ${PUBLISHED_V1_UPGRADE_BASE_VERSION} to ${expectedVersion}`);
+  }
+
+  console.log(`PACKAGE SMOKE OK: ${registryVersion ? "public registry" : "tarball"} ${expectedVersion} SDK/CLI/types/executor install, v1.0.1 upgrade, and published V1.6.0 upgrade passed`);
 } finally {
   rmSync(workspace, { recursive: true, force: true });
 }

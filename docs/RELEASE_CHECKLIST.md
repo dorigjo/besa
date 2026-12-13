@@ -194,7 +194,10 @@ protected path. Publish from a fresh clean checkout of the reviewed commit;
 never force-push or bypass protections. A tag/GitHub release requires release
 authorization and must identify that same tested commit.
 
-Never infer publication from a dry-run. The registry-mode package smoke installs
-the exact public version in a new temporary consumer, verifies exports/types,
-receipt generation/verification, CLI, executor, package contents and upgrade.
-Verify registry integrity and report unavailable authentication honestly.
+Never infer publication from a dry-run. The package smoke installs the exact
+candidate tarball in a new temporary consumer, verifies exports/types, receipt
+generation/verification, CLI, executor and package contents, and upgrades both
+the pinned historical 1.0.1 fixture and the published V1.6.0 baseline (the
+latest public release at the time of this candidate) to the candidate. Registry
+mode separately installs the exact public candidate version. Verify registry
+integrity and report unavailable authentication honestly.
