@@ -391,7 +391,7 @@
     "latestMainManifestGate": "Post-merge Manifest Gate run 47764848873 succeeded on exact Main commit 884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
     "latestMainCodeQL": "Post-merge CodeQL run 47764848850 succeeded on exact Main commit 884a3feb17f17a92e54ef90910c6fc5ec5e1646a; no open CodeQL alerts observed",
     "latestPullRequestChecks": "PR #82 head 2d24c43140dbdfc6c4bb634de335f1979de2e632 merged as 884a3feb17f17a92e54ef90910c6fc5ec5e1646a; exact-head Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container, CodeQL and Manifest Gate passed",
-    "currentPr101Candidate": {
+    "historicalPr101CandidateAt5e562949": {
       "head": "5e56294979c8cba647ad0ecddaacf00eb5a5f48d",
       "url": "https://github.com/dorigjo/besa/pull/101",
       "state": "open_draft_unmerged",
@@ -415,6 +415,30 @@
         "containerCredentialIsolation": "Cold pull, cold proof, warm proof and cleanup passed on the exact CI head",
         "officialSchemaStrictGate": "Not qualified for skipped operator-provisioned schemas"
       }
+    },
+    "currentPr101Candidate": {
+      "head": "c39f90bfa1e8ca099b2c73a0effb0afc640c010c",
+      "url": "https://github.com/dorigjo/besa/pull/101",
+      "state": "open_draft_unmerged",
+      "exactHeadChecks": {
+        "prCi": "https://github.com/dorigjo/besa/actions/runs/49045326729",
+        "pushCi": "https://github.com/dorigjo/besa/actions/runs/49045323087",
+        "codeql": "https://github.com/dorigjo/besa/actions/runs/49045326703",
+        "n8n": "https://github.com/dorigjo/besa/actions/runs/49045326704",
+        "manifest": "https://github.com/dorigjo/besa/actions/runs/49045326756",
+        "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49045326722",
+        "pagesDeployment": "SKIPPED"
+      },
+      "localVerification": {
+        "dsaTypescript": "5 passed, 0 failed, 0 skipped",
+        "dsaIndependentPython": "4 passed, 0 failed, 0 skipped",
+        "conformance": "58 Node passed; 23 Python passed with 1 existing skip; 28 independent regulatory profile tests passed",
+        "dsaSparseAndAccessorArrays": "Rejected; accessor getter was not invoked",
+        "worktree": "clean"
+      },
+      "npmRegistryMetadata": "UNVERIFIED; npm view stalled without output and was interrupted",
+      "externalOperatorVerified": false,
+      "customerOrRevenueVerified": false
     },
     "pagesDeployment": "SKIPPED; no production deployment performed",
     "credentialIsolationContainer": "PASS in exact-head PR CI 48970030608 on 08df9835e634d4d06e918708c289b9c22dbbf1d0; separately bounded digest-pinned cold pull, cold proof, warm proof, preserved isolation assertions, cleanup and Trivy passed; evidence recorded in credential-isolation profile",
