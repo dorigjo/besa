@@ -111,6 +111,9 @@ if (pythonXsd.stdout) process.stdout.write(pythonXsd.stdout);
 if (pythonXsd.stderr) process.stderr.write(pythonXsd.stderr);
 if (pythonXsd.error) throw pythonXsd.error;
 assert.equal(pythonXsd.status, 0, `independent Python XSD verifier exited ${pythonXsd.status}`);
-assert.match(`${pythonXsd.stdout}\n${pythonXsd.stderr}`, /Ran 20 tests[\s\S]*OK/u,
-  "Independent Python XSD test summary missing");
-console.log("INDEPENDENT PYTHON XSD GATE PASS: 20 tests; 0 skipped.");
+const pythonSummary = `${pythonXsd.stdout}\n${pythonXsd.stderr}`;
+assert.match(pythonSummary, /Ran 28 tests[\s\S]*OK/u,
+  "Independent Python XSD test inventory changed or the summary is not successful");
+assert.doesNotMatch(pythonSummary, /skipped|failures?|errors?/iu,
+  "Independent Python XSD tests must not be skipped or fail");
+console.log("INDEPENDENT PYTHON XSD GATE PASS: 28 tests; 0 skipped.");

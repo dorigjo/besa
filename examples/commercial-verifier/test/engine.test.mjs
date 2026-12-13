@@ -246,8 +246,15 @@ test("commercial verifier fails closed when the receiver-pinned maritime IE3F10 
       shipmentReference: "shipment:synthetic", transportDocumentReference: "bill:synthetic", filingStage: "PRE_ARRIVAL" } };
   const input = { request: { action: { principalId, agentId: "agent:maritime", tool: "ics2.ens", operation: "submit" },
     audience, parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: envelope } } };
-  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience),
-    { valid: false, reasonCode: "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" });
+  const previousSchemaRoot = process.env.BESA_ICS2_SCHEMA_ROOT;
+  delete process.env.BESA_ICS2_SCHEMA_ROOT;
+  try {
+    assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience),
+      { valid: false, reasonCode: "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" });
+  } finally {
+    if (previousSchemaRoot === undefined) delete process.env.BESA_ICS2_SCHEMA_ROOT;
+    else process.env.BESA_ICS2_SCHEMA_ROOT = previousSchemaRoot;
+  }
   const changedPayload = structuredClone(input);
   changedPayload.request.parameters.submissionPayload += " ";
   assert.equal((await verifyTenantRegulatorySubmissionBinding(changedPayload, regulatory, audience)).reasonCode,
