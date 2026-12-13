@@ -77,6 +77,13 @@
       "privacy": "COMMISSION REQUIRES PLATFORM TO EXCLUDE PERSONAL DATA; LOCAL STRUCTURAL VALIDATOR CANNOT ESTABLISH ABSENCE",
       "sourceLicenseNote": "Public official application repository declares GPL-2.0; repository implementation does not bundle or copy that application code",
       "authoritySandbox": "BLOCKED_ON_PLATFORM_AND_DSC_ONBOARDING_AND_CREDENTIALS",
+      "latestFieldCompatibilityFinding": {
+        "observedAt": "2026-12-13",
+        "source": "https://transparency.dsa.ec.europa.eu/page/api-documentation",
+        "finding": "The Commission API example includes illegal-content explanation fields alongside an INCOMPATIBLE_CONTENT decision; the written contract makes each field group conditionally required but does not prohibit the other optional group.",
+        "implementation": "TypeScript and independent Python validators now require fields for the selected decision ground, validate any optional fields supplied for the other ground, and reject malformed optional values.",
+        "tests": "6 TypeScript DSA API tests and 5 independent Python DSA tests pass; the full independent profile conformance suite passes 29 tests."
+      },
       "productionInteroperability": "NOT_TESTED",
       "limitation": "This locally enforces the documented payload contract at a receiver-pinned pre-handler boundary; it is not an official executable schema, legal applicability, statement adequacy, personal-data absence proof, platform-wide PUID uniqueness proof, authority acceptance, or production interoperability."
     },

@@ -416,27 +416,26 @@
         "officialSchemaStrictGate": "Not qualified for skipped operator-provisioned schemas"
       }
     },
-    "currentPr101Candidate": {
-      "head": "c39f90bfa1e8ca099b2c73a0effb0afc640c010c",
+    "lastQualifiedImplementationCandidate": {
+      "codeCommit": "50f8702a81c6a7c8de67fab0812906d81e90a691",
       "url": "https://github.com/dorigjo/besa/pull/101",
-      "state": "open_draft_unmerged",
       "exactHeadChecks": {
-        "prCi": "https://github.com/dorigjo/besa/actions/runs/49045326729",
-        "pushCi": "https://github.com/dorigjo/besa/actions/runs/49045323087",
-        "codeql": "https://github.com/dorigjo/besa/actions/runs/49045326703",
-        "n8n": "https://github.com/dorigjo/besa/actions/runs/49045326704",
-        "manifest": "https://github.com/dorigjo/besa/actions/runs/49045326756",
-        "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49045326722",
+        "prCi": "https://github.com/dorigjo/besa/actions/runs/49046436331",
+        "pushCi": "https://github.com/dorigjo/besa/actions/runs/49046432453",
+        "codeql": "https://github.com/dorigjo/besa/actions/runs/49046436329",
+        "n8n": "https://github.com/dorigjo/besa/actions/runs/49046436302",
+        "manifest": "https://github.com/dorigjo/besa/actions/runs/49046436250",
+        "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49046436251",
         "pagesDeployment": "SKIPPED"
       },
       "localVerification": {
-        "dsaTypescript": "5 passed, 0 failed, 0 skipped",
-        "dsaIndependentPython": "4 passed, 0 failed, 0 skipped",
-        "conformance": "58 Node passed; 23 Python passed with 1 existing skip; 28 independent regulatory profile tests passed",
-        "dsaSparseAndAccessorArrays": "Rejected; accessor getter was not invoked",
-        "worktree": "clean"
+        "dsaTypescript": "6 passed, 0 failed, 0 skipped",
+        "dsaIndependentPython": "5 passed, 0 failed, 0 skipped",
+        "rootSuite": "475 main and 12 supplementary passed; 0 failed or skipped",
+        "conformance": "58 Node passed; 23 Python passed with 1 existing skip; 29 independent regulatory profile tests passed",
+        "securityRegression": "The Commission-documented optional non-selected-ground fields are accepted when valid; malformed optional fields reject in both implementations"
       },
-      "npmRegistryMetadata": "UNVERIFIED; npm view stalled without output and was interrupted",
+      "qualificationNote": "CI and local tests above qualify code commit 50f8702; a later evidence-ledger-only commit must receive its own exact-head workflow checks.",
       "externalOperatorVerified": false,
       "customerOrRevenueVerified": false
     },
