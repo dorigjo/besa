@@ -33,6 +33,8 @@ assert.match(pages.jobs.deploy.if, /github\.triggering_actor == 'dorigjo'/,
 
 for (const path of ["AGENTS.md", "docs/RELEASE_CHECKLIST.md"]) {
   const text = read(path);
+  assert.match(text, /^`V2_LAUNCH_STATUS: FOUNDER_LOCKED`$/m,
+    `${path} must retain the founder-locked V2 launch status`);
   assert.match(text, /Launch Infrastruktur v2/,
     `${path} must retain the founder-only launch instruction requirement`);
   assert.match(text, /does not prove|do not prove/i,
