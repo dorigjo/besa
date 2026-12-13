@@ -44,35 +44,41 @@ class TestEudravigilanceOfficialXsd(unittest.TestCase):
         message = self.root.find(NS + "PORR_IN049016UV")
         sender = message.find(NS + "sender/" + NS + "device/" + NS + "id")
         receiver = message.find(NS + "receiver/" + NS + "device/" + NS + "id")
+        message_id = next(element for element in message.findall(NS + "id")
+                          if element.attrib.get("root") == "2.16.840.1.113883.3.989.2.1.3.1")
         case = next(element for element in self.root.iter(NS + "id")
                     if element.attrib.get("extension") == "C.1.1")
         return (sender.attrib["root"], sender.attrib["extension"]), \
-            (receiver.attrib["root"], receiver.attrib["extension"]), (case.attrib["root"], case.attrib["extension"])
+            (receiver.attrib["root"], receiver.attrib["extension"]), (case.attrib["root"], case.attrib["extension"]), \
+            (message_id.attrib["root"], message_id.attrib["extension"])
 
     def test_official_ich_icsr_and_acknowledgement_reference_instances_validate(self):
         self.assertTrue(self.schema.is_valid(self.xml))
         self.assertTrue(self.ack.is_valid(self.ack_xml))
-        sender, receiver, case_id = self._expected()
-        self.assertEqual(validate_icsr_submission(self.schema, self.xml, sender, receiver, case_id)["valid"], True)
+        sender, receiver, case_id, message_id = self._expected()
+        self.assertEqual(validate_icsr_submission(self.schema, self.xml, sender, receiver, case_id, message_id)["valid"], True)
 
     def test_sender_receiver_case_and_mutated_xml_are_rejected(self):
-        sender, receiver, case_id = self._expected()
+        sender, receiver, case_id, message_id = self._expected()
         with self.assertRaisesRegex(ValueError, "PARTY_BINDING_MISMATCH"):
-            validate_icsr_submission(self.schema, self.xml, ("wrong", "sender"), receiver, case_id)
+            validate_icsr_submission(self.schema, self.xml, ("wrong", "sender"), receiver, case_id, message_id)
         with self.assertRaisesRegex(ValueError, "PARTY_BINDING_MISMATCH"):
-            validate_icsr_submission(self.schema, self.xml, sender, ("wrong", "receiver"), case_id)
+            validate_icsr_submission(self.schema, self.xml, sender, ("wrong", "receiver"), case_id, message_id)
         with self.assertRaisesRegex(ValueError, "CASE_REFERENCE_MISMATCH"):
-            validate_icsr_submission(self.schema, self.xml, sender, receiver, (case_id[0], "wrong-case"))
+            validate_icsr_submission(self.schema, self.xml, sender, receiver, (case_id[0], "wrong-case"), message_id)
         with self.assertRaisesRegex(ValueError, "CASE_REFERENCE_MISMATCH"):
-            validate_icsr_submission(self.schema, self.xml, sender, receiver, (case_id[0], "C.1.999"))
+            validate_icsr_submission(self.schema, self.xml, sender, receiver, (case_id[0], "C.1.999"), message_id)
+        with self.assertRaisesRegex(ValueError, "MESSAGE_IDENTIFIER_MISMATCH"):
+            validate_icsr_submission(self.schema, self.xml, sender, receiver, case_id,
+                                     (message_id[0], "transplanted-message-id"))
 
     def test_dtd_oversize_and_schema_tree_mutation_fail_closed(self):
-        sender, receiver, case_id = self._expected()
+        sender, receiver, case_id, message_id = self._expected()
         with self.assertRaisesRegex(ValueError, "DTD_OR_ENTITY"):
             validate_icsr_submission(self.schema, b'<!DOCTYPE x [<!ENTITY x SYSTEM "file:///secret">]>' + self.xml,
-                                     sender, receiver, case_id)
+                                     sender, receiver, case_id, message_id)
         with self.assertRaisesRegex(ValueError, "OVERSIZED"):
-            validate_icsr_submission(self.schema, b" " * (5 * 1024 * 1024 + 1), sender, receiver, case_id)
+            validate_icsr_submission(self.schema, b" " * (5 * 1024 * 1024 + 1), sender, receiver, case_id, message_id)
         with tempfile.TemporaryDirectory() as temporary:
             copied = Path(temporary) / "schemas"
             shutil.copytree(SCHEMA_ROOT, copied)

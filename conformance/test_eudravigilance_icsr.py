@@ -2,7 +2,11 @@
 
 from copy import deepcopy
 import hashlib
+from pathlib import Path
+import sys
 import unittest
+
+sys.path.insert(0, str(Path(__file__).parent))
 
 from conformance.verify_eudravigilance_icsr import SCHEMA_TREE_SHA256, verify_eudravigilance_icsr
 from conformance.verify_regulatory_v2 import digest
@@ -10,8 +14,21 @@ from conformance.verify_regulatory_v2 import digest
 PROFILE = {"profileId": "urn:operator.test:profiles/eudravigilance-icsr", "profileVersion": "1.0.0",
            "actionType": "eudravigilance.icsr.submit", "payloadSchema": {"schemaId": "ICH-E2B-R3-ICSR",
            "version": "1.11", "sha256": SCHEMA_TREE_SHA256}}
+MESSAGE_ID_OID = "2.16.840.1.113883.3.989.2.1.3.1"
+CASE_ID_OID = "2.16.840.1.113883.3.989.2.1.3.1"
+
+
+def xml_payload(message_id="message:synthetic-01", case_id="EU-test-0001"):
+    return (f'<MCCI_IN200100UV01 xmlns="urn:hl7-org:v3"><PORR_IN049016UV>'
+            f'<id root="{MESSAGE_ID_OID}" extension="{message_id}"/>'
+            f'<controlActProcess><subject><investigationEvent>'
+            f'<id root="{CASE_ID_OID}" extension="{case_id}"/>'
+            f'</investigationEvent></subject></controlActProcess>'
+            f'</PORR_IN049016UV></MCCI_IN200100UV01>')
+
+
 PAYLOAD = {"version": 1, "messageIdentifier": "message:synthetic-01", "caseReference": "EU-test-0001",
-           "xmlPayload": "<synthetic/>"}
+           "xmlPayload": xml_payload()}
 PAYLOAD["xmlPayloadSha256"] = hashlib.sha256(PAYLOAD["xmlPayload"].encode()).hexdigest()
 RECEIVER = {"tenantId": "tenant:synthetic", "entityReference": "sender:synthetic", "destination": "receiver:ev",
             "profileDigest": "a" * 64, "receiverConfigDigest": "b" * 64,
@@ -48,6 +65,19 @@ class TestEudravigilanceIcsrEnvelope(unittest.TestCase):
         for case in cases:
             with self.subTest(case=case), self.assertRaises(ValueError):
                 verify_eudravigilance_icsr(*case)
+
+    def test_xml_message_and_case_identifiers_must_match_bound_envelope(self):
+        for xml, reason in ((xml_payload(message_id="message:other"), "ICSR_MESSAGE_IDENTIFIER_MISMATCH"),
+                            (xml_payload(case_id="EU-case-other"), "ICSR_CASE_REFERENCE_MISMATCH")):
+            payload = deepcopy(PAYLOAD)
+            payload["xmlPayload"] = xml
+            payload["xmlPayloadSha256"] = hashlib.sha256(xml.encode()).hexdigest()
+            receiver = deepcopy(RECEIVER)
+            receiver["payloadDigest"] = digest("besa:request:v1", payload)
+            intent = deepcopy(INTENT)
+            intent["payloadDigest"] = receiver["payloadDigest"]
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                verify_eudravigilance_icsr(PROFILE, payload, intent, REQUEST, receiver, EVIDENCE)
 
     def test_unsafe_oversized_and_malformed_inputs_reject(self):
         for xml in ('<!DOCTYPE x><x/>', "<x>\ud800</x>", "x" * (5 * 1024 * 1024 + 1)):

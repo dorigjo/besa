@@ -2,6 +2,7 @@
 
 import hashlib
 import re
+import xml.etree.ElementTree as ET
 
 from conformance.verify_regulatory_v2 import digest as canonical_digest
 
@@ -10,7 +11,36 @@ IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$")
 REPORT_ID = re.compile(r"^[\x20-\x7e]{1,100}$")
 SHA256 = re.compile(r"^[a-f0-9]{64}$")
 MAX_XML_BYTES = 5 * 1024 * 1024
+NS = "{urn:hl7-org:v3}"
+ICSR_MESSAGE_ID_OID = "2.16.840.1.113883.3.989.2.1.3.1"
+ICSR_CASE_ID_OID = "2.16.840.1.113883.3.989.2.1.3.1"
 PAYLOAD_FIELDS = {"version", "messageIdentifier", "caseReference", "xmlPayload", "xmlPayloadSha256"}
+
+
+def _validate_xml_identifiers(raw, expected_message_id, expected_case_id):
+    try:
+        root = ET.fromstring(raw)
+    except (ET.ParseError, ValueError, RecursionError) as error:
+        raise ValueError("ICSR_XML_STRUCTURE_INVALID") from error
+    if root.tag != NS + "MCCI_IN200100UV01":
+        raise ValueError("ICSR_XML_STRUCTURE_INVALID")
+    messages = root.findall(NS + "PORR_IN049016UV")
+    if len(messages) != 1:
+        raise ValueError("ICSR_XML_STRUCTURE_INVALID")
+    message = messages[0]
+    message_ids = [item for item in message.findall(NS + "id")
+                   if item.attrib.get("root") == ICSR_MESSAGE_ID_OID]
+    if len(message_ids) != 1 or message_ids[0].attrib.get("extension") != expected_message_id:
+        raise ValueError("ICSR_MESSAGE_IDENTIFIER_MISMATCH")
+    processes = message.findall(NS + "controlActProcess")
+    subjects = processes[0].findall(NS + "subject") if len(processes) == 1 else []
+    events = subjects[0].findall(NS + "investigationEvent") if len(subjects) == 1 else []
+    if len(events) != 1:
+        raise ValueError("ICSR_XML_STRUCTURE_INVALID")
+    case_ids = [item for item in events[0].findall(NS + "id")
+                if item.attrib.get("root") == ICSR_CASE_ID_OID]
+    if len(case_ids) != 1 or case_ids[0].attrib.get("extension") != expected_case_id:
+        raise ValueError("ICSR_CASE_REFERENCE_MISMATCH")
 
 
 def verify_eudravigilance_icsr(profile, payload, intent, request, receiver, evidence):
@@ -38,6 +68,7 @@ def verify_eudravigilance_icsr(profile, payload, intent, request, receiver, evid
     if not isinstance(payload.get("xmlPayloadSha256"), str) or not SHA256.fullmatch(payload["xmlPayloadSha256"]) or \
             hashlib.sha256(raw).hexdigest() != payload["xmlPayloadSha256"]:
         raise ValueError("ICSR_XML_DIGEST_MISMATCH")
+    _validate_xml_identifiers(raw, payload["messageIdentifier"], payload["caseReference"])
     expected_digest = canonical_digest("besa:request:v1", payload)
     sender = receiver.get("entityReference")
     context = request.get("context")
@@ -68,5 +99,6 @@ def verify_eudravigilance_icsr(profile, payload, intent, request, receiver, evid
             evidence[0].get("reference") != sender or not isinstance(evidence[0].get("digest"), str) or \
             SHA256.fullmatch(evidence[0]["digest"]) is None:
         raise ValueError("ICSR_SENDER_AUTHORITY_EVIDENCE_INVALID")
-    return {"valid": True, "officialSchemaValidated": False, "emaRegionalRulesVerified": False,
+    return {"valid": True, "xmlMessageIdentifierBound": True, "xmlCaseReferenceBound": True,
+            "officialSchemaValidated": False, "emaRegionalRulesVerified": False,
             "authorityAcceptanceVerified": False, "clinicalAccuracyVerified": False}

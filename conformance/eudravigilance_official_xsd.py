@@ -16,6 +16,8 @@ ACK_RELATIVE = Path("multicacheschemas/MCCI_IN200101UV01.xsd")
 MAX_XML_BYTES = 5 * 1024 * 1024
 DTD_OR_ENTITY = re.compile(br"<!\s*(?:DOCTYPE|ENTITY)", re.I)
 NS = "{urn:hl7-org:v3}"
+ICSR_MESSAGE_ID_OID = "2.16.840.1.113883.3.989.2.1.3.1"
+ICSR_CASE_ID_OID = "2.16.840.1.113883.3.989.2.1.3.1"
 
 
 def verify_ich_schema_tree(directory):
@@ -76,7 +78,8 @@ def _id_value(element):
     return root, extension
 
 
-def validate_icsr_submission(schema, payload, expected_sender, expected_receiver, expected_case_id):
+def validate_icsr_submission(schema, payload, expected_sender, expected_receiver, expected_case_id,
+                             expected_message_id):
     if isinstance(payload, str):
         payload = payload.encode("utf-8", errors="strict")
     if not isinstance(payload, bytes) or not payload or len(payload) > MAX_XML_BYTES:
@@ -98,6 +101,10 @@ def validate_icsr_submission(schema, payload, expected_sender, expected_receiver
     process = message.findall(NS + "controlActProcess")
     if len(process) != 1:
         raise ValueError("ICSR_CASE_CARDINALITY_INVALID")
+    message_ids = [item for item in message.findall(NS + "id")
+                   if item.attrib.get("root") == ICSR_MESSAGE_ID_OID]
+    if len(message_ids) != 1 or _id_value(message_ids[0]) != tuple(expected_message_id):
+        raise ValueError("ICSR_MESSAGE_IDENTIFIER_MISMATCH")
     subjects = process[0].findall(NS + "subject")
     if len(subjects) != 1:
         raise ValueError("ICSR_CASE_CARDINALITY_INVALID")
@@ -105,12 +112,12 @@ def validate_icsr_submission(schema, payload, expected_sender, expected_receiver
     if len(cases) != 1:
         raise ValueError("ICSR_CASE_CARDINALITY_INVALID")
     case_ids = cases[0].findall(NS + "id")
-    matching_ids = [item for item in case_ids if item.attrib.get("extension") == "C.1.1"]
+    matching_ids = [item for item in case_ids if item.attrib.get("root") == ICSR_CASE_ID_OID]
     if len(matching_ids) != 1 or _id_value(matching_ids[0]) != tuple(expected_case_id):
         raise ValueError("ICSR_CASE_REFERENCE_MISMATCH")
     if sender_value != tuple(expected_sender) or receiver_value != tuple(expected_receiver):
         raise ValueError("ICSR_PARTY_BINDING_MISMATCH")
     return {"valid": True, "schema": "ICH E2B(R3) package 1.11", "officialSchemaValidated": True,
-            "senderBound": True, "receiverBound": True, "caseReferenceBound": True,
+            "senderBound": True, "receiverBound": True, "caseReferenceBound": True, "messageIdentifierBound": True,
             "emaRegionalRulesVerified": False, "authorityAcceptanceVerified": False,
             "clinicalAccuracyVerified": False}
