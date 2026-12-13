@@ -63,7 +63,10 @@ def verify_eudravigilance_icsr(profile, payload, intent, request, receiver, evid
         raise ValueError("ICSR_RECEIVER_OR_ACTION_MISMATCH")
     issuer = receiver.get("senderAuthorityIssuerId")
     if not isinstance(evidence, list) or len(evidence) != 1 or not isinstance(evidence[0], dict) or \
-            evidence[0].get("kind") != "eudravigilance-sender-authority" or evidence[0].get("issuerId") != issuer:
+            set(evidence[0]) != {"kind", "issuerId", "reference", "digest"} or \
+            evidence[0].get("kind") != "eudravigilance-sender-authority" or evidence[0].get("issuerId") != issuer or \
+            evidence[0].get("reference") != sender or not isinstance(evidence[0].get("digest"), str) or \
+            SHA256.fullmatch(evidence[0]["digest"]) is None:
         raise ValueError("ICSR_SENDER_AUTHORITY_EVIDENCE_INVALID")
     return {"valid": True, "officialSchemaValidated": False, "emaRegionalRulesVerified": False,
             "authorityAcceptanceVerified": False, "clinicalAccuracyVerified": False}

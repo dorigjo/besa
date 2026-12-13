@@ -67,6 +67,8 @@ export function validateEudravigilanceIcsrSubmissionV2(
   const senderOrganization = intent.attributes.senderOrganization;
   if (typeof senderOrganization !== "string" || !exactMatch(IDENTIFIER, senderOrganization) ||
       intent.entityReference !== senderOrganization || intent.jurisdiction !== "EEA" ||
+      !intent.evidence.some((item) => item.kind === "eudravigilance-sender-authority" &&
+        item.reference === senderOrganization) ||
       intent.attributes.messageIdentifier !== body.messageIdentifier || intent.attributes.caseReference !== body.caseReference ||
       input.request.action.tool !== "eudravigilance.icsr" || input.request.action.operation !== "submit" ||
       input.request.action.resource !== `icsr:${body.caseReference}`) return false;

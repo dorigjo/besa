@@ -25,7 +25,8 @@ INTENT = {"version": 2, "profileId": PROFILE["profileId"], "profileVersion": PRO
                          "senderOrganization": RECEIVER["entityReference"]}}
 REQUEST = {"audience": RECEIVER["destination"], "context": {"tenantId": RECEIVER["tenantId"]},
            "action": {"tool": "eudravigilance.icsr", "operation": "submit", "resource": "icsr:EU-test-0001"}}
-EVIDENCE = [{"kind": "eudravigilance-sender-authority", "issuerId": "issuer:ev"}]
+EVIDENCE = [{"kind": "eudravigilance-sender-authority", "issuerId": "issuer:ev",
+             "reference": "sender:synthetic", "digest": "c" * 64}]
 
 
 class TestEudravigilanceIcsrEnvelope(unittest.TestCase):
@@ -43,6 +44,7 @@ class TestEudravigilanceIcsrEnvelope(unittest.TestCase):
         request = deepcopy(REQUEST); request["action"]["resource"] = "icsr:another"; cases.append((PROFILE, PAYLOAD, INTENT, request, RECEIVER, EVIDENCE))
         receiver = deepcopy(RECEIVER); receiver["tenantId"] = "tenant:other"; cases.append((PROFILE, PAYLOAD, INTENT, REQUEST, receiver, EVIDENCE))
         evidence = deepcopy(EVIDENCE); evidence[0]["issuerId"] = "issuer:untrusted"; cases.append((PROFILE, PAYLOAD, INTENT, REQUEST, RECEIVER, evidence))
+        evidence = deepcopy(EVIDENCE); evidence[0]["reference"] = "sender:other"; cases.append((PROFILE, PAYLOAD, INTENT, REQUEST, RECEIVER, evidence))
         for case in cases:
             with self.subTest(case=case), self.assertRaises(ValueError):
                 verify_eudravigilance_icsr(*case)

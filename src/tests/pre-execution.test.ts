@@ -705,7 +705,7 @@ test("EudraVigilance ICSR admission pins the sender, report and official schema 
   "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
   const pin = { profile, tenantId, entityReference: sender, destination, jurisdiction: "EEA" };
   const evidence = [{ kind: "eudravigilance-sender-authority", issuerId: "issuer:ev-sender-test",
-    reference: "registration:synthetic-01", digest: "d".repeat(64) }];
+    reference: sender, digest: "d".repeat(64) }];
   const attributes = { messageIdentifier: payload.messageIdentifier, caseReference: payload.caseReference,
     senderOrganization: sender };
   const intent = createOperationProfileIntentV2(pin, payload, evidence, attributes);
@@ -735,6 +735,10 @@ test("EudraVigilance ICSR admission pins the sender, report and official schema 
       validateOperation: validateEudravigilanceIcsrSubmissionV2,
     }, () => { handlerCalls++; return "submitted"; });
   assert.equal(validateEudravigilanceIcsrSubmissionV2(profile, payload, intent, f.input), true);
+  const substitutedSenderEvidence = createOperationProfileIntentV2(pin, payload, [{ ...evidence[0]!,
+    reference: "sender:other" }], attributes);
+  assert.equal(validateEudravigilanceIcsrSubmissionV2(profile, payload, substitutedSenderEvidence, f.input), false,
+    "sender authority evidence must be bound to the reporting organization");
   assert.equal((await receiver(true)(f.input)).result, "submitted");
   assert.equal(handlerCalls, 1);
   await assert.rejects(receiver(false)(f.input), (error: unknown) =>
