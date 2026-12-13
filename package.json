@@ -34,6 +34,7 @@
     "traction": "node scripts/traction-report.mjs",
     "test:examples": "tsc -p tsconfig.examples.json",
     "test:docs": "node scripts/docs-receipt-check.mjs",
+    "test:site": "node scripts/site-check.mjs",
     "regulatory:evaluate": "npm run build && node scripts/regulatory-evaluate.mjs examples/regulatory-v2/policy.json examples/regulatory-v2/action.json",
     "regulatory:demo": "npm run build && node examples/regulatory-v2/run.mjs",
     "regulatory:packs": "npm run build && node examples/regulatory-v2/run-packs.mjs",

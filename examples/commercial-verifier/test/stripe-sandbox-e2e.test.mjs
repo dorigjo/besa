@@ -7,7 +7,13 @@ import test from "node:test";
 import { isStripeSandboxKey, sanitizedStripeFailure, safeStripeProviderDetails, resolveQualificationOutcome, cleanupStaleQualificationCustomers, verifyPinnedSandboxObjects,
   cleanupManagedSetup, countQualificationCharges,
   stopChild, waitForReady, STRIPE_QUALIFICATION_FIXTURES, startWebhookForwarder, stopWebhookForwarder, summarizeWebhookCoverage } from "../scripts/stripe-sandbox-e2e.mjs";
-import { validateManagedCheckoutUrl } from "../scripts/stripe-sandbox-e2e.mjs";
+import { validateManagedCheckoutUrl, invoiceSubscriptionId } from "../scripts/stripe-sandbox-e2e.mjs";
+
+test("subscription invoice lookup supports legacy and current Stripe invoice API shapes", () => {
+  assert.equal(invoiceSubscriptionId({ subscription: "sub_legacy" }), "sub_legacy");
+  assert.equal(invoiceSubscriptionId({ parent: { subscription_details: { subscription: "sub_current" } } }), "sub_current");
+  assert.equal(invoiceSubscriptionId({ parent: { type: "quote_details" } }), undefined);
+});
 
 test("sandbox harness accepts only secret and restricted test-key prefixes", () => {
   assert.equal(isStripeSandboxKey("sk_test_reference_only_12345678"), true);

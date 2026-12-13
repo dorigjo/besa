@@ -19,6 +19,12 @@ test("PowerShell sandbox runner hides input, rejects live credentials and remove
   assert.match(script, /\[switch\]\$SaveCredential/u);
   assert.match(script, /BesaStripeCredentialManager\]::Read/u);
   assert.match(script, /BesaStripeCredentialManager\]::Write/u);
+  assert.match(script, /\$credentialTarget = 'BESA\/StripeSandboxQualification'/u);
+  assert.match(script, /::Read\(\$credentialTarget\)/u);
+  assert.match(script, /::Write\(\$credentialTarget, \$candidate\)/u);
+  assert.match(script, /if \(\$secret\) \{ \$secret\.Dispose\(\); \$secret = \$null \}/u);
+  assert.match(script, /if \(\$pointer -ne \[IntPtr\]::Zero\) \{\s*\[Runtime\.InteropServices\.Marshal\]::ZeroFreeBSTR\(\$pointer\)/u);
+  assert.doesNotMatch(script, /\$script:StripeQualificationCredentialTarget/u);
   assert.match(script, /Local\\BesaStripeSandboxQualification/u);
   assert.match(script, /Invoke-StripeHarnessResourceRecovery/u);
   assert.match(script, /Windows PowerShell recovery tests/u);
@@ -51,9 +57,9 @@ test("credential persistence is Windows Credential Manager only and opt-in for w
   assert.match(manager, /CredWriteW/u);
   assert.match(manager, /CredFree/u);
   assert.match(manager, /Marshal\.WriteByte/u);
-  assert.match(manager, /BESA\/StripeSandboxQualification/u);
   assert.doesNotMatch(manager, /WriteAllText|Set-Content|Out-File/u);
   const remove = readFileSync(new URL("./remove-stripe-sandbox-credential.ps1", import.meta.url), "utf8");
   assert.match(remove, /BesaStripeCredentialManager\]::Delete/u);
+  assert.match(remove, /BESA\/StripeSandboxQualification/u);
   assert.match(remove, /Windows PowerShell 5\.1/u);
 });

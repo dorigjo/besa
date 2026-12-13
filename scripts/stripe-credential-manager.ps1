@@ -42,4 +42,3 @@ public static class BesaStripeCredentialManager {
 }
 '@
 if (-not ('BesaStripeCredentialManager' -as [type])) { Add-Type -TypeDefinition $credentialManagerSource -ErrorAction Stop }
-$script:StripeQualificationCredentialTarget = 'BESA/StripeSandboxQualification'

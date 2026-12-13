@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { readFile, stat } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "site");
+const pages = ["index.html", "solutions.html", "protocol.html", "pricing.html", "security.html"];
+const htmlByPage = new Map(await Promise.all(pages.map(async (page) => [page, await readFile(path.join(root, page), "utf8")])));
+const idsByPage = new Map([...htmlByPage].map(([page, html]) => [page, new Set([...html.matchAll(/\bid="([^"]+)"/gu)].map((match) => match[1]))]));
+
+for (const [page, html] of htmlByPage) {
+  assert.match(html, /<!doctype html>/iu, `${page}: doctype`);
+  assert.match(html, /<html lang="en">/u, `${page}: language`);
+  assert.match(html, /<meta name="viewport"/u, `${page}: viewport`);
+  assert.match(html, /<main\b/u, `${page}: main landmark`);
+  assert.match(html, /class="skip-link"/u, `${page}: skip link`);
+  assert.doesNotMatch(html, /<script\b|\bon[a-z]+="|<form\b|<iframe\b/iu, `${page}: no script, inline handlers, form or frame`);
+  assert.doesNotMatch(html, /google-analytics|googletagmanager|segment\.com|hotjar|mixpanel/iu, `${page}: no tracking code`);
+  assert.doesNotMatch(html, /(?:src|href)="http:\/\//iu, `${page}: no insecure URL`);
+
+  for (const [, href] of html.matchAll(/\bhref="([^"]+)"/giu)) {
+    if (/^https:\/\//iu.test(href) || href.startsWith("mailto:")) continue;
+    const [targetPath, targetFragment] = href.split("#", 2);
+    const destination = targetPath ? path.resolve(root, path.dirname(page), targetPath) : path.join(root, page);
+    assert.ok(destination === root || destination.startsWith(`${root}${path.sep}`), `${page}: link escapes site root: ${href}`);
+    if (targetPath) await stat(destination);
+    if (targetFragment) {
+      const targetPage = targetPath ? path.relative(root, destination).replaceAll("\\", "/") : page;
+      assert.ok(idsByPage.get(targetPage)?.has(decodeURIComponent(targetFragment)), `${page}: missing anchor ${href}`);
+    }
+  }
+
+  for (const [, src] of html.matchAll(/\bsrc="([^"]+)"/giu)) {
+    assert.ok(!/^https?:/iu.test(src), `${page}: remote asset ${src}`);
+    await stat(path.resolve(root, path.dirname(page), src));
+  }
+}
+
+const solutions = htmlByPage.get("solutions.html");
+for (const profile of ["PSD2 / SCA", "EMIR Article 9", "DORA", "EU AI Act", "GDPR", "NIS2 / BSIG",
+  "Cyber Resilience Act", "DSA Article 17", "EUDR", "ICS2 Air", "ICS2 Maritime", "NCTS Phase 6",
+  "CHED Part I", "German Intrastat", "Postal ITMATT", "DIWASS receipt", "CARF / DAC8", "DAC7",
+  "CPSC eFiling", "FDA Prior Notice", "EudraVigilance ICSR", "FF-ICE", "EPREL"]) {
+  assert.ok(solutions.includes(profile), `solutions catalog missing ${profile}`);
+}
+assert.match(solutions, /external acceptance|authority acceptance/i);
+
+const pricing = htmlByPage.get("pricing.html");
+assert.match(pricing, /NOT APPROVED FOR SALE/u);
+assert.match(pricing, /not validated willingness to pay/u);
+assert.equal([...pricing.matchAll(/<tr><td>/gu)].length, 23, "23 proposed profile entries");
+
+const security = htmlByPage.get("security.html");
+assert.match(security, /founder-locked/iu);
+assert.match(security, /does not put its side effect behind BESA can bypass BESA/u);
+
+const css = await readFile(path.join(root, "styles.css"), "utf8");
+for (const token of ["#1b3a2d", "#2e6b4f", "#a8d5b5", "#f5f8f3"]) assert.ok(css.includes(token), `brand token ${token}`);
+assert.match(css, /prefers-reduced-motion/u);
+assert.match(css, /@media \(max-width: 600px\)/u);
+assert.doesNotMatch(css, /@import|url\(\s*https?:/iu, "no remote stylesheet or font imports");
+
+process.stdout.write(`PASS: ${pages.length} static routes, local assets/anchors, ${23} evidenced solution profiles, ${23} founder-locked pricing entries, accessibility and privacy invariants.\n`);

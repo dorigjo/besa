@@ -15,6 +15,7 @@ $historyStyle = $null
 $exitCode = 1
 $failureReasonCode = 'QUALIFICATION_FAILED'
 $currentStep = $null
+$credentialTarget = 'BESA/StripeSandboxQualification'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $postgresImage = 'postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73'
 
@@ -235,8 +236,14 @@ try {
   . (Join-Path $root 'scripts\stripe-credential-manager.ps1')
   $failureReasonCode = 'CREDENTIAL_MANAGER_READ_FAILED'
   Write-Step 'hidden-test-key-input' 'START' $null
-  try { $candidate = [BesaStripeCredentialManager]::Read($script:StripeQualificationCredentialTarget) }
-  catch { throw 'Windows Credential Manager access failed' }
+  try { $candidate = [BesaStripeCredentialManager]::Read($credentialTarget) }
+  catch {
+    $readException = $_.Exception
+    ([ordered]@{ step = 'credential-manager-read-diagnostic'; status = 'FAIL'; targetConfigured =
+      -not [string]::IsNullOrWhiteSpace($credentialTarget); errorType = $readException.GetType().FullName;
+      errorHResult = $readException.HResult }) | ConvertTo-Json -Compress | Write-Output
+    throw 'Windows Credential Manager access failed'
+  }
   if ($candidate -and $candidate -cnotmatch '^(?:sk|rk)_test_[A-Za-z0-9_]{8,}$') {
     $candidate = $null
     $failureReasonCode = 'STORED_CREDENTIAL_REJECTED'
@@ -254,17 +261,18 @@ try {
   if ($candidate -cnotmatch '^(?:sk|rk)_test_[A-Za-z0-9_]{8,}$') { throw 'Only Stripe sandbox keys are accepted' }
   if ($SaveCredential) {
     $failureReasonCode = 'CREDENTIAL_MANAGER_WRITE_FAILED'
-    try { [BesaStripeCredentialManager]::Write($script:StripeQualificationCredentialTarget, $candidate) }
+    try { [BesaStripeCredentialManager]::Write($credentialTarget, $candidate) }
     catch { throw 'Could not save sandbox credential in Windows Credential Manager' }
   }
   }
   $env:STRIPE_SECRET_KEY = $candidate
   $secretInstalled = $true
   $candidate = $null
-  [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
-  $pointer = [IntPtr]::Zero
-  $secret.Dispose()
-  $secret = $null
+  if ($pointer -ne [IntPtr]::Zero) {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
+    $pointer = [IntPtr]::Zero
+  }
+  if ($secret) { $secret.Dispose(); $secret = $null }
   Write-Step 'hidden-test-key-input' 'PASS' $null
 
   $failureReasonCode = 'STRIPE_SANDBOX_E2E_FAILED'

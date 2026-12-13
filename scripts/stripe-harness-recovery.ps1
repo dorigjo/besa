@@ -36,6 +36,13 @@ function Get-StripeHarnessRecoveryPlan {
   [pscustomobject]@{ Containers = @($containerCleanup); Directories = @($directoryCleanup) }
 }
 
+function Test-StripeHarnessContainerIdMatch {
+  param([string]$ListedId, [string]$InspectedId)
+  return $ListedId -match '^[a-f0-9]{12,64}$' -and
+    $InspectedId -match '^[a-f0-9]{64}$' -and
+    $InspectedId.StartsWith($ListedId, [StringComparison]::OrdinalIgnoreCase)
+}
+
 function Invoke-StripeHarnessResourceRecovery {
   param([string]$DockerPath)
 
@@ -44,17 +51,20 @@ function Invoke-StripeHarnessResourceRecovery {
   $containers = @()
   foreach ($idValue in $containerIds) {
     $id = ([string]$idValue).Trim()
-    if ($id -notmatch '^[a-f0-9]{64}$') { continue }
-    $details = @(& $DockerPath @('inspect', $id, '--format', '{{.Name}}|{{.Created}}|{{index .Config.Labels "com.dorigjo.besa.purpose"}}') 2>&1)
+    if ($id -notmatch '^[a-f0-9]{12,64}$') { continue }
+    $details = @(& $DockerPath @('inspect', $id, '--format', '{{.Id}}|{{.Name}}|{{.Created}}|{{index .Config.Labels "com.dorigjo.besa.purpose"}}') 2>&1)
     if ($LASTEXITCODE -ne 0 -or $details.Count -ne 1) { throw 'Docker resource inspection failed' }
-    $parts = ([string]$details[0]) -split '\|', 3
-    if ($parts.Count -ne 3) { throw 'Docker resource metadata invalid' }
-    $name = $parts[0].TrimStart('/')
+    $parts = ([string]$details[0]) -split '\|', 4
+    if ($parts.Count -ne 4 -or -not (Test-StripeHarnessContainerIdMatch -ListedId $id -InspectedId $parts[0])) {
+      throw 'Docker resource metadata invalid'
+    }
+    $fullId = $parts[0]
+    $name = $parts[1].TrimStart('/')
     $ownerMatch = [regex]::Match($name, '^besa-stripe-qual-(\d+)-[a-f0-9]{10}$')
     if (-not $ownerMatch.Success) { continue }
     $ownerProcess = Get-CimInstance Win32_Process -Filter "ProcessId = $($ownerMatch.Groups[1].Value)" -ErrorAction SilentlyContinue
-    $containers += [pscustomobject]@{ Id = $id; Name = $name; Created = [DateTimeOffset]::Parse($parts[1]);
-      Purpose = $parts[2]; OwnerProcessPresent = ($ownerProcess -and $ownerProcess.CommandLine -match 'stripe-sandbox-e2e\.mjs') }
+    $containers += [pscustomobject]@{ Id = $fullId; Name = $name; Created = [DateTimeOffset]::Parse($parts[2]);
+      Purpose = $parts[3]; OwnerProcessPresent = ($ownerProcess -and $ownerProcess.CommandLine -match 'stripe-sandbox-e2e\.mjs') }
   }
 
   $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())

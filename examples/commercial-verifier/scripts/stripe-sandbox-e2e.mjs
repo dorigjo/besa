@@ -57,6 +57,11 @@ const MANAGED_PAYMENTS_WEBHOOK_EVENTS = Object.freeze([
 const MAX_WEBHOOK_BODY_BYTES = 1_000_000;
 const stripeObjectId = (value) => typeof value === "string" ? value : value?.id;
 
+export function invoiceSubscriptionId(invoice) {
+  return stripeObjectId(invoice?.subscription) ??
+    stripeObjectId(invoice?.parent?.subscription_details?.subscription);
+}
+
 const STRIPE_NETWORK_FAILURES = new Map([
   ["ETIMEDOUT", "timeout"], ["ECONNRESET", "connection_reset"], ["ENOTFOUND", "dns"],
   ["EAI_AGAIN", "dns_temporary_failure"], ["ECONNREFUSED", "connection_refused"],
@@ -863,7 +868,15 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
       initialInvoice = typeof paidSession.invoice === "object" ? paidSession.invoice :
         await stripe.invoices.retrieve(paidSession.invoice);
       if (initialInvoice.livemode !== false || initialInvoice.status !== "paid" ||
-          stripeObjectId(initialInvoice.subscription) !== subscription.id) {
+          stripeObjectId(initialInvoice.parent?.subscription_details?.subscription) !== subscription.id ||
+          stripeObjectId(paidSession.invoice) !== initialInvoice.id ||
+          stripeObjectId(initialInvoice.customer) !== customer.id ||
+          !Number.isSafeInteger(paidSession.amount_total) ||
+          paidSession.amount_total <= 0 ||
+          initialInvoice.currency !== paidSession.currency ||
+          initialInvoice.total !== paidSession.amount_total ||
+          initialInvoice.amount_paid !== paidSession.amount_total ||
+          initialInvoice.amount_remaining !== 0) {
         throw Object.assign(new Error("MANAGED_PAYMENTS_INITIAL_INVOICE_NOT_PAID"), { qualificationCode: "MANAGED_PAYMENTS_INITIAL_INVOICE_NOT_PAID" });
       }
     } else {
@@ -899,9 +912,9 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
         const page = await stripe.prices.list({ product: checkoutProduct.id, active: true, limit: 100 });
         let price = page.data.find((entry) => entry.metadata?.besa_sandbox_qualification === "managed_payments_metered_price");
         if (!price) price = await stripe.prices.create({ product: checkoutProduct.id, currency: "eur", unit_amount: 1,
-          tax_behavior: "exclusive", recurring: { interval: "month", meter: meter.id },
+          tax_behavior: "exclusive", recurring: { interval: "month", usage_type: "metered", meter: meter.id },
           metadata: { besa_sandbox_qualification: "managed_payments_metered_price", not_for_sale: "true" } },
-        { idempotencyKey: "besa-managed-payments-qualification-metered-price-v1" });
+        { idempotencyKey: "besa-managed-payments-qualification-metered-price-v2" });
         if (price.livemode !== false || price.product !== checkoutProduct.id || price.currency !== "eur" ||
             price.recurring?.meter !== meter.id || price.metadata?.not_for_sale !== "true") {
           throw Object.assign(new Error("MANAGED_METERED_PRICE_BINDING_INVALID"), { qualificationCode: "MANAGED_METERED_PRICE_BINDING_INVALID" });
@@ -939,7 +952,7 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
         let found;
         await waitUntil(async () => {
           const invoices = await stripe.invoices.list({ customer: customer.id, limit: 100 });
-          found = invoices.data.find((entry) => stripeObjectId(entry.subscription) === subscription.id &&
+          found = invoices.data.find((entry) => invoiceSubscriptionId(entry) === subscription.id &&
             entry.billing_reason === "subscription_cycle" && entry.status === "paid" && entry.livemode === false);
           return Boolean(found);
         }, { timeoutMs: 90_000, intervalMs: 2_000, failureCode: "MANAGED_RENEWAL_INVOICE_NOT_PAID" });
