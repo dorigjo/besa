@@ -93,13 +93,15 @@
       "contract": "src/dsa-statement-reasons.ts",
       "protectedAdmission": "src/operation-profile.ts + existing pre-execution runtime",
       "independentVerifier": "conformance/verify_dsa_statement_reasons.py",
-      "tests": ["src/tests/pre-execution.test.ts", "conformance/test_dsa_statement_reasons.py"],
+      "tests": ["src/tests/pre-execution.test.ts", "src/tests/dsa-transparency-api.test.ts", "conformance/test_dsa_statement_reasons.py"],
       "authoritativeSources": [
         "https://eur-lex.europa.eu/eli/reg/2022/2065/oj",
-        "https://eur-lex.europa.eu/eli/reg_impl/2024/2835/oj"
+        "https://eur-lex.europa.eu/eli/reg_impl/2024/2835/oj",
+        "https://transparency.dsa.ec.europa.eu/page/api-documentation",
+        "https://digital-strategy.ec.europa.eu/en/faqs/dsa-transparency-database-questions-and-answers"
       ],
-      "verifiedLocally": ["Article 17-oriented statement fields", "reason-text digest", "platform/decision/content reference binding", "receiver tenant/entity/audience/jurisdiction", "delegated exact-action admission", "trusted evidence callback contract", "atomic existing replay gate", "zero handler calls on invalid statement shape"],
-      "notVerified": ["legal applicability", "substantive legality or clarity of statement", "official individual-statement schema", "Transparency Database API delivery", "recipient/Commission acknowledgement", "production interoperability"],
+      "verifiedLocally": ["Article 17-oriented receiver-bound intent", "reason-text digest", "platform/decision/content reference binding", "receiver tenant/entity/audience/jurisdiction", "delegated exact-action admission", "trusted evidence callback contract", "atomic existing replay gate", "zero handler calls on invalid local intent", "Commission-documented API payload field/enum/conditional/date/territory/PUID-syntax validator in TypeScript and independent Python", "unknown wire fields rejected"],
+      "notVerified": ["legal applicability", "substantive legality, privacy or clarity of statement", "official executable individual-statement JSON Schema (none identified in reviewed docs)", "binding the documented wire payload validator into a Commission sandbox submission", "platform-wide PUID uniqueness", "authenticated Transparency Database API delivery", "Commission response authenticity beyond customer transport", "official sandbox or production interoperability"],
       "classification": "PARTIALLY_IMPLEMENTED_EXTERNAL_INTEROPERABILITY_AND_LEGAL_ADEQUACY_UNVERIFIED"
     }
   ],
@@ -7569,12 +7571,22 @@
       "technicalPrimitive": "Online platform electronic submission of applicable DSA Article 17 statement-of-reasons decisions to Commission Transparency Database under Article 24(5)",
       "regulatoryDriver": "Regulation (EU) 2022/2065 Articles 17, 19, 24(5), 33; DSA Transparency Database API/webform",
       "jurisdictions": "European Union",
-      "coverageDisposition": "CUSTOM_PROFILE_SYNTHETICALLY_ENFORCED_DOMAIN_VALIDATION_UNVERIFIED",
+      "coverageDisposition": "PARTIAL_RECEIVER_PINNED_COMMISSION_DOCUMENTED_API_CONTRACT_PROFILE_WITH_PRE_HANDLER_ENFORCEMENT; NO_OFFICIAL_EXECUTABLE_SCHEMA_OR_AUTHORITY_INTEGRATION",
       "genericCapabilityId": "BESA_RECEIVER_PINNED_CUSTOM_OPERATION_PROFILE_V2",
-      "domainSpecificSchemaValidation": "SYNTHETIC_TEST_SCHEMA_ONLY",
+      "domainSpecificSchemaValidation": "COMMISSION_DOCUMENTED_API_FIELD_CONTRACT_2025_07_01_VALIDATED_INDEPENDENTLY_IN_TYPESCRIPT_AND_PYTHON_AND_WIRED_TO_RECEIVER_PINNED_PRE_HANDLER_PROFILE; OFFICIAL_JSON_SCHEMA_NOT_PUBLISHED_IN_REVIEWED_DOCUMENTATION",
       "legalApplicability": "NOT_ESTABLISHED",
       "officialReceiverInteroperability": "NOT_ESTABLISHED",
       "externalExecutionOrAcceptance": "NOT_ESTABLISHED",
+      "operationSpecificImplementation": {
+        "validator": "validateDsaTransparencyStatementV2",
+        "receiverProfileFactory": "createDsaTransparencyDatabaseProfileDefinitionV2",
+        "receiverPreHandlerDomainValidator": "validateDsaTransparencyDatabaseSubmissionV2",
+        "implementationFiles": ["src/dsa-statement-reasons.ts", "conformance/verify_dsa_statement_reasons.py"],
+        "testFiles": ["src/tests/dsa-transparency-api.test.ts", "src/tests/pre-execution.test.ts", "conformance/test_dsa_statement_reasons.py"],
+        "externalRequirements": ["online-platform account", "onboarding through competent Digital Services Coordinator", "sandbox access", "bearer-token credential", "sandbox testing and approval for production transition"],
+        "limits": ["documented API contract, not an official executable schema", "receiver must supply trusted evidence verifier and keep outbound request behind protected handler", "no personal-data detector", "no platform-wide PUID uniqueness proof", "no sandbox submission", "no authority acceptance claim"]
+      },
+      "notVerified": ["legal applicability", "substantive legality, privacy or clarity of statement", "official executable individual-statement JSON Schema (none identified in reviewed docs)", "platform-wide PUID uniqueness", "authenticated API delivery", "official sandbox or production interoperability"],
       "syntheticProfile": {
         "profileId": "urn:example.org:besa:operation/op-262",
         "profileVersion": "1.0.0",

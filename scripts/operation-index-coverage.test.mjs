@@ -71,6 +71,12 @@ test("the 250-operation inventory maps every unique source operation to generic 
       assert.match(operation.domainSpecificSchemaValidation, /ICH E2B\(R3\) 1\.11 official package XSD pinned/u);
       assert.equal(operation.implementationEvidence.authoritySandbox, "NOT_TESTED");
       assert.equal(operation.implementationEvidence.productionInteroperability, "NOT_TESTED");
+    } else if (operation.operationId === "OP-262") {
+      assert.match(operation.coverageDisposition, /RECEIVER_PINNED_COMMISSION_DOCUMENTED_API_CONTRACT_PROFILE_WITH_PRE_HANDLER_ENFORCEMENT/u);
+      assert.equal(operation.operationSpecificImplementation.validator, "validateDsaTransparencyStatementV2");
+      assert.equal(operation.operationSpecificImplementation.receiverPreHandlerDomainValidator,
+        "validateDsaTransparencyDatabaseSubmissionV2");
+      assert.ok(operation.notVerified.includes("official executable individual-statement JSON Schema (none identified in reviewed docs)"));
     } else {
       assert.equal(operation.coverageDisposition, "CUSTOM_PROFILE_SYNTHETICALLY_ENFORCED_DOMAIN_VALIDATION_UNVERIFIED");
       assert.equal(operation.domainSpecificSchemaValidation, "SYNTHETIC_TEST_SCHEMA_ONLY");

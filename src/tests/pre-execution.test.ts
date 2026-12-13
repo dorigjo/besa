@@ -27,6 +27,7 @@ import {
   createOperationProfileV2, createOperationProfileIntentV2, withOperationProfileAdmissionV2,
   createNctsTransitProfileDefinitionV2, validateNctsTransitSubmissionV2,
   createDsaStatementReasonsProfileDefinitionV2, hashDsaReasonTextV2, validateDsaStatementReasonsV2,
+  createDsaTransparencyDatabaseProfileDefinitionV2, validateDsaTransparencyDatabaseSubmissionV2,
   createIcs2MaritimeProfileDefinitionV2, validateIcs2MaritimeEnsV2,
   createFficeFiledFlightPlanProfileDefinitionV2, hashFficeXmlPayloadV2, validateFficeFiledFlightPlanV2,
   createEudravigilanceIcsrProfileDefinitionV2, hashEudravigilanceXmlV2,
@@ -682,6 +683,76 @@ test("DSA statement-of-reasons submission is bound to the exact delegated platfo
   await assert.rejects(reject(invalidInput), (error: unknown) =>
     error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_DOMAIN_VALIDATION_REJECTED");
   assert.equal(handlerCalls, 1, "invalid statement must not reach the protected handler");
+
+  const apiPayload = {
+    decision_visibility: ["DECISION_VISIBILITY_CONTENT_REMOVED"],
+    decision_ground: "DECISION_GROUND_INCOMPATIBLE_CONTENT",
+    content_type: ["CONTENT_TYPE_TEXT"], category: "STATEMENT_CATEGORY_OTHER_VIOLATION_TC",
+    incompatible_content_ground: "terms:section-4",
+    incompatible_content_explanation: "Synthetic explanation for testing.",
+    territorial_scope: ["DE"], content_date: "2025-01-02", application_date: "2025-01-03",
+    decision_facts: "Synthetic facts for testing.", source_type: "SOURCE_VOLUNTARY",
+    automated_detection: "No", automated_decision: "AUTOMATED_DECISION_NOT_AUTOMATED",
+    puid: "synthetic_0001",
+  };
+  const apiProfile = createOperationProfileV2(createDsaTransparencyDatabaseProfileDefinitionV2(
+    "urn:commission.europa.eu:profiles/dsa-transparency-db", "issuer:platform-authority-test",
+    "issuer:decision-record-test", "issuer:privacy-review-test"), "profile-publisher:synthetic", f.normalizer,
+    BEFORE, EXPIRY);
+  const apiPin = { profile: apiProfile, tenantId, entityReference: entity, destination, jurisdiction: "EU" };
+  const apiEvidence = [
+    ...evidence,
+    { kind: "statement-privacy-review", issuerId: "issuer:privacy-review-test",
+      reference: "privacy-review:synthetic-01", digest: "c".repeat(64) },
+  ];
+  const apiAttributes = { platformReference: entity, decisionReference: payload.decisionReference, puid: apiPayload.puid };
+  const apiIntent = createOperationProfileIntentV2(apiPin, apiPayload, apiEvidence, apiAttributes);
+  const apiParameters = JSON.parse(JSON.stringify({ submissionPayload: apiPayload, besaOperationProfileV2: apiIntent })) as
+    typeof f.input.request.parameters;
+  f.input.request.parameters = apiParameters;
+  f.input.request.action = { ...f.input.request.action, requestHash: hashRequest(apiParameters), constraints: copy(apiParameters) };
+  f.policy.rules[0].constraints = { exact: apiParameters, maximums: {} };
+  f.input.request.policy.hash = hashActionPolicy(f.policy);
+  f.input.authority = normalizeDelegationAuthority(f.input.delegationChain!, f.input.request.action, {
+    issuer: f.claims.issuer, audience: destination, normalizerId: "normalizer:enterprise",
+    keyPair: f.normalizer, clock: () => new Date(NOW), trustStore: delegationTrust,
+    authenticatedAgentId: f.claims.agentId,
+  });
+  let apiHandlerCalls = 0;
+  const apiReceiver = withOperationProfileAdmissionV2(f.runtime, {
+    profiles: [apiPin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
+    verifyEvidence: (items, requirements, input) => items.length === 3 && requirements.length === 3 &&
+      items.every((item) => requirements.some((requirement) => requirement.kind === item.kind &&
+        requirement.trustedIssuerIds.includes(item.issuerId))) &&
+      input.delegationChain?.length === 1 && input.request.action.principalId === f.claims.principalId &&
+      input.request.action.agentId === f.claims.agentId,
+    validateOperation: validateDsaTransparencyDatabaseSubmissionV2,
+  }, () => { apiHandlerCalls++; return "submitted"; });
+  assert.equal((await apiReceiver(f.input)).result, "submitted");
+  assert.equal(apiHandlerCalls, 1, "validated, delegated API submission should reach the protected handler once");
+
+  const invalidApiPayload = { ...apiPayload, category: "UNSUPPORTED_CATEGORY" };
+  const invalidApiIntent = createOperationProfileIntentV2(apiPin, invalidApiPayload, apiEvidence, apiAttributes);
+  const invalidApiInput = copy(f.input);
+  invalidApiInput.request.parameters.submissionPayload = invalidApiPayload;
+  invalidApiInput.request.parameters.besaOperationProfileV2 = invalidApiIntent as unknown as
+    typeof invalidApiInput.request.parameters.besaOperationProfileV2;
+  invalidApiInput.request.action.requestHash = hashRequest(invalidApiInput.request.parameters);
+  invalidApiInput.request.action.constraints = copy(invalidApiInput.request.parameters);
+  f.policy.rules[0].constraints = { exact: invalidApiInput.request.parameters, maximums: {} };
+  invalidApiInput.request.policy.hash = hashActionPolicy(f.policy);
+  invalidApiInput.authority = normalizeDelegationAuthority(invalidApiInput.delegationChain!, invalidApiInput.request.action, {
+    issuer: f.claims.issuer, audience: destination, normalizerId: "normalizer:enterprise",
+    keyPair: f.normalizer, clock: () => new Date(NOW), trustStore: delegationTrust,
+    authenticatedAgentId: f.claims.agentId,
+  });
+  const rejectApi = withOperationProfileAdmissionV2({ ...f.runtime, replayStore: new InMemoryReplayStore() }, {
+    profiles: [apiPin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
+    verifyEvidence: () => true, validateOperation: validateDsaTransparencyDatabaseSubmissionV2,
+  }, () => { apiHandlerCalls++; return "must-not-submit"; });
+  await assert.rejects(rejectApi(invalidApiInput), (error: unknown) =>
+    error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_DOMAIN_VALIDATION_REJECTED");
+  assert.equal(apiHandlerCalls, 1, "invalid Commission API payload must be rejected before external submission");
 });
 
 function classificationPolicy(outcome: "ALLOW" | "DENY" | "REQUIRE_APPROVAL"):

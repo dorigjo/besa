@@ -4,7 +4,7 @@ from copy import deepcopy
 import hashlib
 import unittest
 
-from conformance.verify_dsa_statement_reasons import verify_dsa_statement
+from conformance.verify_dsa_statement_reasons import verify_dsa_statement, verify_dsa_transparency_statement
 
 TEXT = "Synthetic explanation for testing."
 VECTOR = {
@@ -29,8 +29,64 @@ VECTOR = {
         "audience": "receiver:dsa-test", "jurisdiction": "EU",
         "platformIssuerId": "issuer:platform-authority-test", "decisionIssuerId": "issuer:decision-record-test"},
 }
+API_STATEMENT = {
+    "decision_visibility": ["DECISION_VISIBILITY_CONTENT_REMOVED"],
+    "decision_ground": "DECISION_GROUND_INCOMPATIBLE_CONTENT",
+    "content_type": ["CONTENT_TYPE_TEXT"], "category": "STATEMENT_CATEGORY_OTHER_VIOLATION_TC",
+    "incompatible_content_ground": "terms:section-4",
+    "incompatible_content_explanation": "Synthetic explanation for testing.",
+    "territorial_scope": ["DE"], "content_date": "2025-01-02", "application_date": "2025-01-03",
+    "decision_facts": "Synthetic facts for testing.", "source_type": "SOURCE_VOLUNTARY",
+    "automated_detection": "No", "automated_decision": "AUTOMATED_DECISION_NOT_AUTOMATED",
+    "puid": "synthetic_0001",
+}
 
 class TestDsaStatementReasons(unittest.TestCase):
+    def test_commission_documented_api_payload_contract(self):
+        result = verify_dsa_transparency_statement(API_STATEMENT)
+        self.assertEqual(result, {"valid": True, "documentedContractValidated": True, "officialJsonSchema": False,
+                                  "personalDataReviewed": False, "puidUniquenessChecked": False,
+                                  "authorityAcceptanceVerified": False})
+
+    def test_commission_api_contract_rejects_mutations(self):
+        mutations = []
+        candidate = deepcopy(API_STATEMENT)
+        candidate["puid"] = "has spaces"
+        mutations.append(candidate)
+        candidate = deepcopy(API_STATEMENT)
+        candidate["territorial_scope"] = ["US"]
+        mutations.append(candidate)
+        candidate = deepcopy(API_STATEMENT)
+        candidate["application_date"] = "2025-02-30"
+        mutations.append(candidate)
+        candidate = deepcopy(API_STATEMENT)
+        candidate["unknown_policy_override"] = True
+        mutations.append(candidate)
+        candidate = deepcopy(API_STATEMENT)
+        candidate["incompatible_content_explanation"] = ""
+        mutations.append(candidate)
+        candidate = deepcopy(API_STATEMENT)
+        candidate["decision_visibility"] = ["UNSUPPORTED_ENUM"]
+        mutations.append(candidate)
+        candidate = deepcopy(API_STATEMENT)
+        candidate["category"] = []
+        mutations.append(candidate)
+        candidate = deepcopy(API_STATEMENT)
+        candidate["automated_decision"] = []
+        mutations.append(candidate)
+        candidate = deepcopy(API_STATEMENT)
+        candidate["content_language"] = "ZZ"
+        mutations.append(candidate)
+        candidate = deepcopy(API_STATEMENT)
+        candidate["content_id"] = {"EAN-13": "0123456789013"}
+        mutations.append(candidate)
+        candidate = deepcopy(API_STATEMENT)
+        candidate["end_date_visibility_restriction"] = "2025-01-02"
+        mutations.append(candidate)
+        for candidate in mutations:
+            with self.subTest(candidate=candidate), self.assertRaises(ValueError):
+                verify_dsa_transparency_statement(candidate)
+
     def test_synthetic_statement_shape_is_valid_without_external_claims(self):
         result = verify_dsa_statement(VECTOR["payload"], VECTOR["attributes"], VECTOR["evidence"],
                                       VECTOR["request"], VECTOR["receiver"])
