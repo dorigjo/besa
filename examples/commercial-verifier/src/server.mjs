@@ -20,7 +20,7 @@ import { createBenchmarkMetrics } from "./benchmark-metrics.mjs";
 
 const MAX_BODY_BYTES = 1_048_576;
 const config = loadCommercialVerifierConfig();
-const { port, tenantsPath, accountMode, databaseUrl, oidc, billingConfigured, billingOrigin,
+const { port, tenantsPath, accountMode, databaseUrl, oidc, billingConfigured, billingOrigin, managedPayments,
   meterWebhookConfigured, meterWebhookSecret, priceIds, trustedProxyAddresses } = config;
 const benchmarkMetrics = config.benchmarkMode ? createBenchmarkMetrics() : undefined;
 const eventLoopDelay = config.benchmarkMode ? monitorEventLoopDelay({ resolution: 20 }) : undefined;
@@ -85,7 +85,7 @@ const engine = createVerificationEngine({ tenants, usageStore: store, benchmarkM
     limit: 120 }) });
 const stripe = billingConfigured ? new Stripe(stripeKey) : undefined;
 const billing = stripe ? createStripeSandbox({ stripe, secretKey: stripeKey, webhookSecret,
-  meterWebhookSecret: meterWebhookConfigured ? meterWebhookSecret : undefined, store }) : undefined;
+  meterWebhookSecret: meterWebhookConfigured ? meterWebhookSecret : undefined, managedPayments, store }) : undefined;
 function sourceRateLimitHash(address) {
   return createHmac("sha256", databaseUrl).update(`besa-source-rate-limit-v1\0${address}`).digest("hex");
 }

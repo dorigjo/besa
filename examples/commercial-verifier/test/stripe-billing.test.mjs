@@ -80,6 +80,17 @@ test("sandbox constructor refuses a live Stripe API key", () => {
     secretKey: "sk_live_reference_only_12345678", webhookSecret, store: {} }), /test-mode/);
 });
 
+test("sandbox constructor accepts secret and restricted test-key prefixes but never live prefixes", () => {
+  const stripe = { webhooks: { constructEvent() {} } };
+  const store = { applyEntitlementEvent() {} };
+  for (const key of ["sk_test_reference_only_12345678", "rk_test_reference_only_12345678"]) {
+    assert.doesNotThrow(() => createStripeSandbox({ stripe, secretKey: key, webhookSecret, store }));
+  }
+  for (const key of ["sk_live_reference_only_12345678", "rk_live_reference_only_12345678"]) {
+    assert.throws(() => createStripeSandbox({ stripe, secretKey: key, webhookSecret, store }), /test-mode/u);
+  }
+});
+
 test("failed invoice maps only by stored Stripe customer and fails closed on store errors", async () => {
   const stripe = new Stripe(secretKey);
   const nowSeconds = Math.floor(Date.now() / 1000);
@@ -246,6 +257,7 @@ test("checkout uses a server-selected sandbox price and stable provider idempote
   });
   assert.equal(result.status, 200);
   assert.equal(calls[0].body.line_items[0].price, "price_ServerConfigured");
+  assert.equal(calls[0].body.managed_payments, undefined, "legacy checkout stays unchanged by default");
   assert.equal(calls[0].body.subscription_data.metadata.tenant_id, "tenant-a");
   assert.equal(calls[0].body.metadata.besa_checkout_attempt, providerIdempotencyKey);
   assert.equal(calls[0].options.idempotencyKey, providerIdempotencyKey);
@@ -260,6 +272,37 @@ test("checkout uses a server-selected sandbox price and stable provider idempote
   });
   assert.equal(rejected.reasonCode, "CHECKOUT_CONFIGURATION_INVALID");
   assert.equal(calls.length, 1);
+});
+
+test("managed payments is an explicit opt-in on test-mode subscription Checkout sessions", async () => {
+  let sessionBody;
+  const billing = createStripeSandbox({ secretKey, webhookSecret, managedPayments: true,
+    stripe: { webhooks: { constructEvent() { throw new Error("not used"); } },
+      checkout: { sessions: { async create(body) {
+        sessionBody = body;
+        return { id: "cs_test_managed01", url: "https://checkout.stripe.test/session" };
+      } } } },
+    store: {
+      async applyEntitlementEvent() { return "applied"; },
+      async stripeCheckoutState() { return { entitlementStatus: "canceled" }; },
+      async reserveStripeCheckout(input) { return { status: "reserved",
+        providerIdempotencyKey: "besa_checkout_00000000-0000-4000-8000-000000000011",
+        expiresAt: new Date(Date.now() + 60_000), priceId: input.priceId,
+        successUrl: input.successUrl, cancelUrl: input.cancelUrl }; },
+      async recordStripeCheckoutSession() { return true; },
+    } });
+  const result = await billing.createCheckout({ tenantId: "tenant-a", plan: "business",
+    idempotencyKey: "managed-checkout-request-01", priceIds: { business: "price_ManagedTest" },
+    successUrl: "https://app.example/success", cancelUrl: "https://app.example/cancel" });
+  assert.equal(result.status, 200);
+  assert.deepEqual(sessionBody.managed_payments, { enabled: true });
+  assert.equal(sessionBody.mode, "subscription");
+  assert.equal(sessionBody.subscription_data.metadata.tenant_id, "tenant-a");
+});
+
+test("managed payments option rejects non-boolean configuration", () => {
+  assert.throws(() => createStripeSandbox({ stripe: new Stripe(secretKey), secretKey, webhookSecret,
+    managedPayments: "1", store: {} }), /managed payments setting/u);
 });
 
 test("checkout reconciles a canceled local entitlement with Stripe before allowing a new subscription", async () => {

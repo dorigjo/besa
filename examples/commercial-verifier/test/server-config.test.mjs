@@ -44,6 +44,15 @@ test("billing requires a complete sandbox credential and callback configuration"
     STRIPE_WEBHOOK_SECRET: "whsec_synthetic", BESA_BILLING_RETURN_ORIGIN: "https://billing.example.test" });
   assert.equal(config.billingConfigured, true);
   assert.equal(config.billingOrigin.origin, "https://billing.example.test");
+  assert.equal(config.managedPayments, false);
+  assert.equal(loadCommercialVerifierConfig({ ...account, STRIPE_SECRET_KEY: "sk_test_synthetic",
+    STRIPE_WEBHOOK_SECRET: "whsec_synthetic", BESA_BILLING_RETURN_ORIGIN: "https://billing.example.test",
+    STRIPE_MANAGED_PAYMENTS_ENABLED: "1" }).managedPayments, true);
+  assert.equal(loadCommercialVerifierConfig({ ...account, STRIPE_MANAGED_PAYMENTS_ENABLED: "0" }).managedPayments, false);
+  assert.throws(() => loadCommercialVerifierConfig({ ...account, STRIPE_MANAGED_PAYMENTS_ENABLED: "true" }),
+    /STRIPE_MANAGED_PAYMENTS_ENABLED/u);
+  assert.throws(() => loadCommercialVerifierConfig({ ...account, STRIPE_MANAGED_PAYMENTS_ENABLED: "1" }),
+    /either no Stripe settings or a complete sandbox configuration/u);
 });
 
 test("thin meter-event webhook secret requires complete sandbox billing settings", () => {

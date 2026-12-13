@@ -1,4 +1,4 @@
-const STRIPE_TEST_KEY = /^sk_test_[A-Za-z0-9_]{8,}$/;
+const STRIPE_TEST_KEY = /^(?:sk|rk)_test_[A-Za-z0-9_]{8,}$/;
 const MAX_BATCH = 20;
 
 function safeErrorCode(error) {

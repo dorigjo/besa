@@ -1,4 +1,4 @@
-const STRIPE_TEST_KEY = /^sk_test_[A-Za-z0-9_]{8,}$/;
+const STRIPE_TEST_KEY = /^(?:sk|rk)_test_[A-Za-z0-9_]{8,}$/;
 const CHECKOUT_SESSION_TTL_MS = 22 * 60 * 60 * 1000;
 const MAX_SUBSCRIPTION_PAGES = 10;
 const TERMINAL_SUBSCRIPTION_STATUSES = new Set(["canceled", "incomplete_expired"]);
@@ -90,8 +90,10 @@ async function customerHasBlockingSubscription(stripe, { customerId, tenantId })
   throw new Error("subscription listing exceeded the bounded reconciliation page count");
 }
 
-export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWebhookSecret, store, clock = () => new Date() }) {
+export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWebhookSecret, managedPayments = false,
+  store, clock = () => new Date() }) {
   if (!STRIPE_TEST_KEY.test(secretKey ?? "")) throw new TypeError("Stripe test-mode secret key required");
+  if (typeof managedPayments !== "boolean") throw new TypeError("managed payments setting must be boolean");
   if (!stripe || typeof stripe.webhooks?.constructEvent !== "function" ||
       typeof store?.applyEntitlementEvent !== "function") {
     throw new TypeError("Stripe SDK and entitlement store are required");
@@ -178,6 +180,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
         metadata: { tenant_id: tenantId, besa_checkout_attempt: reservation.providerIdempotencyKey },
         subscription_data: { metadata: { tenant_id: tenantId } },
         expires_at: Math.floor(reservedExpiry.getTime() / 1000),
+        ...(managedPayments ? { managed_payments: { enabled: true } } : {}),
         ...(reservation.customerId ? { customer: reservation.customerId } : {}),
       };
       let session;

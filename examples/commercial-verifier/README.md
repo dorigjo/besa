@@ -259,6 +259,44 @@ Enable sandbox billing only when all of `STRIPE_SECRET_KEY` (test-mode only),
 server rejects live-mode keys. Plan prices are selected by server-side
 `STRIPE_PRICE_*` configuration, never by the client.
 
+Managed Payments Checkout is an optional test-mode setting. It is disabled by
+default and enabled only when `STRIPE_MANAGED_PAYMENTS_ENABLED=1` is set along
+with the complete sandbox billing configuration; values other than `0` or `1`
+are rejected. This adds `managed_payments.enabled=true` to the existing
+subscription Checkout Session without changing the existing default flow.
+Managed Payments still requires an eligible direct digital product and an
+eligible tax code configured in Stripe. The local test verifies request
+construction only; it does not establish account eligibility, metered-price
+compatibility, tax behavior, authority acceptance, or production readiness.
+Do not enable it outside Stripe test mode until the complete sandbox cycle has
+passed and the account/product eligibility is confirmed.
+
+### Optional local sandbox qualification (Windows)
+
+From an already-open PowerShell in this checkout, run
+`& '<checkout-root>\scripts\stripe-sandbox-qualification.ps1'`. It prompts
+with masked input and accepts only `sk_test_` or `rk_test_` keys. The key is
+kept in the current process environment for the bounded test run, is not
+written to a file or command history, and is removed in `finally`. The runner
+also invokes the real Stripe CLI using its existing local OAuth login, after
+removing API-key environment variables from that child process. Docker, Node,
+npm and the globally installed Stripe CLI must be available.
+
+The runner first checks the configured sandbox account and pinned qualification
+fixtures, then exercises the service's real Checkout Session creation and
+expiry webhooks, a test-only trial subscription's creation/cancellation
+webhooks, entitlement changes, and one real meter-event API request. It also
+runs the Commercial Verifier and PostgreSQL test suites. It does **not** enter
+or complete the hosted Checkout page: Stripe requires a customer interaction
+there, so this run does not qualify a paid Checkout conversion, invoice payment,
+Managed Payments eligibility, tax behavior, or live billing. It creates a
+clearly marked sandbox customer and may create a marked one-cent monthly test
+Price if absent; those non-secret test objects remain in the existing sandbox.
+The test subscription is a long trial and is canceled during cleanup. Output
+contains only allowlisted result fields. Do not treat this harness as having
+passed against Stripe until it has actually been run with the existing
+sandbox's key.
+
 Operational probes:
 
 | Method and path | Purpose | Behavior |
