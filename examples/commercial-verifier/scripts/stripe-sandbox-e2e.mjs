@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createServer } from "node:net";
+import { createServer as createHttpServer } from "node:http";
 import dns from "node:dns/promises";
 import tls from "node:tls";
 import { Pool } from "pg";
@@ -48,6 +49,7 @@ const REQUIRED_SANDBOX_WEBHOOK_EVENTS = Object.freeze([
   "customer.subscription.created",
   "customer.subscription.deleted",
 ]);
+const MAX_WEBHOOK_BODY_BYTES = 1_000_000;
 
 const STRIPE_NETWORK_FAILURES = new Map([
   ["ETIMEDOUT", "timeout"], ["ECONNRESET", "connection_reset"], ["ENOTFOUND", "dns"],
@@ -128,63 +130,147 @@ export function verifyPinnedSandboxObjects({ account, product, meter, meteredPri
     meteredPrice?.recurring?.meter === pins.meterId;
 }
 
-export function parseStripeCliEventLine(line, events = new Map()) {
-  if (typeof line !== "string") return false;
-  const received = /^\s*-->\s+([a-z][a-z0-9_.]+)\s+\[(evt_[A-Za-z0-9]+)\]/u.exec(line);
-  if (received && REQUIRED_SANDBOX_WEBHOOK_EVENTS.includes(received[1])) {
-    const record = events.get(received[2]) ?? { type: received[1], received: true };
-    if (record.type === received[1]) events.set(received[2], record);
-    return true;
-  }
-  const response = /^\s*<--\s+\[(\d{3})\]\s+POST\s+https?:\/\/127\.0\.0\.1(?::\d+)?\/v1\/stripe\/webhook.*?\[(evt_[A-Za-z0-9]+)\]/u.exec(line);
-  if (!response) return false;
-  const record = events.get(response[2]);
-  if (!record) return false;
-  record.httpStatus = Number(response[1]);
-  return true;
+function parsedEventIdentity(rawBody) {
+  try {
+    const event = JSON.parse(rawBody.toString("utf8"));
+    if (typeof event?.id !== "string" || !/^evt_[A-Za-z0-9_]+$/.test(event.id) ||
+        !REQUIRED_SANDBOX_WEBHOOK_EVENTS.includes(event.type)) return undefined;
+    return { id: event.id, type: event.type };
+  } catch { return undefined; }
 }
 
-export function summarizeWebhookCoverage({ generatedEvents, listenerEvents, persistedEvents, checkoutAttemptState }) {
-  const generated = new Map();
-  for (const entry of generatedEvents) generated.set(entry.type, (generated.get(entry.type) ?? 0) + 1);
-  const received = new Map();
-  for (const entry of listenerEvents.values()) {
-    if (!entry.received) continue;
-    const current = received.get(entry.type) ?? { received: 0, responses: [] };
-    current.received++;
-    if (Number.isInteger(entry.httpStatus)) current.responses.push(entry.httpStatus);
-    received.set(entry.type, current);
-  }
-  const persisted = new Map();
-  for (const row of persistedEvents) persisted.set(row.event_type, (persisted.get(row.event_type) ?? 0) + 1);
+export function summarizeWebhookCoverage({ generatedEvents, forwardedEvents, persistedEvents, checkoutAttemptState }) {
+  const forwardedById = forwardedEvents;
+  const persistedById = new Map(persistedEvents.map((row) => [row.event_id, row]));
   const byType = REQUIRED_SANDBOX_WEBHOOK_EVENTS.map((type) => {
-    const receivedState = received.get(type) ?? { received: 0, responses: [] };
+    const generated = generatedEvents.filter((entry) => entry.type === type);
+    const correlated = generated.map((event) => ({ event,
+      delivery: forwardedById.get(event.id), persisted: persistedById.get(event.id) }));
+    const delivered = correlated.filter(({ delivery }) => delivery?.type === type && delivery.received);
+    const responded = delivered.filter(({ delivery }) => delivery.responses.some((response) => response.httpStatus >= 200 && response.httpStatus < 500));
+    const accepted = delivered.filter(({ delivery }) => delivery.responses.some((response) => response.httpStatus >= 200 && response.httpStatus < 300));
+    const rejected = delivered.some(({ delivery }) => delivery.responses.some((response) => response.httpStatus >= 400 && response.httpStatus < 500));
+    const handlerFailed = delivered.some(({ delivery }) => delivery.responses.some((response) => response.httpStatus >= 500));
     const isCheckoutExpiry = type === "checkout.session.expired";
-    const generatedCount = generated.get(type) ?? 0;
-    const processed = isCheckoutExpiry
-      ? checkoutAttemptState === "expired"
-      : (persisted.get(type) ?? 0) > 0;
+    const acceptedCheckout = accepted.some(({ delivery }) => delivery.responses.some((response) => response.reasonCode === "STRIPE_CHECKOUT_EXPIRED"));
+    const persistedMatches = correlated.filter(({ persisted }) => persisted?.event_type === type);
+    const signatureVerified = isCheckoutExpiry
+      ? checkoutAttemptState === "expired" && acceptedCheckout
+      : persistedMatches.length > 0 && accepted.length > 0;
+    const processed = signatureVerified;
     return {
       type,
-      stripeGenerated: generatedCount > 0,
-      generatedCount,
-      cliReceived: receivedState.received,
-      cliForwardedSuccessfully: receivedState.responses.some((status) => status >= 200 && status < 300),
-      cliRejected: receivedState.responses.some((status) => status >= 400),
-      persistedCount: isCheckoutExpiry ? (checkoutAttemptState === "expired" ? 1 : 0) : (persisted.get(type) ?? 0),
+      stripeGenerated: generated.length > 0,
+      generatedCount: generated.length,
+      cliReceived: delivered.length,
+      cliForwardedSuccessfully: responded.length > 0,
+      cliRejected: rejected,
+      besaHttpStatus: responded[0]?.delivery.responses.at(-1)?.httpStatus ??
+        delivered[0]?.delivery.responses.at(-1)?.httpStatus ?? null,
+      besaReasonCode: responded[0]?.delivery.responses.at(-1)?.reasonCode ??
+        delivered[0]?.delivery.responses.at(-1)?.reasonCode ?? null,
+      persistedCount: isCheckoutExpiry ? (checkoutAttemptState === "expired" ? 1 : 0) : persistedMatches.length,
       processingRecord: isCheckoutExpiry ? "checkout_attempt_state" : "stripe_entitlement_event",
       signatureVerifiedByBesa: processed,
       processed,
+      ...(persistedMatches.length > 0 && correlated.some(({ delivery, event }) =>
+        persistedById.has(event.id) && (delivery?.type !== type || !delivery.received))
+        ? { forwarderObservationInconsistent: true } : {}),
+      ...(handlerFailed ? { handlerFailed: true } : {}),
     };
   });
   const missing = byType.filter((entry) => !entry.stripeGenerated || entry.cliReceived === 0 ||
-    !entry.cliForwardedSuccessfully || !entry.processed);
+    !entry.cliForwardedSuccessfully || entry.cliRejected || !entry.processed);
   const reasonCode = missing.length === 0 ? undefined : missing.some((entry) => !entry.stripeGenerated)
     ? "STRIPE_EVENT_NOT_OBSERVED_AT_PROVIDER"
-    : missing.some((entry) => entry.cliReceived === 0) ? "STRIPE_EVENT_NOT_FORWARDED"
+    : missing.some((entry) => entry.forwarderObservationInconsistent) ? "STRIPE_FORWARDER_OBSERVATION_INCONSISTENT"
+      : missing.some((entry) => entry.cliReceived === 0) ? "STRIPE_EVENT_NOT_FORWARDED"
       : missing.some((entry) => entry.cliRejected) ? "STRIPE_WEBHOOK_REJECTED"
-        : "STRIPE_WEBHOOK_NOT_PERSISTED";
+        : missing.some((entry) => entry.handlerFailed) ? "STRIPE_WEBHOOK_HANDLER_FAILED"
+          : "STRIPE_WEBHOOK_NOT_PERSISTED";
   return { complete: missing.length === 0, ...(reasonCode ? { reasonCode } : {}), byType };
+}
+
+export async function startWebhookForwarder(servicePort) {
+  if (!Number.isInteger(servicePort) || servicePort < 1 || servicePort > 65_535) {
+    throw Object.assign(new Error("WEBHOOK_FORWARD_TARGET_INVALID"), { qualificationCode: "WEBHOOK_FORWARD_TARGET_INVALID" });
+  }
+  const events = new Map();
+  const server = createHttpServer((request, response) => {
+    if (request.method !== "POST" || request.url !== "/v1/stripe/webhook") {
+      response.writeHead(404, { "content-type": "application/json" });
+      response.end(JSON.stringify({ received: false, reasonCode: "WEBHOOK_FORWARD_ROUTE_NOT_FOUND" }));
+      return;
+    }
+    const chunks = [];
+    let bytes = 0;
+    let oversized = false;
+    request.on("data", (chunk) => {
+      bytes += chunk.length;
+      if (bytes > MAX_WEBHOOK_BODY_BYTES) { oversized = true; return; }
+      chunks.push(chunk);
+    });
+    request.on("end", async () => {
+      if (oversized) {
+        response.writeHead(413, { "content-type": "application/json" });
+        response.end(JSON.stringify({ received: false, reasonCode: "WEBHOOK_BODY_TOO_LARGE" }));
+        return;
+      }
+      const body = Buffer.concat(chunks);
+      const identity = parsedEventIdentity(body);
+      const recordResponse = (httpStatus, reasonCode) => {
+        if (!identity) return;
+        const record = events.get(identity.id) ?? { id: identity.id, type: identity.type, received: true, responses: [] };
+        if (record.type === identity.type) {
+          record.responses.push({ httpStatus, reasonCode });
+          events.set(identity.id, record);
+        }
+      };
+      let httpStatus;
+      let reasonCode;
+      try {
+        const forwarded = await fetch(`http://127.0.0.1:${servicePort}/v1/stripe/webhook`, {
+          method: "POST",
+          headers: { "content-type": request.headers["content-type"] ?? "application/json",
+            ...(typeof request.headers["stripe-signature"] === "string" ? { "stripe-signature": request.headers["stripe-signature"] } : {}) },
+          body,
+          signal: AbortSignal.timeout(20_000),
+        });
+        httpStatus = forwarded.status;
+        let payload;
+        try { payload = await forwarded.json(); } catch { payload = undefined; }
+        reasonCode = typeof payload?.reasonCode === "string" && /^[A-Z0-9_]{1,64}$/.test(payload.reasonCode)
+          ? payload.reasonCode : "BESA_WEBHOOK_RESPONSE_UNCLASSIFIED";
+        const output = JSON.stringify(payload && reasonCode !== "BESA_WEBHOOK_RESPONSE_UNCLASSIFIED"
+          ? payload : { received: forwarded.status < 400, reasonCode });
+        recordResponse(httpStatus, reasonCode);
+        response.writeHead(forwarded.status, { "content-type": "application/json" });
+        response.end(output);
+      } catch {
+        httpStatus = 502;
+        reasonCode = "WEBHOOK_FORWARD_TO_BESA_FAILED";
+        recordResponse(httpStatus, reasonCode);
+        response.writeHead(httpStatus, { "content-type": "application/json" });
+        response.end(JSON.stringify({ received: false, reasonCode }));
+      }
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    await new Promise((resolve) => server.close(resolve));
+    throw Object.assign(new Error("WEBHOOK_FORWARD_LISTENER_BIND_FAILED"), { qualificationCode: "WEBHOOK_FORWARD_LISTENER_BIND_FAILED" });
+  }
+  return { server, port: address.port, events };
+}
+
+export async function stopWebhookForwarder(forwarder) {
+  if (!forwarder?.server?.listening) return true;
+  await new Promise((resolve, reject) => forwarder.server.close((error) => error ? reject(error) : resolve()));
+  return true;
 }
 
 async function listQualificationEvents(stripe, { since, customerId, sessionId, subscriptionId }) {
@@ -200,14 +286,15 @@ async function listQualificationEvents(stripe, { since, customerId, sessionId, s
       const matches = type === "checkout.session.expired"
         ? object?.id === sessionId && eventCustomerId === customerId
         : object?.id === subscriptionId && eventCustomerId === customerId;
-      if (matches && event?.type === type && event?.livemode === false) events.push({ type });
+      if (matches && event?.type === type && event?.livemode === false &&
+          typeof event?.id === "string" && /^evt_[A-Za-z0-9]+$/.test(event.id)) events.push({ id: event.id, type });
     }
   }
   return events;
 }
 
 async function readPersistedQualificationEvents(pool, tenantId) {
-  const result = await pool.query("SELECT event_type FROM public.besa_stripe_events WHERE tenant_id=$1", [tenantId]);
+  const result = await pool.query("SELECT event_id,event_type,status_applied FROM public.besa_stripe_events WHERE tenant_id=$1", [tenantId]);
   return Array.isArray(result.rows) ? result.rows : [];
 }
 
@@ -345,19 +432,10 @@ async function startStripeListener(cliPath, port) {
   delete cliEnv.STRIPE_API_KEY;
   const child = spawnQuiet(cliPath, ["listen", "--events", "checkout.session.expired,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted",
     "--forward-to", `http://127.0.0.1:${port}/v1/stripe/webhook`], { env: cliEnv });
-  const events = new Map();
-  const pending = { stdout: "", stderr: "" };
-  for (const streamName of ["stdout", "stderr"]) {
-    child[streamName].on("data", (chunk) => {
-      const lines = (pending[streamName] + chunk.toString("utf8")).split(/\r?\n/u);
-      pending[streamName] = lines.pop() ?? "";
-      for (const line of lines) parseStripeCliEventLine(line, events);
-    });
-  }
   try {
     const secret = await waitForReady(child, (line) => /webhook signing secret is (whsec_[A-Za-z0-9_]+)/u.exec(line)?.[1],
       60_000, "STRIPE_WEBHOOK_LISTENER_NOT_READY");
-    return { child, secret, events };
+    return { child, secret };
   } catch (error) {
     await stopChild(child);
     throw error;
@@ -535,7 +613,7 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
     throw Object.assign(new Error("TEMP_PATH_INVALID"), { qualificationCode: "TEMP_PATH_INVALID" });
   }
   const containerName = `besa-stripe-qual-${process.pid}-${randomBytes(5).toString("hex")}`;
-  let pool; let listener; let service; let subscription; let subscriptionCancelled = false; let sessionId;
+  let pool; let listener; let forwarder; let service; let subscription; let subscriptionCancelled = false; let sessionId;
   let containerCreateAttempted = false; let cleanupOk = true;
   let completed = false;
   let qualificationError;
@@ -572,15 +650,16 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
       return tenantsFile;
     });
 
-    const port = await availablePort();
-    listener = await runStep("stripe-cli-webhook-listener", async () => startStripeListener(stripeCliPath, port));
-    service = await runStep("commercial-verifier-service-start", async () => startService(port, { databaseUrl, tenantsPath,
+    const servicePort = await availablePort();
+    forwarder = await runStep("stripe-webhook-forwarder-start", async () => startWebhookForwarder(servicePort));
+    listener = await runStep("stripe-cli-webhook-listener", async () => startStripeListener(stripeCliPath, forwarder.port));
+    service = await runStep("commercial-verifier-service-start", async () => startService(servicePort, { databaseUrl, tenantsPath,
       webhookSecret: listener.secret, key, priceId: checkoutPrice.id }));
 
     const checkoutBody = await runStep("checkout-session-create", async () => {
       let response;
       try {
-        response = await fetch(`http://127.0.0.1:${port}/v1/billing/checkout`, {
+        response = await fetch(`http://127.0.0.1:${servicePort}/v1/billing/checkout`, {
           method: "POST", headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json",
             "idempotency-key": `sandbox-checkout-${runId}` }, body: JSON.stringify({ plan: "business" }),
           signal: AbortSignal.timeout(25_000),
@@ -686,7 +765,7 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
             readPersistedQualificationEvents(pool, tenantId),
           ]);
           const checkoutAttemptState = (await pool.query("SELECT attempt_state FROM public.besa_stripe_checkout_attempts WHERE tenant_id=$1", [tenantId])).rows[0]?.attempt_state;
-          diagnostic = summarizeWebhookCoverage({ generatedEvents, listenerEvents: listener.events, persistedEvents, checkoutAttemptState });
+          diagnostic = summarizeWebhookCoverage({ generatedEvents, forwardedEvents: forwarder.events, persistedEvents, checkoutAttemptState });
           if (diagnostic.complete) break;
           if (Date.now() >= deadline) {
             throw Object.assign(new Error("WEBHOOK_EVENT_COVERAGE_INCOMPLETE"), {
@@ -751,8 +830,9 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
       }
       return true;
     }) && cleanupOk;
-    cleanupOk = await cleanupStep("cleanup-verifier-service", async () => stopChild(service)) && cleanupOk;
     cleanupOk = await cleanupStep("cleanup-stripe-cli-listener", async () => stopChild(listener?.child)) && cleanupOk;
+    cleanupOk = await cleanupStep("cleanup-webhook-forwarder", async () => stopWebhookForwarder(forwarder)) && cleanupOk;
+    cleanupOk = await cleanupStep("cleanup-verifier-service", async () => stopChild(service)) && cleanupOk;
     cleanupOk = await cleanupStep("cleanup-postgres-client", async () => { if (pool) await pool.end(); }) && cleanupOk;
     cleanupOk = await cleanupStep("cleanup-postgres-container", async () => !containerCreateAttempted || dockerCleanup(containerName)) && cleanupOk;
     cleanupOk = await cleanupStep("cleanup-temporary-files", async () => { await rm(normalizedTemp, { recursive: true, force: true }); }) && cleanupOk;
