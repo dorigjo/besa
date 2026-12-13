@@ -1,6 +1,6 @@
 # ICS2 Maritime Receiver Profile (V2)
 
-This profile binds one customer-controlled protected `ics2.maritime.ens.submit` partial-filing action to a receiver-pinned filer, tenant, audience, EU jurisdiction, exact ENS/consignment/transport-contract references, declaration payload digest, delegated authorization, replay state, and trusted filing-authority and multiple-filing-arrangement evidence callbacks. Complete single-filing is outside this profile.
+This profile binds one customer-controlled protected `ics2.maritime.ens.submit` partial-filing action to a receiver-pinned filer, tenant, audience, EU jurisdiction, exact ENS/consignment/transport-contract references, declaration payload digest, delegated authorization, replay state, and trusted filing-authority and multiple-filing-arrangement evidence callbacks. Filing-authority evidence references the exact filer EORI; multiple-filing-arrangement evidence references the exact transport-contract reference. The receiver's evidence callback must validate the signed claims and arrangement parties against the full action. Complete single-filing is outside this profile.
 
 Run the TypeScript admission regression with `npm test` and the independent Python contract check with `python -B -m unittest conformance.test_ics2_maritime`. Both use synthetic identifiers only. The Python verifier does not import TypeScript.
 

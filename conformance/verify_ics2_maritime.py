@@ -56,6 +56,10 @@ def verify_ics2_maritime(payload, attributes, evidence, request, receiver):
             receiver.get("tenantId") == context.get("tenantId"), "ICS2_MARITIME_RECEIVER_MISMATCH")
     require(isinstance(evidence, list) and len(evidence) == 2, "ICS2_MARITIME_EVIDENCE_INVALID")
     seen = set()
+    expected_references = {
+        "ens-filing-authority": payload["filerEori"],
+        "multiple-filing-arrangement": payload["transportContractReference"],
+    }
     for item in evidence:
         require(isinstance(item, dict) and set(item) == {"kind", "issuerId", "reference", "digest"},
                 "ICS2_MARITIME_EVIDENCE_INVALID")
@@ -64,6 +68,7 @@ def verify_ics2_maritime(payload, attributes, evidence, request, receiver):
             receiver.get("arrangementIssuerId") if kind == "multiple-filing-arrangement" else None)
         require(kind not in seen and issuer is not None and item["issuerId"] == issuer and
                 isinstance(item["reference"], str) and ID.fullmatch(item["reference"]) and
+                item["reference"] == expected_references[kind] and
                 isinstance(item["digest"], str) and SHA256.fullmatch(item["digest"]),
                 "ICS2_MARITIME_EVIDENCE_BINDING_INVALID")
         seen.add(kind)

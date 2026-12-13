@@ -20,9 +20,9 @@ VECTOR = {
         "filerEori": "DE987654321098765", "filingMode": "partial", "filingLevel": "house",
         "nextFilerEori": "FR123456789012345"},
     "evidence": [{"kind": "ens-filing-authority", "issuerId": "issuer:filing-test",
-        "reference": "authority:test-01", "digest": "a" * 64},
+        "reference": "DE987654321098765", "digest": "a" * 64},
         {"kind": "multiple-filing-arrangement", "issuerId": "issuer:arrangement-test",
-         "reference": "arrangement:test-01", "digest": "b" * 64}],
+         "reference": "contract:test-01", "digest": "b" * 64}],
     "request": {"audience": "receiver:ics2-test", "context": {"tenantId": "tenant:ics2-test"},
         "action": {"tool": "ics2.maritime.ens", "operation": "submit", "resource": "ens:ens:test-01"}},
     "receiver": {"entityReference": "DE987654321098765", "jurisdiction": "EU",
@@ -51,6 +51,8 @@ class TestIcs2Maritime(unittest.TestCase):
         candidate = deepcopy(base); candidate["receiver"]["tenantId"] = "tenant:other"; mutations.append(candidate)
         candidate = deepcopy(base); candidate["evidence"].pop(); mutations.append(candidate)
         candidate = deepcopy(base); candidate["evidence"][1]["issuerId"] = "issuer:untrusted"; mutations.append(candidate)
+        candidate = deepcopy(base); candidate["evidence"][0]["reference"] = "DE000000000000000"; mutations.append(candidate)
+        candidate = deepcopy(base); candidate["evidence"][1]["reference"] = "contract:other"; mutations.append(candidate)
         for item in mutations:
             with self.subTest(item=item), self.assertRaises(ValueError):
                 verify_ics2_maritime(item["payload"], item["attributes"], item["evidence"], item["request"], item["receiver"])

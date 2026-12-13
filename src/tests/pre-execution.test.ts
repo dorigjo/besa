@@ -316,8 +316,8 @@ test("ICS2 maritime multiple-filing profile binds receiver-trusted authority and
     "issuer:contract-registry-test"), "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
   const pin = { profile, tenantId, entityReference: payload.filerEori, destination, jurisdiction: "EU" };
   const evidence = [
-    { kind: "ens-filing-authority", issuerId: "issuer:operator-authorization-test", reference: "authority:fixture-01", digest: "a".repeat(64) },
-    { kind: "multiple-filing-arrangement", issuerId: "issuer:contract-registry-test", reference: "arrangement:fixture-01", digest: "b".repeat(64) },
+    { kind: "ens-filing-authority", issuerId: "issuer:operator-authorization-test", reference: payload.filerEori, digest: "a".repeat(64) },
+    { kind: "multiple-filing-arrangement", issuerId: "issuer:contract-registry-test", reference: payload.transportContractReference, digest: "b".repeat(64) },
   ];
   const attributes = { ensReference: payload.ensReference, transportContractReference: payload.transportContractReference,
     consignmentReference: payload.consignmentReference, carrierEori: payload.carrierEori, filerEori: payload.filerEori,
@@ -348,6 +348,17 @@ test("ICS2 maritime multiple-filing profile binds receiver-trusted authority and
   }, () => { handlerCalls++; return "submitted"; });
   assert.equal((await receiver(f.input)).result, "submitted");
   assert.equal(handlerCalls, 1);
+  const substitutedEvidence = copy(f.input);
+  const substitutedIntent = substitutedEvidence.request.parameters.besaOperationProfileV2 as
+    { evidence: Array<{ kind: string; reference: string }> };
+  substitutedIntent.evidence[0]!.reference = "DE000000000000000";
+  assert.equal(validateIcs2MaritimeEnsV2(profile, payload,
+    substitutedIntent as unknown as Parameters<typeof validateIcs2MaritimeEnsV2>[2], f.input), false,
+  "filing authority evidence must bind the filer EORI");
+  substitutedIntent.evidence[1]!.reference = "transport-contract:other";
+  assert.equal(validateIcs2MaritimeEnsV2(profile, payload,
+    substitutedIntent as unknown as Parameters<typeof validateIcs2MaritimeEnsV2>[2], f.input), false,
+  "multiple-filing evidence must bind the transport contract");
 
   const changedConsignment = copy(f.input);
   (changedConsignment.request.parameters.submissionPayload as Record<string, unknown>).consignmentReference = "consignment:other";

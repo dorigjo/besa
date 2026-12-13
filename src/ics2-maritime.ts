@@ -76,6 +76,10 @@ export function validateIcs2MaritimeEnsV2(
       !(body.nextFilerEori === null || (typeof body.nextFilerEori === "string" && exactMatch(EORI_REFERENCE, body.nextFilerEori))) ||
       typeof body.declarationPayloadDigest !== "string" || !exactMatch(SHA256, body.declarationPayloadDigest)) return false;
   if (intent.entityReference !== body.filerEori || intent.jurisdiction !== "EU") return false;
+  if (!intent.evidence.some((item) => item.kind === "ens-filing-authority" &&
+      item.reference === body.filerEori) ||
+      !intent.evidence.some((item) => item.kind === "multiple-filing-arrangement" &&
+      item.reference === body.transportContractReference)) return false;
   if (body.filerEori === body.nextFilerEori) return false;
   try {
     if (hashRequest(body.declarationPayload) !== body.declarationPayloadDigest) return false;
