@@ -154,6 +154,8 @@ export function validateEprelModelPublicationV2(profile: SignedOperationProfileV
   if (reasonComment !== undefined && changeReason === undefined) return false;
   if (!intent.evidence.some((item) => item.kind === "eprel-product-evidence" &&
       item.reference === body.modelIdentifier && item.digest === body.technicalDocumentationDigest)) return false;
+  if (!intent.evidence.some((item) => item.kind === "eprel-supplier-authority" &&
+      item.reference === body.supplierReference)) return false;
   return intent.entityReference === body.supplierReference && intent.jurisdiction === "EU" &&
     intent.attributes.supplierReference === body.supplierReference &&
     intent.attributes.modelIdentifier === body.modelIdentifier && intent.attributes.modelVersion === body.modelVersion &&
@@ -203,7 +205,9 @@ export function validateDiwassReceiptConfirmationV2(profile: SignedOperationProf
   let expectedAttestationDigest: string;
   try { expectedAttestationDigest = hashRequest(claim); } catch { return false; }
   if (receiptAttestationDigest !== expectedAttestationDigest) return false;
-  return intent.evidence.some((item) => item.kind === "diwass-movement-document" &&
+  return intent.evidence.some((item) => item.kind === "diwass-facility-authority" &&
+      item.reference === body.facilityReference) &&
+    intent.evidence.some((item) => item.kind === "diwass-movement-document" &&
       item.reference === body.movementDocumentReference && item.digest === body.documentDigest) &&
     intent.evidence.some((item) => item.kind === "diwass-receipt-attestation" &&
       item.reference === body.receiptReference && item.digest === receiptAttestationDigest) &&

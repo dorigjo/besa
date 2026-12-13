@@ -74,7 +74,7 @@ test("EPREL binds a supplier model operation to its exact payload and documentat
   const pin = { profile, tenantId: "tenant:test", entityReference: payload.supplierReference,
     destination: "receiver:eprel", jurisdiction: "EU" };
   const intent = createOperationProfileIntentV2(pin, payload, [
-    { kind: "eprel-supplier-authority", issuerId: "issuer:supplier", reference: "authority:1", digest: "e".repeat(64) },
+    { kind: "eprel-supplier-authority", issuerId: "issuer:supplier", reference: payload.supplierReference, digest: "e".repeat(64) },
     { kind: "eprel-product-evidence", issuerId: "issuer:product", reference: payload.modelIdentifier,
       digest: payload.technicalDocumentationDigest },
   ], {
@@ -84,6 +84,10 @@ test("EPREL binds a supplier model operation to its exact payload and documentat
   });
   assert.equal(validateEprelModelPublicationV2(profile, payload, intent,
     input("eprel.model", "register", "product-model:MODEL-1")), true);
+  const substitutedSupplierAuthority = { ...intent, evidence: intent.evidence.map((item) => item.kind === "eprel-supplier-authority"
+    ? { ...item, reference: "supplier:other" } : item) };
+  assert.equal(validateEprelModelPublicationV2(profile, payload, substitutedSupplierAuthority,
+    input("eprel.model", "register", "product-model:MODEL-1")), false);
   assert.equal(validateEprelModelPublicationV2(profile, { ...payload, modelPayloadDigest: "c".repeat(64) }, intent,
     input("eprel.model", "register", "product-model:MODEL-1")), false);
   assert.equal(validateEprelModelPublicationV2(profile, payload, intent,
@@ -98,7 +102,7 @@ test("EPREL binds a supplier model operation to its exact payload and documentat
   const updatePayload = { ...payload, operationType: "UPDATE_PRODUCT_MODEL" as const,
     modelPayload: updateModelPayload, modelPayloadDigest: digest(updateModelPayload) };
   const updateIntent = createOperationProfileIntentV2(pin, updatePayload, [
-    { kind: "eprel-supplier-authority", issuerId: "issuer:supplier", reference: "authority:1", digest: "e".repeat(64) },
+    { kind: "eprel-supplier-authority", issuerId: "issuer:supplier", reference: payload.supplierReference, digest: "e".repeat(64) },
     { kind: "eprel-product-evidence", issuerId: "issuer:product", reference: payload.modelIdentifier,
       digest: payload.technicalDocumentationDigest },
   ], { supplierReference: payload.supplierReference, modelIdentifier: payload.modelIdentifier,
@@ -145,7 +149,7 @@ test("DIWASS receipt confirmation binds facility authority and movement evidence
   const pin = { profile, tenantId: "tenant:test", entityReference: payload.facilityReference,
     destination: "receiver:diwass", jurisdiction: "EU" };
   const intent = createOperationProfileIntentV2(pin, payload, [
-    { kind: "diwass-facility-authority", issuerId: "issuer:facility", reference: "authority:1", digest: "e".repeat(64) },
+    { kind: "diwass-facility-authority", issuerId: "issuer:facility", reference: payload.facilityReference, digest: "e".repeat(64) },
     { kind: "diwass-movement-document", issuerId: "issuer:movement", reference: payload.movementDocumentReference,
       digest: payload.documentDigest },
     { kind: "diwass-receipt-attestation", issuerId: "issuer:facility", reference: payload.receiptReference,
@@ -156,6 +160,10 @@ test("DIWASS receipt confirmation binds facility authority and movement evidence
   });
   assert.equal(validateDiwassReceiptConfirmationV2(profile, payload, intent,
     input("diwass.receipt", "confirm", "waste-movement:movement:123"), new Date("2026-12-12T11:00:00.000Z")), true);
+  const substitutedFacilityAuthority = { ...intent, evidence: intent.evidence.map((entry) => entry.kind === "diwass-facility-authority"
+    ? { ...entry, reference: "facility:other" } : entry) };
+  assert.equal(validateDiwassReceiptConfirmationV2(profile, payload, substitutedFacilityAuthority,
+    input("diwass.receipt", "confirm", "waste-movement:movement:123"), new Date("2026-12-12T11:00:00.000Z")), false);
   assert.equal(validateDiwassReceiptConfirmationV2(profile, { ...payload, receivedAt: "2026-12-12" }, intent,
     input("diwass.receipt", "confirm", "waste-movement:movement:123"), new Date("2026-12-12T11:00:00.000Z")), false);
   assert.equal(validateDiwassReceiptConfirmationV2(profile, payload, intent,

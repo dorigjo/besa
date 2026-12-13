@@ -86,7 +86,9 @@ def valid_eprel(payload, attributes, evidence, request):
     if comment is not None and (payload["operationType"] != "UPDATE_PRODUCT_MODEL" or not isinstance(comment, str) or
             not comment or any(ord(char) < 32 and char not in "\t\n\r" for char in comment) or reason is None):
         return False
-    return (any(e.get("kind") == "eprel-product-evidence" and e.get("reference") == payload["modelIdentifier"] and
+    return (any(e.get("kind") == "eprel-supplier-authority" and e.get("reference") == payload["supplierReference"]
+                for e in evidence) and
+            any(e.get("kind") == "eprel-product-evidence" and e.get("reference") == payload["modelIdentifier"] and
                 e.get("digest") == payload["technicalDocumentationDigest"] for e in evidence) and
             attributes == {k: payload[k] for k in ("supplierReference", "modelIdentifier", "modelVersion", "operationType", "technicalDocumentationDigest")} and
             request == {"tool": "eprel.model", "operation": "register", "resource": f"product-model:{payload['modelIdentifier']}"})
@@ -109,6 +111,8 @@ def valid_diwass(payload, attributes, evidence, request):
             all(ID.fullmatch(payload[k] or "") for k in ("facilityReference", "movementDocumentReference", "receiptReference")) and
             time_valid and payload["receiptStatus"] in {"received", "partially-received", "not-received"} and
             HEX.fullmatch(payload["documentDigest"] or "") and
+            any(e.get("kind") == "diwass-facility-authority" and e.get("reference") == payload["facilityReference"]
+                for e in evidence) and
             any(e.get("kind") == "diwass-movement-document" and e.get("reference") == payload["movementDocumentReference"] and
                 e.get("digest") == payload["documentDigest"] for e in evidence) and
             any(e.get("kind") == "diwass-receipt-attestation" and e.get("reference") == payload["receiptReference"] and
@@ -155,9 +159,13 @@ class TestTop10DomainProfiles(unittest.TestCase):
                 "modelVersion": "1", "technicalDocumentationDigest": "b" * 64, "modelPayload": model,
                 "modelPayloadDigest": request_digest(model)}
         attrs = {k: data[k] for k in ("supplierReference", "modelIdentifier", "modelVersion", "operationType", "technicalDocumentationDigest")}
-        evidence = [{"kind": "eprel-product-evidence", "reference": "MODEL-1", "digest": "b" * 64}]
+        evidence = [{"kind": "eprel-supplier-authority", "reference": "supplier-1", "digest": "a" * 64},
+                    {"kind": "eprel-product-evidence", "reference": "MODEL-1", "digest": "b" * 64}]
         req = {"tool": "eprel.model", "operation": "register", "resource": "product-model:MODEL-1"}
         self.assertTrue(valid_eprel(data, attrs, evidence, req))
+        substituted_authority = [{**item, "reference": "supplier-2"} if item["kind"] == "eprel-supplier-authority" else item
+                                 for item in evidence]
+        self.assertFalse(valid_eprel(data, attrs, substituted_authority, req))
         self.assertFalse(valid_eprel(dict(data, modelPayloadDigest="c" * 64), attrs, evidence, req))
         self.assertFalse(valid_eprel(dict(data, operationType="PUBLISH_PRODUCT_MODEL"), attrs, evidence, req))
         self.assertFalse(valid_eprel(data, attrs, evidence, dict(req, resource="product-model:other")))
@@ -190,12 +198,16 @@ class TestTop10DomainProfiles(unittest.TestCase):
                 "receiptStatus": "received", "documentDigest": "d" * 64}
         data["receiptAttestationDigest"] = request_digest(data)
         attrs = {k: data[k] for k in ("facilityReference", "movementDocumentReference", "receiptReference", "receivedAt", "receiptStatus")}
-        evidence = [{"kind": "diwass-movement-document", "reference": "movement-1", "digest": "d" * 64},
+        evidence = [{"kind": "diwass-facility-authority", "reference": "facility-1", "digest": "a" * 64},
+                    {"kind": "diwass-movement-document", "reference": "movement-1", "digest": "d" * 64},
                     {"kind": "diwass-receipt-attestation", "reference": "receipt-1",
                      "digest": data["receiptAttestationDigest"]}]
         req = {"tool": "diwass.receipt", "operation": "confirm", "resource": "waste-movement:movement-1",
                "verificationTime": "2026-12-12T11:00:00.000Z"}
         self.assertTrue(valid_diwass(data, attrs, evidence, req))
+        substituted_authority = [{**item, "reference": "facility-2"} if item["kind"] == "diwass-facility-authority" else item
+                                 for item in evidence]
+        self.assertFalse(valid_diwass(data, attrs, substituted_authority, req))
         self.assertFalse(valid_diwass(dict(data, receivedAt="2026-12-12"), attrs, evidence, req))
         self.assertFalse(valid_diwass(data, attrs, evidence, dict(req, verificationTime="2026-12-12T10:29:59.999Z")))
         self.assertFalse(valid_diwass(data, attrs, [{**evidence[0], "digest": "e" * 64}], req))

@@ -3144,7 +3144,7 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
     invalidPayload: { version: 1, operationType: "REGISTER_PRODUCT_MODEL", supplierReference: "supplier:test", modelIdentifier: "MODEL-1",
       modelVersion: "1", technicalDocumentationDigest: "b".repeat(64), modelPayload, modelPayloadDigest: "c".repeat(64) },
     evidence: [
-      { kind: "eprel-supplier-authority", issuerId: "issuer:supplier", reference: "authority:1", digest: "e".repeat(64) },
+      { kind: "eprel-supplier-authority", issuerId: "issuer:supplier", reference: "supplier:test", digest: "e".repeat(64) },
       { kind: "eprel-product-evidence", issuerId: "issuer:product", reference: "MODEL-1", digest: "b".repeat(64) },
     ],
     attributes: { supplierReference: "supplier:test", modelIdentifier: "MODEL-1", modelVersion: "1", operationType: "REGISTER_PRODUCT_MODEL",
@@ -3158,7 +3158,7 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
     entity: "facility:test", definition: (id) => createDiwassReceiptProfileDefinitionV2(id, "issuer:facility", "issuer:movement"),
     payload: diwassPayload, invalidPayload: { ...diwassPayload, receivedAt: "2026-10-03" },
     evidence: [
-      { kind: "diwass-facility-authority", issuerId: "issuer:facility", reference: "authority:1", digest: "e".repeat(64) },
+      { kind: "diwass-facility-authority", issuerId: "issuer:facility", reference: "facility:test", digest: "e".repeat(64) },
       { kind: "diwass-movement-document", issuerId: "issuer:movement", reference: "movement:1", digest: "d".repeat(64) },
       { kind: "diwass-receipt-attestation", issuerId: "issuer:facility", reference: "receipt:1",
         digest: diwassPayload.receiptAttestationDigest },
@@ -3229,6 +3229,12 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       assert.equal(late.calls(), 0, "late CHED submission must not invoke protected handler");
     }
     if (candidate.id === "diwass") {
+      const substitutedAuthority = make(candidate.payload, candidate.evidence.map((entry) =>
+        entry.kind === "diwass-facility-authority" ? { ...entry, reference: "facility:other" } : entry));
+      await assert.rejects(substitutedAuthority.execute(substitutedAuthority.input),
+        "DIWASS authority evidence for another facility must be rejected");
+      assert.equal(substitutedAuthority.calls(), 0,
+        "DIWASS facility authority substitution must not invoke the protected handler");
       const future = make(candidate.payload);
       future.setClock(new Date(Date.parse(candidate.payload.receivedAt as string) - 1));
       await assert.rejects(future.execute(future.input), "future DIWASS receipt time must be rejected");
@@ -3250,6 +3256,12 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
         "CHED authority evidence substitution must not invoke the protected handler");
     }
     if (candidate.id === "eprel") {
+      const substitutedAuthority = make(candidate.payload, candidate.evidence.map((entry) =>
+        entry.kind === "eprel-supplier-authority" ? { ...entry, reference: "supplier:other" } : entry));
+      await assert.rejects(substitutedAuthority.execute(substitutedAuthority.input),
+        "EPREL authority evidence for another supplier must be rejected");
+      assert.equal(substitutedAuthority.calls(), 0,
+        "EPREL supplier authority substitution must not invoke the protected handler");
       const originalModel = candidate.payload.modelPayload as Record<string, unknown>;
       const mismatchBody: Record<string, unknown> = { ...candidate.payload, modelPayload: { ...originalModel, OPERATION_TYPE: "UPDATE_PRODUCT_MODEL" } };
       mismatchBody.modelPayloadDigest = hashRequest(mismatchBody.modelPayload);
