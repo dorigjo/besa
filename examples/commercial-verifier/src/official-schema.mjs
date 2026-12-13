@@ -1025,6 +1025,7 @@ async function validateNctsP6Payload(payload) {
         if (output.length > NCTS_MAX_VALIDATION_OUTPUT) { overflow = true; child.kill(); }
       });
       child.on("error", () => finish({ valid: false, reasonCode: "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" }));
+      child.stdin.on("error", () => finish({ valid: false, reasonCode: "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" }));
       child.on("close", (code) => {
         if (timedOut || overflow || code === null) {
           return finish({ valid: false, reasonCode: "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" });
