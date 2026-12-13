@@ -35,6 +35,9 @@ const requiredFiles = [
   [schemaRoot, "upu/M33_ITMATT_all_in_one_strict_schema.xsd"],
   [schemaRoot, "upu/m33-13_itmatt_1_6_0_example.xml"],
   [schemaRoot, "intrastat/instat6.2.xsd"],
+  [schemaRoot, "ncts-p6/CC015C.xsd"], [schemaRoot, "ncts-p6/ctypes.xsd"],
+  [schemaRoot, "ncts-p6/htypes.xsd"], [schemaRoot, "ncts-p6/doc.xsd"],
+  [schemaRoot, "ncts-p6/stypes.xsd"], [schemaRoot, "ncts-p6/tcl.xsd"],
   [schemaRoot, "fixm-ffice/schemas/applications/fficemessage/fficetemplates/filedflightplan/FiledFlightPlan.xsd"],
   [ichSchemaRoot, "multicacheschemas/MCCI_IN200100UV01.xsd"],
   [ichSchemaRoot, "multicacheschemas/MCCI_IN200101UV01.xsd"],
@@ -64,6 +67,8 @@ const env = { ...process.env,
   BESA_UPU_SCHEMA_ROOT: join(schemaRoot, "upu"),
   BESA_UPU_SAMPLE_PATH: join(schemaRoot, "upu/m33-13_itmatt_1_6_0_example.xml"),
   BESA_INTRASTAT_SCHEMA_ROOT: join(schemaRoot, "intrastat"),
+  BESA_NCTS_P6_SCHEMA_ROOT: join(schemaRoot, "ncts-p6"),
+  BESA_NCTS_P6_PYTHON: arellePython,
   BESA_FIXM_SCHEMA_ROOT: join(schemaRoot, "fixm-ffice"),
   BESA_ICH_E2BR3_SCHEMA_ROOT: ichSchemaRoot,
   BESA_ICH_E2BR3_PACKAGE: ichPackage,
@@ -74,7 +79,7 @@ const env = { ...process.env,
 delete env.BESA_EMIR_SCHEMA_ROOT;
 
 console.log("Running the private commercial verifier with operator-provisioned, source-pinned schema inputs.");
-console.log("No schema files are downloaded or copied by this gate; EMIR Article 9 remains an explicit fail-closed absence check.");
+console.log("No schema files are downloaded or copied by this gate; operator-provisioned schemas are source-pinned and EMIR Article 9 remains an explicit fail-closed absence check.");
 const result = spawnSync(process.execPath, ["--test", "--test-reporter=spec", "test/*.test.mjs"], {
   cwd: verifier, env, encoding: "utf8", timeout: 300_000, maxBuffer: 8 * 1024 * 1024,
 });
@@ -92,7 +97,8 @@ console.log(`STRICT OFFICIAL-SCHEMA GATE PASS: ${passed}/${tests}; 0 failed, 0 c
 
 console.log("Running the independent Python XSD verifier against the same source-pinned local schemas.");
 const pythonXsd = spawnSync(arellePython, ["-B", "-m", "unittest", "conformance.test_official_xsd",
-  "conformance.test_fixm_official_xsd", "conformance.test_eudravigilance_official_xsd"], {
+  "conformance.test_fixm_official_xsd", "conformance.test_eudravigilance_official_xsd",
+  "conformance.test_ncts_p6_official_xsd"], {
   cwd: root,
   env: {
     ...env,
@@ -104,6 +110,6 @@ if (pythonXsd.stdout) process.stdout.write(pythonXsd.stdout);
 if (pythonXsd.stderr) process.stderr.write(pythonXsd.stderr);
 if (pythonXsd.error) throw pythonXsd.error;
 assert.equal(pythonXsd.status, 0, `independent Python XSD verifier exited ${pythonXsd.status}`);
-assert.match(`${pythonXsd.stdout}\n${pythonXsd.stderr}`, /Ran 18 tests[\s\S]*OK/u,
+assert.match(`${pythonXsd.stdout}\n${pythonXsd.stderr}`, /Ran 20 tests[\s\S]*OK/u,
   "Independent Python XSD test summary missing");
-console.log("INDEPENDENT PYTHON XSD GATE PASS: 18 tests; 0 skipped.");
+console.log("INDEPENDENT PYTHON XSD GATE PASS: 20 tests; 0 skipped.");

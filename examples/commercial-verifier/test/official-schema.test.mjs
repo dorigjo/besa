@@ -12,6 +12,7 @@ import { CPSC_EFILING_API_V4_CONTRACT, DAC7_SK_DPI_OECD_SCHEMA, EU_CARF_EXCHANGE
   INTRASTAT_DE_INSTAT_XML_SCHEMA, EU_EMIR_ART9_INCOMING_SCHEMA, EU_EMIR_ART7B_AAR_SCHEMA,
   interpretCpscImportLogV4, interpretCpscImportResponseV4, interpretCpscImportStatusV4,
   validateCpscEfilingApiV4Payload, validateOfficialIcs2Response, validateOfficialRegulatoryPayload,
+  validateNctsP6SubmissionBindings,
   validateIcs2Ie3n12V320Fields, validateReceiverSubmissionPayloadV2, verifyOfficialEudrResponse,
   validateEmirAarBundleV2, validateGermanIntrastatProfile } from "../src/official-schema.mjs";
 import { verifyTenantRegulatorySubmissionBinding } from "../src/engine.mjs";
@@ -38,6 +39,10 @@ const emirSchemaSkip = process.env.BESA_EMIR_SCHEMA_ROOT
   : false;
 const emirAarSkip = process.env.BESA_EMIR_AAR_TEMPLATE_ROOT
   ? false : "Provision official ESMA AAR templates with scripts/provision-esma-emir-aar-templates.ps1.";
+const nctsP6Xml = await readFile(resolve(root, "conformance/fixtures/ncts-p6-ie015.xml"), "utf8");
+const nctsP6Pin = { schemaId: "NCTS_P6_DDNTA_6_4_1_CC015C",
+  version: "DDNTA-6.4.1-v1.00/XSD-60.4.16",
+  sha256: "caf829e8db2c653302f3b3f395124e7f7e72a2f5beb683f10b6355631adbe083" };
 
 const syntheticAarLei = "BESA0000000000000054";
 function makeValidLei(seed) {
@@ -979,6 +984,55 @@ test("receiver schema pins permit only known EUDR snapshots and require matching
 test("Destatis INSTAT/XML 6.2 schema pin is immutable and source-versioned", () => {
   assert.equal(INTRASTAT_DE_INSTAT_XML_SCHEMA.version, "6.2");
   assert.equal(INTRASTAT_DE_INSTAT_XML_SCHEMA.sha256, "709140613eb99f727f6503b61b275d39c61baf6002e877eccae7092a06ca75f2");
+});
+
+test("NCTS-P6 DDNTA pin is immutable, jurisdiction/action scoped, and fails closed on absent validator material", async () => {
+  const expected = process.env.BESA_NCTS_P6_PYTHON && process.env.BESA_NCTS_P6_SCHEMA_ROOT
+    ? "OFFICIAL_SCHEMA_VALID" : "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE";
+  assert.equal((await validateOfficialRegulatoryPayload(nctsP6Pin, nctsP6Xml,
+    new Date("2026-03-24T00:00:00.000Z"), "ncts.transit.submit")).reasonCode,
+  expected);
+  assert.equal((await validateOfficialRegulatoryPayload({ ...nctsP6Pin, sha256: "0".repeat(64) }, nctsP6Xml,
+    new Date("2026-12-13T00:00:00.000Z"), "ncts.transit.submit")).reasonCode, "OFFICIAL_SCHEMA_PIN_UNSUPPORTED");
+  assert.equal((await validateOfficialRegulatoryPayload(nctsP6Pin, nctsP6Xml,
+    new Date("2026-03-23T23:59:59.999Z"), "ncts.transit.submit")).reasonCode, "OFFICIAL_SCHEMA_NOT_EFFECTIVE");
+  assert.equal((await validateOfficialRegulatoryPayload(nctsP6Pin, nctsP6Xml,
+    new Date("2026-12-13T00:00:00.000Z"), "ncts.transit.amend")).reasonCode, "OFFICIAL_SCHEMA_ACTION_MISMATCH");
+});
+
+test("NCTS-P6 XSD 1.1 validation and domain bindings reject adversarial mutations", async () => {
+  const expected = process.env.BESA_NCTS_P6_PYTHON && process.env.BESA_NCTS_P6_SCHEMA_ROOT
+    ? "OFFICIAL_SCHEMA_VALID" : "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE";
+  assert.equal((await validateOfficialRegulatoryPayload(nctsP6Pin, nctsP6Xml,
+    new Date("2026-12-13T00:00:00.000Z"), "ncts.transit.submit")).reasonCode, expected);
+  const invalidMessage = nctsP6Xml.replace("<messageType>CC015C</messageType>", "<messageType>CC999C</messageType>");
+  assert.equal((await validateOfficialRegulatoryPayload(nctsP6Pin, invalidMessage,
+    new Date("2026-12-13T00:00:00.000Z"), "ncts.transit.submit")).reasonCode,
+  process.env.BESA_NCTS_P6_PYTHON && process.env.BESA_NCTS_P6_SCHEMA_ROOT
+    ? "OFFICIAL_SCHEMA_PAYLOAD_INVALID" : "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE");
+  assert.equal((await validateOfficialRegulatoryPayload(nctsP6Pin, `<!DOCTYPE x>${nctsP6Xml}`,
+    new Date(), "ncts.transit.submit")).reasonCode, "OFFICIAL_SCHEMA_PAYLOAD_REJECTED");
+
+  const receiver = { jurisdiction: "IE", entityReference: "SYNHOLDER001" };
+  const submission = { profileId: "NCTS_P6_IE", actionType: "ncts.transit.submit", entityReference: "SYNHOLDER001",
+    attributes: { jurisdiction: "IE", declarationReference: "SYNTHETIC-LRN-0001", holderReference: "SYNHOLDER001",
+      declarantReference: "SYNHOLDER001", departureOfficeReference: "IE3KMA8M", destinationOfficeReference: "IE3KMB8M",
+      guaranteeReference: "SYNTHETIC-GUARANTEE-001" } };
+  assert.deepEqual(validateNctsP6SubmissionBindings(nctsP6Xml, receiver, submission),
+    { valid: true, reasonCode: "NCTS_P6_PAYLOAD_BINDING_VERIFIED" });
+  assert.equal(validateNctsP6SubmissionBindings(nctsP6Xml.replace("SYNTHETIC-LRN-0001", "MUTATED-LRN-0001"),
+    receiver, submission).reasonCode, "NCTS_P6_PAYLOAD_BINDING_MISMATCH");
+  const foreignNamespaceLrn = nctsP6Xml.replace('xmlns:ncts="http://ncts.dgtaxud.ec"',
+    'xmlns:ncts="http://ncts.dgtaxud.ec" xmlns:bad="urn:attacker"')
+    .replace("<LRN>SYNTHETIC-LRN-0001</LRN>", "<bad:LRN>SYNTHETIC-LRN-0001</bad:LRN>");
+  assert.equal(validateNctsP6SubmissionBindings(foreignNamespaceLrn, receiver, submission).valid, false);
+  const malformedAttribute = nctsP6Xml.replace('PhaseID="NCTS6"', 'PhaseID=NCTS6');
+  assert.equal(validateNctsP6SubmissionBindings(malformedAttribute, receiver, submission).reasonCode,
+    "NCTS_P6_PAYLOAD_INVALID");
+  const unknownEntity = nctsP6Xml.replace("SYNTHETIC-LRN-0001", "SYNTHETIC&attacker;LRN");
+  assert.equal(validateNctsP6SubmissionBindings(unknownEntity, receiver, submission).reasonCode,
+    "NCTS_P6_PAYLOAD_INVALID");
+  assert.equal(validateNctsP6SubmissionBindings(nctsP6Xml, { ...receiver, jurisdiction: "EU" }, submission).valid, false);
 });
 
 test("ESMA EMIR Article 9 pin is immutable, date-bound, and requires operator-provisioned licensed material", async () => {

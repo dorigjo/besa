@@ -361,7 +361,7 @@ test("ICS2 maritime multiple-filing profile binds receiver-trusted authority and
   assert.equal(handlerCalls, 1, "mutated or substituted submissions must not reach the protected handler");
 });
 
-test("NCTS transit profile validates receiver-pinned IE015 intent at the protected boundary", async () => {
+test("NCTS transit profile validates intent and cannot shadow the strict submission action", async () => {
   const f = fixture();
   const tool = "ncts.transit";
   const operation = "submit";
@@ -435,38 +435,15 @@ test("NCTS transit profile validates receiver-pinned IE015 intent at the protect
     "the pinned receiver entity must be the NCTS holder");
 
   let handlerCalls = 0;
-  const receiver = withOperationProfileAdmissionV2(f.runtime, {
-    profiles: [pin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
-    verifyEvidence: (items, requirements, input) => items.length === 2 && requirements.length === 2 &&
-      items.every((item) => requirements.some((requirement) => requirement.kind === item.kind &&
-        requirement.trustedIssuerIds.includes(item.issuerId))) &&
-      input.delegationChain?.length === 1 && input.request.action.principalId === f.claims.principalId &&
-      input.request.action.agentId === f.claims.agentId,
-    validateOperation: validateNctsTransitSubmissionV2,
-  }, () => { handlerCalls++; return "submitted"; });
-  assert.equal((await receiver(f.input)).result, "submitted");
-  assert.equal(handlerCalls, 1);
-
   const malformedPayload = { ...payload, departureOfficeReference: "invalid" };
   const malformedIntent = createOperationProfileIntentV2(pin, malformedPayload, evidence, attributes);
   assert.equal(validateNctsTransitSubmissionV2(profile, malformedPayload, malformedIntent, f.input), false);
-  const malformedInput = copy(f.input);
-  malformedInput.request.parameters.submissionPayload = malformedPayload;
-  malformedInput.request.parameters.besaOperationProfileV2 = malformedIntent as unknown as
-    typeof malformedInput.request.parameters.besaOperationProfileV2;
-  const rejectedReceiver = withOperationProfileAdmissionV2({ ...f.runtime, replayStore: new InMemoryReplayStore() }, {
+  assert.throws(() => withOperationProfileAdmissionV2(f.runtime, {
     profiles: [pin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
     verifyEvidence: () => true,
     validateOperation: validateNctsTransitSubmissionV2,
-  }, () => { handlerCalls++; return "must-not-run"; });
-  await assert.rejects(rejectedReceiver(malformedInput), (error: unknown) =>
-    error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_DOMAIN_VALIDATION_REJECTED");
-  assert.equal(handlerCalls, 1, "domain rejection must not invoke the protected handler");
-
-  const mutated = copy(f.input);
-  (mutated.request.parameters.submissionPayload as Record<string, unknown>).declarationPayload = { synthetic: true };
-  await assert.rejects(receiver(mutated));
-  assert.equal(handlerCalls, 1, "payload substitution must not invoke the protected handler");
+  }, () => { handlerCalls++; return "must-not-run"; }), /conflicts with a strict profile/);
+  assert.equal(handlerCalls, 0, "the generic custom-profile path must not shadow the strict NCTS action");
 });
 
 test("FF-ICE filed plan requires receiver-pinned FIXM schema validation before handler execution", async () => {

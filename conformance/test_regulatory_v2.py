@@ -134,13 +134,14 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
 
     def test_domain_envelope_positive_negative_vectors_match_independent_python_parser(self):
         for case in SUBMISSIONS["cases"]:
-            entity = "BESA0000000000000054" if case["profileId"] == "DORA_ROI" else "entity:synthetic"
+            entity = "BESA0000000000000054" if case["profileId"] == "DORA_ROI" else "holder:synthetic" if case["profileId"] == "NCTS_P6_IE" else "entity:synthetic"
             value = {
                 "version": 2,
                 "profileId": case["profileId"],
                 "schemaVersion": "v1",
                 "actionType": ("dora.roi.submit" if case["profileId"] == "DORA_ROI" else
-                               "dora.incident.report.submit" if case["profileId"] == "DORA_INCIDENT" else "report.submit"),
+                               "dora.incident.report.submit" if case["profileId"] == "DORA_INCIDENT" else
+                               "ncts.transit.submit" if case["profileId"] == "NCTS_P6_IE" else "report.submit"),
                 "entityReference": entity,
                 "destination": "authority:synthetic",
                 "reportingPeriod": "2024" if case["profileId"] == "DORA_ROI" else
@@ -150,6 +151,7 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                 "evidenceReferences": ["evidence:synthetic"],
                 "attributes": {key: (entity if key == case["entityAttribute"] else
                                       "EU" if case["profileId"] == "DORA_ROI" and key == "jurisdiction" else
+                                      "IE" if case["profileId"] == "NCTS_P6_IE" and key == "jurisdiction" else
                                       "DE" if case["profileId"] == "DORA_INCIDENT" and key == "jurisdiction" else
                                       "2024" if case["profileId"] == "DORA_ROI" and key == "reportingPeriod" else
                                       "2026" if key == "reportingPeriod" else
@@ -162,9 +164,9 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                                       "reference:" + key)
                                for index, key in enumerate(case["requiredAttributes"])},
             }
-            if case["profileId"] == "DORA_ROI":
+            if case["profileId"] in {"DORA_ROI", "NCTS_P6_IE"}:
                 value["payloadValidation"] = {"kind": "schema", "pin": next(
-                    item["pin"] for item in SUBMISSIONS["payloadValidationPins"] if item["profileId"] == "DORA_ROI")}
+                    item["pin"] for item in SUBMISSIONS["payloadValidationPins"] if item["profileId"] == case["profileId"])}
             self.assertTrue(self.valid_submission_envelope(value), case["profileId"])
             self.assertTrue(valid_regulatory_submission_envelope(value), case["profileId"])
             mutations = []
@@ -232,10 +234,10 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
 
     def test_new_domain_envelope_registry_is_frozen_for_independent_implementations(self):
         expected = ["DORA_ROI", "DORA_INCIDENT", "CRA", "CARF_DAC8", "EU_EMIR", "ICS2_AIR", "ICS2_MARITIME", "EUDR", "CPSC",
-                    "DAC7", "INTRASTAT_DE", "FDA_PRIOR_NOTICE", "POSTAL_CUSTOMS"]
+                    "DAC7", "INTRASTAT_DE", "NCTS_P6_IE", "FDA_PRIOR_NOTICE", "POSTAL_CUSTOMS"]
         self.assertEqual(SUBMISSIONS["format"], "besa-regulatory-submission-envelope-v2")
         self.assertEqual([case["profileId"] for case in SUBMISSIONS["cases"]], expected)
-        self.assertEqual(len(set(expected)), 13)
+        self.assertEqual(len(set(expected)), 14)
         self.assertEqual(len(SUBMISSIONS["negativeCases"]), 14)
         for case in SUBMISSIONS["cases"]:
             with self.subTest(profile=case["profileId"]):
@@ -248,7 +250,7 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                 self.assertTrue(set(optional).isdisjoint(case["requiredAttributes"]))
 
     def test_receiver_selected_validator_pins_are_strict_and_profile_bound(self):
-        self.assertEqual(len(SUBMISSIONS["payloadValidationPins"]), 14)
+        self.assertEqual(len(SUBMISSIONS["payloadValidationPins"]), 15)
         for pin in SUBMISSIONS["payloadValidationPins"]:
             case = next(item for item in SUBMISSIONS["cases"] if item["profileId"] == pin["profileId"])
             action = {
@@ -260,11 +262,12 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                 "ICS2_AIR": "ics2.ens.submit", "ICS2_MARITIME": "ics2.ens.submit",
                 "DAC7": "dac7.submit", "POSTAL_CUSTOMS": "postal.itmatt.exchange",
                 "INTRASTAT_DE": "intrastat.report.submit",
+                "NCTS_P6_IE": "ncts.transit.submit",
                 "EU_EMIR": "emir.aar.submit" if pin["pin"].get("schemaId") == "EU_EMIR_ART7B_AAR_CSV_2026_04" else "emir.report.submit",
                 "CPSC": "cpsc.certificate.submit",
             }[pin["profileId"]]
             aar = action == "emir.aar.submit"
-            entity = "BESA0000000000000054" if aar or pin["profileId"] == "DORA_ROI" else "1234567890123456" if pin["profileId"] == "INTRASTAT_DE" else "entity:synthetic"
+            entity = "BESA0000000000000054" if aar or pin["profileId"] == "DORA_ROI" else "1234567890123456" if pin["profileId"] == "INTRASTAT_DE" else "holder:synthetic" if pin["profileId"] == "NCTS_P6_IE" else "entity:synthetic"
             required_attributes = case.get("actionRequirements", {}).get(action, case["requiredAttributes"])
             period = "2026" if "reportingPeriod" in required_attributes else None
             value = {
@@ -277,6 +280,7 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                     "kind": pin["kind"], "pin": deepcopy(pin["pin"])},
                 "attributes": {key: (entity if key == case["entityAttribute"] else
                                       "EU" if pin["profileId"] == "DORA_ROI" and key == "jurisdiction" else
+                                      "IE" if pin["profileId"] == "NCTS_P6_IE" and key == "jurisdiction" else
                                       "2026-07-31" if key == "reportingDate" else
                                       period if key == "reportingPeriod" else
                                       "DE" if key in (case.get("attributeFormats", {})) and

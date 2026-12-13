@@ -85,6 +85,15 @@ const PROFILE_DEFINITIONS_V2 = {
     entityAttribute: "reportingEntityReference", jurisdictionAttribute: "country",
     attributeFormats: { country: "iso3166-alpha2" },
     requiredAttributes: ["reportingEntityReference", "country", "flow", "commodityCode", "reportingPeriod"] }),
+  NCTS_P6_IE: Object.freeze({ source: "https://www.toll.no/en/corporate/transport-and-customs-warehouse/ncts--the-norwegian-customs-electronic-transit-system/documentation-and-specifications-for-development-of-ncts-software",
+    instrument: "Union Customs Code (EU) 952/2013; shared NCTS-P6 DDNTA 6.4.1-v1.00",
+    provision: "IE-configured CC015C transit declaration submission contract over the shared DDNTA schema; national adaptations, guarantee coverage, eligibility, and customs acceptance are not established",
+    appliesFrom: "Irish Revenue DDNTA 6.4.1 system update 2026-03-24",
+    framework: "NCTS_P6_IE", entityAttribute: "holderReference", jurisdictionAttribute: "jurisdiction",
+    requiredAttributes: ["jurisdiction", "declarationReference", "holderReference", "declarantReference",
+      "departureOfficeReference", "destinationOfficeReference", "guaranteeReference"],
+    actionRequirements: { "ncts.transit.submit": ["jurisdiction", "declarationReference", "holderReference", "declarantReference",
+      "departureOfficeReference", "destinationOfficeReference", "guaranteeReference"] } }),
   FDA_PRIOR_NOTICE: Object.freeze({ source: "https://www.fda.gov/industry/fda-import-process/prior-notice-imported-foods", instrument: "21 CFR Part 1 Subpart I",
     provision: "21 CFR 1.276-1.285", appliesFrom: "shipment- and transport-specific",
     framework: "FDA_PRIOR_NOTICE",
@@ -174,6 +183,11 @@ const REGULATORY_OFFICIAL_PAYLOAD_SCHEMAS_V2 = Object.freeze({
     sha256: "aa2366d61e0c41bd25219e530ff8dcea81addf9c8fb1260068c05462fd6ea319",
     source: "https://www.esma.europa.eu/sites/default/files/2026-04/AAR_reporting_templates.zip",
     actionType: "emir.aar.submit" }),
+  NCTS_P6_DDNTA_6_4_1_CC015C: Object.freeze({ schemaId: "NCTS_P6_DDNTA_6_4_1_CC015C",
+    version: "DDNTA-6.4.1-v1.00/XSD-60.4.16",
+    sha256: "caf829e8db2c653302f3b3f395124e7f7e72a2f5beb683f10b6355631adbe083",
+    source: "https://www.toll.no/en/corporate/transport-and-customs-warehouse/ncts--the-norwegian-customs-electronic-transit-system/documentation-and-specifications-for-development-of-ncts-software",
+    actionType: "ncts.transit.submit" }),
 });
 
 const REGULATORY_OFFICIAL_PAYLOAD_CONTRACTS_V2 = Object.freeze({
@@ -295,7 +309,7 @@ export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { 
         ...(profileId === "FDA_PRIOR_NOTICE" ? ["submissionMethod"] : []),
         ...(profileId === "ICS2_AIR" ? ["payloadValidationMode"] : []),
         ...(aarPinned ? ["representativenessRequired"] : []),
-        ...(profileId === "DORA_ROI" || profileId === "CARF_DAC8" || profileId === "EUDR" || profileId === "ICS2_AIR" || profileId === "ICS2_MARITIME" || profileId === "DAC7" || profileId === "POSTAL_CUSTOMS" || profileId === "INTRASTAT_DE" || profileId === "EU_EMIR" ? ["officialPayloadSchema"] : []),
+        ...(profileId === "DORA_ROI" || profileId === "CARF_DAC8" || profileId === "EUDR" || profileId === "ICS2_AIR" || profileId === "ICS2_MARITIME" || profileId === "DAC7" || profileId === "POSTAL_CUSTOMS" || profileId === "INTRASTAT_DE" || profileId === "EU_EMIR" || profileId === "NCTS_P6_IE" ? ["officialPayloadSchema"] : []),
         ...(profileId === "EU_EMIR" ? ["officialPayloadSchemas"] : []),
         ...(profileId === "CPSC" ? ["officialPayloadContract"] : []),
         ...(profileId === "CARF_DAC8" ? ["officialPayloadBindings"] : []),
@@ -342,6 +356,8 @@ export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { 
         ["eudr.dds.submit", "eudr.dds.amend", "eudr.dds.withdraw", "eudr.sd.submit", "eudr.sd.update", "eudr.sd.withdraw"].includes(action)) &&
           !Object.hasOwn(profile, "officialPayloadSchema")) return false;
       if (profileId === "ICS2_MARITIME" && !Object.hasOwn(profile, "officialPayloadSchema")) return false;
+      if (profileId === "NCTS_P6_IE" && (!Object.hasOwn(profile, "officialPayloadSchema") ||
+          profile.jurisdiction !== "IE" || profileActions.length !== 1 || profileActions[0] !== "ncts.transit.submit")) return false;
       if (profileId === "CPSC" && profileActions.includes("cpsc.certificate.submit") &&
           !Object.hasOwn(profile, "officialPayloadContract")) return false;
       if (Object.hasOwn(profile, "officialPayloadSchema")) {
@@ -358,11 +374,12 @@ export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { 
           : pin?.schemaId === "DAC7_SK_DPI_OECD_V1_0" ? "DAC7"
             : pin?.schemaId === "UPU_M33_ITMATT_V1_6_STRICT" ? "POSTAL_CUSTOMS"
               : pin?.schemaId === "INTRASTAT_DE_INSTAT_XML_6_2" ? "INTRASTAT_DE"
-                : pin?.schemaId === "EU_EMIR_ART9_INCOMING_DATTAR_1_1_0" || pin?.schemaId === "EU_EMIR_ART7B_AAR_CSV_2026_04" ? "EU_EMIR" : undefined;
+                : pin?.schemaId === "NCTS_P6_DDNTA_6_4_1_CC015C" ? "NCTS_P6_IE"
+                  : pin?.schemaId === "EU_EMIR_ART9_INCOMING_DATTAR_1_1_0" || pin?.schemaId === "EU_EMIR_ART7B_AAR_CSV_2026_04" ? "EU_EMIR" : undefined;
         const allowsProfileAction = knownActions?.actionTypes
           ? knownActions.actionTypes.some((action) => profileActions.includes(action))
           : typeof knownActions?.actionType === "string" && profileActions.includes(knownActions.actionType);
-        if ((profileId !== "DORA_ROI" && profileId !== "CARF_DAC8" && profileId !== "EUDR" && profileId !== "ICS2_AIR" && profileId !== "ICS2_MARITIME" && profileId !== "DAC7" && profileId !== "POSTAL_CUSTOMS" && profileId !== "INTRASTAT_DE" && profileId !== "EU_EMIR") || !pin || typeof pin !== "object" || Array.isArray(pin) || !known ||
+        if ((profileId !== "DORA_ROI" && profileId !== "CARF_DAC8" && profileId !== "EUDR" && profileId !== "ICS2_AIR" && profileId !== "ICS2_MARITIME" && profileId !== "DAC7" && profileId !== "POSTAL_CUSTOMS" && profileId !== "INTRASTAT_DE" && profileId !== "EU_EMIR" && profileId !== "NCTS_P6_IE") || !pin || typeof pin !== "object" || Array.isArray(pin) || !known ||
             ownerProfile !== profileId ||
             Object.keys(pin).sort().join(",") !== "schemaId,sha256,version" ||
             pin.schemaId !== known.schemaId || pin.version !== known.version || pin.sha256 !== known.sha256 ||
@@ -384,6 +401,8 @@ export function validateReceiverSubmissionProfilesV2(value: unknown, policy?: { 
         if (profileId === "INTRASTAT_DE" && (profile.jurisdiction !== "DE" ||
           typeof profile.entityReference !== "string" || !/^\d{16}$/.test(profile.entityReference) ||
             !profileActions.includes("intrastat.report.submit"))) return false;
+        if (profileId === "NCTS_P6_IE" && (profile.jurisdiction !== "IE" ||
+            profileActions.length !== 1 || profileActions[0] !== "ncts.transit.submit")) return false;
         if (profileId === "EU_EMIR" && (profile.jurisdiction !== "EU" ||
           !profileActions.some((action) => action === "emir.report.submit" || action === "emir.aar.submit") ||
           (pin.schemaId === "EU_EMIR_ART7B_AAR_CSV_2026_04" &&
@@ -468,7 +487,8 @@ function validSubmissionPayloadValidation(profileId: string, value: unknown, act
           : pin.schemaId === "DAC7_SK_DPI_OECD_V1_0" ? "DAC7"
             : pin.schemaId === "UPU_M33_ITMATT_V1_6_STRICT" ? "POSTAL_CUSTOMS"
         : pin.schemaId === "INTRASTAT_DE_INSTAT_XML_6_2" ? "INTRASTAT_DE"
-          : pin.schemaId === "EU_EMIR_ART9_INCOMING_DATTAR_1_1_0" || pin.schemaId === "EU_EMIR_ART7B_AAR_CSV_2026_04" ? "EU_EMIR" : undefined;
+          : pin.schemaId === "NCTS_P6_DDNTA_6_4_1_CC015C" ? "NCTS_P6_IE"
+            : pin.schemaId === "EU_EMIR_ART9_INCOMING_DATTAR_1_1_0" || pin.schemaId === "EU_EMIR_ART7B_AAR_CSV_2026_04" ? "EU_EMIR" : undefined;
     return !!known && owner === profileId && Object.keys(pin).sort().join(",") === "schemaId,sha256,version" &&
       pin.schemaId === known.schemaId && pin.version === known.version && pin.sha256 === known.sha256 &&
       (typeof knownActions?.actionType !== "string" || knownActions.actionType === actionType) &&
@@ -580,6 +600,10 @@ export function validateRegulatorySubmissionV2(value: unknown): value is Regulat
         typeof attributes.otherInformation !== "string"))) return false;
   if (item.profileId === "INTRASTAT_DE" && (attributes.country !== "DE" ||
       !/^\d{16}$/.test(item.entityReference) || !["A", "D"].includes(attributes.flow as string))) return false;
+  if (item.profileId === "NCTS_P6_IE" && (item.actionType !== "ncts.transit.submit" || item.reportingPeriod !== null ||
+      attributes.jurisdiction !== "IE" || item.entityReference !== attributes.holderReference ||
+      !payloadValidation || payloadValidation.kind !== "schema" ||
+      payloadValidation.pin.schemaId !== "NCTS_P6_DDNTA_6_4_1_CC015C")) return false;
   if (item.profileId === "FDA_PRIOR_NOTICE" &&
       (attributes.arrivalMode === "INTERNATIONAL_MAIL" ? typeof attributes.shipmentSentAt !== "string"
         : attributes.shipmentSentAt !== undefined)) return false;

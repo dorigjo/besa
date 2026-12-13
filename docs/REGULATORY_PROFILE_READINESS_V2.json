@@ -43,9 +43,10 @@
   "schemaValidation": {
     "register": "docs/REGULATORY_SCHEMA_SUPPORT_V2.md",
     "besaEnvelope": "IMPLEMENTED_AND_INDEPENDENTLY_TESTED",
-    "officialSubmissionPayloads": "PARTIALLY_IMPLEMENTED_EBA_DORA_ROI_EU_CARF_EXCHANGE_EUDR_OPERATOR_API_V4_ICS2_IE3F20_V2_AND_IE3N12_V3_SK_DAC7_DPI_UPU_ITMATT_DE_INSTAT_XML_6_2_AND_EMIR_ART7B_AAR_TEMPLATES",
+      "officialSubmissionPayloads": "PARTIALLY_IMPLEMENTED_EBA_DORA_ROI_EU_CARF_EXCHANGE_EUDR_OPERATOR_API_V4_ICS2_IE3F20_V2_AND_IE3N12_V3_SK_DAC7_DPI_UPU_ITMATT_DE_INSTAT_XML_6_2_NCTS_DDNTA_6_4_1_XSD11_AND_EMIR_ART7B_AAR_TEMPLATES; SCHEMA_VALIDATION_IS_NOT_AUTHORITY_INTEROPERABILITY",
     "profiles": {
       "EU_AI_ACT": "NO_SINGLE_EXECUTION_PAYLOAD_SCHEMA_IDENTIFIED",
+      "NCTS_P6_IE": "SHARED_NORWEGIAN_CUSTOMS_DDNTA_6_4_1_XSD_60_4_16_CC015C_SIX_FILE_GRAPH_PINNED; ISOLATED_XMLSCHEMA_4_3_2_XSD11_VALIDATION_AND_SYNTHETIC_POSITIVE_NEGATIVE_TESTS_PASS; IE_RECEIVER_BINDINGS; NATIONAL_ADAPTATIONS_AND_AUTHORITY_INTEROPERABILITY_NOT_VERIFIED",
       "DSA_TRANSPARENCY_DATABASE": "RECEIVER_PINNED_PROFILE_AND_PRE_HANDLER_DOMAIN_VALIDATOR_BIND_COMMISSION_DOCUMENTED_API_FIELD_CONTRACT_2025_07_01_TO_EXACT_ACTION_TENANT_ENTITY_DESTINATION_JURISDICTION_AND_TRUSTED_EVIDENCE; TYPESCRIPT_AND_INDEPENDENT_PYTHON_TESTS; NO_PUBLISHED_JSON_SCHEMA; NO_AUTHENTICATED_SUBMISSION_OR_SANDBOX_TEST",
       "DORA": "EBA_ROI_4_0_FULL_TAXONOMY_SYNTHETIC_POSITIVE_AND_NEGATIVE_FIXTURES_LOCALLY_VALIDATED; DORA_INCIDENT_BESA_ENVELOPE_TYPESCRIPT_AND_INDEPENDENT_PYTHON_RULES_TESTED; NO_UNIVERSAL_OFFICIAL_INCIDENT_SERIALIZATION",
       "PSD2_SCA": "PROVIDER_SPECIFIC_SCHEMA_NOT_INTEGRATED",
@@ -64,6 +65,21 @@
     }
   },
   "schemaObservations": {
+    "NCTS_P6_IE015": {
+      "observedAt": "2026-12-13",
+      "technicalSource": "https://www.toll.no/en/corporate/transport-and-customs-warehouse/ncts--the-norwegian-customs-electronic-transit-system/documentation-and-specifications-for-development-of-ncts-software",
+      "schemaVersion": "Shared DDNTA 6.4.1-v1.00 / XSD 60.4.16; CC015C; national adaptations excluded",
+      "archiveSha256": "ac0783d8bdec6fa7cd192e70bb75d8a5df7c93340ded02ebd3d4d4d283b46a2f",
+      "schemaBundleSha256": "caf829e8db2c653302f3b3f395124e7f7e72a2f5beb683f10b6355631adbe083",
+      "repositoryProvisioner": "scripts/provision-ncts-p6-ddnta-xsd.ps1",
+      "repositoryValidator": "ISOLATED_PYTHON_XMLSCHEMA_4_3_2_XSD11; SIX_FILE_HASH_PINNED_GRAPH; BOUNDED_SUBPROCESS; FAIL_CLOSED",
+      "fixture": "conformance/fixtures/ncts-p6-ie015.xml (synthetic; not an authority message)",
+      "authorityAcceptance": "NOT_VERIFIED",
+      "externalInteroperability": "NOT_VERIFIED",
+      "independentSchemaCompilation": {"xmlschema":"4.3.2 XSD 1.1: PASS against all six pinned files; synthetic valid and invalid fixtures pass expected outcomes","lxml":"Not used to qualify XSD 1.1 assertions","xercesWasm":"Not used as NCTS authority for XSD 1.1 result"},
+      "redistribution": "Archive and schemas are operator-provisioned and not bundled; review Norwegian Customs archive terms and all third-party notices before reuse or redistribution.",
+      "limitation": "This validates only the shared DDNTA CC015C structural schema. It does not include Irish national adaptations or validate full DDNTA business rules, guarantee validity, declarant eligibility, authority response authenticity, MRN acceptance, amendment/cancellation lifecycle, sandbox or production interoperability."
+    },
     "FFICE_SUBMISSION_RESPONSE": {
       "observedAt": "2026-12-13",
       "technicalSource": "https://www.fixm.aero/releases/FFICE-Msg-1.1.0/",

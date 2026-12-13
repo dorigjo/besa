@@ -11,6 +11,24 @@ or external-effect verification.
 
 ## Official Payload Schema Scope
 
+For `NCTS_P6_IE`, the verifier pins the shared DDNTA `6.4.1-v1.00` / XSD
+`60.4.16` `CC015C` schema, phase `NCTS6`, and the receiver-configured Irish
+entity and `ncts.transit.submit` destination. Because this official release uses
+XSD 1.1, the operator-provisioned schema is validated by an isolated Python
+`xmlschema` 4.3.2 process. The six-file dependency closure is digest-pinned,
+offline, and not redistributed by this repository. The bounded envelope parser
+also binds declaration LRN, holder/declarant, departure/destination offices,
+and one guarantee reference to the signed submission. Provision the bundle and
+set `BESA_NCTS_P6_SCHEMA_ROOT` and absolute `BESA_NCTS_P6_PYTHON` environment
+variables to enable XSD validation. This validates structure only; it does not
+implement national business rules, NCTS transport, authority response
+verification, customs acceptance, or legal applicability.
+See [`NCTS_TRANSIT_PROFILE_V2.md`](../../docs/NCTS_TRANSIT_PROFILE_V2.md) for
+the reproducible command and exact scope. This is local structural and
+receiver-binding validation only: it does not validate guarantee validity,
+full national business rules, NCTS transport, MRN/authority responses,
+customs acceptance, legal applicability, or production interoperability.
+
 For `EU_EMIR`, a receiver can pin Article 9 and Article 7b independently under
 `officialPayloadSchemas`, keyed by the exact actions `emir.report.submit` and
 `emir.aar.submit`. Every configured submit action must have its matching pin;

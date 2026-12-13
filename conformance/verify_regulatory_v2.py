@@ -427,6 +427,7 @@ def valid_regulatory_submission_envelope(value):
             "DAC7_SK_DPI_OECD_V1_0": {"dac7.submit"},
             "UPU_M33_ITMATT_V1_6_STRICT": {"postal.itmatt.exchange"},
             "INTRASTAT_DE_INSTAT_XML_6_2": {"intrastat.report.submit"},
+            "NCTS_P6_DDNTA_6_4_1_CC015C": {"ncts.transit.submit"},
             "EU_EMIR_ART9_INCOMING_DATTAR_1_1_0": {"emir.report.submit"},
             "EU_EMIR_ART7B_AAR_CSV_2026_04": {"emir.aar.submit"},
         }
@@ -436,11 +437,17 @@ def valid_regulatory_submission_envelope(value):
                 return False
     aar = value.get("profileId") == "EU_EMIR" and value.get("actionType") == "emir.aar.submit"
     dora_roi = value.get("profileId") == "DORA_ROI" and value.get("actionType") == "dora.roi.submit"
+    ncts_p6 = value.get("profileId") == "NCTS_P6_IE"
     if dora_roi and ("payloadValidation" not in value or
                      value["payloadValidation"].get("pin", {}).get("schemaId") != "EBA_DORA_ROI_XBRLCSV_4_0"):
         return False
     if aar and ("payloadValidation" not in value or value["payloadValidation"].get("pin", {}).get("schemaId") !=
                 "EU_EMIR_ART7B_AAR_CSV_2026_04"):
+        return False
+    if ncts_p6 and (value.get("actionType") != "ncts.transit.submit" or value.get("reportingPeriod") is not None or
+                    value.get("attributes", {}).get("jurisdiction") != "IE" or
+                    "payloadValidation" not in value or value["payloadValidation"].get("kind") != "schema" or
+                    value["payloadValidation"].get("pin", {}).get("schemaId") != "NCTS_P6_DDNTA_6_4_1_CC015C"):
         return False
     ident = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$")
     if not all(isinstance(value.get(key), str) and ident.fullmatch(value[key])

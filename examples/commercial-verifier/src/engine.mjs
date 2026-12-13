@@ -1,6 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import { validateCarfExchangePayloadBinding, validateEmirAarBundleV2, validateGermanIntrastatProfile } from "./official-schema.mjs";
+import { validateCarfExchangePayloadBinding, validateEmirAarBundleV2, validateGermanIntrastatProfile,
+  validateNctsP6SubmissionBindings } from "./official-schema.mjs";
 import {
   canonicalize,
   classifyAction,
@@ -214,6 +215,10 @@ export async function verifyTenantRegulatorySubmissionBinding(input, regulatoryC
         jurisdiction: pinned.jurisdiction,
         representativenessRequired: pinned.representativenessRequired,
       });
+      if (!domain.valid) return domain;
+    }
+    if (submitted.profileId === "NCTS_P6_IE") {
+      const domain = validateNctsP6SubmissionBindings(parameters[pinned.payloadParameter], pinned, submitted);
       if (!domain.valid) return domain;
     }
   }

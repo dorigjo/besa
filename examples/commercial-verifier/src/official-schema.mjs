@@ -222,6 +222,22 @@ const EU_EMIR_ART7B_AAR_CSV_2026_04 = Object.freeze({
   representativenessRows: 46,
   representativenessKeySha256: "001bfd3337970f60ee9c102ccbdd3fad8ed3ad04131a3b0340742a87e6820587",
 });
+const NCTS_P6_DDNTA_6_4_1_CC015C = Object.freeze({
+  schemaId: "NCTS_P6_DDNTA_6_4_1_CC015C",
+  version: "DDNTA-6.4.1-v1.00/XSD-60.4.16",
+  availableFrom: "2026-03-24T00:00:00.000Z",
+  sha256: "caf829e8db2c653302f3b3f395124e7f7e72a2f5beb683f10b6355631adbe083",
+  actionType: "ncts.transit.submit",
+  entry: "CC015C.xsd",
+  files: Object.freeze({
+    "CC015C.xsd": "33e06fb1c9865fbe2d7bcbb5012638fde8af93065c65ee4e7f97e7f35daeeb29",
+    "ctypes.xsd": "7ed40925984db34115be1686d3478fdff099219490da0869888cd5d503c4b7d9",
+    "htypes.xsd": "1b45c5548b45b6cfeb25d5218fb625620e0330e6be5d9887aae5465eb14b3b9d",
+    "doc.xsd": "b467c9d49026c116d62fda89c39a4706f36647e5d2da5cd1f26419ce7f107f12",
+    "stypes.xsd": "4d3ec20a6b0c1da478064dbfa3d7341d4b86436882588c2c87f010c4d52c0fc6",
+    "tcl.xsd": "e2e38ba5e8e87c69c0b96976818cf4125a3a2a0f97f60eeed37c161f43e51291",
+  }),
+});
 const MAX_XML_BYTES = 1_048_576;
 const MAX_OPERATOR_SCHEMA_BYTES = 1_048_576;
 const MAX_CPSC_ITEMS = 100;
@@ -969,6 +985,67 @@ async function getIntrastatValidator(schema) {
   return validatorPromises.get(key);
 }
 
+const NCTS_VALIDATION_TIMEOUT_MS = 15_000;
+const NCTS_MAX_VALIDATION_OUTPUT = 8_192;
+let nctsValidationInFlight = false;
+
+async function validateNctsP6Payload(payload) {
+  const python = process.env.BESA_NCTS_P6_PYTHON;
+  const schemaRoot = process.env.BESA_NCTS_P6_SCHEMA_ROOT;
+  if (typeof python !== "string" || !path.isAbsolute(python) ||
+      typeof schemaRoot !== "string" || !path.isAbsolute(schemaRoot)) {
+    return { valid: false, reasonCode: "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" };
+  }
+  if (nctsValidationInFlight) return { valid: false, reasonCode: "OFFICIAL_SCHEMA_VALIDATOR_BUSY" };
+  nctsValidationInFlight = true;
+  const script = path.join(PROJECT_ROOT, "scripts", "validate-ncts-p6-xsd.py");
+  const systemRoot = process.env.SystemRoot ?? process.env.WINDIR;
+  const env = { BESA_NCTS_P6_SCHEMA_ROOT: schemaRoot, PYTHONNOUSERSITE: "1", PYTHONUTF8: "1",
+    PATH: [path.dirname(python), systemRoot ? path.join(systemRoot, "System32") : ""].filter(Boolean).join(path.delimiter),
+    TEMP: tmpdir(), TMP: tmpdir() };
+  if (systemRoot) { env.SystemRoot = systemRoot; env.WINDIR = systemRoot; }
+  return new Promise((resolve) => {
+    let child;
+    let settled = false;
+    let output = "";
+    let timedOut = false;
+    let overflow = false;
+    const timer = setTimeout(() => { timedOut = true; child?.kill(); }, NCTS_VALIDATION_TIMEOUT_MS);
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      nctsValidationInFlight = false;
+      resolve(result);
+    };
+    try {
+      child = spawn(python, [script], { env, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+      child.stdout.on("data", (chunk) => {
+        output += chunk.toString("utf8");
+        if (output.length > NCTS_MAX_VALIDATION_OUTPUT) { overflow = true; child.kill(); }
+      });
+      child.on("error", () => finish({ valid: false, reasonCode: "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" }));
+      child.on("close", (code) => {
+        if (timedOut || overflow || code === null) {
+          return finish({ valid: false, reasonCode: "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" });
+        }
+        try {
+          const result = JSON.parse(output.trim());
+          if (result.format !== "besa-ncts-p6-xsd-validation-v1" || typeof result.valid !== "boolean" ||
+              typeof result.reasonCode !== "string") {
+            return finish({ valid: false, reasonCode: "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" });
+          }
+          finish({ valid: code === 0 && result.valid === true,
+            reasonCode: code === 0 && result.valid === true ? "OFFICIAL_SCHEMA_VALID" :
+              /^[A-Z0-9_]{1,80}$/.test(result.reasonCode)
+                ? result.reasonCode : "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" });
+        } catch { finish({ valid: false, reasonCode: "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" }); }
+      });
+      child.stdin.end(JSON.stringify({ version: 1, payloadBase64: Buffer.from(payload, "utf8").toString("base64") }));
+    } catch { finish({ valid: false, reasonCode: "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" }); }
+  });
+}
+
 async function getEmirValidator(schema) {
   const key = schema.schemaId;
   if (!validatorPromises.has(key)) {
@@ -1017,6 +1094,9 @@ export function isSupportedOfficialSchemaPin(pin) {
   if (pin.schemaId === EU_EMIR_ART9_INCOMING_DATTAR_1_1_0.schemaId) {
     return pin.version === EU_EMIR_ART9_INCOMING_DATTAR_1_1_0.version && pin.sha256 === EU_EMIR_ART9_INCOMING_DATTAR_1_1_0.sha256;
   }
+  if (pin.schemaId === NCTS_P6_DDNTA_6_4_1_CC015C.schemaId) {
+    return pin.version === NCTS_P6_DDNTA_6_4_1_CC015C.version && pin.sha256 === NCTS_P6_DDNTA_6_4_1_CC015C.sha256;
+  }
   if (pin.schemaId === EU_EMIR_ART7B_AAR_CSV_2026_04.schemaId) {
     return pin.version === EU_EMIR_ART7B_AAR_CSV_2026_04.version && pin.sha256 === EU_EMIR_ART7B_AAR_CSV_2026_04.sha256;
   }
@@ -1035,18 +1115,19 @@ export async function validateOfficialRegulatoryPayload(pin, payload, at = new D
   const intrastatSchema = pin.schemaId === INTRASTAT_DE_INSTAT_XML_6_2.schemaId ? INTRASTAT_DE_INSTAT_XML_6_2 : undefined;
   const emirSchema = pin.schemaId === EU_EMIR_ART9_INCOMING_DATTAR_1_1_0.schemaId ? EU_EMIR_ART9_INCOMING_DATTAR_1_1_0 : undefined;
   const emirAarSchema = pin.schemaId === EU_EMIR_ART7B_AAR_CSV_2026_04.schemaId ? EU_EMIR_ART7B_AAR_CSV_2026_04 : undefined;
+  const nctsSchema = pin.schemaId === NCTS_P6_DDNTA_6_4_1_CC015C.schemaId ? NCTS_P6_DDNTA_6_4_1_CC015C : undefined;
   const eudrOperation = eudrSchema ? EUDR_REQUEST_OPERATIONS[eudrSchema.service]?.[actionType] : undefined;
   if ((eudrSchema && !eudrOperation) ||
-      (!eudrSchema && (ics2Schema || dac7Schema || upuSchema || intrastatSchema || emirSchema || emirAarSchema) &&
-        actionType !== (ics2Schema ?? dac7Schema ?? upuSchema ?? intrastatSchema ?? emirSchema ?? emirAarSchema).actionType)) {
+      (!eudrSchema && (ics2Schema || dac7Schema || upuSchema || intrastatSchema || emirSchema || emirAarSchema || nctsSchema) &&
+        actionType !== (ics2Schema ?? dac7Schema ?? upuSchema ?? intrastatSchema ?? emirSchema ?? emirAarSchema ?? nctsSchema).actionType)) {
     return { valid: false, reasonCode: "OFFICIAL_SCHEMA_ACTION_MISMATCH" };
   }
   const instant = at instanceof Date ? at.getTime() : Number.NaN;
   if (!Number.isFinite(instant) ||
       (doraSchema && instant < Date.parse(doraSchema.effectiveFrom)) ||
-      ((ics2Schema || dac7Schema || emirSchema || emirAarSchema) &&
-        instant < Date.parse((ics2Schema ?? dac7Schema ?? emirSchema ?? emirAarSchema).availableFrom)) ||
-      (!doraSchema && !eudrSchema && !ics2Schema && !dac7Schema && !upuSchema && !intrastatSchema && !emirSchema && !emirAarSchema && instant < Date.parse(SCHEMA.effectiveFrom))) {
+      ((ics2Schema || dac7Schema || emirSchema || emirAarSchema || nctsSchema) &&
+        instant < Date.parse((ics2Schema ?? dac7Schema ?? emirSchema ?? emirAarSchema ?? nctsSchema).availableFrom)) ||
+      (!doraSchema && !eudrSchema && !ics2Schema && !dac7Schema && !upuSchema && !intrastatSchema && !emirSchema && !emirAarSchema && !nctsSchema && instant < Date.parse(SCHEMA.effectiveFrom))) {
     return { valid: false, reasonCode: "OFFICIAL_SCHEMA_NOT_EFFECTIVE" };
   }
   if (doraSchema) {
@@ -1066,8 +1147,14 @@ export async function validateOfficialRegulatoryPayload(pin, payload, at = new D
       : ics2Schema ? await getIcs2Validator(ics2Schema)
       : dac7Schema ? await getDac7Validator(dac7Schema)
         : upuSchema ? await getUpuValidator(upuSchema)
-      : intrastatSchema ? await getIntrastatValidator(intrastatSchema)
-        : emirSchema ? await getEmirValidator(emirSchema) : await getCarfValidator();
+        : intrastatSchema ? await getIntrastatValidator(intrastatSchema)
+      : emirSchema ? await getEmirValidator(emirSchema) : await getCarfValidator();
+    if (nctsSchema) {
+      if (root.name !== "CC015C" || parseNctsPhaseId(payload) !== "NCTS6") {
+        return { valid: false, reasonCode: "NCTS_P6_MESSAGE_IDENTITY_MISMATCH" };
+      }
+      return validateNctsP6Payload(payload);
+    }
     const result = await validator.validate(payload);
     if (!result.valid) return { valid: false, reasonCode: "OFFICIAL_SCHEMA_PAYLOAD_INVALID" };
     if (eudrSchema) {
@@ -1317,7 +1404,9 @@ const EUDR_RESPONSE_OPERATIONS = Object.freeze({
 });
 
 function parseBoundedXmlTree(xml) {
-  const document = { name: "#document", text: "", children: [] };
+  const document = { name: "#document", namespaceURI: "", namespaceBindings: new Map([[
+    "xml", "http://www.w3.org/XML/1998/namespace",
+  ]]), text: "", children: [] };
   const stack = [document];
   let cursor = 0;
   let nodes = 0;
@@ -1333,6 +1422,9 @@ function parseBoundedXmlTree(xml) {
         throw new Error("invalid XML character reference");
       }
       return String.fromCodePoint(point);
+    }).replace(/&/g, (match, offset, source) => {
+      if (/^(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);/.test(source.slice(offset + 1))) return match;
+      throw new Error("invalid XML entity reference");
     });
     if (open < 0) break;
     if (xml.startsWith("<!--", open)) {
@@ -1366,17 +1458,37 @@ function parseBoundedXmlTree(xml) {
     if (end >= xml.length) throw new Error("unterminated XML tag");
     let token = xml.slice(open + 1, end).trim();
     if (token.startsWith("/")) {
-      const name = token.slice(1).trim();
-      if (stack.length < 2 || stack.at(-1).qname !== name) throw new Error("unbalanced XML element");
+      const close = /^\/([A-Za-z_][A-Za-z0-9._:-]*)\s*$/.exec(token);
+      if (!close || stack.length < 2 || stack.at(-1).qname !== close[1]) throw new Error("unbalanced XML element");
       stack.pop();
     } else {
       const selfClosing = token.endsWith("/");
       if (selfClosing) token = token.slice(0, -1).trimEnd();
       const name = /^([A-Za-z_][A-Za-z0-9._:-]*)/.exec(token)?.[1];
-      if (!name || (token.slice(name.length).trim() && !/^\s+[A-Za-z_:][A-Za-z0-9._:-]*\s*=/.test(token.slice(name.length)))) {
-        throw new Error("invalid XML element");
+      if (!name || (name.match(/:/g) ?? []).length > 1) throw new Error("invalid XML element");
+      const attributes = new Map();
+      let rest = token.slice(name.length);
+      while (rest.trim()) {
+        const attribute = /^\s+([A-Za-z_][A-Za-z0-9._:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(rest);
+        if (!attribute || (attribute[1].match(/:/g) ?? []).length > 1 || attributes.has(attribute[1])) {
+          throw new Error("invalid XML attribute");
+        }
+        attributes.set(attribute[1], attribute[2] ?? attribute[3]);
+        rest = rest.slice(attribute[0].length);
       }
-      const node = { qname: name, name: name.split(":").at(-1), text: "", children: [] };
+      const namespaceBindings = new Map(stack.at(-1).namespaceBindings);
+      for (const [attribute, value] of attributes) {
+        if (attribute === "xmlns") namespaceBindings.set("", value);
+        else if (attribute.startsWith("xmlns:")) {
+          const prefix = attribute.slice(6);
+          if (!prefix || prefix === "xmlns" || !value) throw new Error("invalid namespace declaration");
+          namespaceBindings.set(prefix, value);
+        }
+      }
+      const [prefix = "", localName] = name.includes(":") ? name.split(":") : ["", name];
+      if (prefix && !namespaceBindings.has(prefix)) throw new Error("undeclared XML prefix");
+      const node = { qname: name, name: localName, namespaceURI: namespaceBindings.get(prefix) ?? "",
+        namespaceBindings, text: "", children: [] };
       stack.at(-1).children.push(node);
       if (++nodes > MAX_XML_NODES) throw new Error("XML node limit exceeded");
       if (!selfClosing) {
@@ -1396,6 +1508,105 @@ function childText(node, name) {
   const matches = node.children.filter((child) => child.name === name);
   if (matches.length !== 1 || matches[0].children.length !== 0) throw new Error("missing or ambiguous EUDR response field");
   return matches[0].text.trim();
+}
+
+function parseNctsPhaseId(xml) {
+  let cursor = 0;
+  while (cursor < xml.length) {
+    const open = xml.indexOf("<", cursor);
+    if (open < 0) return undefined;
+    if (xml.startsWith("<!--", open)) {
+      const end = xml.indexOf("-->", open + 4);
+      if (end < 0) return undefined;
+      cursor = end + 3;
+      continue;
+    }
+    if (xml.startsWith("<?", open)) {
+      const end = xml.indexOf("?>", open + 2);
+      if (end < 0) return undefined;
+      cursor = end + 2;
+      continue;
+    }
+    if (xml.startsWith("<!", open)) return undefined;
+    let end = open + 1;
+    let quote;
+    for (; end < xml.length; end += 1) {
+      const character = xml[end];
+      if (quote) { if (character === quote) quote = undefined; }
+      else if (character === "\"" || character === "'") quote = character;
+      else if (character === ">") break;
+    }
+    if (end >= xml.length) return undefined;
+    const token = xml.slice(open + 1, end).trim();
+    const element = /^([A-Za-z_][A-Za-z0-9._:-]*)/.exec(token);
+    if (!element || element[1].split(":").at(-1) !== "CC015C") return undefined;
+    let rest = token.slice(element[0].length);
+    const attributes = new Map();
+    while (rest.trim()) {
+      const match = /^\s+([A-Za-z_][A-Za-z0-9._:-]*)\s*=\s*("([^"]*)"|'([^']*)')/.exec(rest);
+      if (!match || attributes.has(match[1])) return undefined;
+      attributes.set(match[1], match[3] ?? match[4]);
+      rest = rest.slice(match[0].length);
+    }
+    return attributes.get("PhaseID");
+  }
+  return undefined;
+}
+
+export function validateNctsP6SubmissionBindings(payload, receiverProfile, submission) {
+  if (typeof payload !== "string" || receiverProfile?.jurisdiction !== "IE" ||
+      submission?.profileId !== "NCTS_P6_IE" || submission?.actionType !== "ncts.transit.submit" ||
+      submission.entityReference !== receiverProfile.entityReference ||
+      submission.attributes?.jurisdiction !== "IE" ||
+      submission.attributes?.holderReference !== receiverProfile.entityReference) {
+    return { valid: false, reasonCode: "NCTS_P6_RECEIVER_BINDING_MISMATCH" };
+  }
+  let root;
+  try { root = parseBoundedXmlTree(payload); }
+  catch { return { valid: false, reasonCode: "NCTS_P6_PAYLOAD_INVALID" }; }
+  if (root.name !== "CC015C" || root.namespaceURI !== "http://ncts.dgtaxud.ec" ||
+      parseNctsPhaseId(payload) !== "NCTS6") {
+    return { valid: false, reasonCode: "NCTS_P6_MESSAGE_IDENTITY_MISMATCH" };
+  }
+  try {
+    const nctsChildren = (node, name) => node.children.filter((child) => child.namespaceURI === "" && child.name === name);
+    const nctsText = (node, name) => {
+      const matches = nctsChildren(node, name);
+      if (matches.length !== 1 || matches[0].children.length !== 0) throw new Error("missing or ambiguous NCTS field");
+      return matches[0].text.trim();
+    };
+    const transit = nctsChildren(root, "TransitOperation");
+    const holder = nctsChildren(root, "HolderOfTheTransitProcedure");
+    const departure = nctsChildren(root, "CustomsOfficeOfDeparture");
+    const destination = nctsChildren(root, "CustomsOfficeOfDestinationDeclared");
+    const guarantees = nctsChildren(root, "Guarantee");
+    if ([transit.length, holder.length, departure.length, destination.length, guarantees.length].some((count) => count !== 1)) {
+      return { valid: false, reasonCode: "NCTS_P6_PAYLOAD_AMBIGUOUS" };
+    }
+    const holderReference = nctsText(holder[0], "identificationNumber");
+    const representative = nctsChildren(root, "Representative");
+    if (representative.length > 1) return { valid: false, reasonCode: "NCTS_P6_PAYLOAD_AMBIGUOUS" };
+    const declarantReference = representative.length === 1
+      ? nctsText(representative[0], "identificationNumber") : holderReference;
+    const guaranteeReferences = guarantees[0].children.filter((child) => child.namespaceURI === "" &&
+      (child.name === "guaranteeReference" || child.name === "otherGuaranteeReference"));
+    if (guaranteeReferences.length !== 1 || guaranteeReferences[0].children.length !== 0) {
+      return { valid: false, reasonCode: "NCTS_P6_GUARANTEE_REFERENCE_AMBIGUOUS" };
+    }
+    const actual = {
+      declarationReference: nctsText(transit[0], "LRN"),
+      holderReference,
+      declarantReference,
+      departureOfficeReference: nctsText(departure[0], "referenceNumber"),
+      destinationOfficeReference: nctsText(destination[0], "referenceNumber"),
+      guaranteeReference: guaranteeReferences[0].text.trim(),
+    };
+    return Object.entries(actual).every(([key, value]) => value === submission.attributes[key])
+      ? { valid: true, reasonCode: "NCTS_P6_PAYLOAD_BINDING_VERIFIED" }
+      : { valid: false, reasonCode: "NCTS_P6_PAYLOAD_BINDING_MISMATCH" };
+  } catch {
+    return { valid: false, reasonCode: "NCTS_P6_PAYLOAD_BINDING_INVALID" };
+  }
 }
 
 export function validateCarfExchangePayloadBinding(payload, expected) {

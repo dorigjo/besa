@@ -72,19 +72,22 @@
     {
       "operationId": "OP-289",
       "name": "TOLL — NCTS transit declaration submission",
-      "implementationLevel": "LOCAL_RECEIVER_ENFORCED_INTENT_AND_DOMAIN_SUBSET",
+      "implementationLevel": "PARTIAL_IRISH_NCTS_P6_IE015_WITH_OFFICIAL_DDNTA_XSD",
       "contract": "src/ncts-transit.ts",
       "protectedAdmission": "src/operation-profile.ts + existing pre-execution runtime",
       "independentVerifier": "conformance/verify_ncts_transit.py",
-      "tests": ["src/tests/pre-execution.test.ts", "conformance/test_ncts_transit.py"],
+      "tests": ["src/tests/pre-execution.test.ts", "conformance/test_ncts_transit.py", "examples/commercial-verifier/test/official-schema.test.mjs", "examples/commercial-verifier/test/engine.test.mjs"],
       "authoritativeSources": [
         "https://eur-lex.europa.eu/eli/reg/2013/952/oj/eng",
         "https://taxation-customs.ec.europa.eu/online-services/online-services-and-databases-customs/new-computerised-transit-system-ncts_en",
-        "https://developer.service.hmrc.gov.uk/guides/ctc-traders-tis/documentation/phase-6-messages-types/IE015.html"
+        "https://www.toll.no/en/corporate/transport-and-customs-warehouse/ncts--the-norwegian-customs-electronic-transit-system/documentation-and-specifications-for-development-of-ncts-software",
+        "https://developer.service.hmrc.gov.uk/guides/ctc-traders-tis/documentation/phase-6-messages-types/IE015.html",
+        "https://www.revenue.ie/en/online-services/support/software-developers/technical-specifications-for-ecustoms/ncts-p6/schemas-wsdls-p6.aspx"
       ],
-      "verifiedLocally": ["IE015 intent shape", "NCTS-P5/P6 and T1/T2/T2F identifiers", "holder/declarant and office reference binding", "declaration payload digest", "receiver tenant/entity/audience/jurisdiction", "delegated exact-action admission", "trusted evidence callback contract", "atomic existing replay gate", "zero handler calls on rejected domain intent"],
-      "notVerified": ["official NCTS payload schema", "guarantee validity", "legal applicability", "national system interoperability", "customs response authenticity", "MRN acceptance", "amendment/cancellation lifecycle", "production or sandbox execution"],
-      "classification": "PARTIALLY_IMPLEMENTED_EXTERNAL_INTEROPERABILITY_AND_OFFICIAL_SCHEMA_UNVERIFIED"
+      "officialSchemaCandidate": {"schemaId":"NCTS_P6_DDNTA_6_4_1_CC015C","version":"DDNTA-6.4.1-v1.00/XSD-60.4.16","bundleSha256":"caf829e8db2c653302f3b3f395124e7f7e72a2f5beb683f10b6355631adbe083","provisioning":"scripts/provision-ncts-p6-ddnta-xsd.ps1","status":"LOCAL_XSD11_VALIDATION_PINNED"},
+      "verifiedLocally": ["IE-configured CC015C submission intent", "receiver-owned IE jurisdiction, action and exact shared-schema pin", "isolated xmlschema 4.3.2 XSD 1.1 positive/negative validation over six hash-pinned files", "bounded NCTS6 message identity and holder/declarant/office/guarantee-reference envelope binding", "declaration payload digest", "receiver tenant/entity/audience binding", "delegated exact-action admission in the existing core", "trusted evidence callback contract", "atomic existing replay gate"],
+      "notVerified": ["Irish national adaptations", "guarantee validity", "legal applicability", "other national NCTS profiles", "complete DDNTA business rules", "national system interoperability", "customs response authenticity", "MRN acceptance", "amendment/cancellation lifecycle", "production or sandbox execution"],
+      "classification": "PARTIALLY_IMPLEMENTED_SHARED_DDNTA_SCHEMA_VALIDATED_NATIONAL_AND_EXTERNAL_INTEROPERABILITY_UNVERIFIED"
     },
     {
       "operationId": "OP-262",

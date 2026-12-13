@@ -9,14 +9,19 @@ const profileIds = Object.keys(REGULATORY_SUBMISSION_PROFILES_V2) as Array<keyof
 function submission(profileId: keyof typeof REGULATORY_SUBMISSION_PROFILES_V2) {
   const profile = REGULATORY_SUBMISSION_PROFILES_V2[profileId];
   const entityReference = profileId === "INTRASTAT_DE" ? "1234567890123456" :
-    profileId === "DORA_ROI" ? "BESA0000000000000054" : "entity:synthetic";
+    profileId === "DORA_ROI" ? "BESA0000000000000054" : profileId === "NCTS_P6_IE" ? "holder:synthetic" : "entity:synthetic";
   const reportingPeriod = profile.requiredAttributes.includes("reportingPeriod") ? "2026" : null;
   const formats = ("attributeFormats" in profile ? profile.attributeFormats : {}) as Record<string, string>;
+  const payloadValidation = profileId === "NCTS_P6_IE" ? { kind: "schema" as const, pin: {
+    schemaId: "NCTS_P6_DDNTA_6_4_1_CC015C",
+    version: "DDNTA-6.4.1-v1.00/XSD-60.4.16",
+    sha256: "caf829e8db2c653302f3b3f395124e7f7e72a2f5beb683f10b6355631adbe083",
+  } } : undefined;
   return {
     version: 2 as const,
     profileId,
     schemaVersion: "v1",
-    actionType: profileId === "EU_EMIR" ? "emir.report.submit" :
+    actionType: profileId === "EU_EMIR" ? "emir.report.submit" : profileId === "NCTS_P6_IE" ? "ncts.transit.submit" :
       profileId === "DORA_ROI" ? "dora.roi.submit" :
         profileId === "DORA_INCIDENT" ? "dora.incident.report.submit" :
           profileId === "CRA" ? "cra.report.submit" :
@@ -29,9 +34,11 @@ function submission(profileId: keyof typeof REGULATORY_SUBMISSION_PROFILES_V2) {
     payloadDigest: "a".repeat(64),
     authorizationReference: "authorization:synthetic",
     evidenceReferences: ["evidence:synthetic"],
+    ...(payloadValidation ? { payloadValidation } : {}),
     attributes: Object.fromEntries(profile.requiredAttributes.map((name) => [name,
       name === profile.entityAttribute ? entityReference : name === "reportingPeriod" ? reportingPeriod :
         name === "jurisdiction" && profileId === "DORA_ROI" ? "EU" :
+        name === "jurisdiction" && profileId === "NCTS_P6_IE" ? "IE" :
         formats[name] === "sha256" ? "a".repeat(64) :
           formats[name] === "dora-incident-submission-type" ? "initial notification" :
           formats[name] === "iso3166-alpha2" ? "DE" :
@@ -44,7 +51,7 @@ function submission(profileId: keyof typeof REGULATORY_SUBMISSION_PROFILES_V2) {
 }
 
 test("all additional regulatory submission envelopes validate strictly", () => {
-  assert.equal(profileIds.length, 13);
+  assert.equal(profileIds.length, 14);
   for (const id of profileIds) {
     assert.equal(Object.isFrozen(REGULATORY_SUBMISSION_PROFILES_V2[id]), true, `${id} profile must be immutable`);
     assert.equal(Object.isFrozen(REGULATORY_SUBMISSION_PROFILES_V2[id].requiredAttributes), true,
@@ -108,6 +115,28 @@ test("ICS2 maritime profile pins only the official Release 3 F10 contract and se
   assert.equal(validateRegulatorySubmissionV2({ ...envelope, actionType: "ics2.ens.amend" }), false);
 });
 
+test("NCTS P6 submission envelope requires the receiver-pinned Irish schema and holder identity", () => {
+  const value = submission("NCTS_P6_IE");
+  const pin = { schemaId: "NCTS_P6_DDNTA_6_4_1_CC015C", version: "DDNTA-6.4.1-v1.00/XSD-60.4.16",
+    sha256: "caf829e8db2c653302f3b3f395124e7f7e72a2f5beb683f10b6355631adbe083" };
+  assert.equal(validateRegulatorySubmissionV2({ ...value, payloadValidation: { kind: "schema", pin } }), true);
+  assert.equal(validateRegulatorySubmissionV2({ ...value, attributes: { ...value.attributes, jurisdiction: "GB" },
+    payloadValidation: { kind: "schema", pin } }), false);
+  assert.equal(validateRegulatorySubmissionV2({ ...value, actionType: "ncts.transit.amend",
+    payloadValidation: { kind: "schema", pin } }), false);
+  assert.equal(validateRegulatorySubmissionV2({ ...value, payloadValidation: { kind: "schema", pin: { ...pin, sha256: "0".repeat(64) } } }), false);
+  const { payloadValidation: _payloadValidation, ...envelopeOnly } = value;
+  assert.equal(validateRegulatorySubmissionV2(envelopeOnly), false, "NCTS P6 cannot use an envelope-only fallback");
+  const receiver = { NCTS_P6_IE: { entityReference: "holder:synthetic", destination: "https://ncts.example.test/ie",
+    payloadParameter: "submissionPayload", jurisdiction: "IE", schemaVersions: ["v1"],
+    actionTypes: ["ncts.transit.submit"], officialPayloadSchema: pin } };
+  const policy = { profiles: [{ framework: "NCTS_P6_IE", jurisdiction: "IE" }] };
+  assert.equal(validateReceiverSubmissionProfilesV2(receiver, policy), true);
+  assert.equal(validateReceiverSubmissionProfilesV2({ NCTS_P6_IE: { ...receiver.NCTS_P6_IE, jurisdiction: "EU" } }, policy), false);
+  assert.equal(validateReceiverSubmissionProfilesV2({ NCTS_P6_IE: { ...receiver.NCTS_P6_IE,
+    officialPayloadSchema: { ...pin, version: "P5" } } }, policy), false);
+});
+
 test("DORA incident envelopes bind the Annex II submission type and reclassification explanation", () => {
   const value = submission("DORA_INCIDENT");
   assert.equal(validateRegulatorySubmissionV2(value), true);
@@ -156,7 +185,7 @@ test("TypeScript profile attributes match the frozen cross-language registry", (
   assert.deepEqual(vectors.cases.map((entry) => [entry.profileId, entry.entityAttribute,
     entry.jurisdictionAttribute, entry.payloadParameter, entry.requiredAttributes,
     entry.optionalAttributes ?? [], entry.attributeFormats ?? {}]),
-  profileIds.map((profileId) => [profileId,
+    profileIds.map((profileId) => [profileId,
     REGULATORY_SUBMISSION_PROFILES_V2[profileId].entityAttribute,
     REGULATORY_SUBMISSION_PROFILES_V2[profileId].jurisdictionAttribute,
     "submissionPayload",
@@ -180,6 +209,7 @@ test("TypeScript accepts exactly the frozen receiver validator pins", () => {
       DAC7_SK_DPI_OECD_V1_0: "dac7.submit",
       UPU_M33_ITMATT_V1_6_STRICT: "postal.itmatt.exchange",
       INTRASTAT_DE_INSTAT_XML_6_2: "intrastat.report.submit",
+      NCTS_P6_DDNTA_6_4_1_CC015C: "ncts.transit.submit",
       EU_EMIR_ART9_INCOMING_DATTAR_1_1_0: "emir.report.submit",
       EU_EMIR_ART7B_AAR_CSV_2026_04: "emir.aar.submit",
       EBA_DORA_ROI_XBRLCSV_4_0: "dora.roi.submit",
