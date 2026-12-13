@@ -66,7 +66,7 @@
       "evidence": [
         "Official Commission API documentation accessed 2026-12-13 publishes 0123456789123 in request and response examples: https://transparency.dsa.ec.europa.eu/page/api-documentation",
         "Read-only inspection of the official application StatementStoreRequest validates content_id.EAN-13 with /^[0-9]{13}$/; no check-digit validation is performed. No Commission source was copied into BESA.",
-        "TypeScript and independent Python validators now use the same receiver-aligned 13-digit syntax; both accept the Commission example and reject malformed values.",
+        "TypeScript and independent Python validators now use the same ASCII [0-9]{13} receiver syntax; both accept the Commission example and reject wrong length, non-ASCII digits and malformed values.",
         "npm test: 475 main and 12 supplementary tests passed; npm run conformance: 58 Node tests passed, 23 Python tests passed with one existing optional skip, and 30 independent regulatory profile tests passed; npm run test:docs and git diff --check passed."
       ],
       "limitations": [

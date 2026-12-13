@@ -90,6 +90,9 @@ class TestDsaStatementReasons(unittest.TestCase):
         candidate["content_id"] = {"EAN-13": "01234567890AB"}
         mutations.append(candidate)
         candidate = deepcopy(API_STATEMENT)
+        candidate["content_id"] = {"EAN-13": "٠١٢٣٤٥٦٧٨٩٠١٢"}
+        mutations.append(candidate)
+        candidate = deepcopy(API_STATEMENT)
         candidate["end_date_visibility_restriction"] = "2025-01-02"
         mutations.append(candidate)
         for candidate in mutations:

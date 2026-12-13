@@ -107,7 +107,7 @@ def _dsa_option(value, allowed):
 
 
 def _dsa_ean13(value):
-    return isinstance(value, str) and re.fullmatch(r"\d{13}", value) is not None
+    return isinstance(value, str) and re.fullmatch(r"[0-9]{13}", value) is not None
 
 
 def verify_dsa_transparency_statement(payload):
