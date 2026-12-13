@@ -6,11 +6,29 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createServer } from "node:net";
+import dns from "node:dns/promises";
+import tls from "node:tls";
 import { Pool } from "pg";
 import Stripe from "stripe";
 import { COMMERCIAL_SCHEMA_SQL, PostgresCommercialStore } from "../src/postgres-usage-store.mjs";
 import { tenantApiKeyHash } from "../src/engine.mjs";
 import { flushStripeMeterOutbox } from "../src/stripe-meter-outbox.mjs";
+
+const STRIPE_PROVIDER_CATEGORIES = new Set(["api", "authentication", "permission", "invalid_request", "rate_limit",
+  "connection", "idempotency", "card"]);
+
+export function safeStripeProviderDetails(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value) || value.name !== "stripe") return undefined;
+  const result = { name: "stripe" };
+  if (STRIPE_PROVIDER_CATEGORIES.has(value.category)) result.category = value.category;
+  if (Number.isInteger(value.httpStatus) && value.httpStatus >= 400 && value.httpStatus <= 599) result.httpStatus = value.httpStatus;
+  if (typeof value.requestId === "string" && /^req_[A-Za-z0-9]+$/.test(value.requestId)) result.requestId = value.requestId;
+  if (["timeout", "connection_reset", "dns", "dns_temporary_failure", "connection_refused",
+    "tls_certificate_expired", "tls_certificate_untrusted", "tls_hostname_mismatch"].includes(value.networkFailure)) {
+    result.networkFailure = value.networkFailure;
+  }
+  return result;
+}
 
 export const STRIPE_QUALIFICATION_FIXTURES = Object.freeze({
   accountId: "acct_1Um9pxD4ithqihv2",
@@ -26,12 +44,74 @@ const VERIFIER_ROOT = path.dirname(fileURLToPath(import.meta.url)).replace(/[\\/
 const FIXTURES_PATH = path.join(VERIFIER_ROOT, "tenants.example.json");
 const MAX_CAPTURE_BYTES = 16_384;
 
+const STRIPE_NETWORK_FAILURES = new Map([
+  ["ETIMEDOUT", "timeout"], ["ECONNRESET", "connection_reset"], ["ENOTFOUND", "dns"],
+  ["EAI_AGAIN", "dns_temporary_failure"], ["ECONNREFUSED", "connection_refused"],
+  ["CERT_HAS_EXPIRED", "tls_certificate_expired"], ["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "tls_certificate_untrusted"],
+  ["SELF_SIGNED_CERT_IN_CHAIN", "tls_certificate_untrusted"], ["ERR_TLS_CERT_ALTNAME_INVALID", "tls_hostname_mismatch"],
+]);
+
 export function isStripeSandboxKey(value) {
   return typeof value === "string" && TEST_KEY.test(value);
 }
 
 export function sanitizedStripeFailure(error) {
-  return { reasonCode: "STRIPE_SANDBOX_API_FAILED" };
+  const statusCode = Number.isInteger(error?.statusCode) ? error.statusCode : undefined;
+  const reasonCode = statusCode === 401 ? "STRIPE_API_KEY_REJECTED" :
+    statusCode === 403 ? "STRIPE_SANDBOX_PERMISSION_DENIED" :
+      statusCode === 429 ? "STRIPE_API_RATE_LIMITED" :
+        statusCode >= 500 ? "STRIPE_API_UNAVAILABLE" :
+          error?.code === "ETIMEDOUT" ? "STRIPE_API_TIMEOUT" : "STRIPE_SANDBOX_API_FAILED";
+  return { reasonCode, ...(statusCode ? { httpStatus: statusCode } : {}) };
+}
+
+export async function verifyStripeNetworkPath() {
+  const addresses = await runStep("stripe-dns-resolution", async () => {
+    try { return await dns.lookup("api.stripe.com", { all: true, verbatim: true }); }
+    catch (error) {
+      const networkFailure = STRIPE_NETWORK_FAILURES.get(error?.code);
+      throw Object.assign(new Error("STRIPE_DNS_LOOKUP_FAILED"), {
+        qualificationCode: networkFailure === "dns_temporary_failure" ? "STRIPE_DNS_TEMPORARY_FAILURE" : "STRIPE_DNS_LOOKUP_FAILED",
+        networkFailure: networkFailure ?? "dns_error",
+      });
+    }
+  });
+  if (!Array.isArray(addresses) || addresses.length === 0) {
+    throw Object.assign(new Error("STRIPE_DNS_NO_ADDRESSES"), { qualificationCode: "STRIPE_DNS_NO_ADDRESSES" });
+  }
+  await runStep("stripe-tls-trust", async () => new Promise((resolve, reject) => {
+    const socket = tls.connect({ host: "api.stripe.com", port: 443, servername: "api.stripe.com",
+      rejectUnauthorized: true, timeout: 10_000 });
+    const finish = (error) => {
+      socket.removeAllListeners();
+      socket.destroy();
+      if (error) {
+        const networkFailure = STRIPE_NETWORK_FAILURES.get(error?.code);
+        reject(Object.assign(new Error("STRIPE_TLS_CONNECTION_FAILED"), {
+          qualificationCode: networkFailure === "tls_certificate_untrusted" || networkFailure === "tls_certificate_expired" ||
+            networkFailure === "tls_hostname_mismatch" ? "STRIPE_TLS_CERTIFICATE_VALIDATION_FAILED" : "STRIPE_TLS_CONNECTION_FAILED",
+          networkFailure: networkFailure ?? "tls_error",
+        }));
+      } else resolve();
+    };
+    socket.once("secureConnect", () => finish(socket.authorized ? undefined : new Error("TLS_NOT_AUTHORIZED")));
+    socket.once("timeout", () => finish(Object.assign(new Error("TLS_TIMEOUT"), { code: "ETIMEDOUT" })));
+    socket.once("error", finish);
+  }));
+  return { dnsResolved: true, tlsAuthorized: true, certificateVerification: "ENABLED", httpRequestSent: false };
+}
+
+export function resolveQualificationOutcome({ error, completed, cleanupOk, result }) {
+  if (error) {
+    if (error && (typeof error === "object" || typeof error === "function")) error.cleanupOk = cleanupOk;
+    return { error };
+  }
+  if (!completed || !cleanupOk) {
+    return { error: Object.assign(new Error("STRIPE_SANDBOX_CLEANUP_INCOMPLETE"), {
+      qualificationCode: "STRIPE_SANDBOX_CLEANUP_INCOMPLETE", cleanupOk,
+    }) };
+  }
+  return { result };
 }
 
 export function verifyPinnedSandboxObjects({ account, product, meter, meteredPrice }, pins = STRIPE_QUALIFICATION_FIXTURES) {
@@ -98,10 +178,17 @@ async function runStep(step, action) {
     progress(step, "PASS");
     return result;
   } catch (error) {
+    const safeFailure = sanitizedStripeFailure(error);
     const reasonCode = typeof error?.qualificationCode === "string" && /^[A-Z0-9_]{1,64}$/u.test(error.qualificationCode)
       ? error.qualificationCode : `${step.replaceAll("-", "_").toUpperCase()}_FAILED`;
-    const httpStatus = Number.isInteger(error?.statusCode) ? error.statusCode : undefined;
-    progress(step, "FAIL", { reasonCode, ...(httpStatus ? { httpStatus } : {}) });
+    const httpStatus = Number.isInteger(error?.statusCode) ? error.statusCode : safeFailure.httpStatus;
+    const provider = safeStripeProviderDetails(error?.provider);
+    progress(step, "FAIL", { reasonCode, ...(httpStatus ? { httpStatus } : {}),
+      ...(error?.source === "besa-service" ? { statusSource: "besa-service" } : httpStatus ? { statusSource: "stripe-api" } : {}),
+      ...(STRIPE_NETWORK_FAILURES.has(error?.networkFailure) ? { networkFailure: error.networkFailure } : {}),
+      ...(provider ? { provider } : {}),
+      ...(error?.source !== "besa-service" && safeFailure.reasonCode !== "STRIPE_SANDBOX_API_FAILED"
+        ? { providerReasonCode: safeFailure.reasonCode } : {}) });
     if (!error?.qualificationCode) error.qualificationCode = reasonCode;
     throw error;
   }
@@ -211,6 +298,69 @@ function dockerCleanup(name) {
   catch { return false; }
 }
 
+export async function cleanupStaleQualificationCustomers(stripe) {
+  const cutoff = Math.floor(Date.now() / 1000) - 60 * 60;
+  let startingAfter;
+  let inspected = 0;
+  let deleted = 0;
+  for (let pageIndex = 0; pageIndex < 10; pageIndex++) {
+    const page = await stripe.customers.list({ limit: 100, ...(startingAfter ? { starting_after: startingAfter } : {}) });
+    if (!Array.isArray(page?.data) || page.data.length > 100 || typeof page.has_more !== "boolean") {
+      throw Object.assign(new Error("STRIPE_CUSTOMER_LIST_RESPONSE_INVALID"), { qualificationCode: "STRIPE_CUSTOMER_LIST_RESPONSE_INVALID" });
+    }
+    for (const customer of page.data) {
+      inspected++;
+      const runId = customer?.metadata?.besa_sandbox_qualification;
+      if (customer?.livemode !== false || customer?.name !== "BESA sandbox qualification (not a customer)" ||
+          customer?.metadata?.not_for_sale !== "true" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(runId ?? "") ||
+          !Number.isSafeInteger(customer.created) || customer.created > cutoff) continue;
+
+      const tenantId = `besaSandbox${runId.replaceAll("-", "")}`;
+      const subscriptions = await stripe.subscriptions.list({ customer: customer.id, status: "all", limit: 100 });
+      if (!Array.isArray(subscriptions?.data) || subscriptions.data.length > 100) {
+        throw Object.assign(new Error("STALE_SUBSCRIPTION_LIST_INVALID"), { qualificationCode: "STALE_SUBSCRIPTION_LIST_INVALID" });
+      }
+      for (const subscription of subscriptions.data) {
+        if (subscription?.metadata?.besa_sandbox_qualification !== runId || subscription?.metadata?.tenant_id !== tenantId) continue;
+        if (subscription.status !== "canceled" && subscription.status !== "incomplete_expired") {
+          const canceled = await stripe.subscriptions.cancel(subscription.id);
+          if (canceled?.livemode !== false || canceled?.status !== "canceled") {
+            throw Object.assign(new Error("STALE_SUBSCRIPTION_CLEANUP_UNCONFIRMED"), { qualificationCode: "STALE_SUBSCRIPTION_CLEANUP_UNCONFIRMED" });
+          }
+        }
+      }
+
+      const sessions = await stripe.checkout.sessions.list({ customer: customer.id, limit: 100 });
+      if (!Array.isArray(sessions?.data) || sessions.data.length > 100) {
+        throw Object.assign(new Error("STALE_CHECKOUT_LIST_INVALID"), { qualificationCode: "STALE_CHECKOUT_LIST_INVALID" });
+      }
+      for (const session of sessions.data) {
+        if (session?.metadata?.tenant_id === tenantId && session.status === "open") {
+          const expired = await stripe.checkout.sessions.expire(session.id);
+          if (expired?.livemode !== false || expired?.status !== "expired") {
+            throw Object.assign(new Error("STALE_CHECKOUT_CLEANUP_UNCONFIRMED"), { qualificationCode: "STALE_CHECKOUT_CLEANUP_UNCONFIRMED" });
+          }
+        }
+      }
+      const removed = await stripe.customers.del(customer.id);
+      if (removed?.deleted !== true) {
+        throw Object.assign(new Error("STALE_CUSTOMER_CLEANUP_UNCONFIRMED"), { qualificationCode: "STALE_CUSTOMER_CLEANUP_UNCONFIRMED" });
+      }
+      deleted++;
+    }
+    if (!page.has_more) break;
+    const next = page.data.at(-1)?.id;
+    if (typeof next !== "string" || next === startingAfter) {
+      throw Object.assign(new Error("STRIPE_CUSTOMER_LIST_CURSOR_INVALID"), { qualificationCode: "STRIPE_CUSTOMER_LIST_CURSOR_INVALID" });
+    }
+    startingAfter = next;
+    if (pageIndex === 9) {
+      throw Object.assign(new Error("STRIPE_CUSTOMER_SCAN_BOUND_REACHED"), { qualificationCode: "STRIPE_CUSTOMER_SCAN_BOUND_REACHED" });
+    }
+  }
+  return { inspected, deleted };
+}
+
 export async function runStripeSandboxQualification({ stripeCliPath = process.env.BESA_STRIPE_CLI_EXE,
   key = process.env.STRIPE_SECRET_KEY } = {}) {
   if (!isStripeSandboxKey(key)) throw Object.assign(new Error("TEST_KEY_NOT_ACCEPTED"), { qualificationCode: "TEST_KEY_NOT_ACCEPTED" });
@@ -237,6 +387,8 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
       throw Object.assign(new Error("SANDBOX_ACCOUNT_OR_FIXTURE_MISMATCH"), { qualificationCode: "SANDBOX_ACCOUNT_OR_FIXTURE_MISMATCH" });
     }
   });
+
+  await runStep("cleanup-prior-run-test-artifacts", async () => cleanupStaleQualificationCustomers(stripe));
 
   const checkoutPrice = await runStep("checkout-test-price", async () => {
     try {
@@ -287,6 +439,8 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
   let pool; let listener; let service; let subscription; let subscriptionCancelled = false; let sessionId;
   let containerCreateAttempted = false; let cleanupOk = true;
   let completed = false;
+  let qualificationError;
+  let qualificationResult;
   try {
     await runStep("postgres-image-pull", async () => runBounded("docker", ["pull", "--quiet", POSTGRES_IMAGE], { timeout: 180_000 }));
     const dbPassword = randomBytes(24).toString("base64url");
@@ -337,9 +491,18 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
       }
       let body;
       try { body = await response.json(); }
-      catch { throw Object.assign(new Error("CHECKOUT_RESPONSE_INVALID"), { qualificationCode: "CHECKOUT_RESPONSE_INVALID", statusCode: response.status }); }
+      catch { throw Object.assign(new Error("CHECKOUT_RESPONSE_INVALID"), {
+        qualificationCode: "CHECKOUT_RESPONSE_INVALID", statusCode: response.status, source: "besa-service",
+      }); }
       if (response.status !== 200 || body.reasonCode !== "CHECKOUT_CREATED" || typeof body.url !== "string") {
-        throw Object.assign(new Error("CHECKOUT_SESSION_CREATION_FAILED"), { qualificationCode: "CHECKOUT_SESSION_CREATION_FAILED", statusCode: response.status });
+        const provider = safeStripeProviderDetails(body.provider);
+        throw Object.assign(new Error("CHECKOUT_SESSION_CREATION_FAILED"), {
+          qualificationCode: typeof body.reasonCode === "string" && /^[A-Z0-9_]{1,64}$/.test(body.reasonCode)
+            ? body.reasonCode : "CHECKOUT_SESSION_CREATION_FAILED",
+          statusCode: response.status,
+          ...(provider ? { provider } : {}),
+          source: "besa-service",
+        });
       }
       return body;
     });
@@ -420,10 +583,12 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
       return count;
     });
     completed = true;
-    return { format: "besa-stripe-sandbox-qualification-v1", status: "PASS", liveMode: false,
+    qualificationResult = { format: "besa-stripe-sandbox-qualification-v1", status: "PASS", liveMode: false,
       accountVerified: true, checkoutCreatedAndExpired: true, trialSubscriptionWebhook: true,
       entitlementProvisionedAndRevoked: true, meterEventAccepted: true, paidCharges: 0,
       webhookEventsApplied: eventCount, managedPayments: "NOT_TESTED_DISABLED_BY_DEFAULT" };
+  } catch (error) {
+    qualificationError = error;
   } finally {
     cleanupOk = await cleanupStep("cleanup-test-subscriptions", async () => {
       if (!subscriptionCancelled) {
@@ -449,21 +614,43 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
         if (verified.status === "open") throw Object.assign(new Error("CHECKOUT_CLEANUP_UNCONFIRMED"), { qualificationCode: "CHECKOUT_CLEANUP_UNCONFIRMED" });
       }
     }) && cleanupOk;
+    cleanupOk = await cleanupStep("cleanup-test-customer", async () => {
+      const current = await stripe.customers.retrieve(customer.id);
+      if (current?.deleted === true) return true;
+      if (current?.livemode !== false || current?.metadata?.besa_sandbox_qualification !== runId ||
+          current?.metadata?.not_for_sale !== "true") {
+        throw Object.assign(new Error("TEST_CUSTOMER_CLEANUP_BINDING_MISMATCH"), {
+          qualificationCode: "TEST_CUSTOMER_CLEANUP_BINDING_MISMATCH",
+        });
+      }
+      const deleted = await stripe.customers.del(customer.id);
+      if (deleted?.deleted !== true) {
+        throw Object.assign(new Error("TEST_CUSTOMER_CLEANUP_UNCONFIRMED"), {
+          qualificationCode: "TEST_CUSTOMER_CLEANUP_UNCONFIRMED",
+        });
+      }
+      return true;
+    }) && cleanupOk;
     cleanupOk = await cleanupStep("cleanup-verifier-service", async () => stopChild(service)) && cleanupOk;
     cleanupOk = await cleanupStep("cleanup-stripe-cli-listener", async () => stopChild(listener?.child)) && cleanupOk;
     cleanupOk = await cleanupStep("cleanup-postgres-client", async () => { if (pool) await pool.end(); }) && cleanupOk;
     cleanupOk = await cleanupStep("cleanup-postgres-container", async () => !containerCreateAttempted || dockerCleanup(containerName)) && cleanupOk;
     cleanupOk = await cleanupStep("cleanup-temporary-files", async () => { await rm(normalizedTemp, { recursive: true, force: true }); }) && cleanupOk;
     progress("sandbox-cleanup", cleanupOk ? "PASS" : "FAIL", cleanupOk ? {} : { reasonCode: "CLEANUP_INCOMPLETE" });
-    if (!completed || !cleanupOk) {
-      if (!completed) throw Object.assign(new Error("STRIPE_SANDBOX_QUALIFICATION_FAILED"), { qualificationCode: "STRIPE_SANDBOX_QUALIFICATION_FAILED", cleanupOk });
-      if (!cleanupOk) throw Object.assign(new Error("STRIPE_SANDBOX_CLEANUP_INCOMPLETE"), { qualificationCode: "STRIPE_SANDBOX_CLEANUP_INCOMPLETE", cleanupOk });
-    }
+    if (qualificationError) qualificationError.cleanupOk = cleanupOk;
   }
+  const outcome = resolveQualificationOutcome({ error: qualificationError, completed, cleanupOk, result: qualificationResult });
+  if (outcome.error) throw outcome.error;
+  return outcome.result;
 }
 
 async function main() {
   try {
+    if (process.argv.includes("--network-preflight")) {
+      const network = await verifyStripeNetworkPath();
+      process.stdout.write(`${JSON.stringify({ format: "besa-stripe-network-preflight-v1", status: "PASS", ...network })}\n`);
+      return;
+    }
     if (process.argv.includes("--preflight")) {
       const cliPath = process.env.BESA_STRIPE_CLI_EXE;
       const port = await availablePort();
@@ -480,10 +667,15 @@ async function main() {
     const code = typeof error?.qualificationCode === "string" ? error.qualificationCode :
       error?.provider?.reasonCode ?? "STRIPE_SANDBOX_QUALIFICATION_FAILED";
     const statusCode = Number.isInteger(error?.statusCode) ? error.statusCode : undefined;
-    const provider = error?.provider && typeof error.provider === "object" ? error.provider : undefined;
-    const format = process.argv.includes("--preflight") ? "besa-stripe-sandbox-preflight-v1" : "besa-stripe-sandbox-qualification-v1";
+    const provider = safeStripeProviderDetails(error?.provider) ??
+      (error?.source !== "besa-service" && (statusCode === 401 || statusCode === 403 || statusCode === 429 || statusCode >= 500)
+        ? sanitizedStripeFailure(error) : undefined);
+    const format = process.argv.includes("--network-preflight") ? "besa-stripe-network-preflight-v1" :
+      process.argv.includes("--preflight") ? "besa-stripe-sandbox-preflight-v1" : "besa-stripe-sandbox-qualification-v1";
     process.stdout.write(`${JSON.stringify({ format, status: "FAIL", reasonCode: code,
-      ...(statusCode ? { httpStatus: statusCode } : {}), ...(provider ? { provider } : {}), cleanupOk: error?.cleanupOk ?? null })}\n`);
+      ...(statusCode ? { httpStatus: statusCode, ...(error?.source === "besa-service" ? { statusSource: "besa-service" } : {}) } : {}),
+      ...(STRIPE_NETWORK_FAILURES.has(error?.networkFailure) ? { networkFailure: error.networkFailure } : {}),
+      ...(provider ? { provider } : {}), cleanupOk: error?.cleanupOk ?? null })}\n`);
     process.exitCode = 1;
   } finally {
     delete process.env.STRIPE_SECRET_KEY;

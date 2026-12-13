@@ -6,14 +6,18 @@ $secretInstalled = $false
 $cliPathInstalled = $false
 $previousStripeApiKey = $env:STRIPE_API_KEY
 $previousStripeCliPath = $env:BESA_STRIPE_CLI_EXE
+$previousNodeOptions = $env:NODE_OPTIONS
 $historyStyle = $null
 $exitCode = 1
 $failureReasonCode = 'QUALIFICATION_FAILED'
+$currentStep = $null
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $postgresImage = 'postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73'
 
 function Write-Step {
   param([string]$Step, [string]$Status, [string]$ReasonCode)
+  if ($Status -eq 'START') { $script:currentStep = $Step }
+  elseif ($script:currentStep -eq $Step) { $script:currentStep = $null }
   $record = [ordered]@{ step = $Step; status = $Status }
   if ($ReasonCode) { $record.reasonCode = $ReasonCode }
   Write-Output ($record | ConvertTo-Json -Compress)
@@ -76,6 +80,8 @@ try {
     $stripeExe = Get-Command stripe.exe -ErrorAction SilentlyContinue
     if ($stripeExe) { $stripeCli = $stripeExe.Source } else { throw 'Stripe CLI executable unavailable' }
   }
+  $cliVersionResult = Invoke-CapturedNative $stripeCli @('version') 'Stripe CLI version'
+  if ($cliVersionResult.ExitCode -ne 0) { throw 'Stripe CLI version command failed' }
   Write-Step 'stripe-cli-discovery' 'PASS' $null
 
   $failureReasonCode = 'STRIPE_CLI_ACCOUNT_MISMATCH'
@@ -160,6 +166,25 @@ try {
     }
     Write-Step 'stripe-cli-webhook-preflight' 'PASS' $null
 
+  $failureReasonCode = 'STRIPE_NETWORK_PREFLIGHT_FAILED'
+  Write-Step 'stripe-network-preflight' 'START' $null
+  $networkResult = Invoke-CapturedNative $node @('--use-system-ca', 'examples/commercial-verifier/scripts/stripe-sandbox-e2e.mjs', '--network-preflight') 'Stripe DNS and TLS preflight'
+  $networkSummary = Get-JsonResultLine $networkResult.Output 'besa-stripe-network-preflight-v1'
+  if ($networkResult.ExitCode -ne 0 -or -not $networkSummary -or $networkSummary.status -ne 'PASS' -or
+      $networkSummary.certificateVerification -ne 'ENABLED' -or $networkSummary.httpRequestSent -ne $false) {
+    foreach ($line in @($networkResult.Output | ForEach-Object { [string]$_ })) {
+      if ($line -match '^\{"format":"besa-stripe-sandbox-progress-v1"' -or
+          $line -match '^\{"format":"besa-stripe-network-preflight-v1"') { Write-Output $line }
+    }
+    if ($networkSummary -and $networkSummary.reasonCode) { $failureReasonCode = [string]$networkSummary.reasonCode }
+    throw 'Stripe network preflight failed with TLS verification enabled'
+  }
+  foreach ($line in @($networkResult.Output | ForEach-Object { [string]$_ })) {
+    if ($line -match '^\{"format":"besa-stripe-sandbox-progress-v1"' -or
+        $line -match '^\{"format":"besa-stripe-network-preflight-v1"') { Write-Output $line }
+  }
+  Write-Step 'stripe-network-preflight' 'PASS' $null
+
     $failureReasonCode = 'STALE_HARNESS_RESOURCES_FOUND'
     Write-Step 'prior-run-cleanup-check' 'START' $null
     $staleContainers = @(& $docker @('ps', '-aq', '--filter', 'label=com.dorigjo.besa.purpose=stripe-sandbox-qualification') 2>&1)
@@ -204,15 +229,33 @@ try {
 
   $failureReasonCode = 'STRIPE_SANDBOX_E2E_FAILED'
   Write-Step 'stripe-sandbox-e2e' 'START' $null
+  if ($null -eq $previousNodeOptions -or $previousNodeOptions -notmatch '(^|\s)--use-system-ca(\s|$)') {
+    $env:NODE_OPTIONS = (($previousNodeOptions + ' --use-system-ca').Trim())
+  }
   Push-Location $root
   try {
-    & $node 'examples/commercial-verifier/scripts/stripe-sandbox-e2e.mjs'
-    $e2eExitCode = $LASTEXITCODE
-  } finally { Pop-Location }
-  if ($e2eExitCode -ne 0) { throw 'Stripe sandbox E2E failed; inspect the redacted step reason above' }
+    $e2eResult = Invoke-CapturedNative $node @('examples/commercial-verifier/scripts/stripe-sandbox-e2e.mjs') 'Stripe sandbox E2E'
+  } finally {
+    Pop-Location
+    if ($null -ne $previousNodeOptions) { $env:NODE_OPTIONS = $previousNodeOptions }
+    else { Remove-Item Env:\NODE_OPTIONS -ErrorAction SilentlyContinue }
+  }
+  foreach ($line in @($e2eResult.Output | ForEach-Object { [string]$_ })) {
+    if ($line -match '^\{"format":"besa-stripe-sandbox-progress-v1"' -or
+        $line -match '^\{"format":"besa-stripe-sandbox-qualification-v1"') { Write-Output $line }
+  }
+  $qualificationResult = Get-JsonResultLine $e2eResult.Output 'besa-stripe-sandbox-qualification-v1'
+  if ($e2eResult.ExitCode -ne 0 -or -not $qualificationResult -or $qualificationResult.status -ne 'PASS') {
+    if ($qualificationResult -and $qualificationResult.reasonCode -match '^[A-Z0-9_]{1,64}$') {
+      $failureReasonCode = [string]$qualificationResult.reasonCode
+    }
+    throw 'Stripe sandbox E2E failed; inspect redacted step diagnostics above'
+  }
+  Write-Step 'stripe-sandbox-e2e' 'PASS' $null
   $failureReasonCode = $null
   $exitCode = 0
 } catch {
+  if ($currentStep) { Write-Step $currentStep 'FAIL' $failureReasonCode }
   Write-Step 'qualification' 'FAIL' $failureReasonCode
   $exitCode = 1
 } finally {
@@ -224,6 +267,8 @@ try {
   elseif ($cliPathInstalled) { Remove-Item Env:\BESA_STRIPE_CLI_EXE -ErrorAction SilentlyContinue }
   if ($null -ne $previousStripeApiKey) { $env:STRIPE_API_KEY = $previousStripeApiKey }
   else { Remove-Item Env:\STRIPE_API_KEY -ErrorAction SilentlyContinue }
+  if ($null -ne $previousNodeOptions) { $env:NODE_OPTIONS = $previousNodeOptions }
+  else { Remove-Item Env:\NODE_OPTIONS -ErrorAction SilentlyContinue }
   if ($historyStyle) { try { Set-PSReadLineOption -HistorySaveStyle $historyStyle } catch { } }
 }
 

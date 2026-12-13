@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import Stripe from "stripe";
 import { test } from "node:test";
-import { createStripeSandbox } from "../src/stripe-billing.mjs";
+import { createStripeSandbox, stripeCheckoutFailureDetails } from "../src/stripe-billing.mjs";
 
 const secretKey = "sk_test_reference_only_12345678";
 const webhookSecret = "whsec_reference_only_test_secret";
@@ -386,7 +386,7 @@ test("checkout retries an ambiguous provider failure with the identical request 
     priceIds: { production: "price_ChangedAfterReservation" },
     successUrl: "https://new.example/success", cancelUrl: "https://new.example/cancel" };
   const failed = await billing.createCheckout(request);
-  assert.deepEqual(failed, { status: 503, reasonCode: "CHECKOUT_PROVIDER_UNAVAILABLE" });
+  assert.deepEqual(failed, { status: 503, reasonCode: "CHECKOUT_PROVIDER_UNAVAILABLE", provider: { name: "stripe" } });
   const retried = await billing.createCheckout(request);
   assert.equal(retried.status, 200);
   assert.deepEqual(calls[1], calls[0]);
@@ -395,6 +395,24 @@ test("checkout retries an ambiguous provider failure with the identical request 
   assert.equal(calls[1].body.success_url, "https://old.example/success");
   assert.equal(calls[1].body.cancel_url, "https://old.example/cancel");
   assert.equal(recorded.length, 1);
+});
+
+test("Stripe checkout failure diagnostics preserve only allowlisted category, HTTP status and request ID", () => {
+  const details = stripeCheckoutFailureDetails({
+    type: "StripePermissionError",
+    statusCode: 403,
+    requestId: "req_ABC123",
+    message: "secret-bearing provider error text",
+    raw: { requestId: "req_raw456", message: "must not escape", headers: { authorization: "Bearer secret" } },
+  });
+  assert.deepEqual(details, { name: "stripe", category: "permission", httpStatus: 403, requestId: "req_ABC123" });
+  assert.doesNotMatch(JSON.stringify(details), /secret|Bearer|must not escape/u);
+  assert.deepEqual(stripeCheckoutFailureDetails({ type: "unknown", statusCode: 503,
+    requestId: "not-a-stripe-request-id", message: "private" }), { name: "stripe", httpStatus: 503 });
+  assert.deepEqual(stripeCheckoutFailureDetails({ type: "StripeConnectionError",
+    raw: { cause: { code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" } }, message: "certificate details stay private" }), {
+    name: "stripe", category: "connection", networkFailure: "tls_certificate_untrusted",
+  });
 });
 
 test("checkout conflicts and indeterminate billing state fail before calling Stripe", async () => {

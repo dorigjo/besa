@@ -6,6 +6,44 @@ const SUBSCRIPTION_STATUSES = new Set([
   "active", "canceled", "incomplete", "incomplete_expired", "past_due", "paused", "trialing", "unpaid",
 ]);
 
+const STRIPE_ERROR_CATEGORIES = new Map([
+  ["StripeAPIError", "api"],
+  ["StripeAuthenticationError", "authentication"],
+  ["StripePermissionError", "permission"],
+  ["StripeInvalidRequestError", "invalid_request"],
+  ["StripeRateLimitError", "rate_limit"],
+  ["StripeConnectionError", "connection"],
+  ["StripeIdempotencyError", "idempotency"],
+  ["StripeCardError", "card"],
+]);
+const STRIPE_NETWORK_FAILURES = new Map([
+  ["ETIMEDOUT", "timeout"], ["ECONNRESET", "connection_reset"], ["ENOTFOUND", "dns"],
+  ["EAI_AGAIN", "dns_temporary_failure"], ["ECONNREFUSED", "connection_refused"],
+  ["CERT_HAS_EXPIRED", "tls_certificate_expired"], ["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "tls_certificate_untrusted"],
+  ["SELF_SIGNED_CERT_IN_CHAIN", "tls_certificate_untrusted"], ["ERR_TLS_CERT_ALTNAME_INVALID", "tls_hostname_mismatch"],
+]);
+
+export function stripeCheckoutFailureDetails(error) {
+  const raw = error?.raw;
+  const type = typeof error?.type === "string" ? error.type :
+    typeof raw?.type === "string" ? raw.type : undefined;
+  const category = STRIPE_ERROR_CATEGORIES.get(type);
+  const status = Number.isInteger(error?.statusCode) ? error.statusCode :
+    Number.isInteger(raw?.statusCode) ? raw.statusCode : undefined;
+  const requestId = typeof error?.requestId === "string" ? error.requestId :
+    typeof raw?.requestId === "string" ? raw.requestId : undefined;
+  const codes = [error?.code, error?.cause?.code, raw?.code, raw?.cause?.code];
+  const networkFailure = codes.map((code) => typeof code === "string" ? STRIPE_NETWORK_FAILURES.get(code) : undefined)
+    .find((value) => value !== undefined);
+  return {
+    name: "stripe",
+    ...(category ? { category } : {}),
+    ...(status && status >= 400 && status <= 599 ? { httpStatus: status } : {}),
+    ...(requestId && /^req_[A-Za-z0-9]+$/.test(requestId) ? { requestId } : {}),
+    ...(networkFailure ? { networkFailure } : {}),
+  };
+}
+
 const METER_ERROR_TYPES = new Set([
   "v1.billing.meter.error_report_triggered",
   "v1.billing.meter.no_meter_found",
@@ -187,8 +225,9 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
       try {
         session = await stripe.checkout.sessions.create(checkout,
           { idempotencyKey: reservation.providerIdempotencyKey });
-      } catch {
-        return { status: 503, reasonCode: "CHECKOUT_PROVIDER_UNAVAILABLE" };
+      } catch (error) {
+        return { status: 503, reasonCode: "CHECKOUT_PROVIDER_UNAVAILABLE",
+          provider: stripeCheckoutFailureDetails(error) };
       }
       if (typeof session?.url !== "string" || !session.url.startsWith("https://") ||
           typeof session.id !== "string" || !/^cs_test_[A-Za-z0-9]+$/.test(session.id)) {

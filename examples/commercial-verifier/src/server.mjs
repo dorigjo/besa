@@ -83,7 +83,7 @@ const engine = createVerificationEngine({ tenants, usageStore: store, benchmarkM
   resolveTenant: accountMode ? resolveTenant : undefined,
   tenantRateLimiter: ({ tenantId }) => store.consumeTenantRequestLimit({ tenantId,
     limit: 120 }) });
-const stripe = billingConfigured ? new Stripe(stripeKey) : undefined;
+const stripe = billingConfigured ? new Stripe(stripeKey, { maxNetworkRetries: 0, timeout: 20_000 }) : undefined;
 const billing = stripe ? createStripeSandbox({ stripe, secretKey: stripeKey, webhookSecret,
   meterWebhookSecret: meterWebhookConfigured ? meterWebhookSecret : undefined, managedPayments, store }) : undefined;
 function sourceRateLimitHash(address) {
@@ -196,7 +196,8 @@ const server = http.createServer(async (req, res) => {
         successUrl: `${billingOrigin.origin}/billing/success?session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${billingOrigin.origin}/billing/cancelled`,
       });
-      send(res, outcome.status, { reasonCode: outcome.reasonCode, ...(outcome.url ? { url: outcome.url } : {}) });
+      send(res, outcome.status, { reasonCode: outcome.reasonCode, ...(outcome.url ? { url: outcome.url } : {}),
+        ...(outcome.provider ? { provider: outcome.provider } : {}) });
       return;
     }
     let customerId;
