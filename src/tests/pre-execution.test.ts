@@ -44,6 +44,7 @@ import {
   STRICT_REGULATORY_SUBMISSION_ACTION_TYPES_V2,
   validateReceiverSubmissionProfilesV2,
   bindPaymentAuthorizationToRequest,
+  withEudrV4SoapSubmissionAdmissionV2,
   verifyRegulatoryEvidenceV2,
   type ActionClassificationPolicyV1, type ActionPolicyV1,
   type ExternalAuthorityClaimsV1, type ExternalAuthorityV1,
@@ -2526,7 +2527,7 @@ test("EUDR admission binds the V4 operator access identifier to a receiver-pinne
   await assert.rejects(noIdentityContext(input as never), /REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED/);
 });
 
-test("EUDR receiver-pinned validation gates the protected handler and fails closed", async () => {
+test("EUDR receiver-pinned validation gates SOAP submission and derives BodyIdentity from receiver trust", async () => {
   const build = () => {
     const admissionTime = new Date("2026-12-31T12:00:00.000Z");
     const f = fixture(admissionTime);
@@ -2543,13 +2544,16 @@ test("EUDR receiver-pinned validation gates the protected handler and fails clos
       sha256: "33c74e21a0eacfe0fe442333b3f5199620a73c6ce3ae206348a57769ef33c888" };
     const receiverProfiles = { EUDR: { entityReference: "operator:synthetic", destination: f.claims.audience,
       jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"],
-      actionTypes: [actionType], officialPayloadSchema: pin } };
+      actionTypes: [actionType], operatorAccessBinding: {
+        operatorAccessIdentifier: "operator-access:synthetic", principalId: f.input.request.action.principalId,
+      }, officialPayloadSchema: pin } };
     const parameters = { submissionPayload: payload, besaRegulatorySubmissionV2: {
       version: 2 as const, profileId: "EUDR" as const, schemaVersion: "v1", actionType,
       payloadValidation: { kind: "schema" as const, pin }, entityReference: "operator:synthetic",
       destination: f.claims.audience, reportingPeriod: null, payloadDigest: hashRequest(payload),
       authorizationReference: "authorization:eudr-synthetic", evidenceReferences: ["evidence:eudr-synthetic"],
-      attributes: { operatorReference: "operator:synthetic", productClassification: "product:synthetic",
+      attributes: { operatorReference: "operator:synthetic", operatorAccessIdentifier: "operator-access:synthetic",
+        productClassification: "product:synthetic",
         dueDiligenceStatementReference: "dds:synthetic", geolocationEvidenceDigest: "a".repeat(64) },
     } };
     f.policy.rules[0] = { ...f.policy.rules[0]!, tools: ["eudr.dds"], operations: ["submit"],
@@ -2570,10 +2574,15 @@ test("EUDR receiver-pinned validation gates the protected handler and fails clos
       issuerId: config.regulatoryIssuerId }, f.issuer);
     const input = { ...bound, regulatoryEvidence: evidence, approvals: [] };
     let protectedCalls = 0;
+    const invocations: Array<Parameters<typeof withEudrV4SoapSubmissionAdmissionV2>[2] extends
+      (invocation: infer T) => unknown ? T : never> = [];
     const run = (validatePayload?: NonNullable<Parameters<typeof withRegulatorySubmissionAdmission>[3]>["validatePayload"]) =>
-      withRegulatorySubmissionAdmission(config, receiverProfiles, () => { protectedCalls++; return "executed"; },
-        validatePayload ? { validatePayload } : undefined);
-    return { input, payload, pin, protectedCalls: () => protectedCalls, run };
+      withEudrV4SoapSubmissionAdmissionV2(config, receiverProfiles, (invocation) => {
+        protectedCalls++;
+        invocations.push(invocation);
+        return "executed";
+      }, validatePayload ? { validatePayload } : undefined);
+    return { input, payload, pin, protectedCalls: () => protectedCalls, invocations, run };
   };
 
   const accepted = build();
@@ -2586,6 +2595,18 @@ test("EUDR receiver-pinned validation gates the protected handler and fails clos
     return { valid: true };
   })(accepted.input as never);
   assert.equal(accepted.protectedCalls(), 1);
+  assert.equal(accepted.invocations[0]?.endpoint,
+    "https://acceptance.eudr.webcloud.ec.europa.eu/tracesnt/ws/EUDRDueDiligenceStatementServiceV4");
+  assert.equal(accepted.invocations[0]?.soapAction,
+    "http://ec.europa.eu/tracesnt/certificate/eudr/due-diligence-statement/v4/submitDds");
+  assert.equal(accepted.invocations[0]?.operationBodyXml, accepted.payload);
+  assert.deepEqual(accepted.invocations[0]?.bodyIdentity, {
+    namespace: "http://ec.europa.eu/tracesnt/body/v4", element: "BodyIdentity",
+    childElement: "OperatorAccessIdentifier", childNamespace: null,
+    value: "operator-access:synthetic",
+  });
+  assert.equal(Object.isFrozen(accepted.invocations[0]), true);
+  assert.equal(Object.isFrozen(accepted.invocations[0]?.bodyIdentity), true);
 
   const invalid = build();
   await assert.rejects(invalid.run(async () => ({ valid: false }))(invalid.input as never),

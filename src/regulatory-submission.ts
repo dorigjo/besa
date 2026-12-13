@@ -291,6 +291,50 @@ export interface ReceiverSubmissionProfileV2 {
   };
 }
 
+export interface EudrV4SoapBodyIdentityV2 {
+  namespace: "http://ec.europa.eu/tracesnt/body/v4";
+  element: "BodyIdentity";
+  childElement: "OperatorAccessIdentifier";
+  childNamespace: null;
+  value: string;
+}
+
+export interface EudrV4SoapInvocationV2 {
+  method: "POST";
+  endpoint: string;
+  contentType: "text/xml; charset=utf-8";
+  soapAction: string;
+  operationName: string;
+  operationBodyXml: string;
+  bodyIdentity: EudrV4SoapBodyIdentityV2 | null;
+}
+
+type EudrV4SoapRoute = Pick<EudrV4SoapInvocationV2, "soapAction" | "operationName"> & {
+  service: "EUDRDueDiligenceStatementServiceV4" | "EUDRSimplifiedDeclarationServiceV4";
+};
+
+const EUDR_V4_SOAP_ROUTES: Readonly<Record<string, EudrV4SoapRoute>> = Object.freeze({
+  "eudr.dds.submit": { service: "EUDRDueDiligenceStatementServiceV4", operationName: "submitDds",
+    soapAction: "http://ec.europa.eu/tracesnt/certificate/eudr/due-diligence-statement/v4/submitDds" },
+  "eudr.dds.amend": { service: "EUDRDueDiligenceStatementServiceV4", operationName: "amendDds",
+    soapAction: "http://ec.europa.eu/tracesnt/certificate/eudr/due-diligence-statement/v4/amendDds" },
+  "eudr.dds.withdraw": { service: "EUDRDueDiligenceStatementServiceV4", operationName: "withdrawDds",
+    soapAction: "http://ec.europa.eu/tracesnt/certificate/eudr/due-diligence-statement/v4/withdrawDds" },
+  "eudr.sd.submit": { service: "EUDRSimplifiedDeclarationServiceV4", operationName: "submitSd",
+    soapAction: "http://ec.europa.eu/tracesnt/certificate/eudr/simplified-declaration/v4/submitSd" },
+  "eudr.sd.update": { service: "EUDRSimplifiedDeclarationServiceV4", operationName: "updateSd",
+    soapAction: "http://ec.europa.eu/tracesnt/certificate/eudr/simplified-declaration/v4/updateSd" },
+  "eudr.sd.withdraw": { service: "EUDRSimplifiedDeclarationServiceV4", operationName: "withdrawSd",
+    soapAction: "http://ec.europa.eu/tracesnt/certificate/eudr/simplified-declaration/v4/withdrawSd" },
+});
+
+const EUDR_V4_SCHEMA_ENDPOINTS: Readonly<Record<string, string>> = Object.freeze({
+  EUDR_DDS_V4_ACCEPTANCE: "https://acceptance.eudr.webcloud.ec.europa.eu/tracesnt/ws/EUDRDueDiligenceStatementServiceV4",
+  EUDR_DDS_V4_PRODUCTION: "https://eudr.webcloud.ec.europa.eu/tracesnt/ws/EUDRDueDiligenceStatementServiceV4",
+  EUDR_SD_V4_ACCEPTANCE: "https://acceptance.eudr.webcloud.ec.europa.eu/tracesnt/ws/EUDRSimplifiedDeclarationServiceV4",
+  EUDR_SD_V4_PRODUCTION: "https://eudr.webcloud.ec.europa.eu/tracesnt/ws/EUDRSimplifiedDeclarationServiceV4",
+});
+
 export type ReceiverSubmissionPayloadValidationV2 =
   | { kind: "schema"; pin: NonNullable<ReceiverSubmissionProfileV2["officialPayloadSchema"]> }
   | { kind: "contract"; pin: NonNullable<ReceiverSubmissionProfileV2["officialPayloadContract"]> };
@@ -752,4 +796,62 @@ export function withRegulatorySubmissionAdmission<TResult>(
     if (profile.requiredAttributes.length === 0) throw new BesaAdmissionError("REGULATORY_PROFILE_UNSUPPORTED");
     return admitted(input);
   };
+}
+
+/**
+ * Customer-hosted EUDR V4 SOAP adapter boundary. The receiver pin selects the HTTPS endpoint,
+ * while authenticated admission selects the operation and the only BodyIdentity value exposed
+ * to the transport. The injected transport remains responsible for WS-Security, TLS verification,
+ * SOAP serialization and authenticated response handling.
+ */
+export function withEudrV4SoapSubmissionAdmissionV2<TResult>(
+  config: RegulatoryPreExecutionConfig,
+  receiverProfiles: Partial<Record<RegulatorySubmissionProfileIdV2, ReceiverSubmissionProfileV2>>,
+  submit: (invocation: EudrV4SoapInvocationV2) => TResult | Promise<TResult>,
+  options: { validatePayload?: ReceiverSubmissionPayloadValidatorV2 } = {},
+): (input: RegulatoryPreExecutionInput) => ReturnType<ReturnType<typeof withRegulatoryPreExecutionAdmission>> {
+  const pinnedProfiles = structuredClone(receiverProfiles);
+  if (typeof submit !== "function" || Object.keys(pinnedProfiles).length !== 1 ||
+      !pinnedProfiles.EUDR || !validateReceiverSubmissionProfilesV2(pinnedProfiles, config.regulatoryPolicy)) {
+    throw new TypeError("EUDR SOAP adapter requires one valid receiver-pinned EUDR profile");
+  }
+  const pinned = pinnedProfiles.EUDR;
+  const schemaId = pinned.officialPayloadSchema?.schemaId;
+  const endpoint = typeof schemaId === "string" ? EUDR_V4_SCHEMA_ENDPOINTS[schemaId] : undefined;
+  if (!endpoint) throw new TypeError("EUDR SOAP adapter requires a supported official V4 schema pin");
+
+  return withRegulatorySubmissionAdmission(config, pinnedProfiles, async (input) => {
+    const submission = input.request.parameters.besaRegulatorySubmissionV2;
+    if (!validateRegulatorySubmissionV2(submission) || submission.profileId !== "EUDR") {
+      throw new BesaAdmissionError("EUDR_SOAP_SUBMISSION_INVALID");
+    }
+    const route = EUDR_V4_SOAP_ROUTES[submission.actionType];
+    const expectedService = schemaId?.includes("_DDS_") ? "EUDRDueDiligenceStatementServiceV4"
+      : schemaId?.includes("_SD_") ? "EUDRSimplifiedDeclarationServiceV4" : undefined;
+    const payload = input.request.parameters[pinned.payloadParameter];
+    if (!route || route.service !== expectedService || typeof payload !== "string") {
+      throw new BesaAdmissionError("EUDR_SOAP_ACTION_OR_PAYLOAD_UNSUPPORTED");
+    }
+    const binding = pinned.operatorAccessBinding;
+    if (binding && (input.request.action.principalId !== binding.principalId ||
+        submission.attributes.operatorAccessIdentifier !== binding.operatorAccessIdentifier)) {
+      throw new BesaAdmissionError("REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED");
+    }
+    const bodyIdentity = binding ? Object.freeze({
+      namespace: "http://ec.europa.eu/tracesnt/body/v4" as const,
+      element: "BodyIdentity" as const,
+      childElement: "OperatorAccessIdentifier" as const,
+      childNamespace: null,
+      value: binding.operatorAccessIdentifier,
+    }) : null;
+    return submit(Object.freeze({
+      method: "POST" as const,
+      endpoint,
+      contentType: "text/xml; charset=utf-8" as const,
+      soapAction: route.soapAction,
+      operationName: route.operationName,
+      operationBodyXml: payload,
+      bodyIdentity,
+    }));
+  }, options);
 }

@@ -193,6 +193,7 @@ const FROZEN_SDK_SURFACE = [
   "withChedPreNotificationAdmissionV2",
   "withEprelModelPublicationAdmissionV2",
   "withDiwassReceiptConfirmationAdmissionV2",
+  "withEudrV4SoapSubmissionAdmissionV2",
 ];
 
 test("public SDK export surface is frozen", () => {
