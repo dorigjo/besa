@@ -113,7 +113,8 @@
         "npm run adoption:evaluate",
         "npm run commercial:evaluate",
         "npm run test:receiver-audit",
-        "npm run demo:credential-isolation"
+        "npm run demo:credential-isolation",
+        "2026-12-13 primary-source refresh in docs/AGENTGATEWAY_V1_7_E2E.md: AWS AgentCore evaluates tool name, caller claims, gateway resource, and actual tool arguments with Cedar; policy sessions can supply temporal state. AWS Greenlight authors/analyzes policy proposals, applies them only after approval, and leaves runtime enforcement to AgentCore Gateway or Strands Box; AWS states Greenlight does not change IAM permissions or agent credentials. Source: https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-authorization-flow.html and https://docs.aws.amazon.com/pdfs/greenlight/latest/userguide/greenlight-gsg.pdf"
       ],
       "limitations": [
         "Follow-up is an unpublished draft",

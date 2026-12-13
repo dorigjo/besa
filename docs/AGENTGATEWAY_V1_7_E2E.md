@@ -99,16 +99,23 @@ reported by the test and is not represented as a clean protocol success. The
 comparison does not test native backend network isolation, replay policy,
 portable evidence acceptance or third-party evidence acceptance.
 
-AWS Bedrock AgentCore Policy is a stronger native substitute than a generic
-tool-name gateway rule: its official authorization flow evaluates the actual
-tool name, caller claims, gateway resource and tool arguments through Cedar,
-and its policy sessions can provide state for temporal rules. AWS Greenlight
-can author, validate, simulate and formally analyze policies before deploying
-them to AgentCore Gateway or Strands Box. These controls are not independently
-compared in this repository's executable E2E. See the [AgentCore authorization
-flow](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-authorization-flow.html),
+AWS Bedrock AgentCore Policy is a strong native substitute for exact-argument
+allow/deny: its official authorization flow evaluates the actual tool name,
+caller claims, gateway resource and tool arguments through Cedar, and policy
+sessions can provide state for temporal rules. AWS Greenlight is a policy
+authoring and analysis workflow, not the runtime enforcement engine: it
+proposes and checks Dogwood policies, then applies the policy set only after
+approval; AgentCore Gateway or Strands Box enforces those policies. Greenlight
+does not change IAM permissions or agent credentials. AWS also documents
+separate permissions and network checks because an agent may otherwise reach
+resources outside the gateway. Those checks and policy-management capabilities
+are material substitutes for parts of BESA's workflow, but this repository has
+not run an executable AgentCore/Greenlight head-to-head. The BESA E2E compares
+the pinned Agentgateway native argument guardrail only. Source review refreshed
+2026-12-13 against the [AgentCore authorization flow](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-authorization-flow.html),
 [AgentCore policy concepts](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-core-concepts.html),
-and [Greenlight overview](https://docs.aws.amazon.com/greenlight/latest/userguide/what-is-greenlight.html).
+the [Greenlight user guide](https://docs.aws.amazon.com/greenlight/latest/userguide/what-is-greenlight.html),
+and the [Greenlight guide's policy and network-check details](https://docs.aws.amazon.com/pdfs/greenlight/latest/userguide/greenlight-gsg.pdf).
 
 The current [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
 defines optional authorization for MCP implementations and a transport-level
