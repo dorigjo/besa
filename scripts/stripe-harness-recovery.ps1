@@ -3,9 +3,12 @@ function Get-StripeHarnessRecoveryPlan {
     [object[]]$Containers = @(),
     [object[]]$Directories = @(),
     [object[]]$Processes = @(),
+    [switch]$ProcessInventoryComplete,
     [DateTimeOffset]$Now = [DateTimeOffset]::UtcNow,
     [int]$MinimumAgeMinutes = 15
   )
+
+  if (-not $ProcessInventoryComplete) { throw 'Process inventory was not verified; resource recovery aborted' }
 
   $processIds = @{}
   foreach ($process in $Processes) {
@@ -36,6 +39,12 @@ function Get-StripeHarnessRecoveryPlan {
   [pscustomobject]@{ Containers = @($containerCleanup); Directories = @($directoryCleanup) }
 }
 
+function Get-StripeHarnessProcessSnapshot {
+  param([scriptblock]$Query = { Get-CimInstance Win32_Process -ErrorAction Stop })
+  try { return @(& $Query) }
+  catch { throw 'Windows process inventory failed; resource recovery aborted' }
+}
+
 function Test-StripeHarnessContainerIdMatch {
   param([string]$ListedId, [string]$InspectedId)
   return $ListedId -match '^[a-f0-9]{12,64}$' -and
@@ -45,6 +54,10 @@ function Test-StripeHarnessContainerIdMatch {
 
 function Invoke-StripeHarnessResourceRecovery {
   param([string]$DockerPath)
+
+  $processes = Get-StripeHarnessProcessSnapshot
+  $active = @($processes | Where-Object { $_.CommandLine -match 'stripe-sandbox-e2e\.mjs' })
+  if ($active.Count -gt 0) { throw 'An active Stripe qualification process was detected; recovery will not touch its resources' }
 
   $containerIds = @(& $DockerPath @('ps', '--all', '--quiet', '--filter', 'label=com.dorigjo.besa.purpose=stripe-sandbox-qualification') 2>&1)
   if ($LASTEXITCODE -ne 0) { throw 'Docker resource inventory failed' }
@@ -62,26 +75,22 @@ function Invoke-StripeHarnessResourceRecovery {
     $name = $parts[1].TrimStart('/')
     $ownerMatch = [regex]::Match($name, '^besa-stripe-qual-(\d+)-[a-f0-9]{10}$')
     if (-not $ownerMatch.Success) { continue }
-    $ownerProcess = Get-CimInstance Win32_Process -Filter "ProcessId = $($ownerMatch.Groups[1].Value)" -ErrorAction SilentlyContinue
+    $ownerProcess = $processes | Where-Object { [string]$_.ProcessId -ceq $ownerMatch.Groups[1].Value } | Select-Object -First 1
     $containers += [pscustomobject]@{ Id = $fullId; Name = $name; Created = [DateTimeOffset]::Parse($parts[2]);
       Purpose = $parts[3]; OwnerProcessPresent = ($ownerProcess -and $ownerProcess.CommandLine -match 'stripe-sandbox-e2e\.mjs') }
   }
 
   $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
-  $directories = @(Get-ChildItem -LiteralPath $tempRoot -Directory -Filter 'besa-stripe-qualification-*' -ErrorAction SilentlyContinue |
+  $directories = @(Get-ChildItem -LiteralPath $tempRoot -Directory -Filter 'besa-stripe-qualification-*' -ErrorAction Stop |
     Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
     ForEach-Object {
       $match = [regex]::Match($_.Name, '^besa-stripe-qualification-(\d+)-[A-Za-z0-9_-]+$')
-      $ownerProcess = if ($match.Success) { Get-CimInstance Win32_Process -Filter "ProcessId = $($match.Groups[1].Value)" -ErrorAction SilentlyContinue }
+      $ownerProcess = if ($match.Success) { $processes | Where-Object { [string]$_.ProcessId -ceq $match.Groups[1].Value } | Select-Object -First 1 }
       [pscustomobject]@{ Name = $_.Name; FullName = $_.FullName; LastWriteTimeUtc = $_.LastWriteTimeUtc;
         OwnerProcessPresent = ($ownerProcess -and $ownerProcess.CommandLine -match 'stripe-sandbox-e2e\.mjs') }
     })
 
-  $active = @(Get-CimInstance Win32_Process -Filter "name = 'node.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -match 'stripe-sandbox-e2e\.mjs' })
-  if ($active.Count -gt 0) { throw 'An active Stripe qualification process was detected; recovery will not touch its resources' }
-
-  $plan = Get-StripeHarnessRecoveryPlan -Containers $containers -Directories $directories -Processes $active
+  $plan = Get-StripeHarnessRecoveryPlan -Containers $containers -Directories $directories -Processes $processes -ProcessInventoryComplete
   foreach ($container in $plan.Containers) {
     if ($container.OwnerProcessPresent) { continue }
     $removed = @(& $DockerPath @('rm', '--force', '--volumes', $container.Id) 2>&1)

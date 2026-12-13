@@ -26,8 +26,20 @@ $tests = @(
   @{ Name = 'recent container is retained'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; Created=$now.AddMinutes(-2) }); Processes=@() }
 )
 foreach ($testCase in $tests) {
-  $plan = Get-StripeHarnessRecoveryPlan -Containers $testCase.Containers -Processes $testCase.Processes -Now $now
+  $plan = Get-StripeHarnessRecoveryPlan -Containers $testCase.Containers -Processes $testCase.Processes -ProcessInventoryComplete -Now $now
   if ($plan.Containers.Count -ne $testCase.Expected) { throw "Recovery regression failed: $($testCase.Name)" }
+}
+try {
+  Get-StripeHarnessRecoveryPlan -Containers $tests[0].Containers -Now $now | Out-Null
+  throw 'Recovery accepted an unverified process inventory'
+} catch {
+  if ($_.Exception.Message -notmatch 'Process inventory was not verified') { throw }
+}
+try {
+  Get-StripeHarnessProcessSnapshot -Query { throw 'injected provider details must not escape' } | Out-Null
+  throw 'Recovery accepted a failed process inventory query'
+} catch {
+  if ($_.Exception.Message -notmatch '^Windows process inventory failed; resource recovery aborted$') { throw }
 }
 . (Join-Path $PSScriptRoot 'stripe-credential-manager.ps1')
 $qualificationScript = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'stripe-sandbox-qualification.ps1') -Raw
@@ -48,4 +60,4 @@ try {
   $readBack = $null
   [BesaStripeCredentialManager]::Delete($testTarget)
 }
-Write-Output 'PASS: 6 recovery policy cases; Docker short-ID binding; Windows Credential Manager synthetic write/read/delete round-trip passed.'
+Write-Output 'PASS: 6 recovery policy cases; process-inventory fail-closed checks; Docker short-ID binding; Windows Credential Manager synthetic write/read/delete round-trip passed.'
