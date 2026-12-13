@@ -9,6 +9,14 @@ the decision and supplied result.
 [![CI](https://github.com/dorigjo/besa/actions/workflows/ci.yml/badge.svg)](https://github.com/dorigjo/besa/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@dorigjo/besa)](https://www.npmjs.com/package/@dorigjo/besa)
 
+**Release status:** `2.0.0` on this branch is an unpublished release
+candidate. The current public npm release is `1.6.0`; `npm install` does not
+install this candidate. V2 regulatory profiles remain partial where the
+readiness matrix says so, and local schema validation is not authority
+acceptance or legal certification.
+See the [V2 migration guide](docs/MIGRATION_V2.md) for the candidate upgrade
+path and compatibility boundaries.
+
 ```text
 Agent
   |

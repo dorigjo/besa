@@ -6,6 +6,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.0] - Unreleased
+
+### Added
+
+* Add an additive V2 execution and regulatory-policy surface for receiver-owned
+  profiles, exact-action admission, trusted approvals, replay enforcement and
+  portable verification evidence. See `docs/MIGRATION_V2.md` for adoption and
+  compatibility guidance.
+* Add receiver-pinned regulatory submission contracts and optional
+  operator-provisioned validation for selected official schemas. Structural
+  validation is not authority acceptance, legal applicability, or regulatory
+  compliance; profile maturity and external limits are recorded in
+  `docs/REGULATORY_PROFILE_READINESS_V2.json`.
+* Add shared execution examples, independent verification vectors, commercial
+  verification controls, and integration qualification for PostgreSQL replay,
+  MCP, Agentgateway, containers, and n8n.
+
+### Compatibility
+
+* Existing V1 artifact formats, canonicalization, signature domains, frozen
+  vectors, and verification semantics remain unchanged. V2 APIs are additive;
+  existing V1 consumers need not migrate to keep verifying historical
+  artifacts. This statement does not promise compatibility for undocumented
+  internal APIs or unreleased development-branch interfaces.
+
+### Changed
+
+* Keep launch and channel-planning documents in the repository but exclude them
+  from the published npm tarball; retain the V2 migration guide and technical
+  integration documentation in the package.
+
+### Qualification limits
+
+* This entry describes an unpublished release candidate. No npm publication,
+  authority sandbox acceptance, production interoperability, legal review,
+  customer adoption, or commercial validation is implied.
+
 ## [1.6.0] - 2026-12-07
 
 ### Added

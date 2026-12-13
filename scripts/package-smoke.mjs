@@ -186,7 +186,7 @@ try {
     throw new Error("installed package version does not match the release");
   }
   const forbidden = ["src", "dist/tests", ".besa", ".claude", "personal", "n8n-nodes-besa",
-    "docs/adoption/TRACTION_FORENSICS.md", "docs/adoption/traction-baseline.json"];
+    "docs/adoption", "docs/launch"];
   for (const path of forbidden) {
     if (existsSync(join(installedPackage, path))) throw new Error(`private/test path installed: ${path}`);
   }
@@ -269,8 +269,7 @@ try {
     "docs/REGULATORY_V2.md",
     "docs/SECURITY_CREDIBILITY.md",
     "docs/THREAT_MODEL.md",
-    "docs/adoption/DISCOVERY_AUDIT.md",
-    "docs/adoption/INTEGRATION_TARGETS.md",
+    "docs/MIGRATION_V2.md",
     "docs/assets/besa-architecture.svg",
     "examples/action-policy.yaml",
     "examples/consequential-mcp-middleware.ts",

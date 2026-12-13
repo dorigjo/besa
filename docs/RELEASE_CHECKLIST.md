@@ -3,6 +3,37 @@
 Release gate for the exact version in `package.json`. Run from a clean clone or
 fresh worktree with the committed lockfile.
 
+## V2 Core vs Regulatory Qualification
+
+The V2 core release candidate and external regulatory qualification are
+separate decisions. A core release may include only those regulatory profiles
+that are accurately marked partial or experimental; do not describe an
+unenrolled local validator as an authority integration or compliance result.
+
+Core V2 release qualification requires, on the exact candidate commit:
+
+- [ ] Exact `2.0.0` version agreement in `package.json`, the root lockfile,
+      and any local-package lock metadata.
+- [ ] Node 20/22/24 CI, CodeQL, manifest gate, container security scan, and
+      required reviewer approval all pass.
+- [ ] Frozen V1 compatibility, V2 conformance, independent verification,
+      package install/upgrade, package-surface, SBOM, and production dependency
+      audit all pass with no required test silently skipped.
+- [ ] PostgreSQL replay, Agentgateway, commercial verifier, and container
+      execution-boundary tests pass on the candidate commit.
+- [ ] The four review passes below are complete and material findings resolved.
+- [ ] Candidate docs distinguish local structural validation, external
+      sandbox interoperability, legal review, production acceptance, and
+      commercial validation.
+
+Regulatory qualification additionally requires domain-specific applicability
+review, authoritative schemas and lifecycle rules, authenticated receiver or
+authority sandbox evidence where available, and legal review. Those external
+results are not implied by core CI. A blocked external track may remain
+explicitly partial without preventing a separately qualified core release.
+It does prevent marketing that profile as production-interoperable,
+certified, regulator-approved, or compliant by virtue of BESA.
+
 ## Code and protocol gates
 
 ```powershell
