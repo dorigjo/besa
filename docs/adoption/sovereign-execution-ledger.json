@@ -255,7 +255,9 @@
         "scripts/external-evaluation.test.mjs",
         "PR #70, merged as 821d170e926715d3fb4d0d64c9fae740575d8ee7",
         "npm run adoption:evaluate on clean main at 821d170e926715d3fb4d0d64c9fae740575d8ee7",
-        "Clean clone of PR #101 head 1392a60ab5857ea53fab33b29999fc90022a95bc: npm ci and npm run adoption:evaluate passed in 53.265 seconds on Node v24.22.2 win32-x64; workingTreeClean=true; commercial verifier 103 tests, 90 passed, 0 failed, 13 operator-schema-dependent skipped; externalOperatorVerified=false; customerOrRevenueVerified=false"
+        "Clean clone of PR #101 head 1392a60ab5857ea53fab33b29999fc90022a95bc: npm ci and npm run adoption:evaluate passed in 53.265 seconds on Node v24.22.2 win32-x64; workingTreeClean=true; commercial verifier 103 tests, 90 passed, 0 failed, 13 operator-schema-dependent skipped; externalOperatorVerified=false; customerOrRevenueVerified=false",
+        "2026-12-13 local commit a0b84353e13f93d19977b9dbea8c25fde22ab61e: npm run adoption:evaluate passed in 55.252 seconds on Node v24.22.2 win32-x64; workingTreeClean=true; commercial verifier 116 tests, 102 passed, 0 failed, 14 skipped for unprovisioned official schemas; receiver audit verified two-hop delegation via independent Python/OpenSSL and rejected six mutations; credential-isolation proof showed broad credentials permit one direct write, restricted credentials deny direct write (403, zero writes), and BESA conditional admission permits the exact action once while denying direct, mutated, and replayed requests; docs proof passed; external services=false, externalOperatorVerified=false, customerOrRevenueVerified=false.",
+        "2026-12-13 bounded npm registry metadata query reported @dorigjo/besa version and latest dist-tag both 1.6.0; npm exec --yes --package=@dorigjo/besa@1.6.0 -- besa demo ran from the published package and produced one DENY with zero executor calls, one ALLOW with one executor call, and valid signed evidence verification. This is published-artifact evaluation, not adoption."
       ],
       "limitations": [
         "Evaluation is a local clean-checkout run, not independent external reproduction",
