@@ -22,12 +22,13 @@ test("sandbox webhooks verify signatures, enforce test mode, and provision/revok
   const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, store,
     clock: () => new Date(nowSeconds * 1000) });
   const base = { object: "event", api_version: "2025-09-30.clover", created: nowSeconds,
-    data: { object: { metadata: { tenant_id: "tenant-a" }, customer: "cus_testA", status: "active" } },
+    data: { object: { id: "sub_testA", metadata: { tenant_id: "tenant-a" }, customer: "cus_testA", status: "active" } },
     livemode: false, pending_webhooks: 1, request: null };
   const created = signedEvent(stripe, { ...base, id: "evt_subscription1", type: "customer.subscription.created" });
   const active = await billing.handleWebhook(created.payload, created.signature);
   assert.deepEqual(active, { status: 200, reasonCode: "STRIPE_EVENT_APPLIED" });
   assert.equal(events[0].status, "active");
+  assert.equal(events[0].subscriptionId, "sub_testA");
 
   const canceled = signedEvent(stripe, { ...base, id: "evt_subscription2", type: "customer.subscription.deleted" });
   await billing.handleWebhook(canceled.payload, canceled.signature);
@@ -44,6 +45,36 @@ test("sandbox webhooks verify signatures, enforce test mode, and provision/revok
   assert.equal(events.length, 2);
 });
 
+test("subscription events preserve tenant entitlement while any independently tracked subscription remains active", async () => {
+  const stripe = new Stripe(secretKey);
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const received = [];
+  const billing = createStripeSandbox({ stripe, secretKey, webhookSecret,
+    store: { async applyEntitlementEvent(event) { received.push(event); return "applied"; } },
+    clock: () => new Date(nowSeconds * 1000) });
+  const makeEvent = (id, type, subscriptionId, status, created) => signedEvent(stripe, {
+    object: "event", api_version: "2025-09-30.clover", created, id, type, livemode: false,
+    data: { object: { object: "subscription", id: subscriptionId, customer: "cus_multiSub", status,
+      metadata: { tenant_id: "tenant-a" } } },
+  });
+
+  for (const [id, type, sub, status, created] of [
+    ["evt_multiA1", "customer.subscription.created", "sub_multiA", "active", nowSeconds - 30],
+    ["evt_multiB1", "customer.subscription.created", "sub_multiB", "active", nowSeconds - 20],
+    ["evt_multiB2", "customer.subscription.deleted", "sub_multiB", "canceled", nowSeconds - 10],
+    ["evt_multiAold", "customer.subscription.updated", "sub_multiA", "active", nowSeconds - 25],
+    ["evt_multiCcancel", "customer.subscription.updated", "sub_multiC", "canceled", nowSeconds - 5],
+  ]) {
+    const event = makeEvent(id, type, sub, status, created);
+    assert.equal((await billing.handleWebhook(event.payload, event.signature)).status, 200);
+  }
+  assert.equal(received.length, 5);
+  assert.deepEqual(received.map(({ subscriptionId }) => subscriptionId),
+    ["sub_multiA", "sub_multiB", "sub_multiB", "sub_multiA", "sub_multiC"]);
+  assert.equal(received[3].created, nowSeconds - 25, "out-of-order event remains scoped to its own subscription");
+  assert.equal(received[4].status, "canceled", "canceled status cannot remain an active billing entitlement");
+});
+
 test("sandbox constructor refuses a live Stripe API key", () => {
   assert.throws(() => createStripeSandbox({ stripe: new Stripe(secretKey),
     secretKey: "sk_live_reference_only_12345678", webhookSecret, store: {} }), /test-mode/);
@@ -53,7 +84,7 @@ test("failed invoice maps only by stored Stripe customer and fails closed on sto
   const stripe = new Stripe(secretKey);
   const nowSeconds = Math.floor(Date.now() / 1000);
   const base = { object: "event", api_version: "2025-09-30.clover", created: nowSeconds,
-    data: { object: { customer: "cus_testA" } }, livemode: false, pending_webhooks: 1, request: null };
+    data: { object: { customer: "cus_testA", subscription: "sub_testInvoiceA" } }, livemode: false, pending_webhooks: 1, request: null };
   const event = signedEvent(stripe, { ...base, id: "evt_invoicefailed1", type: "invoice.payment_failed" });
   const applied = [];
   const store = {
@@ -66,6 +97,7 @@ test("failed invoice maps only by stored Stripe customer and fails closed on sto
     { status: 200, reasonCode: "STRIPE_EVENT_APPLIED" });
   assert.equal(applied[0].tenantId, "tenant-a");
   assert.equal(applied[0].status, "past_due");
+  assert.equal(applied[0].subscriptionId, "sub_testInvoiceA");
 
   const unavailable = createStripeSandbox({ stripe, secretKey, webhookSecret,
     store: {
@@ -75,6 +107,18 @@ test("failed invoice maps only by stored Stripe customer and fails closed on sto
     clock: () => new Date(nowSeconds * 1000) });
   assert.deepEqual(await unavailable.handleWebhook(event.payload, event.signature),
     { status: 503, reasonCode: "STRIPE_ENTITLEMENT_STORE_UNAVAILABLE" });
+
+  let unboundApplied = false;
+  const unbound = signedEvent(stripe, { ...base, id: "evt_invoiceunbound1",
+    type: "invoice.payment_failed",
+    data: { object: { customer: "cus_testA" } } });
+  const unboundBilling = createStripeSandbox({ stripe, secretKey, webhookSecret,
+    store: { async tenantForStripeCustomer() { return "tenant-a"; },
+      async applyEntitlementEvent() { unboundApplied = true; return "applied"; } },
+    clock: () => new Date(nowSeconds * 1000) });
+  assert.deepEqual(await unboundBilling.handleWebhook(unbound.payload, unbound.signature),
+    { status: 400, reasonCode: "STRIPE_EVENT_SCHEMA_INVALID" });
+  assert.equal(unboundApplied, false, "an unbound invoice failure cannot mutate tenant-wide subscription entitlement");
 });
 
 test("thin asynchronous meter error notifications are verified, deduplicated and correlated only by stable identifiers", async () => {
@@ -192,6 +236,7 @@ test("checkout uses a server-selected sandbox price and stable provider idempote
         return { status: "reserved", providerIdempotencyKey, expiresAt,
           priceId: input.priceId, successUrl: input.successUrl, cancelUrl: input.cancelUrl };
       },
+      async stripeCheckoutState() { return { entitlementStatus: "canceled" }; },
       async recordStripeCheckoutSession(input) { recorded.push(input); return true; },
     } });
   const result = await billing.createCheckout({
@@ -217,6 +262,63 @@ test("checkout uses a server-selected sandbox price and stable provider idempote
   assert.equal(calls.length, 1);
 });
 
+test("checkout reconciles a canceled local entitlement with Stripe before allowing a new subscription", async () => {
+  let reservations = 0;
+  let sessions = 0;
+  const baseStore = {
+    async stripeCheckoutState() { return { customerId: "cus_reconcile", entitlementStatus: "canceled" }; },
+    async reserveStripeCheckout() {
+      reservations += 1;
+      return { status: "reserved", providerIdempotencyKey: "besa_checkout_00000000-0000-4000-8000-000000000099",
+        expiresAt: new Date(Date.now() + 60_000), priceId: "price_Stable",
+        successUrl: "https://app.example/success", cancelUrl: "https://app.example/cancel" };
+    },
+    async recordStripeCheckoutSession() { return true; },
+    async applyEntitlementEvent() { return "applied"; },
+  };
+  const request = { tenantId: "tenant-a", plan: "production", idempotencyKey: "checkout-reconcile-0001",
+    priceIds: { production: "price_Stable" }, successUrl: "https://app.example/success", cancelUrl: "https://app.example/cancel" };
+  const listedSubscription = (id, status, tenantId = "tenant-a") => ({ object: "subscription", id,
+    customer: "cus_reconcile", status, metadata: { tenant_id: tenantId } });
+  const makeBilling = (list) => createStripeSandbox({ secretKey, webhookSecret, store: baseStore,
+    stripe: { webhooks: { constructEvent() { throw new Error("not used"); } },
+      subscriptions: { list }, checkout: { sessions: { async create() {
+        sessions += 1;
+        return { id: "cs_test_reconcile01", url: "https://checkout.stripe.test/session" };
+      } } } } });
+
+  const active = makeBilling(async () => ({ data: [listedSubscription("sub_stillActive", "active")], has_more: false }));
+  assert.deepEqual(await active.createCheckout(request), { status: 409, reasonCode: "SUBSCRIPTION_ALREADY_EXISTS" });
+  assert.equal(reservations, 0);
+  assert.equal(sessions, 0);
+
+  const wrongTenant = makeBilling(async () => ({ data: [listedSubscription("sub_otherTenant", "active", "tenant-b")], has_more: false }));
+  assert.deepEqual(await wrongTenant.createCheckout(request),
+    { status: 503, reasonCode: "CHECKOUT_SUBSCRIPTION_STATE_UNAVAILABLE" });
+  assert.equal(reservations, 0);
+
+  const unavailable = makeBilling(async () => { throw new Error("Stripe unavailable"); });
+  assert.deepEqual(await unavailable.createCheckout(request),
+    { status: 503, reasonCode: "CHECKOUT_SUBSCRIPTION_STATE_UNAVAILABLE" });
+  assert.equal(reservations, 0);
+
+  let page = 0;
+  const unbounded = makeBilling(async () => {
+    page += 1;
+    return { data: [listedSubscription(`sub_page${page}`, "canceled")], has_more: true };
+  });
+  assert.deepEqual(await unbounded.createCheckout(request),
+    { status: 503, reasonCode: "CHECKOUT_SUBSCRIPTION_STATE_UNAVAILABLE" });
+  assert.equal(page, 10, "provider reconciliation has a fixed upper bound");
+  assert.equal(reservations, 0);
+  assert.equal(sessions, 0);
+
+  const noActiveSubscriptions = makeBilling(async () => ({ data: [listedSubscription("sub_ended", "canceled")], has_more: false }));
+  assert.equal((await noActiveSubscriptions.createCheckout(request)).status, 200);
+  assert.equal(reservations, 1);
+  assert.equal(sessions, 1);
+});
+
 test("checkout retries an ambiguous provider failure with the identical request and provider key", async () => {
   const calls = [];
   const recorded = [];
@@ -231,6 +333,7 @@ test("checkout retries an ambiguous provider failure with the identical request 
       return { id: "cs_test_retry0001", url: "https://checkout.stripe.test/retry" };
     } } } },
     store: {
+      async stripeCheckoutState() { return { entitlementStatus: "canceled" }; },
       async reserveStripeCheckout() { return { status: "reserved", providerIdempotencyKey, expiresAt: expiry,
         priceId: "price_Stable", successUrl: "https://old.example/success", cancelUrl: "https://old.example/cancel" }; },
       async recordStripeCheckoutSession(input) { recorded.push(input); return true; },
@@ -267,6 +370,7 @@ test("checkout conflicts and indeterminate billing state fail before calling Str
     const billing = createStripeSandbox({ secretKey, webhookSecret,
       stripe: { webhooks: { constructEvent() { throw new Error("not used"); } }, checkout: { sessions: { async create() { calls += 1; } } } },
       store: { async applyEntitlementEvent() { return "applied"; },
+        async stripeCheckoutState() { return { entitlementStatus: "canceled" }; },
         async reserveStripeCheckout() { return { status: attempts[index] }; },
         async recordStripeCheckoutSession() { return true; } } });
     const result = await billing.createCheckout({ tenantId: "tenant-a", plan: "production",
@@ -308,7 +412,7 @@ test("signed Stripe checkout terminal events bind exact tenant, attempt and sess
     clock: () => new Date(nowSeconds * 1000) });
   const base = { object: "event", api_version: "2025-09-30.clover", created: nowSeconds,
     livemode: false, pending_webhooks: 1, request: null };
-  const checkout = { object: "checkout.session", id: sessionId, mode: "subscription",
+  const checkout = { object: "checkout.session", id: sessionId, subscription: "sub_checkout21", mode: "subscription",
     metadata: { tenant_id: "tenant-a", besa_checkout_attempt: providerIdempotencyKey } };
   const unpaid = signedEvent(stripe, { ...base, id: "evt_checkoutunpaid1", type: "checkout.session.completed",
     data: { object: { ...checkout, status: "complete", payment_status: "unpaid", customer: "cus_checkout21" } } });
@@ -366,19 +470,23 @@ test("checkout store failures and invalid provider responses fail closed; persis
     priceId: "price_Stable", successUrl: input.successUrl, cancelUrl: input.cancelUrl };
   const unavailable = createStripeSandbox({ secretKey, webhookSecret,
     stripe: stripeFor({ id: "cs_test_unreachable1", url: "https://checkout.stripe.test/session" }),
-    store: { async applyEntitlementEvent() { return "applied"; }, async reserveStripeCheckout() { throw new Error("db down"); } } });
+    store: { async applyEntitlementEvent() { return "applied"; },
+      async stripeCheckoutState() { return { entitlementStatus: "canceled" }; },
+      async reserveStripeCheckout() { throw new Error("db down"); } } });
   assert.deepEqual(await unavailable.createCheckout(input), { status: 503, reasonCode: "CHECKOUT_STORE_UNAVAILABLE" });
   assert.equal(calls.length, 0);
 
   const malformed = createStripeSandbox({ secretKey, webhookSecret, stripe: stripeFor({ id: "cs_test_bad1", url: "http://attacker.example" }),
-    store: { async applyEntitlementEvent() { return "applied"; }, async reserveStripeCheckout() { return reservation; },
+    store: { async applyEntitlementEvent() { return "applied"; },
+      async stripeCheckoutState() { return { entitlementStatus: "canceled" }; }, async reserveStripeCheckout() { return reservation; },
       async recordStripeCheckoutSession() { throw new Error("must not persist"); } } });
   assert.deepEqual(await malformed.createCheckout(input), { status: 502, reasonCode: "CHECKOUT_PROVIDER_RESPONSE_INVALID" });
 
   let persist = false;
   const persistenceFailure = createStripeSandbox({ secretKey, webhookSecret,
     stripe: stripeFor({ id: "cs_test_dbfailure1", url: "https://checkout.stripe.test/session" }),
-    store: { async applyEntitlementEvent() { return "applied"; }, async reserveStripeCheckout() { return reservation; },
+    store: { async applyEntitlementEvent() { return "applied"; },
+      async stripeCheckoutState() { return { entitlementStatus: "canceled" }; }, async reserveStripeCheckout() { return reservation; },
       async recordStripeCheckoutSession() {
         if (!persist) { persist = true; throw new Error("db down after provider create"); }
         return true;

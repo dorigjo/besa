@@ -878,7 +878,12 @@ export class PostgresCommercialStore {
     }
   }
 
-  async applyEntitlementEvent({ eventId, eventType, tenantId, customerId, created, status, at }) {
+  async applyEntitlementEvent({ eventId, eventType, tenantId, customerId, subscriptionId, created, status, at }) {
+    if (subscriptionId !== undefined &&
+        (!/^sub_[A-Za-z0-9]+$/.test(subscriptionId) ||
+         !["active", "past_due", "canceled", "indeterminate"].includes(status))) {
+      throw new TypeError("Stripe subscription event is invalid");
+    }
     const client = await this.#pool.connect();
     let open = false;
     let releaseError;
@@ -903,6 +908,52 @@ export class PostgresCommercialStore {
         await client.query("COMMIT");
         open = false;
         return "duplicate";
+      }
+      if (subscriptionId) {
+        const priorResult = await client.query(
+          "SELECT status, last_event_created FROM public.besa_stripe_subscriptions WHERE tenant_id=$1 AND stripe_subscription_id=$2 FOR UPDATE",
+          [tenantId, subscriptionId],
+        );
+        const prior = priorResult.rows?.[0];
+        let applied = "stale";
+        if (!prior || created > Number(prior.last_event_created)) {
+          await client.query(
+            "INSERT INTO public.besa_stripe_subscriptions (tenant_id,stripe_subscription_id,stripe_customer_id,status,last_event_created,updated_at) " +
+              "VALUES ($1,$2,$3,$4,$5,$6::timestamptz) ON CONFLICT (tenant_id,stripe_subscription_id) DO UPDATE SET " +
+              "stripe_customer_id=EXCLUDED.stripe_customer_id,status=EXCLUDED.status,last_event_created=EXCLUDED.last_event_created,updated_at=EXCLUDED.updated_at",
+            [tenantId, subscriptionId, customerId, status, created, at.toISOString()],
+          );
+          applied = "applied";
+        } else if (created === Number(prior.last_event_created) && status !== prior.status &&
+            prior.status !== "indeterminate") {
+          await client.query(
+            "UPDATE public.besa_stripe_subscriptions SET status='indeterminate', updated_at=$3::timestamptz " +
+              "WHERE tenant_id=$1 AND stripe_subscription_id=$2",
+            [tenantId, subscriptionId, at.toISOString()],
+          );
+          applied = "indeterminate";
+        }
+        const aggregate = await client.query(
+          "SELECT coalesce(bool_or(status='active'),false) AS active, " +
+            "coalesce(bool_or(status='indeterminate'),false) AS indeterminate, " +
+            "coalesce(bool_or(status='past_due'),false) AS past_due " +
+            "FROM public.besa_stripe_subscriptions WHERE tenant_id=$1",
+          [tenantId],
+        );
+        const states = aggregate.rows?.[0];
+        const entitlement = states?.active ? "active"
+          : states?.indeterminate ? "indeterminate"
+            : states?.past_due ? "past_due" : "canceled";
+        await client.query(
+          "UPDATE public.besa_commercial_tenants SET entitlement_status=$2, " +
+            "stripe_customer_id=coalesce(stripe_customer_id,$3), " +
+            "last_billing_event_created=greatest(last_billing_event_created,$4), last_billing_event_status=$2 " +
+            "WHERE tenant_id=$1",
+          [tenantId, entitlement, customerId, created],
+        );
+        await client.query("COMMIT");
+        open = false;
+        return applied;
       }
       const lastCreated = Number(tenant.last_billing_event_created ?? 0);
       let applied = "stale";
@@ -961,6 +1012,18 @@ export class PostgresCommercialStore {
         await client.query("COMMIT");
         open = false;
         return { status: "subscription-exists" };
+      }
+      if (tenant.stripe_customer_id) {
+        const knownSubscription = await client.query(
+          "SELECT 1 FROM public.besa_stripe_subscriptions WHERE tenant_id=$1 AND stripe_customer_id=$2 " +
+            "AND status <> 'canceled' LIMIT 1",
+          [tenantId, tenant.stripe_customer_id],
+        );
+        if (knownSubscription.rows?.length) {
+          await client.query("COMMIT");
+          open = false;
+          return { status: "subscription-exists" };
+        }
       }
 
       const existingResult = await client.query(
@@ -1098,5 +1161,14 @@ export class PostgresCommercialStore {
     return result.rows?.length === 1 && result.rows[0].entitlement_status === "active"
       ? result.rows[0].stripe_customer_id ?? undefined
       : undefined;
+  }
+
+  async stripeCheckoutState(tenantId) {
+    const result = await this.#pool.query(
+      "SELECT stripe_customer_id, entitlement_status FROM public.besa_commercial_tenants WHERE tenant_id=$1",
+      [tenantId],
+    );
+    const row = result.rows?.[0];
+    return row ? { customerId: row.stripe_customer_id ?? undefined, entitlementStatus: row.entitlement_status } : undefined;
   }
 }

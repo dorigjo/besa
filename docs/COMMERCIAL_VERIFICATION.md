@@ -29,10 +29,19 @@ reuse the pinned Stripe request and provider idempotency key; conflicting or
 unconfirmed-expiry requests return 409. Terminal attempts require a fresh
 client idempotency key before intentional renewal. Checkout URLs are not persisted.
 Canceled tenants reuse their existing customer, while active or indeterminate
-billing state blocks a new checkout. Signed webhook
-events are deduplicated and update entitlements only when their event time is
-newer; equal-time conflicting states become `indeterminate`, which denies
-verification. Cancellation and payment failure revoke the active entitlement.
+billing state blocks a new checkout. Subscription status is tracked per Stripe
+subscription ID and tenant entitlement is aggregated from those records, so a
+cancellation for one subscription cannot revoke another active subscription.
+Events are ordered per subscription; equal-time conflicting states become
+`indeterminate`, which denies verification. A payment-failure event must bind
+to a subscription or is rejected without changing entitlement. Before a new
+checkout for a locally canceled customer, the service lists that customer's
+Stripe subscriptions with `status=all` in bounded pages, verifies each result's
+customer and tenant metadata, and blocks on any nonterminal subscription. An
+incomplete, malformed, or unavailable listing fails closed. PostgreSQL
+reservation is atomic across application replicas, but Stripe and PostgreSQL
+do not share a transaction; provider-side changes outside this integration
+remain an external reconciliation boundary.
 
 ## Still missing for a commercial service
 

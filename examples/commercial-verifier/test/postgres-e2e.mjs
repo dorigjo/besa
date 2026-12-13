@@ -109,6 +109,8 @@ try {
     ["tenant:checkout", "tenant:checkout-other"]);
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit) VALUES ($1,'canceled',5)",
     ["tenant:checkout-recovery"]);
+  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit, stripe_customer_id) VALUES ($1,'canceled',5,'cus_multiSubscription')",
+    ["tenant:multi-subscription"]);
   await pool.query("INSERT INTO public.besa_verification_usage (tenant_id, usage_month, idempotency_key, request_digest, created_at) VALUES ($1,$2::date,$3,$4,$5::timestamptz)",
     ["tenant:integration", previousMonth, "legacy-usage-entry-01", "b".repeat(64), new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - 1, 15)).toISOString()]);
   await pool.query(COMMERCIAL_SCHEMA_SQL);
@@ -118,6 +120,28 @@ try {
   assert.equal(await store.tenantForApiKeyHash(tenantApiKeyHash(legacyKeySecret)), undefined,
     "legacy API keys already beyond their migration expiry must not authenticate");
   const secondStore = new PostgresCommercialStore(pool);
+  const subEvent = (eventId, subscriptionId, created, status) => ({ eventId,
+    eventType: status === "canceled" ? "customer.subscription.deleted" : "customer.subscription.updated",
+    tenantId: "tenant:multi-subscription", customerId: "cus_multiSubscription", subscriptionId,
+    created, status, at: new Date(created * 1000) });
+  assert.equal(await store.applyEntitlementEvent(subEvent("evt_multi_A_active", "sub_multiA", 101, "active")), "applied");
+  assert.equal(await secondStore.applyEntitlementEvent(subEvent("evt_multi_B_active", "sub_multiB", 102, "active")), "applied");
+  assert.equal(await store.applyEntitlementEvent(subEvent("evt_multi_B_canceled", "sub_multiB", 103, "canceled")), "applied");
+  assert.equal((await pool.query("SELECT entitlement_status FROM public.besa_commercial_tenants WHERE tenant_id=$1",
+    ["tenant:multi-subscription"])).rows[0].entitlement_status, "active",
+  "canceling one subscription cannot remove an entitlement still backed by another active subscription");
+  assert.equal((await secondStore.reserveStripeCheckout({ tenantId: "tenant:multi-subscription", plan: "production",
+    priceId: "price_Production", successUrl: "https://app.example/success", cancelUrl: "https://app.example/cancel",
+    idempotencyKey: "checkout-multi-subscription-01", expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000) })).status,
+  "subscription-exists", "another checkout remains blocked while any known subscription is active");
+  assert.equal(await secondStore.applyEntitlementEvent(subEvent("evt_multi_A_stale", "sub_multiA", 100, "canceled")), "stale",
+    "an older event cannot overwrite the state of its own subscription");
+  assert.equal(await store.applyEntitlementEvent(subEvent("evt_multi_A_canceled", "sub_multiA", 104, "canceled")), "applied");
+  assert.equal((await pool.query("SELECT entitlement_status FROM public.besa_commercial_tenants WHERE tenant_id=$1",
+    ["tenant:multi-subscription"])).rows[0].entitlement_status, "canceled",
+  "the tenant becomes canceled only after all known subscriptions are canceled");
+  assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_stripe_subscriptions WHERE tenant_id=$1",
+    ["tenant:multi-subscription"])).rows[0].count, 2);
   const checkoutExpiry = new Date(Date.now() + 22 * 60 * 60 * 1000);
   const checkoutClaims = await Promise.all(Array.from({ length: 12 }, (_, index) => {
     const checkoutStore = index % 2 === 0 ? store : secondStore;
@@ -240,7 +264,7 @@ try {
     sessionId: recoverySession }), true);
   const checkoutEvent = { id: "evt_checkoutRecovery01", type: "checkout.session.completed", created: Math.floor(Date.now() / 1000),
     livemode: false, data: { object: { object: "checkout.session", id: recoverySession, mode: "subscription",
-      status: "complete", payment_status: "paid", customer: "cus_checkoutRecovery",
+      status: "complete", payment_status: "paid", customer: "cus_checkoutRecovery", subscription: "sub_checkoutRecovery",
       metadata: { tenant_id: "tenant:checkout-recovery", besa_checkout_attempt: recoveryAttempt.providerIdempotencyKey } } } };
   await pool.query(`CREATE SEQUENCE public.besa_test_entitlement_failure_seq START 1;
     CREATE FUNCTION public.besa_test_fail_first_entitlement() RETURNS trigger LANGUAGE plpgsql AS $$

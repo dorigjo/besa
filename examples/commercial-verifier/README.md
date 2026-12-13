@@ -378,13 +378,20 @@ create a new provider session with the same client idempotency key; intentional
 renewal requires a new key. Session URLs are returned to the caller but are not
 stored. A canceled tenant reuses its existing Stripe customer.
 `/v1/billing/portal` returns a portal URL only for an active tenant with a
-customer association. The webhook
-endpoint validates the exact raw body with Stripe's SDK, rejects live-mode
-events, deduplicates event IDs in PostgreSQL, ignores older subscription
-events, and moves ambiguous equal-time transitions to `indeterminate` (which
-blocks verification). Subscription cancellation and payment-failure events
-remove the active entitlement. A later trusted subscription update is needed
-to restore it.
+customer association. The webhook endpoint validates the exact raw body with
+Stripe's SDK, rejects live-mode events, deduplicates event IDs in PostgreSQL,
+and stores subscription status by subscription ID. Entitlement is aggregated
+across the tenant's subscriptions, so canceling one does not cancel another
+active subscription. Event ordering is per subscription; ambiguous equal-time
+conflicts become `indeterminate` and block verification. An invoice failure
+without an exact subscription reference is rejected without changing tenant
+entitlement. Before a new checkout for a canceled customer, the service
+reconciles `status=all` subscriptions with Stripe using bounded pagination and
+validates customer and tenant metadata; any nonterminal subscription blocks
+checkout, while an incomplete or unavailable listing fails closed. PostgreSQL
+reserves checkout atomically across replicas, but Stripe and PostgreSQL do not
+share a transaction, and changes made outside this integration remain an
+external reconciliation boundary.
 
 Every HTTP endpoint first claims one of 120 requests per observed source
 address per database-clock UTC minute in PostgreSQL. The address is HMACed with

@@ -112,6 +112,16 @@ CREATE TABLE IF NOT EXISTS public.besa_stripe_events (
   received_at timestamptz NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS public.besa_stripe_subscriptions (
+  tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id) ON DELETE CASCADE,
+  stripe_subscription_id text NOT NULL UNIQUE CHECK (stripe_subscription_id ~ '^sub_[A-Za-z0-9]+$'),
+  stripe_customer_id text NOT NULL CHECK (stripe_customer_id ~ '^cus_[A-Za-z0-9]+$'),
+  status text NOT NULL CHECK (status IN ('active', 'past_due', 'canceled', 'indeterminate')),
+  last_event_created bigint NOT NULL CHECK (last_event_created >= 0),
+  updated_at timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, stripe_subscription_id)
+);
+
 CREATE TABLE IF NOT EXISTS public.besa_stripe_meter_outbox (
   event_identifier text PRIMARY KEY CHECK (length(event_identifier) = 64 AND event_identifier ~ '^[a-f0-9]{64}$'),
   tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id),

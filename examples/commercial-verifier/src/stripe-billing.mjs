@@ -1,5 +1,10 @@
 const STRIPE_TEST_KEY = /^sk_test_[A-Za-z0-9_]{8,}$/;
 const CHECKOUT_SESSION_TTL_MS = 22 * 60 * 60 * 1000;
+const MAX_SUBSCRIPTION_PAGES = 10;
+const TERMINAL_SUBSCRIPTION_STATUSES = new Set(["canceled", "incomplete_expired"]);
+const SUBSCRIPTION_STATUSES = new Set([
+  "active", "canceled", "incomplete", "incomplete_expired", "past_due", "paused", "trialing", "unpaid",
+]);
 
 const METER_ERROR_TYPES = new Set([
   "v1.billing.meter.error_report_triggered",
@@ -42,6 +47,49 @@ function parseMeterErrorReport(event) {
   };
 }
 
+function stripeObjectId(value) {
+  return typeof value === "string" ? value : value?.id;
+}
+
+function normalizedSubscriptionStatus(eventType, status) {
+  if (eventType === "customer.subscription.deleted" || status === "canceled" || status === "incomplete_expired") {
+    return "canceled";
+  }
+  if (status === "active" || status === "trialing") return "active";
+  if (["past_due", "unpaid", "incomplete", "paused"].includes(status)) return "past_due";
+  return "indeterminate";
+}
+
+async function customerHasBlockingSubscription(stripe, { customerId, tenantId }) {
+  if (typeof stripe.subscriptions?.list !== "function") throw new Error("subscription listing unavailable");
+  let startingAfter;
+  for (let pageIndex = 0; pageIndex < MAX_SUBSCRIPTION_PAGES; pageIndex++) {
+    const page = await stripe.subscriptions.list({
+      customer: customerId,
+      status: "all",
+      limit: 100,
+      ...(startingAfter ? { starting_after: startingAfter } : {}),
+    });
+    if (!page || !Array.isArray(page.data) || page.data.length > 100 || typeof page.has_more !== "boolean") {
+      throw new Error("invalid subscription listing response");
+    }
+    for (const subscription of page.data) {
+      const subscriptionCustomer = stripeObjectId(subscription?.customer);
+      if (subscription?.object !== "subscription" || !/^sub_[A-Za-z0-9]+$/.test(subscription.id ?? "") ||
+          subscriptionCustomer !== customerId || !SUBSCRIPTION_STATUSES.has(subscription.status) ||
+          subscription.metadata?.tenant_id !== tenantId) {
+        throw new Error("subscription listing could not be bound to the tenant");
+      }
+      if (!TERMINAL_SUBSCRIPTION_STATUSES.has(subscription.status)) return true;
+    }
+    if (!page.has_more) return false;
+    const lastId = page.data.at(-1)?.id;
+    if (typeof lastId !== "string" || lastId === startingAfter) throw new Error("invalid subscription listing cursor");
+    startingAfter = lastId;
+  }
+  throw new Error("subscription listing exceeded the bounded reconciliation page count");
+}
+
 export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWebhookSecret, store, clock = () => new Date() }) {
   if (!STRIPE_TEST_KEY.test(secretKey ?? "")) throw new TypeError("Stripe test-mode secret key required");
   if (!stripe || typeof stripe.webhooks?.constructEvent !== "function" ||
@@ -60,7 +108,8 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
         return { status: 400, reasonCode: "CHECKOUT_CONFIGURATION_INVALID" };
       }
       if (typeof store.reserveStripeCheckout !== "function" ||
-          typeof store.recordStripeCheckoutSession !== "function") {
+          typeof store.recordStripeCheckoutSession !== "function" ||
+          typeof store.stripeCheckoutState !== "function") {
         return { status: 503, reasonCode: "CHECKOUT_STORE_UNAVAILABLE" };
       }
       const now = clock();
@@ -68,6 +117,19 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
         return { status: 503, reasonCode: "CHECKOUT_STORE_UNAVAILABLE" };
       }
       const expiresAt = new Date(Math.floor((now.getTime() + CHECKOUT_SESSION_TTL_MS) / 1000) * 1000);
+      let billingState;
+      try { billingState = await store.stripeCheckoutState(tenantId); }
+      catch { return { status: 503, reasonCode: "CHECKOUT_STORE_UNAVAILABLE" }; }
+      if (!billingState) return { status: 404, reasonCode: "TENANT_NOT_FOUND" };
+      if (billingState.customerId && billingState.entitlementStatus === "canceled") {
+        try {
+          if (await customerHasBlockingSubscription(stripe, {
+            customerId: billingState.customerId, tenantId,
+          })) return { status: 409, reasonCode: "SUBSCRIPTION_ALREADY_EXISTS" };
+        } catch {
+          return { status: 503, reasonCode: "CHECKOUT_SUBSCRIPTION_STATE_UNAVAILABLE" };
+        }
+      }
       let reservation;
       try {
         reservation = await store.reserveStripeCheckout({ tenantId, plan, priceId: price,
@@ -167,6 +229,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
         const tenantId = object?.metadata?.tenant_id;
         const providerIdempotencyKey = object?.metadata?.besa_checkout_attempt;
         const sessionId = object?.id;
+        const subscriptionId = stripeObjectId(object?.subscription);
         const isExpired = event.type === "checkout.session.expired";
         if (!isExpired && object?.mode === "subscription" && object.payment_status !== "paid") {
           return { status: 202, reasonCode: "CHECKOUT_NOT_PAID" };
@@ -180,6 +243,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
           typeof event.id === "string" && /^evt_[A-Za-z0-9]+$/.test(event.id) &&
           (isExpired ? object.status === "expired" && object.payment_status !== "paid"
             : object.status === "complete" && object.payment_status === "paid" &&
+              /^sub_[A-Za-z0-9]+$/.test(subscriptionId ?? "") &&
               /^cus_[A-Za-z0-9]+$/.test(typeof object.customer === "string" ? object.customer : object.customer?.id ?? ""));
         if (!validEvent) return { status: 400, reasonCode: "STRIPE_CHECKOUT_EVENT_INVALID" };
         if (typeof store.matchesStripeCheckout !== "function" ||
@@ -196,7 +260,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
 
           const customerId = typeof object.customer === "string" ? object.customer : object.customer.id;
           const applied = await store.applyEntitlementEvent({ eventId: event.id, eventType: event.type,
-            tenantId, customerId, created: event.created, status: "active", at: clock() });
+            tenantId, customerId, subscriptionId, created: event.created, status: "active", at: clock() });
           if (applied === "tenant-mismatch") return { status: 400, reasonCode: "STRIPE_TENANT_MISMATCH" };
           return { status: 200, reasonCode: `STRIPE_EVENT_${applied.toUpperCase().replaceAll("-", "_")}` };
         } catch {
@@ -205,6 +269,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
       }
       let tenantId;
       let customerId;
+      let subscriptionId;
       let status;
       if (event.type === "checkout.session.completed") {
         if (object?.mode !== "subscription" || object?.payment_status !== "paid") {
@@ -212,22 +277,21 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
         }
         tenantId = object.metadata?.tenant_id;
         customerId = typeof object.customer === "string" ? object.customer : object.customer?.id;
+        subscriptionId = stripeObjectId(object.subscription);
         status = "active";
       } else if (event.type === "customer.subscription.created" ||
           event.type === "customer.subscription.updated" ||
           event.type === "customer.subscription.deleted") {
         tenantId = object?.metadata?.tenant_id;
         customerId = typeof object?.customer === "string" ? object.customer : object?.customer?.id;
-        status = event.type === "customer.subscription.deleted"
-          ? "canceled"
-          : object?.status === "active" || object?.status === "trialing"
-            ? "active"
-            : object?.status === "past_due" || object?.status === "unpaid"
-              ? "past_due"
-              : "indeterminate";
+        subscriptionId = object?.id;
+        status = normalizedSubscriptionStatus(event.type, object?.status);
       } else if (event.type === "invoice.payment_failed") {
         customerId = typeof object?.customer === "string" ? object.customer : object?.customer?.id;
-        if (typeof customerId !== "string") return { status: 400, reasonCode: "STRIPE_EVENT_SCHEMA_INVALID" };
+        subscriptionId = stripeObjectId(object?.subscription ?? object?.parent?.subscription_details?.subscription);
+        if (typeof customerId !== "string" || typeof subscriptionId !== "string") {
+          return { status: 400, reasonCode: "STRIPE_EVENT_SCHEMA_INVALID" };
+        }
         try { tenantId = await store.tenantForStripeCustomer(customerId); }
         catch { return { status: 503, reasonCode: "STRIPE_ENTITLEMENT_STORE_UNAVAILABLE" }; }
         status = "past_due";
@@ -237,6 +301,8 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
 
       if (typeof tenantId !== "string" || !tenantId || typeof customerId !== "string" ||
           !customerId || !/^cus_[A-Za-z0-9]+$/.test(customerId) ||
+          (subscriptionId !== undefined && !/^sub_[A-Za-z0-9]+$/.test(subscriptionId)) ||
+          (event.type.startsWith("customer.subscription.") && typeof subscriptionId !== "string") ||
           !/^[A-Za-z0-9._:-]{1,128}$/.test(tenantId) || !Number.isSafeInteger(event.created) ||
           event.created < 0 || event.created > Math.floor(clock().getTime() / 1000) + 300 ||
           typeof event.id !== "string" || !/^evt_[A-Za-z0-9]+$/.test(event.id)) {
@@ -248,6 +314,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
           eventType: event.type,
           tenantId,
           customerId,
+          ...(subscriptionId === undefined ? {} : { subscriptionId }),
           created: event.created,
           status,
           at: clock(),
