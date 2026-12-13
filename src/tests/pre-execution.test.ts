@@ -566,7 +566,7 @@ test("FF-ICE filed plan requires receiver-pinned FIXM schema validation before h
   "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
   const pin = { profile, tenantId, entityReference: operator, destination, jurisdiction: "GLOBAL" };
   const evidence = [{ kind: "ffice-filing-authority", issuerId: "issuer:ffice-authority-test",
-    reference: "authority:synthetic-01", digest: "a".repeat(64) }];
+    reference: operator, digest: "a".repeat(64) }];
   const attributes = { flightId: payload.flightId, operatorReference: operator,
     messageIdentifier: payload.messageIdentifier, messageType: payload.messageType };
   const intent = createOperationProfileIntentV2(pin, payload, evidence, attributes);
@@ -597,6 +597,9 @@ test("FF-ICE filed plan requires receiver-pinned FIXM schema validation before h
     }, () => { handlerCalls++; return "admitted"; });
 
   assert.equal(validateFficeFiledFlightPlanV2(profile, payload, intent, f.input), true);
+  assert.equal(validateFficeFiledFlightPlanV2(profile, payload, { ...intent, evidence: [
+    { ...evidence[0]!, reference: "operator:other" },
+  ] }, f.input), false, "filing authority evidence must bind the operator");
   assert.equal((await receiver(true)(f.input)).result, "admitted");
   assert.equal(handlerCalls, 1);
   await assert.rejects(receiver(false)(f.input), (error: unknown) =>
@@ -639,7 +642,7 @@ test("FF-ICE update and cancellation actions bind trusted active-plan state and 
     const profile = createOperationProfileV2(definition, "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
     const pin = { profile, tenantId, entityReference: operator, destination, jurisdiction: "GLOBAL" };
     const evidence = [
-      { kind: "ffice-filing-authority", issuerId: "issuer:ffice-authority-test", reference: "authority:synthetic-01", digest: "a".repeat(64) },
+      { kind: "ffice-filing-authority", issuerId: "issuer:ffice-authority-test", reference: operator, digest: "a".repeat(64) },
       { kind: "ffice-active-plan", issuerId: "issuer:active-plan-test", reference: payload.activePlanMessageIdentifier, digest: "b".repeat(64) },
     ];
     const attributes = {
@@ -675,6 +678,9 @@ test("FF-ICE update and cancellation actions bind trusted active-plan state and 
       }, () => { handlerCalls++; return "admitted"; });
 
     assert.equal(validateOperation(profile, payload, intent, f.input), true);
+    assert.equal(validateOperation(profile, payload, { ...intent, evidence: [
+      { ...evidence[0]!, reference: "operator:other" }, evidence[1]!,
+    ] }, f.input), false, `${messageType}: filing authority evidence must bind the operator`);
     assert.equal((await receiver(true)(f.input)).result, "admitted", messageType);
     assert.equal(handlerCalls, 1);
     await assert.rejects(receiver(false)(f.input));

@@ -115,7 +115,9 @@ export function validateFficeFiledFlightPlanV2(
       Buffer.byteLength(body.xmlPayload, "utf8") > MAX_XML_BYTES ||
       /<!\s*(?:DOCTYPE|ENTITY)/i.test(body.xmlPayload) || typeof body.xmlPayloadSha256 !== "string" ||
       !exactMatch(SHA256, body.xmlPayloadSha256) || hashFficeXmlPayloadV2(body.xmlPayload) !== body.xmlPayloadSha256) return false;
-  if (intent.entityReference !== body.operatorReference || intent.jurisdiction !== "GLOBAL" ||
+  if (!intent.evidence.some((item) => item.kind === "ffice-filing-authority" &&
+      item.reference === body.operatorReference) ||
+      intent.entityReference !== body.operatorReference || intent.jurisdiction !== "GLOBAL" ||
       intent.attributes.flightId !== body.flightId || intent.attributes.operatorReference !== body.operatorReference ||
       intent.attributes.messageIdentifier !== body.messageIdentifier || intent.attributes.messageType !== body.messageType ||
       input.request.action.tool !== "ffice.flightplan" || input.request.action.operation !== "submit" ||
@@ -154,6 +156,7 @@ function validateFficeLifecycleV2(profile: SignedOperationProfileV2, payload: un
   const activePlan = intent.evidence.find((item) => item.kind === "ffice-active-plan");
   const authority = intent.evidence.find((item) => item.kind === "ffice-filing-authority");
   return !!activePlan && activePlan.reference === body.activePlanMessageIdentifier && !!authority &&
+    authority.reference === body.operatorReference &&
     intent.entityReference === body.operatorReference && intent.jurisdiction === "GLOBAL" &&
     intent.attributes.flightId === body.flightId && intent.attributes.operatorReference === body.operatorReference &&
     intent.attributes.messageIdentifier === body.messageIdentifier &&

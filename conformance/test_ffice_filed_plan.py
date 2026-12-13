@@ -29,7 +29,7 @@ REQUEST = {"audience": RECEIVER["destination"], "context": {"tenantId": RECEIVER
            "action": {"tool": "ffice.flightplan", "operation": "submit",
                       "resource": "flight-plan:" + PAYLOAD["flightId"]}}
 EVIDENCE = [{"kind": "ffice-filing-authority", "issuerId": RECEIVER["filingAuthorityIssuerId"],
-             "reference": "authority:synthetic-01", "digest": "c" * 64}]
+             "reference": PAYLOAD["operatorReference"], "digest": "c" * 64}]
 
 
 class TestFficeFiledPlan(unittest.TestCase):
@@ -47,6 +47,7 @@ class TestFficeFiledPlan(unittest.TestCase):
         item = deepcopy(RECEIVER); item["entityReference"] = "operator:other"; cases.append((PROFILE, PAYLOAD, INTENT, REQUEST, item, EVIDENCE))
         item = deepcopy(RECEIVER); item["tenantId"] = "tenant:other"; cases.append((PROFILE, PAYLOAD, INTENT, REQUEST, item, EVIDENCE))
         item = deepcopy(EVIDENCE); item[0]["issuerId"] = "issuer:untrusted"; cases.append((PROFILE, PAYLOAD, INTENT, REQUEST, RECEIVER, item))
+        item = deepcopy(EVIDENCE); item[0]["reference"] = "operator:other"; cases.append((PROFILE, PAYLOAD, INTENT, REQUEST, RECEIVER, item))
         for case in cases:
             with self.subTest(case=case), self.assertRaises(ValueError):
                 verify_ffice_filed_plan(*case)
@@ -84,7 +85,7 @@ class TestFficeLifecycle(unittest.TestCase):
         request = {"audience": receiver["destination"], "context": {"tenantId": receiver["tenantId"]},
                    "action": {"tool": "ffice.flightplan", "operation": "update" if update else "cancel",
                               "resource": "flight-plan:" + payload["flightId"]}}
-        evidence = [{"kind": "ffice-filing-authority", "issuerId": "issuer:ffice", "reference": "authority:1",
+        evidence = [{"kind": "ffice-filing-authority", "issuerId": "issuer:ffice", "reference": payload["operatorReference"],
                      "digest": "c" * 64},
                     {"kind": "ffice-active-plan", "issuerId": "issuer:plan", "reference": "message:current",
                      "digest": "d" * 64}]
@@ -106,6 +107,7 @@ class TestFficeLifecycle(unittest.TestCase):
             item = deepcopy(base); item[1]["xmlPayload"] = "<mutated/>"; mutations.append(item)
             item = deepcopy(base); item[4]["filingAuthorityIssuerId"] = "issuer:attacker"; mutations.append(item)
             item = deepcopy(base); item[5][1]["reference"] = "message:other"; mutations.append(item)
+            item = deepcopy(base); item[5][0]["reference"] = "operator:other"; mutations.append(item)
             item = deepcopy(base); item[3]["action"]["operation"] = "submit"; mutations.append(item)
             item = deepcopy(base); item[1]["activePlanVersion"] = 9_007_199_254_740_992; mutations.append(item)
             if message_type == "FLIGHT_PLAN_UPDATE":

@@ -77,6 +77,7 @@ def verify_ffice_filed_plan(profile, payload, intent, request, receiver, evidenc
              evidence[0].get("kind") == "ffice-filing-authority" and
              evidence[0].get("issuerId") == expected_issuer and isinstance(expected_issuer, str) and
              IDENTIFIER.fullmatch(expected_issuer) and isinstance(evidence[0].get("reference"), str) and
+             evidence[0].get("reference") == payload["operatorReference"] and
              IDENTIFIER.fullmatch(evidence[0]["reference"]) and isinstance(evidence[0].get("digest"), str) and
              SHA256.fullmatch(evidence[0]["digest"]), "FFICE_FILING_AUTHORITY_EVIDENCE_INVALID")
     return {"valid": True, "officialSchemaValidated": False,
@@ -162,6 +163,7 @@ def verify_ffice_lifecycle(profile, payload, intent, request, receiver, evidence
                  isinstance(item.get("digest"), str) and SHA256.fullmatch(item["digest"]), "FFICE_EVIDENCE_INVALID")
     _require(isinstance(expected_authority, str) and authority.get("issuerId") == expected_authority and
              isinstance(expected_active, str) and active.get("issuerId") == expected_active and
+             authority.get("reference") == payload["operatorReference"] and
              active.get("reference") == payload["activePlanMessageIdentifier"], "FFICE_EVIDENCE_UNTRUSTED")
     return {"valid": True, "officialSchemaValidated": False,
             "authorityAcceptanceVerified": False, "flightClearanceVerified": False}
