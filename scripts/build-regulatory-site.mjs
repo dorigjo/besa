@@ -1,5 +1,6 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "site");
@@ -53,9 +54,33 @@ export function renderProfilePage(profile) {
 </div></main><footer class="footer"><a class="brand footer-brand" href="../index.html"><img src="../logo.svg" alt="" width="26" height="26"><span>BESA</span></a><p>Local authorization evidence is not external acceptance.</p><nav aria-label="Footer"><a href="../protocol.html">Protocol</a><a href="../security.html">Security</a><a href="https://github.com/dorigjo/besa/blob/main/LICENSE">MIT license</a></nav></footer></body></html>\n`;
 }
 
+export async function assertOutputDirectory(siteRoot, outDir) {
+  const expected = path.join(await realpath(siteRoot), "profiles");
+  const entry = await lstat(outDir);
+  if (!entry.isDirectory() || entry.isSymbolicLink()) throw new Error("Regulatory page output must be a real directory");
+  if (path.resolve(await realpath(outDir)) !== path.resolve(expected)) throw new Error("Regulatory page output resolves outside the site root");
+}
+
+async function writeGeneratedPage(destination, content) {
+  try {
+    const entry = await lstat(destination);
+    if (!entry.isFile() || entry.isSymbolicLink()) throw new Error("Refusing non-regular generated page target");
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+  const temporary = `${destination}.${process.pid}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, content, { encoding: "utf8", flag: "wx" });
+    await rename(temporary, destination);
+  } finally {
+    await rm(temporary, { force: true }).catch(() => {});
+  }
+}
+
 export async function build({ check = false } = {}) {
   const outDir = path.join(root, "profiles");
   if (!check) await mkdir(outDir, { recursive: true });
+  await assertOutputDirectory(root, outDir);
   for (const profile of profiles) {
     validateProfile(profile);
     const destination = path.join(outDir, `${profile.slug}.html`);
@@ -66,7 +91,7 @@ export async function build({ check = false } = {}) {
       catch { throw new Error(`Missing generated regulatory page: ${profile.slug}`); }
       if (actual !== expected) throw new Error(`Generated regulatory page is stale: ${profile.slug}`);
     } else {
-      await writeFile(destination, expected, "utf8");
+      await writeGeneratedPage(destination, expected);
     }
   }
   return profiles.length;

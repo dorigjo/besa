@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, stat, symlink } from "node:fs/promises";
 import path from "node:path";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { profiles, renderProfilePage, validateProfile } from "./build-regulatory-site.mjs";
+import { assertOutputDirectory, profiles, renderProfilePage, validateProfile } from "./build-regulatory-site.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "site");
 const profilePages = profiles.map((profile) => `profiles/${profile.slug}.html`);
@@ -56,6 +57,19 @@ assert.throws(() => validateProfile({ ...profileFixture, docs: "../../secret.md"
 assert.throws(() => validateProfile({ ...profileFixture, sources: [{ label: "unsafe", url: "javascript:alert(1)" }] }), /HTTPS/u);
 assert.throws(() => validateProfile({ ...profileFixture, sources: [{ label: "credentialed", url: "https://user:pass@example.com/" }] }), /credentials/u);
 assert.throws(() => renderProfilePage({ ...profileFixture, slug: "x/../../outside" }), /slug/u);
+
+const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "besa-site-output-test-"));
+try {
+  const siteRoot = path.join(temporaryRoot, "site");
+  const redirected = path.join(temporaryRoot, "redirected");
+  const linkedOutput = path.join(siteRoot, "profiles");
+  await mkdir(siteRoot);
+  await mkdir(redirected);
+  await symlink(redirected, linkedOutput, process.platform === "win32" ? "junction" : "dir");
+  await assert.rejects(() => assertOutputDirectory(siteRoot, linkedOutput), /real directory|outside the site root/u);
+} finally {
+  await rm(temporaryRoot, { recursive: true, force: true });
+}
 
 const pricing = htmlByPage.get("pricing.html");
 assert.match(pricing, /NOT APPROVED FOR SALE/u);
