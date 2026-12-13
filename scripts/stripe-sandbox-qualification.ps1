@@ -1,4 +1,4 @@
-param([switch]$ManagedPayments)
+param([switch]$ManagedPayments, [switch]$SaveCredential, [switch]$PreflightOnly)
 
 $ErrorActionPreference = 'Stop'
 $secret = $null
@@ -9,6 +9,8 @@ $cliPathInstalled = $false
 $previousStripeApiKey = $env:STRIPE_API_KEY
 $previousStripeCliPath = $env:BESA_STRIPE_CLI_EXE
 $previousNodeOptions = $env:NODE_OPTIONS
+$mutex = $null
+$mutexAcquired = $false
 $historyStyle = $null
 $exitCode = 1
 $failureReasonCode = 'QUALIFICATION_FAILED'
@@ -60,6 +62,17 @@ function Get-JsonResultLine {
 }
 
 try {
+  if ($PSVersionTable.PSVersion.Major -ne 5) {
+    $failureReasonCode = 'WINDOWS_POWERSHELL_51_REQUIRED'
+    throw 'Run this harness with Windows PowerShell 5.1'
+  }
+  $mutex = New-Object System.Threading.Mutex($false, 'Local\BesaStripeSandboxQualification')
+  $mutexAcquired = $mutex.WaitOne(0)
+  if (-not $mutexAcquired) {
+    $failureReasonCode = 'QUALIFICATION_ALREADY_RUNNING'
+    throw 'Another qualification run owns the local harness lock'
+  }
+
   $failureReasonCode = 'REQUIRED_TOOL_MISSING'
   Write-Step 'tool-availability' 'START' $null
   $nodeCommand = Get-Command node.exe -ErrorAction SilentlyContinue
@@ -129,6 +142,15 @@ try {
     if ($harnessTests.ExitCode -ne 0 -or $harnessSummary.failed -ne 0 -or $harnessSummary.tests -eq $null) { throw 'Harness regression tests failed' }
     Write-Step 'harness-regression-tests' 'PASS' $null
 
+    $failureReasonCode = 'HARNESS_RECOVERY_TESTS_FAILED'
+    Write-Step 'harness-recovery-tests' 'START' $null
+    $recoveryTests = Invoke-CapturedNative (Join-Path $PSHOME 'powershell.exe') @('-NoProfile', '-File',
+      (Join-Path $root 'scripts\stripe-harness-recovery.test.ps1')) 'Windows PowerShell recovery tests'
+    if ($recoveryTests.ExitCode -ne 0 -or (($recoveryTests.Output | ForEach-Object { [string]$_ }) -join "`n") -notmatch 'PASS: 6 recovery policy cases') {
+      throw 'Windows PowerShell resource recovery tests failed'
+    }
+    Write-Step 'harness-recovery-tests' 'PASS' $null
+
     $failureReasonCode = 'COMMERCIAL_VERIFIER_TESTS_FAILED'
     Write-Step 'commercial-verifier-tests' 'START' $null
     $verifierRoot = Join-Path $root 'examples\commercial-verifier'
@@ -187,19 +209,19 @@ try {
   }
   Write-Step 'stripe-network-preflight' 'PASS' $null
 
-    $failureReasonCode = 'STALE_HARNESS_RESOURCES_FOUND'
+    $failureReasonCode = 'STALE_HARNESS_RESOURCE_RECOVERY_FAILED'
     Write-Step 'prior-run-cleanup-check' 'START' $null
-    $staleContainers = @(& $docker @('ps', '-aq', '--filter', 'label=com.dorigjo.besa.purpose=stripe-sandbox-qualification') 2>&1)
-    if ($LASTEXITCODE -ne 0) { throw 'Docker stale-resource query failed' }
-    $staleContainers = @($staleContainers | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
-    $tempPath = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
-    $staleDirectories = @(Get-ChildItem -LiteralPath $tempPath -Directory -Filter 'besa-stripe-qualification-*' -ErrorAction SilentlyContinue)
-    $staleProcesses = @(Get-CimInstance Win32_Process -Filter "name = 'node.exe'" -ErrorAction SilentlyContinue |
-      Where-Object { $_.CommandLine -match 'stripe-sandbox-e2e\.mjs' })
-    if ($staleContainers.Count -gt 0 -or $staleDirectories.Count -gt 0 -or $staleProcesses.Count -gt 0) { throw 'Previous harness resources require cleanup review' }
+    . (Join-Path $root 'scripts\stripe-harness-recovery.ps1')
+    $recovery = Invoke-StripeHarnessResourceRecovery -DockerPath $docker
+    ([ordered]@{ step = 'prior-run-cleanup'; status = 'PASS'; removedContainers = $recovery.RemovedContainers;
+      removedDirectories = $recovery.RemovedDirectories }) | ConvertTo-Json -Compress | Write-Output
     Write-Step 'prior-run-cleanup-check' 'PASS' $null
   } finally { Pop-Location }
 
+  if ($PreflightOnly) {
+    Write-Step 'qualification-preflight' 'PASS' $null
+    $exitCode = 0
+  } else {
   if ($env:STRIPE_SECRET_KEY) {
     $failureReasonCode = 'EXISTING_STRIPE_KEY_REFUSED'
     throw 'Refusing to overwrite an existing Stripe key environment variable'
@@ -210,16 +232,32 @@ try {
     Set-PSReadLineOption -HistorySaveStyle SaveNothing
   } catch { $historyStyle = $null }
 
-  $failureReasonCode = 'KEY_PREFIX_REJECTED'
+  . (Join-Path $root 'scripts\stripe-credential-manager.ps1')
+  $failureReasonCode = 'CREDENTIAL_MANAGER_READ_FAILED'
   Write-Step 'hidden-test-key-input' 'START' $null
-  try { $secret = Read-Host 'Enter Stripe TEST secret key (hidden; sk_test_ or rk_test_)' -AsSecureString }
-  catch {
-    $failureReasonCode = 'KEY_INPUT_UNAVAILABLE'
-    throw 'Interactive hidden key input is unavailable'
+  try { $candidate = [BesaStripeCredentialManager]::Read($script:StripeQualificationCredentialTarget) }
+  catch { throw 'Windows Credential Manager access failed' }
+  if ($candidate -and $candidate -cnotmatch '^(?:sk|rk)_test_[A-Za-z0-9_]{8,}$') {
+    $candidate = $null
+    $failureReasonCode = 'STORED_CREDENTIAL_REJECTED'
+    throw 'Stored credential is not an accepted Stripe sandbox key'
   }
+  if (-not $candidate) {
+    $failureReasonCode = 'KEY_PREFIX_REJECTED'
+    try { $secret = Read-Host 'Enter Stripe TEST secret key (hidden; sk_test_ or rk_test_)' -AsSecureString }
+    catch {
+      $failureReasonCode = 'KEY_INPUT_UNAVAILABLE'
+      throw 'Interactive hidden key input is unavailable'
+    }
   $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
   $candidate = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
   if ($candidate -cnotmatch '^(?:sk|rk)_test_[A-Za-z0-9_]{8,}$') { throw 'Only Stripe sandbox keys are accepted' }
+  if ($SaveCredential) {
+    $failureReasonCode = 'CREDENTIAL_MANAGER_WRITE_FAILED'
+    try { [BesaStripeCredentialManager]::Write($script:StripeQualificationCredentialTarget, $candidate) }
+    catch { throw 'Could not save sandbox credential in Windows Credential Manager' }
+  }
+  }
   $env:STRIPE_SECRET_KEY = $candidate
   $secretInstalled = $true
   $candidate = $null
@@ -258,6 +296,7 @@ try {
   Write-Step 'stripe-sandbox-e2e' 'PASS' $null
   $failureReasonCode = $null
   $exitCode = 0
+  }
 } catch {
   if ($currentStep) { Write-Step $currentStep 'FAIL' $failureReasonCode }
   Write-Step 'qualification' 'FAIL' $failureReasonCode
@@ -274,6 +313,7 @@ try {
   if ($null -ne $previousNodeOptions) { $env:NODE_OPTIONS = $previousNodeOptions }
   else { Remove-Item Env:\NODE_OPTIONS -ErrorAction SilentlyContinue }
   if ($historyStyle) { try { Set-PSReadLineOption -HistorySaveStyle $historyStyle } catch { } }
+  if ($mutexAcquired -and $mutex) { try { $mutex.ReleaseMutex() } catch { }; $mutex.Dispose() }
 }
 
 $global:LASTEXITCODE = $exitCode

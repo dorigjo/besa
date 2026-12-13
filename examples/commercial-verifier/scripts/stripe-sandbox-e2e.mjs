@@ -759,7 +759,10 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
     const dockerEnv = { ...process.env, POSTGRES_PASSWORD: dbPassword };
     containerCreateAttempted = true;
     const containerId = await runStep("postgres-container-start", async () => runBounded("docker", ["run", "--detach", "--rm", "--name", containerName,
-      "--label", "com.dorigjo.besa.purpose=stripe-sandbox-qualification", "--env", "POSTGRES_USER=besa",
+      "--label", "com.dorigjo.besa.purpose=stripe-sandbox-qualification",
+      "--label", `com.dorigjo.besa.owner-pid=${process.pid}`,
+      "--label", `com.dorigjo.besa.run-id=${runId}`,
+      "--env", "POSTGRES_USER=besa",
       "--env", "POSTGRES_PASSWORD", "--env", "POSTGRES_DB=besa_commercial", "--publish", "127.0.0.1::5432",
       "--pull=never", POSTGRES_IMAGE], { timeout: 30_000, env: dockerEnv }));
     if (!/^[a-f0-9]{64}$/u.test(containerId)) throw Object.assign(new Error("POSTGRES_CONTAINER_CREATE_FAILED"), { qualificationCode: "POSTGRES_CONTAINER_CREATE_FAILED" });

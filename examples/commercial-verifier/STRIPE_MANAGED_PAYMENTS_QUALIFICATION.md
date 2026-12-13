@@ -32,6 +32,8 @@ BESA's standardized, hosted, automated B2B verifier/API is a plausible match for
 
 The separate harness mode is `scripts/stripe-sandbox-qualification.ps1 -ManagedPayments`. It remains test-mode-only, uses the dedicated tax-coded product, opens only a validated `https://checkout.stripe.com/` URL in the default browser without printing that URL, and waits for a real hosted test payment. It must be run only after the account's test-mode Managed Payments eligibility is confirmed. The existing stable default command continues to test the ordinary baseline with Managed Payments disabled.
 
+On Windows PowerShell 5.1, the harness can use an existing test key stored in the signed-in user's Windows Credential Manager entry `BESA/StripeSandboxQualification`. The first run can opt into storing the newly entered sandbox key using `-SaveCredential`; without that switch, entered credentials remain temporary to that run. Any stored value is revalidated against the `sk_test_` or `rk_test_` prefix before use. The key is never written to a repository file or emitted in diagnostics. Windows Credential Manager storage is persistent user data, so use only a dedicated revocable test-mode key. Remove it with `& '.\scripts\remove-stripe-sandbox-credential.ps1'` from the repository root or delete `BESA/StripeSandboxQualification` in Windows Credential Manager.
+
 ## Supported scope and open questions
 
 - **Recurring subscription Checkout:** documented as supported; BESA still needs an authenticated sandbox run with an eligible product.

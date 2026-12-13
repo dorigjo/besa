@@ -14,7 +14,14 @@ test("PowerShell sandbox runner hides input, rejects live credentials and remove
   assert.match(script, /test\/postgres-e2e\.mjs/u);
   assert.match(script, /besa-stripe-sandbox-progress-v1/u);
   assert.match(script, /Get-JsonResultLine \$e2eResult\.Output/u);
-  assert.match(script, /param\(\[switch\]\$ManagedPayments\)/u);
+  assert.match(script, /param\(\[switch\]\$ManagedPayments, \[switch\]\$SaveCredential, \[switch\]\$PreflightOnly\)/u);
+  assert.match(script, /if \(\$PreflightOnly\)/u);
+  assert.match(script, /\[switch\]\$SaveCredential/u);
+  assert.match(script, /BesaStripeCredentialManager\]::Read/u);
+  assert.match(script, /BesaStripeCredentialManager\]::Write/u);
+  assert.match(script, /Local\\BesaStripeSandboxQualification/u);
+  assert.match(script, /Invoke-StripeHarnessResourceRecovery/u);
+  assert.match(script, /Windows PowerShell recovery tests/u);
   assert.match(script, /if \(\$ManagedPayments\) \{ \$qualificationArgs \+= '--managed-payments' \}/u);
   assert.match(script, /--use-system-ca/u);
   assert.match(script, /NODE_OPTIONS/u);
@@ -23,4 +30,30 @@ test("PowerShell sandbox runner hides input, rejects live credentials and remove
   assert.match(script, /STRIPE_SANDBOX_E2E_FAILED/u);
   assert.doesNotMatch(script, /[^\x00-\x7f]/u);
   assert.doesNotMatch(script, /sk_live_[A-Za-z0-9]+|rk_live_[A-Za-z0-9]+|sk_test_[A-Za-z0-9]{12,}/u);
+});
+
+test("resource recovery only considers old harness-named resources with a dead owner", () => {
+  const recovery = readFileSync(new URL("./stripe-harness-recovery.ps1", import.meta.url), "utf8");
+  assert.match(recovery, /com\.dorigjo\.besa\.purpose=stripe-sandbox-qualification/u);
+  assert.match(recovery, /besa-stripe-qual-\(\\d\+\)-\[a-f0-9\]\{10\}/u);
+  assert.match(recovery, /MinimumAgeMinutes = 15/u);
+  assert.match(recovery, /OwnerProcessPresent/u);
+  assert.match(recovery, /stripe-sandbox-e2e\\\.mjs/u);
+  assert.match(recovery, /ReparsePoint/u);
+  assert.match(recovery, /active Stripe qualification process was detected/u);
+  assert.match(recovery, /@\('rm', '--force', '--volumes'/u);
+  assert.doesNotMatch(recovery, /Stop-Process/u);
+});
+
+test("credential persistence is Windows Credential Manager only and opt-in for writes", () => {
+  const manager = readFileSync(new URL("./stripe-credential-manager.ps1", import.meta.url), "utf8");
+  assert.match(manager, /CredReadW/u);
+  assert.match(manager, /CredWriteW/u);
+  assert.match(manager, /CredFree/u);
+  assert.match(manager, /RtlSecureZeroMemory/u);
+  assert.match(manager, /BESA\/StripeSandboxQualification/u);
+  assert.doesNotMatch(manager, /WriteAllText|Set-Content|Out-File/u);
+  const remove = readFileSync(new URL("./remove-stripe-sandbox-credential.ps1", import.meta.url), "utf8");
+  assert.match(remove, /BesaStripeCredentialManager\]::Delete/u);
+  assert.match(remove, /Windows PowerShell 5\.1/u);
 });
