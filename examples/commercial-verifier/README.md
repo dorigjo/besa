@@ -191,14 +191,21 @@ reference account-management path, omit it and configure an OIDC issuer that
 you control, a confidential client registered with the exact callback URI, and
 the public HTTPS origin. Apply `schema.sql` before startup. The Node process
 binds to loopback; a TLS-terminating reverse proxy must expose only the intended
-routes. Source-address rate limiting uses the immediate socket peer by default.
-For proxy deployments, set `BESA_TRUSTED_PROXY_ADDRESSES` to the comma-separated
+routes. Before body parsing, the service applies an atomic PostgreSQL-backed
+source-address limit (120 requests per database-clock minute) to exposed
+verifier and account routes; replicas sharing the same database share the
+counter, and a store failure returns 503. The keyed source hash uses
+`DATABASE_URL`, so all replicas must use the same literal value for shared
+buckets. This does not replace an edge/WAF limit against high-cardinality or
+distributed floods, which can still consume database connections and create
+source buckets. Source identity uses the immediate socket peer by default. For
+proxy deployments, set `BESA_TRUSTED_PROXY_ADDRESSES` to the comma-separated
 literal IPs of every trusted proxy hop. Forwarded addresses are honored only
 when the immediate peer is explicitly trusted; the chain is bounded and
 malformed chains are rejected. The proxy must safely overwrite or append
-`X-Forwarded-For`. Direct deployments should leave this unset. OIDC discovery and
-all discovered endpoints are restricted to the configured HTTPS issuer origin,
-and redirects are rejected by the back-channel HTTP client.
+`X-Forwarded-For`. Direct deployments should leave this unset. OIDC discovery
+and all discovered endpoints are restricted to the configured HTTPS issuer
+origin, and redirects are rejected by the back-channel HTTP client.
 
 ```sh
 export DATABASE_URL='postgres://...'

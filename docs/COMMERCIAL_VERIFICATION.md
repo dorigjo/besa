@@ -185,11 +185,15 @@ handles customer data or payments, the operator must at minimum:
 - Provision tenants and public trust anchors through an authenticated,
   reviewed control path; verify issuer/key ownership out of band and support
   rotation/revocation. Evidence senders must not choose tenant trust.
-- Put the API behind TLS and network protections; use managed secrets, rotate
-  API credentials, add a trusted edge rate limit for unauthenticated and OIDC
-  account routes, and test tenant isolation under concurrent requests. The
-  reference PostgreSQL tenant limiter applies only to authenticated verifier
-  API requests.
+- Put the API behind TLS and network protections; use managed secrets and
+  rotate API credentials. The reference already applies an atomic,
+  PostgreSQL-shared per-source limit before body parsing on verifier and OIDC
+  account routes, and a tenant-scoped PostgreSQL limit on authenticated
+  verification. Add an edge/WAF limit as defense in depth against distributed
+  or high-cardinality floods that can consume database capacity despite the
+  per-source buckets. All replicas must share the same database and the same
+  literal `DATABASE_URL` value so the source-address HMAC buckets agree. Test
+  tenant isolation under concurrent requests.
 - Operate PostgreSQL with least-privilege credentials, encrypted backups,
   restore testing, migration/rollback procedures, retention limits, and
   capacity/availability monitoring. The sample ledger grows with volume.

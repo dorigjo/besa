@@ -74,16 +74,16 @@
       ]
     },
     {
-      "id": "bounded-process-rate-limit-key-churn",
+      "id": "shared-postgres-source-rate-limit",
       "status": "IMPLEMENTED_AND_VERIFIED",
       "evidence": [
-        "examples/commercial-verifier/src/process-rate-limit.mjs previously evicted the oldest active client window when maxKeys was reached, allowing source-address churn to reset limits.",
-        "The limiter now prunes only expired windows and rejects unseen keys while its bounded map is full; active clients retain their existing counters.",
-        "Dedicated limiter tests cover key-churn eviction, continued enforcement for active keys, and expired-window reclamation; all 4 tests passed.",
-        "Commercial verifier suite: 104 passed, 0 failed, 14 skipped for absent operator-provisioned schemas."
+        "examples/commercial-verifier/src/server.mjs derives a source bucket with HMAC-SHA256 keyed by DATABASE_URL and calls PostgresCommercialStore.consumeSourceRequestLimit before parsing request bodies; source identity is resolved from the socket unless an explicitly trusted proxy supplies the bounded forwarding chain.",
+        "examples/commercial-verifier/src/postgres-usage-store.mjs atomically increments a database-clock minute bucket with INSERT ... ON CONFLICT and bounded per-request stale-row deletion; the HTTP layer returns 503 on store failure. All replicas must share PostgreSQL and the same literal DATABASE_URL for source-hash equality.",
+        "2026-12-13 npm run test:commercial-verifier:postgres passed on code commit 1fe77336660423b4077abf803b3c746f52dcb8b4 using the pinned PostgreSQL digest; the E2E reported cross-instance-postgres-atomic-hmac-keyed-fail-closed. It concurrently submitted 100 claims across two store instances, observed exactly 38 allows for limit 38, verified saturation at 39, isolated a second source, cleaned a stale source bucket, and verified database failure surfaces for fail-closed HTTP handling.",
+        "examples/commercial-verifier/src/process-rate-limit.mjs is not called by the production HTTP server; its bounded-map behavior is helper-level test coverage, not the deployed cross-replica rate-limit implementation."
       ],
       "limitations": [
-        "This remains a process-local per-source-address limiter. It does not replace a trusted distributed edge limiter for unauthenticated/OIDC routes across replicas; authenticated tenant verification continues to use the PostgreSQL-shared limiter."
+        "A per-source shared bucket is not a global resource cap: an attacker using many distinct source addresses can still consume database connections and create one bucket per source. Stale cleanup is bounded to 100 rows per request, so sustained high-cardinality traffic requires an operator-managed trusted edge/WAF limit and database capacity protections."
       ]
     },
     {
