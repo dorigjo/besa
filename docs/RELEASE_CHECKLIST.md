@@ -21,6 +21,11 @@ workflow input as a substitute. After direct authorization, all mandatory
 security, review, and release gates still apply. Website design, positioning,
 and launch strategy remain founder decisions.
 
+As defense in depth, the npm publish and Pages deployment jobs require both
+the original GitHub Actions run actor and the run initiator to be `dorigjo`.
+These account checks do not prove that the direct founder instruction was
+issued and must never be treated as launch authorization.
+
 ## V2 Core vs Regulatory Qualification
 
 The V2 core release candidate and external regulatory qualification are
