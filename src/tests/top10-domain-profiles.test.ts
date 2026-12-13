@@ -32,7 +32,7 @@ test("CHED binds a Part I notification to its operator, consignment, BCP and act
   const pin = { profile, tenantId: "tenant:test", entityReference: payload.operatorReference,
     destination: "receiver:traces", jurisdiction: "EU" };
   const intent = createOperationProfileIntentV2(pin, payload, [
-    { kind: "ched-submission-authority", issuerId: "issuer:operator", reference: "authority:1", digest: "e".repeat(64) },
+    { kind: "ched-submission-authority", issuerId: "issuer:operator", reference: payload.operatorReference, digest: "e".repeat(64) },
     { kind: "ched-consignment-document", issuerId: "issuer:documents", reference: payload.consignmentReference,
       digest: payload.notificationDigest },
   ], {
@@ -42,6 +42,10 @@ test("CHED binds a Part I notification to its operator, consignment, BCP and act
   });
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
     input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), true);
+  const substitutedAuthority = { ...intent, evidence: intent.evidence.map((item) => item.kind === "ched-submission-authority"
+    ? { ...item, reference: "operator:other" } : item) };
+  assert.equal(validateChedPreNotificationV2(profile, payload, substitutedAuthority,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false);
   assert.equal(validateChedPreNotificationV2(profile, { ...payload, part: "II" }, intent,
     input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false);
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,

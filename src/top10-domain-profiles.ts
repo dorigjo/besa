@@ -79,6 +79,8 @@ export function validateChedPreNotificationV2(profile: SignedOperationProfileV2,
     normalizedPayload.chedType === body.chedType && normalizedPayload.operatorReference === body.operatorReference &&
     normalizedPayload.consignmentReference === body.consignmentReference && normalizedPayload.bcpReference === body.bcpReference &&
     nowMs < arrivalAt &&
+    intent.evidence.some((item) => item.kind === "ched-submission-authority" &&
+      item.reference === body.operatorReference) &&
     intent.evidence.some((item) => item.kind === "ched-consignment-document" &&
       item.reference === body.consignmentReference && item.digest === body.notificationDigest) &&
     intent.entityReference === body.operatorReference && intent.jurisdiction === "EU" &&

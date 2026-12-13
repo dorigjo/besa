@@ -3107,7 +3107,7 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       notificationReference: "notice:1", consignmentReference: "CN-1", bcpReference: "bcp:DE123",
       plannedArrivalAt: chedPlannedArrivalAt, notificationPayload: chedNotification, notificationDigest: chedDigest },
     evidence: [
-      { kind: "ched-submission-authority", issuerId: "issuer:operator", reference: "authority:1", digest: "e".repeat(64) },
+      { kind: "ched-submission-authority", issuerId: "issuer:operator", reference: "operator:test", digest: "e".repeat(64) },
       { kind: "ched-consignment-document", issuerId: "issuer:documents", reference: "CN-1", digest: chedDigest },
     ],
     attributes: { operatorReference: "operator:test", notificationReference: "notice:1", consignmentReference: "CN-1",
@@ -3219,6 +3219,14 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       const mutatedClaim = make({ ...candidate.payload, receiptStatus: "partially-received" });
       await assert.rejects(mutatedClaim.execute(mutatedClaim.input), "mutated DIWASS receipt status must be rejected");
       assert.equal(mutatedClaim.calls(), 0, "mutated DIWASS receipt status must not invoke protected handler");
+    }
+    if (candidate.id === "ched") {
+      const substitutedAuthority = make(candidate.payload, candidate.evidence.map((entry) =>
+        entry.kind === "ched-submission-authority" ? { ...entry, reference: "operator:other" } : entry));
+      await assert.rejects(substitutedAuthority.execute(substitutedAuthority.input),
+        "CHED authority evidence for another operator must be rejected");
+      assert.equal(substitutedAuthority.calls(), 0,
+        "CHED authority evidence substitution must not invoke the protected handler");
     }
     if (candidate.id === "eprel") {
       const originalModel = candidate.payload.modelPayload as Record<string, unknown>;
