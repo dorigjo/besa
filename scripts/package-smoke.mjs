@@ -158,6 +158,9 @@ try {
         "typeof b.withDiwassReceiptConfirmationAdmissionV2 !== 'function' || " +
         "typeof b.createNctsTransitProfileDefinitionV2 !== 'function' || " +
         "typeof b.validateNctsTransitSubmissionV2 !== 'function' || " +
+        "typeof b.createNctsTransitLifecycleProfileDefinitionV2 !== 'function' || " +
+        "typeof b.validateNctsTransitLifecycleV2 !== 'function' || " +
+        "typeof b.withNctsTransitLifecycleAdmissionV2 !== 'function' || " +
         "typeof b.createDsaStatementReasonsProfileDefinitionV2 !== 'function' || " +
         "typeof b.hashDsaReasonTextV2 !== 'function' || " +
         "typeof b.validateDsaStatementReasonsV2 !== 'function' || " +

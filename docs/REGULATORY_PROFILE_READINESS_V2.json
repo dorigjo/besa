@@ -78,7 +78,8 @@
       "externalInteroperability": "NOT_VERIFIED",
       "independentSchemaCompilation": {"xmlschema":"4.3.2 XSD 1.1: PASS against all six pinned files; synthetic valid and invalid fixtures pass expected outcomes","lxml":"Not used to qualify XSD 1.1 assertions","xercesWasm":"Not used as NCTS authority for XSD 1.1 result"},
       "redistribution": "Archive and schemas are operator-provisioned and not bundled; review Norwegian Customs archive terms and all third-party notices before reuse or redistribution.",
-      "limitation": "This validates only the shared DDNTA CC015C structural schema. It does not include Irish national adaptations or validate full DDNTA business rules, guarantee validity, declarant eligibility, authority response authenticity, MRN acceptance, amendment/cancellation lifecycle, sandbox or production interoperability."
+      "lifecycleControls": "Receiver-side IE013 amendment and IE014 invalidation admission contracts bind fresh trusted pre-release state, exact MRN, holder, departure office, declaration and mutation digests, tenant, audience and replay-protected action; TypeScript protected-boundary and independent Python envelope tests pass. These are BESA controls, not official IE013/IE014 schema validation or authority interoperability.",
+      "limitation": "This validates only the shared DDNTA CC015C structural schema. It does not include Irish national adaptations or validate full DDNTA business rules, guarantee validity, declarant eligibility, authority response authenticity, MRN acceptance, IE013/IE014 official schema validity, sandbox or production interoperability."
     },
     "FFICE_SUBMISSION_RESPONSE": {
       "observedAt": "2026-12-13",

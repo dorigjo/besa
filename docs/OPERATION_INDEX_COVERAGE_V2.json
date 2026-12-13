@@ -90,7 +90,7 @@
     {
       "operationId": "OP-289",
       "name": "TOLL — NCTS transit declaration submission",
-      "implementationLevel": "PARTIAL_IRISH_NCTS_P6_IE015_WITH_OFFICIAL_DDNTA_XSD",
+      "implementationLevel": "PARTIAL_IRISH_NCTS_P6_IE015_SHARED_DDNTA_XSD_PLUS_RECEIVER_SIDE_IE013_IE014_LIFECYCLE_ADMISSION",
       "contract": "src/ncts-transit.ts",
       "protectedAdmission": "src/operation-profile.ts + existing pre-execution runtime",
       "independentVerifier": "conformance/verify_ncts_transit.py",
@@ -103,8 +103,8 @@
         "https://www.revenue.ie/en/online-services/support/software-developers/technical-specifications-for-ecustoms/ncts-p6/schemas-wsdls-p6.aspx"
       ],
       "officialSchemaCandidate": {"schemaId":"NCTS_P6_DDNTA_6_4_1_CC015C","version":"DDNTA-6.4.1-v1.00/XSD-60.4.16","bundleSha256":"caf829e8db2c653302f3b3f395124e7f7e72a2f5beb683f10b6355631adbe083","provisioning":"scripts/provision-ncts-p6-ddnta-xsd.ps1","status":"LOCAL_XSD11_VALIDATION_PINNED"},
-      "verifiedLocally": ["IE-configured CC015C submission intent", "receiver-owned IE jurisdiction, action and exact shared-schema pin", "isolated xmlschema 4.3.2 XSD 1.1 positive/negative validation over six hash-pinned files", "bounded NCTS6 message identity and holder/declarant/office/guarantee-reference envelope binding", "declaration payload digest", "receiver tenant/entity/audience binding", "delegated exact-action admission in the existing core", "trusted evidence callback contract", "atomic existing replay gate"],
-      "notVerified": ["Irish national adaptations", "guarantee validity", "legal applicability", "other national NCTS profiles", "complete DDNTA business rules", "national system interoperability", "customs response authenticity", "MRN acceptance", "amendment/cancellation lifecycle", "production or sandbox execution"],
+      "verifiedLocally": ["IE-configured CC015C submission intent", "receiver-owned IE jurisdiction, action and exact shared-schema pin", "isolated xmlschema 4.3.2 XSD 1.1 positive/negative validation over six hash-pinned files", "bounded NCTS6 message identity and holder/declarant/office/guarantee-reference envelope binding", "declaration payload digest", "receiver tenant/entity/audience binding", "delegated exact-action admission in the existing core", "trusted evidence callback contract", "atomic existing replay gate", "receiver-side IE013 amendment and IE014 invalidation admission with fresh trusted pre-release state, payload/action binding and adversarial handler-boundary tests", "independent Python lifecycle-envelope verification and negative mutations"],
+      "notVerified": ["official IE013/IE014 schemas", "Irish national adaptations", "guarantee validity", "legal applicability", "other national NCTS profiles", "complete DDNTA business rules", "national system interoperability", "customs response authenticity", "MRN acceptance", "production or sandbox execution"],
       "classification": "PARTIALLY_IMPLEMENTED_SHARED_DDNTA_SCHEMA_VALIDATED_NATIONAL_AND_EXTERNAL_INTEROPERABILITY_UNVERIFIED"
     },
     {

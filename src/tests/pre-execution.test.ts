@@ -25,7 +25,9 @@ import {
   withRegulatoryPreExecutionAdmission, bindRegulatoryPolicyToRequest,
   withRegulatorySubmissionAdmission,
   createOperationProfileV2, createOperationProfileIntentV2, withOperationProfileAdmissionV2,
+  type JsonObject,
   createNctsTransitProfileDefinitionV2, validateNctsTransitSubmissionV2,
+  createNctsTransitLifecycleProfileDefinitionV2, withNctsTransitLifecycleAdmissionV2,
   createDsaStatementReasonsProfileDefinitionV2, hashDsaReasonTextV2, validateDsaStatementReasonsV2,
   createDsaTransparencyDatabaseProfileDefinitionV2, validateDsaTransparencyDatabaseSubmissionV2,
   createIcs2MaritimeProfileDefinitionV2, validateIcs2MaritimeEnsV2,
@@ -444,6 +446,96 @@ test("NCTS transit profile validates intent and cannot shadow the strict submiss
     validateOperation: validateNctsTransitSubmissionV2,
   }, () => { handlerCalls++; return "must-not-run"; }), /conflicts with a strict profile/);
   assert.equal(handlerCalls, 0, "the generic custom-profile path must not shadow the strict NCTS action");
+});
+
+test("NCTS P6 amendment and invalidation require fresh receiver-trusted pre-release state", async () => {
+  for (const action of ["amend", "invalidate"] as const) {
+    const f = fixture();
+    const messageType = action === "amend" ? "IE013" : "IE014";
+    const actionType = action === "amend" ? "ncts.transit.amend" : "ncts.transit.invalidate";
+    const operation = action;
+    const tool = "ncts.transit";
+    const mrn = `MRN:${action}:SYNTHETIC`;
+    const holderReference = "EORI:TEST-HOLDER";
+    const departureOfficeReference = "IE123456";
+    const declarationDigest = "d".repeat(64);
+    const mutationPayload: JsonObject = action === "amend"
+      ? { changedData: { grossMass: 120 } }
+      : { reasonCode: "TEST_CANCEL" };
+    const mutationPayloadDigest = hashRequest(mutationPayload);
+    const stateAttestation = { version: 1 as const, mrn, holderReference, departureOfficeReference,
+      status: "ACCEPTED_NOT_RELEASED" as const, controlNotified: false as const,
+      observedAt: new Date(NOW.getTime() - 1_000).toISOString(), declarationDigest };
+    const stateAttestationDigest = hashRequest(stateAttestation);
+    const payload = { version: 1 as const, messageType, phase: "NCTS-P6" as const, mrn, holderReference,
+      departureOfficeReference, declarationDigest, mutationPayload, mutationPayloadDigest, stateAttestation };
+    const destination = `receiver:ncts-lifecycle-${action}`;
+    const tenantId = `tenant:ncts-lifecycle-${action}`;
+    f.input.request.audience = destination;
+    f.admissionConfig.audience = destination;
+    f.runtime.audience = destination;
+    f.input.request.context = { ...f.input.request.context, tenantId };
+    f.input.request.action.contextHash = hashRequest(f.input.request.context);
+    const profile = createOperationProfileV2(createNctsTransitLifecycleProfileDefinitionV2(
+      `urn:transit.example:profiles/ncts-${action}`, action, "issuer:state-test", "issuer:filing-authority-test"),
+    "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
+    const pin = { profile, tenantId, entityReference: holderReference, destination, jurisdiction: "IE" };
+    const authorizationDigest = hashRequest({ actionType, mrn, holderReference, declarationDigest, mutationPayloadDigest });
+    const evidence = [
+      { kind: "transit-active-declaration-state", issuerId: "issuer:state-test", reference: mrn,
+        digest: stateAttestationDigest },
+      { kind: "transit-lifecycle-authority", issuerId: "issuer:filing-authority-test", reference: mrn,
+        digest: authorizationDigest },
+    ];
+    const attributes = { messageType, mrn, holderReference, departureOfficeReference, declarationDigest,
+      mutationPayloadDigest, observedAt: stateAttestation.observedAt, stateAttestationDigest };
+    const parameters = { submissionPayload: payload,
+      besaOperationProfileV2: { ...createOperationProfileIntentV2(pin, payload, evidence, attributes) } } as unknown as JsonObject;
+    const resource = `transit-declaration:${mrn}`;
+    f.policy.rules[0].tools = [tool];
+    f.policy.rules[0].operations = [operation];
+    f.policy.rules[0].resources = [resource];
+    f.policy.rules[0].constraints = { exact: parameters, maximums: {} };
+    f.input.request.parameters = parameters;
+    f.input.request.action = { ...f.input.request.action, tool, operation, resource,
+      requestHash: hashRequest(parameters), constraints: copy(parameters) };
+    f.input.request.policy.hash = hashActionPolicy(f.policy);
+    f.input.authority = f.signAuthority({ audience: destination, tools: [tool], operations: [operation], resources: [resource] });
+    let handlerCalls = 0;
+    const receiver: OperationProfileReceiverConfigV2 = { profiles: [pin], strictActionTypes: [],
+      profileTrustStore: f.admissionConfig.authorityTrustStore,
+      verifyEvidence: (items, requirements) => items.length === requirements.length && requirements.every((requirement) =>
+        items.some((item) => item.kind === requirement.kind && requirement.trustedIssuerIds.includes(item.issuerId))),
+    };
+    const execute = withNctsTransitLifecycleAdmissionV2(f.runtime, receiver, action, () => {
+      handlerCalls++;
+      return messageType;
+    });
+    assert.equal((await execute(f.input)).result, messageType);
+    assert.equal(handlerCalls, 1, `${messageType}: exact lifecycle request invokes once`);
+
+    const blockedState = { ...stateAttestation, controlNotified: true as const };
+    const blockedPayload = { ...payload, stateAttestation: blockedState };
+    const blockedStateDigest = hashRequest(blockedState);
+    const blockedEvidence = [
+      { ...evidence[0]!, digest: blockedStateDigest },
+      evidence[1]!,
+    ];
+    const blockedAttributes = { ...attributes, stateAttestationDigest: blockedStateDigest };
+    const blockedParameters = { submissionPayload: blockedPayload,
+      besaOperationProfileV2: { ...createOperationProfileIntentV2(pin, blockedPayload, blockedEvidence, blockedAttributes) } } as unknown as JsonObject;
+    f.input.request.parameters = blockedParameters;
+    f.input.request.action = { ...f.input.request.action, requestHash: hashRequest(blockedParameters),
+      constraints: copy(blockedParameters) };
+    f.policy.rules[0].constraints = { exact: blockedParameters, maximums: {} };
+    f.input.request.policy.hash = hashActionPolicy(f.policy);
+    const rejected = withNctsTransitLifecycleAdmissionV2(f.runtime, receiver, action, () => {
+      handlerCalls++;
+      return "must-not-run";
+    });
+    await assert.rejects(rejected(f.input), "a control-notified transit declaration cannot pass the local lifecycle gate");
+    assert.equal(handlerCalls, 1, `${messageType}: rejected lifecycle request invokes no additional handler`);
+  }
 });
 
 test("FF-ICE filed plan requires receiver-pinned FIXM schema validation before handler execution", async () => {
