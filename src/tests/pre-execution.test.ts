@@ -2523,6 +2523,78 @@ test("EUDR admission binds the V4 operator access identifier to a receiver-pinne
   await assert.rejects(noIdentityContext(input as never), /REGULATORY_SUBMISSION_OPERATOR_ACCESS_NOT_ACCEPTED/);
 });
 
+test("EUDR receiver-pinned validation gates the protected handler and fails closed", async () => {
+  const build = () => {
+    const admissionTime = new Date("2026-12-31T12:00:00.000Z");
+    const f = fixture(admissionTime);
+    const payload = "synthetic:eudr-payload";
+    const actionType = "eudr.dds.submit";
+    const controlId = "EUDR-2023-1115-ART4";
+    const regulatoryPolicy = { version: 2 as const, policyId: "eudr-schema-admission", effectiveFrom: f.before,
+      expiresAt: null, profiles: [{ profileId: "eudr-receiver", framework: "EUDR" as const,
+        jurisdiction: "EU", entityCategory: "large-medium-operator", controlIds: [controlId] }],
+      rules: [{ ruleId: "eudr-submit", controlId, tools: ["eudr.dds"], operations: ["submit"],
+        resources: ["dds:synthetic"], outcome: "ALLOW" as const, required: true,
+        approvalRoles: [], minApprovers: 0, separationFromAgent: false }] };
+    const pin = { schemaId: "EUDR_DDS_V4_ACCEPTANCE" as const, version: "V4",
+      sha256: "33c74e21a0eacfe0fe442333b3f5199620a73c6ce3ae206348a57769ef33c888" };
+    const receiverProfiles = { EUDR: { entityReference: "operator:synthetic", destination: f.claims.audience,
+      jurisdiction: "EU", payloadParameter: "submissionPayload", schemaVersions: ["v1"],
+      actionTypes: [actionType], officialPayloadSchema: pin } };
+    const parameters = { submissionPayload: payload, besaRegulatorySubmissionV2: {
+      version: 2 as const, profileId: "EUDR" as const, schemaVersion: "v1", actionType,
+      payloadValidation: { kind: "schema" as const, pin }, entityReference: "operator:synthetic",
+      destination: f.claims.audience, reportingPeriod: null, payloadDigest: hashRequest(payload),
+      authorizationReference: "authorization:eudr-synthetic", evidenceReferences: ["evidence:eudr-synthetic"],
+      attributes: { operatorReference: "operator:synthetic", productClassification: "product:synthetic",
+        dueDiligenceStatementReference: "dds:synthetic", geolocationEvidenceDigest: "a".repeat(64) },
+    } };
+    f.policy.rules[0] = { ...f.policy.rules[0]!, tools: ["eudr.dds"], operations: ["submit"],
+      resources: ["dds:synthetic"], constraints: { exact: parameters, maximums: {} } };
+    f.input.authority = f.signAuthority({ tools: ["eudr.dds"], operations: ["submit"], resources: ["dds:synthetic"] });
+    const action = { ...f.input.request.action, tool: "eudr.dds", operation: "submit", resource: "dds:synthetic",
+      requestHash: hashRequest(parameters), constraints: structuredClone(parameters) };
+    const rawInput = { ...f.input, request: { ...f.input.request, parameters, action,
+      policy: { ...f.input.request.policy, hash: hashActionPolicy(f.policy) } } };
+    const config = { ...f.runtime, policy: f.policy, regulatoryPolicy, regulatoryTrustStore: f.admissionConfig.trustStore,
+      regulatoryTenantId: "tenant:eudr-synthetic", regulatoryIssuerId: "regulatory:eudr-synthetic",
+      regulatoryIssuerPublicKeyId: publicKeyId(f.issuer.publicKeyDer), trustedApprovers: [] };
+    const bound = bindRegulatoryPolicyToRequest(rawInput, config);
+    const evaluation = evaluateRegulatoryPolicyV2(bound.request.action, regulatoryPolicy, admissionTime);
+    const evidence = createRegulatoryEvidenceV2({ requestDigest: hashPreExecutionRequest(bound.request), evaluation,
+      approvalDigests: [], tenantId: config.regulatoryTenantId, audience: f.claims.audience,
+      issuedAt: admissionTime.toISOString(), executorId: f.runtime.executorId, validUntil: f.expiresAt,
+      issuerId: config.regulatoryIssuerId }, f.issuer);
+    const input = { ...bound, regulatoryEvidence: evidence, approvals: [] };
+    let protectedCalls = 0;
+    const run = (validatePayload?: NonNullable<Parameters<typeof withRegulatorySubmissionAdmission>[3]>["validatePayload"]) =>
+      withRegulatorySubmissionAdmission(config, receiverProfiles, () => { protectedCalls++; return "executed"; },
+        validatePayload ? { validatePayload } : undefined);
+    return { input, payload, pin, protectedCalls: () => protectedCalls, run };
+  };
+
+  const accepted = build();
+  await accepted.run(async (validation, payload, actionType, _at, receiver) => {
+    assert.equal(validation.kind, "schema");
+    assert.equal(validation.pin.schemaId, "EUDR_DDS_V4_ACCEPTANCE");
+    assert.equal(payload, accepted.payload);
+    assert.equal(actionType, "eudr.dds.submit");
+    assert.equal(receiver?.entityReference, "operator:synthetic");
+    return { valid: true };
+  })(accepted.input as never);
+  assert.equal(accepted.protectedCalls(), 1);
+
+  const invalid = build();
+  await assert.rejects(invalid.run(async () => ({ valid: false }))(invalid.input as never),
+    /REGULATORY_OFFICIAL_PAYLOAD_INVALID/);
+  assert.equal(invalid.protectedCalls(), 0);
+
+  const unavailable = build();
+  await assert.rejects(unavailable.run()(unavailable.input as never),
+    /REGULATORY_OFFICIAL_PAYLOAD_VALIDATOR_UNAVAILABLE/);
+  assert.equal(unavailable.protectedCalls(), 0);
+});
+
 test("regulatory submission gate binds the declared digest to the actual handler payload", async () => {
   const a = approvalAdmissionFixture();
   const craControlId = "CRA-2024-2847-ART14";
