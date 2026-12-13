@@ -243,9 +243,11 @@ test("checkout uses a server-selected sandbox price and stable provider idempote
       async reserveStripeCheckout(input) {
         assert.equal(input.plan, "production");
         assert.equal(input.priceId, "price_ServerConfigured");
+        assert.equal(input.managedPaymentsEnabled, false);
         assert.ok(input.expiresAt instanceof Date);
         return { status: "reserved", providerIdempotencyKey, expiresAt,
-          priceId: input.priceId, successUrl: input.successUrl, cancelUrl: input.cancelUrl };
+          priceId: input.priceId, successUrl: input.successUrl, cancelUrl: input.cancelUrl,
+          managedPaymentsEnabled: input.managedPaymentsEnabled };
       },
       async stripeCheckoutState() { return { entitlementStatus: "canceled" }; },
       async recordStripeCheckoutSession(input) { recorded.push(input); return true; },
@@ -257,7 +259,8 @@ test("checkout uses a server-selected sandbox price and stable provider idempote
   });
   assert.equal(result.status, 200);
   assert.equal(calls[0].body.line_items[0].price, "price_ServerConfigured");
-  assert.equal(calls[0].body.managed_payments, undefined, "legacy checkout stays unchanged by default");
+  assert.deepEqual(calls[0].body.managed_payments, { enabled: false },
+    "baseline Checkout explicitly disables an account-level Managed Payments default");
   assert.equal(calls[0].body.subscription_data.metadata.tenant_id, "tenant-a");
   assert.equal(calls[0].body.metadata.besa_checkout_attempt, providerIdempotencyKey);
   assert.equal(calls[0].options.idempotencyKey, providerIdempotencyKey);
@@ -288,7 +291,7 @@ test("managed payments is an explicit opt-in on test-mode subscription Checkout 
       async reserveStripeCheckout(input) { return { status: "reserved",
         providerIdempotencyKey: "besa_checkout_00000000-0000-4000-8000-000000000011",
         expiresAt: new Date(Date.now() + 60_000), priceId: input.priceId,
-        successUrl: input.successUrl, cancelUrl: input.cancelUrl }; },
+        successUrl: input.successUrl, cancelUrl: input.cancelUrl, managedPaymentsEnabled: true }; },
       async recordStripeCheckoutSession() { return true; },
     } });
   const result = await billing.createCheckout({ tenantId: "tenant-a", plan: "business",
@@ -298,6 +301,57 @@ test("managed payments is an explicit opt-in on test-mode subscription Checkout 
   assert.deepEqual(sessionBody.managed_payments, { enabled: true });
   assert.equal(sessionBody.mode, "subscription");
   assert.equal(sessionBody.subscription_data.metadata.tenant_id, "tenant-a");
+});
+
+test("checkout retry preserves the snapshotted Managed Payments setting and exact provider request", async () => {
+  const calls = [];
+  const attempt = { status: "reserved", providerIdempotencyKey: "besa_checkout_00000000-0000-4000-8000-000000000012",
+    expiresAt: new Date(Date.now() + 60_000), priceId: "price_Stable", successUrl: "https://app.example/success",
+    cancelUrl: "https://app.example/cancel", managedPaymentsEnabled: false };
+  const store = {
+    async applyEntitlementEvent() { return "applied"; },
+    async stripeCheckoutState() { return { entitlementStatus: "canceled" }; },
+    async reserveStripeCheckout() { return { ...attempt }; },
+    async recordStripeCheckoutSession() { return true; },
+  };
+  const stripe = { webhooks: { constructEvent() { throw new Error("not used"); } },
+    checkout: { sessions: { async create(body, options) {
+      calls.push({ body, options });
+      if (calls.length === 1) throw new Error("ambiguous timeout");
+      return { id: "cs_test_snapshot01", url: "https://checkout.stripe.test/snapshot" };
+    } } } };
+  const request = { tenantId: "tenant-a", plan: "business", idempotencyKey: "snapshot-checkout-request-01",
+    priceIds: { business: "price_Stable" }, successUrl: attempt.successUrl, cancelUrl: attempt.cancelUrl };
+  const baseline = createStripeSandbox({ stripe, secretKey, webhookSecret, managedPayments: false, store });
+  const changedProcessConfig = createStripeSandbox({ stripe, secretKey, webhookSecret, managedPayments: true, store });
+  assert.equal((await baseline.createCheckout(request)).reasonCode, "CHECKOUT_PROVIDER_UNAVAILABLE");
+  assert.equal((await changedProcessConfig.createCheckout(request)).status, 200);
+  assert.deepEqual(calls[0], calls[1], "same provider idempotency key is never sent with changed parameters");
+  assert.deepEqual(calls[0].body.managed_payments, { enabled: false });
+});
+
+test("legacy pending checkout reservation preserves the historical omitted Managed Payments parameter", async () => {
+  let sessionBody;
+  const billing = createStripeSandbox({ stripe: { webhooks: { constructEvent() { throw new Error("not used"); } },
+    checkout: { sessions: { async create(body) {
+      sessionBody = body;
+      return { id: "cs_test_legacy01", url: "https://checkout.stripe.test/legacy" };
+    } } } }, secretKey, webhookSecret,
+  store: {
+    async applyEntitlementEvent() { return "applied"; },
+    async stripeCheckoutState() { return { entitlementStatus: "canceled" }; },
+    async reserveStripeCheckout() { return { status: "reserved",
+      providerIdempotencyKey: "besa_checkout_00000000-0000-4000-8000-000000000013",
+      expiresAt: new Date(Date.now() + 60_000), priceId: "price_Stable",
+      successUrl: "https://app.example/success", cancelUrl: "https://app.example/cancel",
+      managedPaymentsEnabled: null }; },
+    async recordStripeCheckoutSession() { return true; },
+  } });
+  assert.equal((await billing.createCheckout({ tenantId: "tenant-a", plan: "business",
+    idempotencyKey: "legacy-checkout-request-01", priceIds: { business: "price_Stable" },
+    successUrl: "https://app.example/success", cancelUrl: "https://app.example/cancel" })).status, 200);
+  assert.equal(Object.hasOwn(sessionBody, "managed_payments"), false,
+    "pre-migration pending attempts must retry their original parameter set");
 });
 
 test("managed payments option rejects non-boolean configuration", () => {
@@ -314,7 +368,8 @@ test("checkout reconciles a canceled local entitlement with Stripe before allowi
       reservations += 1;
       return { status: "reserved", providerIdempotencyKey: "besa_checkout_00000000-0000-4000-8000-000000000099",
         expiresAt: new Date(Date.now() + 60_000), priceId: "price_Stable",
-        successUrl: "https://app.example/success", cancelUrl: "https://app.example/cancel" };
+        successUrl: "https://app.example/success", cancelUrl: "https://app.example/cancel",
+        managedPaymentsEnabled: false };
     },
     async recordStripeCheckoutSession() { return true; },
     async applyEntitlementEvent() { return "applied"; },
@@ -378,7 +433,8 @@ test("checkout retries an ambiguous provider failure with the identical request 
     store: {
       async stripeCheckoutState() { return { entitlementStatus: "canceled" }; },
       async reserveStripeCheckout() { return { status: "reserved", providerIdempotencyKey, expiresAt: expiry,
-        priceId: "price_Stable", successUrl: "https://old.example/success", cancelUrl: "https://old.example/cancel" }; },
+        priceId: "price_Stable", successUrl: "https://old.example/success", cancelUrl: "https://old.example/cancel",
+        managedPaymentsEnabled: false }; },
       async recordStripeCheckoutSession(input) { recorded.push(input); return true; },
       async applyEntitlementEvent() { return "applied"; },
     } });
@@ -528,7 +584,8 @@ test("checkout store failures and invalid provider responses fail closed; persis
     return session;
   } } } });
   const reservation = { status: "reserved", providerIdempotencyKey, expiresAt: new Date(Date.now() + 60_000),
-    priceId: "price_Stable", successUrl: input.successUrl, cancelUrl: input.cancelUrl };
+    priceId: "price_Stable", successUrl: input.successUrl, cancelUrl: input.cancelUrl,
+    managedPaymentsEnabled: false };
   const unavailable = createStripeSandbox({ secretKey, webhookSecret,
     stripe: stripeFor({ id: "cs_test_unreachable1", url: "https://checkout.stripe.test/session" }),
     store: { async applyEntitlementEvent() { return "applied"; },

@@ -173,6 +173,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
       let reservation;
       try {
         reservation = await store.reserveStripeCheckout({ tenantId, plan, priceId: price,
+          managedPaymentsEnabled: managedPayments,
           successUrl, cancelUrl, idempotencyKey, expiresAt });
       } catch {
         return { status: 503, reasonCode: "CHECKOUT_STORE_UNAVAILABLE" };
@@ -199,6 +200,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
           typeof reservation.providerIdempotencyKey !== "string" ||
           !/^besa_checkout_[0-9a-f-]{36}$/.test(reservation.providerIdempotencyKey) ||
           typeof reservation.priceId !== "string" || !/^price_[A-Za-z0-9]+$/.test(reservation.priceId) ||
+          !(reservation.managedPaymentsEnabled === null || typeof reservation.managedPaymentsEnabled === "boolean") ||
           typeof reservation.successUrl !== "string" || !reservation.successUrl.startsWith("https://") ||
           typeof reservation.cancelUrl !== "string" || !reservation.cancelUrl.startsWith("https://") ||
           (reservation.customerId !== undefined && !/^cus_[A-Za-z0-9]+$/.test(reservation.customerId))) {
@@ -218,7 +220,9 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
         metadata: { tenant_id: tenantId, besa_checkout_attempt: reservation.providerIdempotencyKey },
         subscription_data: { metadata: { tenant_id: tenantId } },
         expires_at: Math.floor(reservedExpiry.getTime() / 1000),
-        ...(managedPayments ? { managed_payments: { enabled: true } } : {}),
+        ...(reservation.managedPaymentsEnabled === null ? {} : {
+          managed_payments: { enabled: reservation.managedPaymentsEnabled },
+        }),
         ...(reservation.customerId ? { customer: reservation.customerId } : {}),
       };
       let session;

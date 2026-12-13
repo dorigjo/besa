@@ -27,11 +27,15 @@ CREATE TABLE IF NOT EXISTS public.besa_stripe_checkout_attempts (
   cancel_url text NOT NULL CHECK (cancel_url LIKE 'https://%'),
   provider_idempotency_key text NOT NULL UNIQUE,
   stripe_customer_id text,
+  managed_payments_enabled boolean,
   stripe_session_id text UNIQUE,
   attempt_state text NOT NULL DEFAULT 'pending' CHECK (attempt_state IN ('pending', 'expired', 'completed')),
   expires_at timestamptz NOT NULL,
   created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
+
+ALTER TABLE public.besa_stripe_checkout_attempts
+  ADD COLUMN IF NOT EXISTS managed_payments_enabled boolean;
 
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'besa_commercial_meter_event_name_check'

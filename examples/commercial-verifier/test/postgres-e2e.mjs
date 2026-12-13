@@ -77,6 +77,12 @@ try {
     ADD CONSTRAINT besa_tenant_control_audit_event_type_check CHECK (event_type IN
       ('tenant.created', 'api_key.created', 'api_key.revoked', 'trust_anchor.enrolled', 'trust_anchor.revoked'))`);
   await pool.query(COMMERCIAL_SCHEMA_SQL);
+  await pool.query("ALTER TABLE public.besa_stripe_checkout_attempts DROP COLUMN managed_payments_enabled");
+  await pool.query(COMMERCIAL_SCHEMA_SQL);
+  const managedPaymentsMigration = await pool.query(
+    "SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='besa_stripe_checkout_attempts' AND column_name='managed_payments_enabled'");
+  assert.equal(managedPaymentsMigration.rows[0]?.is_nullable, "YES",
+    "migration adds a nullable snapshot so pre-existing attempts retain their original omitted parameter");
   const auditEventConstraint = await pool.query(
     "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid='public.besa_tenant_control_audit'::regclass AND conname='besa_tenant_control_audit_event_type_check'");
   assert.match(auditEventConstraint.rows[0].definition, /trust_anchor\.enrollment_challenge_created/u,
@@ -148,7 +154,7 @@ try {
     return checkoutStore.reserveStripeCheckout({ tenantId: "tenant:checkout", plan: "production",
       priceId: "price_Production", successUrl: "https://app.example/success",
       cancelUrl: "https://app.example/cancel", idempotencyKey: `checkout-concurrent-${String(index).padStart(4, "0")}`,
-      expiresAt: checkoutExpiry });
+      expiresAt: checkoutExpiry, managedPaymentsEnabled: index % 2 === 0 });
   }));
   assert.equal(checkoutClaims.filter((claim) => claim.status === "reserved").length, 1,
     "row lock permits only one checkout reservation for a tenant across store instances");
@@ -158,14 +164,24 @@ try {
   const winner = checkoutClaims[winningIndex];
   const retriedCheckout = await secondStore.reserveStripeCheckout({ tenantId: "tenant:checkout", plan: "production",
     priceId: "price_Changed", successUrl: "https://changed.example/success",
-    cancelUrl: "https://changed.example/cancel", idempotencyKey: winningKey, expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000) });
+    cancelUrl: "https://changed.example/cancel", idempotencyKey: winningKey, expiresAt: new Date(Date.now() + 22 * 60 * 60 * 1000),
+    managedPaymentsEnabled: !winner.managedPaymentsEnabled });
   assert.equal(retriedCheckout.status, "reserved");
   assert.equal(retriedCheckout.providerIdempotencyKey, winner.providerIdempotencyKey,
     "same-key retries preserve the provider idempotency key after process or network failure");
   assert.equal(retriedCheckout.priceId, "price_Production");
   assert.equal(retriedCheckout.successUrl, "https://app.example/success");
   assert.equal(retriedCheckout.cancelUrl, "https://app.example/cancel");
+  assert.equal(retriedCheckout.managedPaymentsEnabled, winner.managedPaymentsEnabled,
+    "same-key retries preserve the original Managed Payments parameter despite later process configuration changes");
   assert.equal(retriedCheckout.expiresAt.getTime(), winner.expiresAt.getTime());
+  await pool.query("UPDATE public.besa_stripe_checkout_attempts SET managed_payments_enabled=NULL WHERE tenant_id=$1",
+    ["tenant:checkout"]);
+  const legacyCheckoutRetry = await secondStore.reserveStripeCheckout({ tenantId: "tenant:checkout", plan: "production",
+    priceId: "price_Production", successUrl: "https://app.example/success", cancelUrl: "https://app.example/cancel",
+    idempotencyKey: winningKey, expiresAt: checkoutExpiry, managedPaymentsEnabled: true });
+  assert.equal(legacyCheckoutRetry.managedPaymentsEnabled, null,
+    "pre-migration reservation rows retain the legacy omitted-parameter request on retry");
   assert.equal((await secondStore.reserveStripeCheckout({ tenantId: "tenant:checkout", plan: "business",
     priceId: "price_Business", successUrl: "https://app.example/success",
     cancelUrl: "https://app.example/cancel", idempotencyKey: winningKey, expiresAt: checkoutExpiry })).status,
@@ -179,6 +195,7 @@ try {
   "a checkout attempt cannot be rebound to another provider session");
   const checkoutColumns = await pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='besa_stripe_checkout_attempts'");
   assert.ok(checkoutColumns.rows.some((row) => row.column_name === "stripe_session_id"));
+  assert.ok(checkoutColumns.rows.some((row) => row.column_name === "managed_payments_enabled"));
   assert.ok(checkoutColumns.rows.some((row) => row.column_name === "idempotency_key_hash"));
   assert.ok(!checkoutColumns.rows.some((row) => row.column_name === "idempotency_key"));
   assert.ok(!checkoutColumns.rows.some((row) => row.column_name === "checkout_url"),

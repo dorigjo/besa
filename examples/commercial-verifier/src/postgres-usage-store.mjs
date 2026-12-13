@@ -985,7 +985,9 @@ export class PostgresCommercialStore {
     }
   }
 
-  async reserveStripeCheckout({ tenantId, plan, priceId, successUrl, cancelUrl, idempotencyKey, expiresAt }) {
+  async reserveStripeCheckout({ tenantId, plan, priceId, successUrl, cancelUrl, idempotencyKey,
+    expiresAt, managedPaymentsEnabled = false }) {
+    if (typeof managedPaymentsEnabled !== "boolean") throw new TypeError("managed payments setting must be boolean");
     const idempotencyKeyHash = createHash("sha256").update(idempotencyKey, "utf8").digest("hex");
     const client = await this.#pool.connect();
     let open = false;
@@ -1028,6 +1030,7 @@ export class PostgresCommercialStore {
 
       const existingResult = await client.query(
         "SELECT idempotency_key_hash, plan, price_id, success_url, cancel_url, provider_idempotency_key, stripe_customer_id, " +
+          "managed_payments_enabled, " +
           "stripe_session_id, attempt_state, expires_at, " +
           "(expires_at > clock_timestamp()) AS unexpired FROM public.besa_stripe_checkout_attempts WHERE tenant_id=$1 FOR UPDATE",
         [tenantId],
@@ -1054,6 +1057,7 @@ export class PostgresCommercialStore {
           successUrl: existing.success_url,
           cancelUrl: existing.cancel_url,
           customerId: existing.stripe_customer_id ?? undefined,
+          managedPaymentsEnabled: existing.managed_payments_enabled,
         };
       }
       if (existing && existing.idempotency_key_hash === idempotencyKeyHash) {
@@ -1065,17 +1069,18 @@ export class PostgresCommercialStore {
       const providerIdempotencyKey = `besa_checkout_${randomUUID()}`;
       const inserted = await client.query(
         "INSERT INTO public.besa_stripe_checkout_attempts " +
-          "(tenant_id,idempotency_key_hash,plan,price_id,success_url,cancel_url,provider_idempotency_key,stripe_customer_id,expires_at) " +
-          "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::timestamptz) " +
+        "(tenant_id,idempotency_key_hash,plan,price_id,success_url,cancel_url,provider_idempotency_key,stripe_customer_id,managed_payments_enabled,expires_at) " +
+          "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::timestamptz) " +
           "ON CONFLICT (tenant_id) DO UPDATE SET idempotency_key_hash=EXCLUDED.idempotency_key_hash, plan=EXCLUDED.plan, " +
           "price_id=EXCLUDED.price_id, success_url=EXCLUDED.success_url, cancel_url=EXCLUDED.cancel_url, " +
           "provider_idempotency_key=EXCLUDED.provider_idempotency_key, stripe_customer_id=EXCLUDED.stripe_customer_id, " +
+          "managed_payments_enabled=EXCLUDED.managed_payments_enabled, " +
           "stripe_session_id=NULL, attempt_state='pending', expires_at=EXCLUDED.expires_at, " +
           "created_at=clock_timestamp() WHERE public.besa_stripe_checkout_attempts.attempt_state = 'expired' " +
-          "OR (public.besa_stripe_checkout_attempts.attempt_state = 'completed' AND $10 = 'canceled') " +
-          "RETURNING provider_idempotency_key, expires_at, price_id, success_url, cancel_url",
+          "OR (public.besa_stripe_checkout_attempts.attempt_state = 'completed' AND $11 = 'canceled') " +
+          "RETURNING provider_idempotency_key, expires_at, price_id, success_url, cancel_url, managed_payments_enabled",
         [tenantId, idempotencyKeyHash, plan, priceId, successUrl, cancelUrl, providerIdempotencyKey,
-          tenant.stripe_customer_id, expiresAt.toISOString(), tenant.entitlement_status],
+          tenant.stripe_customer_id, managedPaymentsEnabled, expiresAt.toISOString(), tenant.entitlement_status],
       );
       if (inserted.rows?.length !== 1) {
         await client.query("ROLLBACK");
@@ -1092,6 +1097,7 @@ export class PostgresCommercialStore {
         priceId: inserted.rows[0].price_id,
         successUrl: inserted.rows[0].success_url,
         cancelUrl: inserted.rows[0].cancel_url,
+        managedPaymentsEnabled: inserted.rows[0].managed_payments_enabled,
       };
     } catch (error) {
       releaseError = error instanceof Error ? error : new Error("checkout reservation transaction failed");
