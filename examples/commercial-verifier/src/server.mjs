@@ -14,6 +14,7 @@ import { createStripeSandbox } from "./stripe-billing.mjs";
 import { createOidcAccountAuth } from "./oidc-account-auth.mjs";
 import { createTenantControlPlane } from "./tenant-control.mjs";
 import { createAccountRoutes } from "./account-routes.mjs";
+import { handleOperationalRoute } from "./operational-routes.mjs";
 import { loadCommercialVerifierConfig } from "./server-config.mjs";
 import { createBenchmarkMetrics } from "./benchmark-metrics.mjs";
 
@@ -128,6 +129,11 @@ const server = http.createServer(async (req, res) => {
   if (benchmarkMetrics) res.once("finish", () => {
     benchmarkMetrics.observe("http.response", performance.now() - requestStarted);
   });
+  if (req.method === "GET" && req.url === "/ready" &&
+      !await admitSourceRequest(req, { resolveClientAddress, consumeSourceRateLimit,
+        send: (status, body) => send(res, status, body) })) return;
+  if (await handleOperationalRoute(req, { pool,
+    send: (status, body) => send(res, status, body) })) return;
   const pathname = (req.url ?? "").split("?", 1)[0];
   if (accountMode && /^\/v1\/(account|tenants)(\/|$)/.test(pathname)) {
     if (!await admitSourceRequest(req, { resolveClientAddress, consumeSourceRateLimit, send: (status, body) => send(res, status, body),

@@ -5,6 +5,8 @@ import { test } from "node:test";
 const contract = JSON.parse(await readFile(new URL("../openapi.json", import.meta.url), "utf8"));
 
 const routeInventory = new Map([
+  ["/health", ["get"]],
+  ["/ready", ["get"]],
   ["/v1/verify/pre-execution", ["post"]],
   ["/v1/account/login", ["get"]],
   ["/v1/account/callback", ["get"]],
@@ -63,6 +65,13 @@ test("OpenAPI local references resolve to declared components", () => {
     for (const child of Object.values(value)) visit(child);
   };
   visit(contract);
+});
+
+test("operational probes distinguish liveness from dependency readiness", () => {
+  assert.match(contract.paths["/health"].get.description, /reports only that the HTTP process is serving requests/i);
+  assert.match(contract.paths["/ready"].get.description, /shared source rate limit/i);
+  assert.match(contract.paths["/ready"].get.description, /postgresql connectivity/i);
+  assert.ok(contract.paths["/ready"].get.responses["503"]);
 });
 
 test("verification contract cannot imply current authorization or execution", () => {

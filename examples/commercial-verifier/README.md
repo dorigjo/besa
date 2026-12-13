@@ -259,6 +259,20 @@ Enable sandbox billing only when all of `STRIPE_SECRET_KEY` (test-mode only),
 server rejects live-mode keys. Plan prices are selected by server-side
 `STRIPE_PRICE_*` configuration, never by the client.
 
+Operational probes:
+
+| Method and path | Purpose | Behavior |
+| --- | --- | --- |
+| `GET /health` | Process liveness | Returns `200` while the HTTP process can serve requests; it does not claim database readiness. |
+| `GET /ready` | Dependency readiness | Consumes the shared source-address limit, then performs `SELECT 1`; probe failure returns generic `503 DATABASE_UNAVAILABLE`. If the shared limiter store is unavailable first, its generic `503 RATE_LIMIT_STORE_UNAVAILABLE` is returned instead; excess requests return `429`. |
+
+Configure deployment probes separately: restart on failed liveness, and remove
+the instance from service on failed readiness. The readiness result checks only
+PostgreSQL connectivity, not Stripe, OIDC, authority schemas, or production
+customer configuration. In proxy deployments, trust only proxies that sanitize
+forwarded-address headers and apply an upstream request limit as documented
+below.
+
 Account route contract:
 
 | Method and path | Purpose | Authorization |

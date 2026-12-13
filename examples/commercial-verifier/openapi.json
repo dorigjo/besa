@@ -18,6 +18,72 @@
     { "name": "Billing" }
   ],
   "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getLiveness",
+        "summary": "Check process liveness",
+        "description": "Reports only that the HTTP process is serving requests. It does not check PostgreSQL or other dependencies.",
+        "responses": {
+          "200": {
+            "description": "The HTTP process is live.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status"],
+                  "properties": { "status": { "const": "ok" } },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "operationId": "getReadiness",
+        "summary": "Check database readiness",
+        "description": "Consumes the shared source rate limit and performs a PostgreSQL connectivity query. It does not validate Stripe, OIDC, official schemas, or production customer configuration.",
+        "responses": {
+          "200": {
+            "description": "PostgreSQL is reachable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status"],
+                  "properties": { "status": { "const": "ready" } },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": { "$ref": "#/components/responses/LimitReached" },
+          "503": {
+            "description": "PostgreSQL is unavailable or the shared rate-limit store could not be reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": ["status", "reasonCode"],
+                      "properties": {
+                        "status": { "const": "not_ready" },
+                        "reasonCode": { "const": "DATABASE_UNAVAILABLE" }
+                      },
+                      "additionalProperties": false
+                    },
+                    { "$ref": "#/components/schemas/Error" }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/verify/pre-execution": {
       "post": {
         "operationId": "verifyHistoricalEvidence",
