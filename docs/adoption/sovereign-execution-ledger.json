@@ -87,6 +87,22 @@
       ]
     },
     {
+      "id": "ffice-update-cancellation-admission",
+      "status": "IMPLEMENTED_AND_LOCALLY_VERIFIED",
+      "evidence": [
+        "src/ffice-flightplan.ts adds separate receiver-pinned operation profiles for FIXM FLIGHT_PLAN_UPDATE and FLIGHT_CANCELLATION, each bound to the pinned FIXM Core 4.3.0 / FF-ICE Message 1.1.0 schema tree, filing authority evidence, active-plan evidence, GUFI, tenant, audience, destination and exact XML digest.",
+        "Update admission requires operatorFlightPlanVersion = activePlanVersion + 1 and both lifecycle actions reject message/action substitution; the profile requires an evidence verifier and the exact message-specific schema validator before the protected handler.",
+        "conformance/ffice_official_xsd.py validates the pinned XSD for all three message types and lifecycle XML-to-envelope GUFI/type/version bindings; schema-type substitution is rejected.",
+        "The official FIXM archive was provisioned from the publisher with TLS verification; archive SHA-256 c1f77b02f97272cf09d191781ee4ad933a3dfa03499089cc2455676dba5e6bf9 and 170-file tree SHA-256 cf2023e52f872fb56bab71fd2fa631f9bf5b06a0b81b1d0cd93cded318557e21 verified.",
+        "npm test passed: 476 main tests and 12 supplementary tests; npm run conformance passed: 58 Node vectors, 23 Python tests (one pre-existing optional skip) and 32 independent profile tests; official FIXM XSD/envelope suite passed 12 tests with zero skips; npm run test:docs and git diff --check passed."
+      ],
+      "limitations": [
+        "No FF-ICE NM B2B, ANSP, eASP or authority sandbox submission was made; receiver callbacks must perform the pinned schema and lifecycle XML-to-envelope checks.",
+        "Active-plan evidence must be verified by the receiver using its trusted issuer configuration; local profile validation does not establish current authority-side state.",
+        "No authority acknowledgement, acceptance, operational clearance, aviation safety assurance, legal applicability or production interoperability is established."
+      ]
+    },
+    {
       "id": "reddit-objections",
       "status": "IMPLEMENTED_AND_VERIFIED",
       "evidence": [

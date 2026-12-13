@@ -4,7 +4,7 @@ from copy import deepcopy
 import hashlib
 import unittest
 
-from verify_ffice_filed_plan import FIXM_TREE_SHA256, verify_ffice_filed_plan
+from verify_ffice_filed_plan import FIXM_TREE_SHA256, verify_ffice_filed_plan, verify_ffice_lifecycle
 from verify_regulatory_v2 import digest
 
 
@@ -50,6 +50,69 @@ class TestFficeFiledPlan(unittest.TestCase):
         for case in cases:
             with self.subTest(case=case), self.assertRaises(ValueError):
                 verify_ffice_filed_plan(*case)
+
+
+class TestFficeLifecycle(unittest.TestCase):
+    def candidate(self, message_type):
+        update = message_type == "FLIGHT_PLAN_UPDATE"
+        action_type = "ffice.flightplan.update" if update else "ffice.flightplan.cancel"
+        schema_id = "FIXM-FFICE-FlightPlanUpdate" if update else "FIXM-FFICE-FlightCancellation"
+        profile = {"profileId": "urn:operator.test:profiles/ffice-lifecycle", "profileVersion": "1.0.0",
+                   "actionType": action_type, "payloadSchema": {"schemaId": schema_id, "version": "4.3.0",
+                                                                      "sha256": FIXM_TREE_SHA256}}
+        xml = f"<synthetic>{message_type}</synthetic>"
+        payload = {"version": 1, "messageType": message_type,
+                   "flightId": "123e4567-e89b-42d3-a456-426614174000", "operatorReference": "operator:synthetic",
+                   "messageIdentifier": "message:new", "activePlanMessageIdentifier": "message:current",
+                   "activePlanVersion": 4, "xmlPayload": xml, "xmlPayloadSha256": hashlib.sha256(xml.encode()).hexdigest()}
+        if update:
+            payload["operatorFlightPlanVersion"] = 5
+        receiver = {"tenantId": "tenant:synthetic", "entityReference": payload["operatorReference"],
+                    "destination": "receiver:ffice", "jurisdiction": "GLOBAL", "profileDigest": "a" * 64,
+                    "receiverConfigDigest": "b" * 64, "filingAuthorityIssuerId": "issuer:ffice",
+                    "activePlanIssuerId": "issuer:plan", "payloadDigest": digest("besa:request:v1", payload)}
+        attrs = {key: payload[key] for key in ("flightId", "operatorReference", "messageIdentifier",
+                                                 "activePlanMessageIdentifier", "messageType")}
+        attrs["activePlanVersion"] = str(payload["activePlanVersion"])
+        if update:
+            attrs["operatorFlightPlanVersion"] = str(payload["operatorFlightPlanVersion"])
+        intent = {"version": 2, "profileId": profile["profileId"], "profileVersion": profile["profileVersion"],
+                  "actionType": action_type, "entityReference": payload["operatorReference"], "jurisdiction": "GLOBAL",
+                  "destination": receiver["destination"], "profileDigest": receiver["profileDigest"],
+                  "receiverConfigDigest": receiver["receiverConfigDigest"], "payloadDigest": receiver["payloadDigest"],
+                  "attributes": attrs}
+        request = {"audience": receiver["destination"], "context": {"tenantId": receiver["tenantId"]},
+                   "action": {"tool": "ffice.flightplan", "operation": "update" if update else "cancel",
+                              "resource": "flight-plan:" + payload["flightId"]}}
+        evidence = [{"kind": "ffice-filing-authority", "issuerId": "issuer:ffice", "reference": "authority:1",
+                     "digest": "c" * 64},
+                    {"kind": "ffice-active-plan", "issuerId": "issuer:plan", "reference": "message:current",
+                     "digest": "d" * 64}]
+        return profile, payload, intent, request, receiver, evidence, message_type
+
+    def test_update_and_cancellation_accept_exact_receiver_bound_envelopes(self):
+        for message_type in ("FLIGHT_PLAN_UPDATE", "FLIGHT_CANCELLATION"):
+            with self.subTest(message_type=message_type):
+                candidate = self.candidate(message_type)
+                self.assertEqual(verify_ffice_lifecycle(*candidate), {
+                    "valid": True, "officialSchemaValidated": False,
+                    "authorityAcceptanceVerified": False, "flightClearanceVerified": False})
+
+    def test_lifecycle_rejects_mutation_and_trust_substitution(self):
+        for message_type in ("FLIGHT_PLAN_UPDATE", "FLIGHT_CANCELLATION"):
+            base = self.candidate(message_type)
+            mutations = []
+            item = deepcopy(base); item[1]["activePlanMessageIdentifier"] = "message:other"; mutations.append(item)
+            item = deepcopy(base); item[1]["xmlPayload"] = "<mutated/>"; mutations.append(item)
+            item = deepcopy(base); item[4]["filingAuthorityIssuerId"] = "issuer:attacker"; mutations.append(item)
+            item = deepcopy(base); item[5][1]["reference"] = "message:other"; mutations.append(item)
+            item = deepcopy(base); item[3]["action"]["operation"] = "submit"; mutations.append(item)
+            item = deepcopy(base); item[1]["activePlanVersion"] = 9_007_199_254_740_992; mutations.append(item)
+            if message_type == "FLIGHT_PLAN_UPDATE":
+                item = deepcopy(base); item[1]["operatorFlightPlanVersion"] = 6; mutations.append(item)
+            for candidate in mutations:
+                with self.subTest(message_type=message_type), self.assertRaises(ValueError):
+                    verify_ffice_lifecycle(*candidate)
 
     def test_request_digest_is_recomputed_not_receiver_echoed(self):
         receiver = deepcopy(RECEIVER)

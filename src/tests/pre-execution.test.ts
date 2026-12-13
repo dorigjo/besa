@@ -30,6 +30,8 @@ import {
   createDsaTransparencyDatabaseProfileDefinitionV2, validateDsaTransparencyDatabaseSubmissionV2,
   createIcs2MaritimeProfileDefinitionV2, validateIcs2MaritimeEnsV2,
   createFficeFiledFlightPlanProfileDefinitionV2, hashFficeXmlPayloadV2, validateFficeFiledFlightPlanV2,
+  createFficeFlightPlanUpdateProfileDefinitionV2, createFficeFlightPlanCancellationProfileDefinitionV2,
+  validateFficeFlightPlanUpdateV2, validateFficeFlightPlanCancellationV2,
   createEudravigilanceIcsrProfileDefinitionV2, hashEudravigilanceXmlV2,
   validateEudravigilanceIcsrSubmissionV2,
   createChedPreNotificationProfileDefinitionV2, validateChedPreNotificationV2,
@@ -529,6 +531,84 @@ test("FF-ICE filed plan requires receiver-pinned FIXM schema validation before h
     "123e4567-e89b-42d3-a456-426614174001";
   await assert.rejects(receiver(true)(mutated));
   assert.equal(handlerCalls, 1, "a substituted flight identifier must not invoke the protected handler");
+});
+
+test("FF-ICE update and cancellation actions bind trusted active-plan state and fail closed", async () => {
+  for (const messageType of ["FLIGHT_PLAN_UPDATE", "FLIGHT_CANCELLATION"] as const) {
+    const f = fixture();
+    const update = messageType === "FLIGHT_PLAN_UPDATE";
+    const operation = update ? "update" : "cancel";
+    const schemaId = update ? "FIXM-FFICE-FlightPlanUpdate" : "FIXM-FFICE-FlightCancellation";
+    const destination = "receiver:ffice-lifecycle-test";
+    const tenantId = "tenant:aviation-test";
+    const operator = "operator:synthetic";
+    const flightId = "123e4567-e89b-42d3-a456-426614174000";
+    f.input.request.audience = destination;
+    f.admissionConfig.audience = destination;
+    f.runtime.audience = destination;
+    f.input.request.context = { ...f.input.request.context, tenantId };
+    f.input.request.action.contextHash = hashRequest(f.input.request.context);
+    const xmlPayload = `<synthetic>${messageType}</synthetic>`;
+    const payload = {
+      version: 1 as const, messageType, flightId, operatorReference: operator, messageIdentifier: "message:new",
+      activePlanMessageIdentifier: "message:current", activePlanVersion: 4,
+      ...(update ? { operatorFlightPlanVersion: 5 } : {}), xmlPayload,
+      xmlPayloadSha256: hashFficeXmlPayloadV2(xmlPayload),
+    };
+    const definition = update
+      ? createFficeFlightPlanUpdateProfileDefinitionV2("urn:operator.test:profiles/ffice-update",
+        "issuer:ffice-authority-test", "issuer:active-plan-test")
+      : createFficeFlightPlanCancellationProfileDefinitionV2("urn:operator.test:profiles/ffice-cancel",
+        "issuer:ffice-authority-test", "issuer:active-plan-test");
+    const profile = createOperationProfileV2(definition, "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
+    const pin = { profile, tenantId, entityReference: operator, destination, jurisdiction: "GLOBAL" };
+    const evidence = [
+      { kind: "ffice-filing-authority", issuerId: "issuer:ffice-authority-test", reference: "authority:synthetic-01", digest: "a".repeat(64) },
+      { kind: "ffice-active-plan", issuerId: "issuer:active-plan-test", reference: payload.activePlanMessageIdentifier, digest: "b".repeat(64) },
+    ];
+    const attributes = {
+      flightId, operatorReference: operator, messageIdentifier: payload.messageIdentifier,
+      activePlanMessageIdentifier: payload.activePlanMessageIdentifier, activePlanVersion: "4", messageType,
+      ...(update ? { operatorFlightPlanVersion: "5" } : {}),
+    };
+    const intent = createOperationProfileIntentV2(pin, payload, evidence, attributes);
+    const parameters = JSON.parse(JSON.stringify({ submissionPayload: payload, besaOperationProfileV2: intent })) as
+      typeof f.input.request.parameters;
+    const resource = `flight-plan:${flightId}`;
+    f.policy.rules[0].tools = ["ffice.flightplan"];
+    f.policy.rules[0].operations = [operation];
+    f.policy.rules[0].resources = [resource];
+    f.policy.rules[0].constraints = { exact: parameters, maximums: {} };
+    f.input.request.parameters = parameters;
+    f.input.request.action = { ...f.input.request.action, tool: "ffice.flightplan", operation, resource,
+      requestHash: hashRequest(parameters), constraints: copy(parameters) };
+    f.input.request.policy.hash = hashActionPolicy(f.policy);
+    f.input.authority = f.signAuthority({ audience: destination, tools: ["ffice.flightplan"], operations: [operation], resources: [resource] });
+    let handlerCalls = 0;
+    const validateOperation = update ? validateFficeFlightPlanUpdateV2 : validateFficeFlightPlanCancellationV2;
+    const receiver = (schemaValid: boolean) => withOperationProfileAdmissionV2(
+      { ...f.runtime, replayStore: new InMemoryReplayStore() }, {
+        profiles: [pin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
+        verifyEvidence: (items, requirements, input) => items.length === 2 && requirements.length === 2 &&
+          requirements.every((requirement) => items.some((item) => item.kind === requirement.kind &&
+            item.issuerId === requirement.trustedIssuerIds[0])) &&
+          input.request.action.principalId === f.claims.principalId && input.request.action.agentId === f.claims.agentId,
+        validatePayload: (schema) => schema.schemaId === schemaId && schema.version === "4.3.0" &&
+          schema.sha256 === profile.payloadSchema?.sha256 && schemaValid,
+        validateOperation,
+      }, () => { handlerCalls++; return "admitted"; });
+
+    assert.equal(validateOperation(profile, payload, intent, f.input), true);
+    assert.equal((await receiver(true)(f.input)).result, "admitted", messageType);
+    assert.equal(handlerCalls, 1);
+    await assert.rejects(receiver(false)(f.input));
+    assert.equal(handlerCalls, 1, `${messageType}: missing official-schema validation must not call the protected handler`);
+    const mutated = copy(f.input);
+    if (update) (mutated.request.parameters.submissionPayload as Record<string, unknown>).operatorFlightPlanVersion = 7;
+    else (mutated.request.parameters.submissionPayload as Record<string, unknown>).messageType = "FLIGHT_PLAN_UPDATE";
+    await assert.rejects(receiver(true)(mutated));
+    assert.equal(handlerCalls, 1, `${messageType}: mutated lifecycle payload must not call the protected handler`);
+  }
 });
 
 test("EudraVigilance ICSR admission pins the sender, report and official schema callback", async () => {
