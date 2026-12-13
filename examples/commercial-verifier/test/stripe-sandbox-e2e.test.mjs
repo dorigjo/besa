@@ -4,7 +4,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import test from "node:test";
 import { isStripeSandboxKey, sanitizedStripeFailure, safeStripeProviderDetails, resolveQualificationOutcome, cleanupStaleQualificationCustomers, verifyPinnedSandboxObjects,
-  stopChild, waitForReady, STRIPE_QUALIFICATION_FIXTURES } from "../scripts/stripe-sandbox-e2e.mjs";
+  stopChild, waitForReady, STRIPE_QUALIFICATION_FIXTURES, parseStripeCliEventLine, summarizeWebhookCoverage } from "../scripts/stripe-sandbox-e2e.mjs";
 
 test("sandbox harness accepts only secret and restricted test-key prefixes", () => {
   assert.equal(isStripeSandboxKey("sk_test_reference_only_12345678"), true);
@@ -129,4 +129,70 @@ test("Stripe CLI webhook readiness is detected on stderr without forwarding the 
   assert.equal(child.stderr.listenerCount("data"), 0);
   child.stdout.destroy();
   child.stderr.destroy();
+});
+
+test("webhook coverage uses the persisted record for each event rather than an arbitrary total count", () => {
+  const listenerEvents = new Map([
+    ["evt_expired", { type: "checkout.session.expired", received: true, httpStatus: 200 }],
+    ["evt_created", { type: "customer.subscription.created", received: true, httpStatus: 200 }],
+    ["evt_deleted", { type: "customer.subscription.deleted", received: true, httpStatus: 200 }],
+  ]);
+  const result = summarizeWebhookCoverage({
+    generatedEvents: [{ type: "checkout.session.expired" }, { type: "customer.subscription.created" },
+      { type: "customer.subscription.deleted" }],
+    listenerEvents,
+    persistedEvents: [{ event_type: "customer.subscription.created" }, { event_type: "customer.subscription.deleted" }],
+    checkoutAttemptState: "expired",
+  });
+  assert.equal(result.complete, true);
+  assert.equal(result.byType.reduce((sum, entry) => sum + entry.persistedCount, 0), 3);
+  assert.equal(result.byType[0].processingRecord, "checkout_attempt_state");
+  assert.equal(result.byType[0].signatureVerifiedByBesa, true);
+  assert.equal(result.byType[1].processingRecord, "stripe_entitlement_event");
+});
+
+test("webhook coverage identifies generated-but-not-forwarded and rejected event types", () => {
+  const common = {
+    generatedEvents: [{ type: "checkout.session.expired" }, { type: "customer.subscription.created" },
+      { type: "customer.subscription.deleted" }],
+    persistedEvents: [{ event_type: "customer.subscription.created" }, { event_type: "customer.subscription.deleted" }],
+    checkoutAttemptState: "expired",
+  };
+  const notForwarded = summarizeWebhookCoverage({ ...common,
+    listenerEvents: new Map([["evt_expired", { type: "checkout.session.expired", received: true, httpStatus: 200 }]]) });
+  assert.equal(notForwarded.reasonCode, "STRIPE_EVENT_NOT_FORWARDED");
+  assert.equal(notForwarded.byType[1].cliReceived, 0);
+  const rejected = summarizeWebhookCoverage({ ...common,
+    listenerEvents: new Map([
+      ["evt_expired", { type: "checkout.session.expired", received: true, httpStatus: 200 }],
+      ["evt_created", { type: "customer.subscription.created", received: true, httpStatus: 400 }],
+      ["evt_deleted", { type: "customer.subscription.deleted", received: true, httpStatus: 200 }],
+    ]) });
+  assert.equal(rejected.reasonCode, "STRIPE_WEBHOOK_REJECTED");
+  assert.equal(rejected.byType[1].cliRejected, true);
+});
+
+test("webhook coverage distinguishes an event absent at Stripe from delivery and persistence failures", () => {
+  const listenerEvents = new Map([
+    ["evt_expired", { type: "checkout.session.expired", received: true, httpStatus: 200 }],
+    ["evt_created", { type: "customer.subscription.created", received: true, httpStatus: 200 }],
+    ["evt_deleted", { type: "customer.subscription.deleted", received: true, httpStatus: 200 }],
+  ]);
+  const base = { listenerEvents, persistedEvents: [{ event_type: "customer.subscription.created" }], checkoutAttemptState: "expired" };
+  assert.equal(summarizeWebhookCoverage({ ...base,
+    generatedEvents: [{ type: "checkout.session.expired" }, { type: "customer.subscription.created" }] }).reasonCode,
+  "STRIPE_EVENT_NOT_OBSERVED_AT_PROVIDER");
+  assert.equal(summarizeWebhookCoverage({ ...base,
+    generatedEvents: [{ type: "checkout.session.expired" }, { type: "customer.subscription.created" },
+      { type: "customer.subscription.deleted" }] }).reasonCode, "STRIPE_WEBHOOK_NOT_PERSISTED");
+});
+
+test("Stripe CLI diagnostics parse only allowlisted event and response metadata", () => {
+  const events = new Map();
+  assert.equal(parseStripeCliEventLine("--> customer.subscription.created [evt_Safe123]", events), true);
+  assert.equal(parseStripeCliEventLine("<-- [200] POST http://127.0.0.1:3210/v1/stripe/webhook [evt_Safe123]", events), true);
+  assert.deepEqual(events.get("evt_Safe123"), { type: "customer.subscription.created", received: true, httpStatus: 200 });
+  assert.equal(parseStripeCliEventLine("--> payment_intent.succeeded [evt_Ignored]", events), false);
+  assert.equal(parseStripeCliEventLine("Bearer sk_test_never_emit", events), false);
+  assert.equal(events.has("evt_Ignored"), false);
 });

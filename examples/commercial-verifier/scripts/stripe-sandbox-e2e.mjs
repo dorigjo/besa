@@ -43,6 +43,11 @@ const TEST_KEY = /^(?:sk|rk)_test_[A-Za-z0-9_]{8,}$/;
 const VERIFIER_ROOT = path.dirname(fileURLToPath(import.meta.url)).replace(/[\\/]scripts$/u, "");
 const FIXTURES_PATH = path.join(VERIFIER_ROOT, "tenants.example.json");
 const MAX_CAPTURE_BYTES = 16_384;
+const REQUIRED_SANDBOX_WEBHOOK_EVENTS = Object.freeze([
+  "checkout.session.expired",
+  "customer.subscription.created",
+  "customer.subscription.deleted",
+]);
 
 const STRIPE_NETWORK_FAILURES = new Map([
   ["ETIMEDOUT", "timeout"], ["ECONNRESET", "connection_reset"], ["ENOTFOUND", "dns"],
@@ -123,6 +128,89 @@ export function verifyPinnedSandboxObjects({ account, product, meter, meteredPri
     meteredPrice?.recurring?.meter === pins.meterId;
 }
 
+export function parseStripeCliEventLine(line, events = new Map()) {
+  if (typeof line !== "string") return false;
+  const received = /^\s*-->\s+([a-z][a-z0-9_.]+)\s+\[(evt_[A-Za-z0-9]+)\]/u.exec(line);
+  if (received && REQUIRED_SANDBOX_WEBHOOK_EVENTS.includes(received[1])) {
+    const record = events.get(received[2]) ?? { type: received[1], received: true };
+    if (record.type === received[1]) events.set(received[2], record);
+    return true;
+  }
+  const response = /^\s*<--\s+\[(\d{3})\]\s+POST\s+https?:\/\/127\.0\.0\.1(?::\d+)?\/v1\/stripe\/webhook.*?\[(evt_[A-Za-z0-9]+)\]/u.exec(line);
+  if (!response) return false;
+  const record = events.get(response[2]);
+  if (!record) return false;
+  record.httpStatus = Number(response[1]);
+  return true;
+}
+
+export function summarizeWebhookCoverage({ generatedEvents, listenerEvents, persistedEvents, checkoutAttemptState }) {
+  const generated = new Map();
+  for (const entry of generatedEvents) generated.set(entry.type, (generated.get(entry.type) ?? 0) + 1);
+  const received = new Map();
+  for (const entry of listenerEvents.values()) {
+    if (!entry.received) continue;
+    const current = received.get(entry.type) ?? { received: 0, responses: [] };
+    current.received++;
+    if (Number.isInteger(entry.httpStatus)) current.responses.push(entry.httpStatus);
+    received.set(entry.type, current);
+  }
+  const persisted = new Map();
+  for (const row of persistedEvents) persisted.set(row.event_type, (persisted.get(row.event_type) ?? 0) + 1);
+  const byType = REQUIRED_SANDBOX_WEBHOOK_EVENTS.map((type) => {
+    const receivedState = received.get(type) ?? { received: 0, responses: [] };
+    const isCheckoutExpiry = type === "checkout.session.expired";
+    const generatedCount = generated.get(type) ?? 0;
+    const processed = isCheckoutExpiry
+      ? checkoutAttemptState === "expired"
+      : (persisted.get(type) ?? 0) > 0;
+    return {
+      type,
+      stripeGenerated: generatedCount > 0,
+      generatedCount,
+      cliReceived: receivedState.received,
+      cliForwardedSuccessfully: receivedState.responses.some((status) => status >= 200 && status < 300),
+      cliRejected: receivedState.responses.some((status) => status >= 400),
+      persistedCount: isCheckoutExpiry ? (checkoutAttemptState === "expired" ? 1 : 0) : (persisted.get(type) ?? 0),
+      processingRecord: isCheckoutExpiry ? "checkout_attempt_state" : "stripe_entitlement_event",
+      signatureVerifiedByBesa: processed,
+      processed,
+    };
+  });
+  const missing = byType.filter((entry) => !entry.stripeGenerated || entry.cliReceived === 0 ||
+    !entry.cliForwardedSuccessfully || !entry.processed);
+  const reasonCode = missing.length === 0 ? undefined : missing.some((entry) => !entry.stripeGenerated)
+    ? "STRIPE_EVENT_NOT_OBSERVED_AT_PROVIDER"
+    : missing.some((entry) => entry.cliReceived === 0) ? "STRIPE_EVENT_NOT_FORWARDED"
+      : missing.some((entry) => entry.cliRejected) ? "STRIPE_WEBHOOK_REJECTED"
+        : "STRIPE_WEBHOOK_NOT_PERSISTED";
+  return { complete: missing.length === 0, ...(reasonCode ? { reasonCode } : {}), byType };
+}
+
+async function listQualificationEvents(stripe, { since, customerId, sessionId, subscriptionId }) {
+  const events = [];
+  for (const type of REQUIRED_SANDBOX_WEBHOOK_EVENTS) {
+    const page = await stripe.events.list({ type, created: { gte: since }, limit: 100 });
+    if (!Array.isArray(page?.data) || page.data.length > 100) {
+      throw Object.assign(new Error("STRIPE_EVENT_LIST_RESPONSE_INVALID"), { qualificationCode: "STRIPE_EVENT_LIST_RESPONSE_INVALID" });
+    }
+    for (const event of page.data) {
+      const object = event?.data?.object;
+      const eventCustomerId = typeof object?.customer === "string" ? object.customer : object?.customer?.id;
+      const matches = type === "checkout.session.expired"
+        ? object?.id === sessionId && eventCustomerId === customerId
+        : object?.id === subscriptionId && eventCustomerId === customerId;
+      if (matches && event?.type === type && event?.livemode === false) events.push({ type });
+    }
+  }
+  return events;
+}
+
+async function readPersistedQualificationEvents(pool, tenantId) {
+  const result = await pool.query("SELECT event_type FROM public.besa_stripe_events WHERE tenant_id=$1", [tenantId]);
+  return Array.isArray(result.rows) ? result.rows : [];
+}
+
 function runBounded(command, args, { timeout = 180_000, env = process.env } = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", timeout, maxBuffer: 8 * 1024 * 1024, env, windowsHide: true });
   if (result.error || result.status !== 0) {
@@ -175,7 +263,7 @@ async function runStep(step, action) {
   progress(step, "START");
   try {
     const result = await action();
-    progress(step, "PASS");
+    progress(step, "PASS", Array.isArray(result?.eventCoverage) ? { eventCoverage: result.eventCoverage } : {});
     return result;
   } catch (error) {
     const safeFailure = sanitizedStripeFailure(error);
@@ -187,6 +275,7 @@ async function runStep(step, action) {
       ...(error?.source === "besa-service" ? { statusSource: "besa-service" } : httpStatus ? { statusSource: "stripe-api" } : {}),
       ...(STRIPE_NETWORK_FAILURES.has(error?.networkFailure) ? { networkFailure: error.networkFailure } : {}),
       ...(provider ? { provider } : {}),
+      ...(Array.isArray(error?.eventCoverage) ? { eventCoverage: error.eventCoverage } : {}),
       ...(error?.source !== "besa-service" && safeFailure.reasonCode !== "STRIPE_SANDBOX_API_FAILED"
         ? { providerReasonCode: safeFailure.reasonCode } : {}) });
     if (!error?.qualificationCode) error.qualificationCode = reasonCode;
@@ -256,10 +345,19 @@ async function startStripeListener(cliPath, port) {
   delete cliEnv.STRIPE_API_KEY;
   const child = spawnQuiet(cliPath, ["listen", "--events", "checkout.session.expired,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted",
     "--forward-to", `http://127.0.0.1:${port}/v1/stripe/webhook`], { env: cliEnv });
+  const events = new Map();
+  const pending = { stdout: "", stderr: "" };
+  for (const streamName of ["stdout", "stderr"]) {
+    child[streamName].on("data", (chunk) => {
+      const lines = (pending[streamName] + chunk.toString("utf8")).split(/\r?\n/u);
+      pending[streamName] = lines.pop() ?? "";
+      for (const line of lines) parseStripeCliEventLine(line, events);
+    });
+  }
   try {
     const secret = await waitForReady(child, (line) => /webhook signing secret is (whsec_[A-Za-z0-9_]+)/u.exec(line)?.[1],
       60_000, "STRIPE_WEBHOOK_LISTENER_NOT_READY");
-    return { child, secret };
+    return { child, secret, events };
   } catch (error) {
     await stopChild(child);
     throw error;
@@ -365,6 +463,7 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
   key = process.env.STRIPE_SECRET_KEY } = {}) {
   if (!isStripeSandboxKey(key)) throw Object.assign(new Error("TEST_KEY_NOT_ACCEPTED"), { qualificationCode: "TEST_KEY_NOT_ACCEPTED" });
   const stripe = new Stripe(key, { maxNetworkRetries: 0, timeout: 20_000 });
+  const runStartedAt = Math.floor(Date.now() / 1000) - 2;
   let account; let product; let meter; let meteredPrice;
   account = await runStep("stripe-account-api-read", async () => {
     try { return await stripe.accounts.retrieveCurrent(); }
@@ -577,16 +676,37 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
         throw Object.assign(new Error("UNEXPECTED_PAID_CHARGE"), { qualificationCode: "UNEXPECTED_PAID_CHARGE" });
       }
     });
-    const eventCount = await runStep("webhook-event-coverage", async () => {
-      const count = (await pool.query("SELECT count(*)::int AS count FROM public.besa_stripe_events WHERE tenant_id=$1", [tenantId])).rows[0]?.count;
-      if (count < 3) throw Object.assign(new Error("WEBHOOK_EVENT_COVERAGE_INCOMPLETE"), { qualificationCode: "WEBHOOK_EVENT_COVERAGE_INCOMPLETE" });
-      return count;
+    const eventCoverage = await runStep("webhook-event-coverage", async () => {
+      let diagnostic;
+      const deadline = Date.now() + 30_000;
+      try {
+        do {
+          const [generatedEvents, persistedEvents] = await Promise.all([
+            listQualificationEvents(stripe, { since: runStartedAt, customerId: customer.id, sessionId, subscriptionId: subscription.id }),
+            readPersistedQualificationEvents(pool, tenantId),
+          ]);
+          const checkoutAttemptState = (await pool.query("SELECT attempt_state FROM public.besa_stripe_checkout_attempts WHERE tenant_id=$1", [tenantId])).rows[0]?.attempt_state;
+          diagnostic = summarizeWebhookCoverage({ generatedEvents, listenerEvents: listener.events, persistedEvents, checkoutAttemptState });
+          if (diagnostic.complete) break;
+          if (Date.now() >= deadline) {
+            throw Object.assign(new Error("WEBHOOK_EVENT_COVERAGE_INCOMPLETE"), {
+              qualificationCode: diagnostic.reasonCode ?? "WEBHOOK_EVENT_COVERAGE_INCOMPLETE",
+            });
+          }
+          await new Promise((resolve) => setTimeout(resolve, 1_000));
+        } while (Date.now() < deadline);
+      } catch (error) {
+        const reasonCode = error?.qualificationCode ?? diagnostic?.reasonCode ?? "WEBHOOK_EVENT_COVERAGE_INCOMPLETE";
+        throw Object.assign(error, { qualificationCode: reasonCode, eventCoverage: diagnostic?.byType ?? [] });
+      }
+      return { eventCoverage: diagnostic.byType, coverage: diagnostic };
     });
     completed = true;
     qualificationResult = { format: "besa-stripe-sandbox-qualification-v1", status: "PASS", liveMode: false,
       accountVerified: true, checkoutCreatedAndExpired: true, trialSubscriptionWebhook: true,
       entitlementProvisionedAndRevoked: true, meterEventAccepted: true, paidCharges: 0,
-      webhookEventsApplied: eventCount, managedPayments: "NOT_TESTED_DISABLED_BY_DEFAULT" };
+      webhookEventsApplied: eventCoverage.coverage.byType.reduce((sum, entry) => sum + entry.persistedCount, 0),
+      managedPayments: "NOT_TESTED_DISABLED_BY_DEFAULT" };
   } catch (error) {
     qualificationError = error;
   } finally {
