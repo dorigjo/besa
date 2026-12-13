@@ -44,13 +44,42 @@ def valid_ched(payload, attributes, evidence, request):
 def valid_eprel(payload, attributes, evidence, request):
     keys = {"version", "operationType", "supplierReference", "modelIdentifier", "modelVersion",
             "technicalDocumentationDigest", "modelPayload", "modelPayloadDigest"}
-    return (isinstance(payload, dict) and set(payload) == keys and payload["version"] == 1 and
+    if not (isinstance(payload, dict) and set(payload) == keys and payload["version"] == 1 and
             payload["operationType"] in {"PREREGISTER_PRODUCT_MODEL", "REGISTER_PRODUCT_MODEL", "UPDATE_PRODUCT_MODEL",
                                           "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET"} and
             all(ID.fullmatch(payload[k] or "") for k in ("supplierReference", "modelIdentifier", "modelVersion")) and
             HEX.fullmatch(payload["technicalDocumentationDigest"] or "") and HEX.fullmatch(payload["modelPayloadDigest"] or "") and
-            request_digest(payload["modelPayload"]) == payload["modelPayloadDigest"] and
-            any(e.get("kind") == "eprel-product-evidence" and e.get("reference") == payload["modelIdentifier"] and
+            request_digest(payload["modelPayload"]) == payload["modelPayloadDigest"]):
+        return False
+    model = payload["modelPayload"]
+    model_version = model.get("MODEL_VERSION") if isinstance(model, dict) else None
+    if (not isinstance(model, dict) or model.get("OPERATION_TYPE") != payload["operationType"] or
+            not isinstance(model_version, dict) or model_version.get("MODEL_IDENTIFIER") != payload["modelIdentifier"]):
+        return False
+    creates_model = payload["operationType"] in {"PREREGISTER_PRODUCT_MODEL", "REGISTER_PRODUCT_MODEL"}
+    if creates_model and "EPREL_MODEL_REGISTRATION_NUMBER" in model_version:
+        return False
+    if not creates_model and not ID.fullmatch(model_version.get("EPREL_MODEL_REGISTRATION_NUMBER") or ""):
+        return False
+    if payload["operationType"] == "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET":
+        end_date = model_version.get("ON_MARKET_END_DATE")
+        try:
+            parsed_date = datetime.strptime(end_date[:-1] if isinstance(end_date, str) and end_date.endswith("Z") else end_date,
+                                            "%Y-%m-%d")
+        except (TypeError, ValueError):
+            return False
+        if parsed_date.strftime("%Y-%m-%d") != (end_date[:-1] if end_date.endswith("Z") else end_date):
+            return False
+    reason = model.get("REASON_FOR_CHANGE")
+    if reason is not None and (payload["operationType"] != "UPDATE_PRODUCT_MODEL" or reason not in {
+            "CORRECT_TYPO", "LABEL_SCALE_RANGE_CHANGE", "CHANGE_REQUESTED_BY_MSA",
+            "ADDED_INFORMATION_NO_EFFECT_ON_DECLARATION", "REQUEST_CHANGE_BY_EXTERNAL_BODY"}):
+        return False
+    comment = model.get("REASON_COMMENT")
+    if comment is not None and (payload["operationType"] != "UPDATE_PRODUCT_MODEL" or not isinstance(comment, str) or
+            not comment or any(ord(char) < 32 and char not in "\t\n\r" for char in comment) or reason is None):
+        return False
+    return (any(e.get("kind") == "eprel-product-evidence" and e.get("reference") == payload["modelIdentifier"] and
                 e.get("digest") == payload["technicalDocumentationDigest"] for e in evidence) and
             attributes == {k: payload[k] for k in ("supplierReference", "modelIdentifier", "modelVersion", "operationType", "technicalDocumentationDigest")} and
             request == {"tool": "eprel.model", "operation": "register", "resource": f"product-model:{payload['modelIdentifier']}"})
@@ -101,7 +130,7 @@ class TestTop10DomainProfiles(unittest.TestCase):
         self.assertFalse(valid_ched(data, attrs, evidence, dict(req, verificationTime="2026-12-13T10:00:00.000Z")))
 
     def test_eprel_payload_and_document_digest_are_bound(self):
-        model = {"synthetic": True, "energyClass": "A"}
+        model = {"OPERATION_TYPE": "REGISTER_PRODUCT_MODEL", "MODEL_VERSION": {"MODEL_IDENTIFIER": "MODEL-1"}}
         data = {"version": 1, "operationType": "REGISTER_PRODUCT_MODEL", "supplierReference": "supplier-1", "modelIdentifier": "MODEL-1",
                 "modelVersion": "1", "technicalDocumentationDigest": "b" * 64, "modelPayload": model,
                 "modelPayloadDigest": request_digest(model)}
@@ -112,6 +141,28 @@ class TestTop10DomainProfiles(unittest.TestCase):
         self.assertFalse(valid_eprel(dict(data, modelPayloadDigest="c" * 64), attrs, evidence, req))
         self.assertFalse(valid_eprel(dict(data, operationType="PUBLISH_PRODUCT_MODEL"), attrs, evidence, req))
         self.assertFalse(valid_eprel(data, attrs, evidence, dict(req, resource="product-model:other")))
+        mismatched = {**data, "modelPayload": {**model, "OPERATION_TYPE": "UPDATE_PRODUCT_MODEL"}}
+        mismatched["modelPayloadDigest"] = request_digest(mismatched["modelPayload"])
+        self.assertFalse(valid_eprel(mismatched, attrs, evidence, req))
+        registration_number_on_create = {**data, "modelPayload": {**model, "MODEL_VERSION": {
+            "MODEL_IDENTIFIER": "MODEL-1", "EPREL_MODEL_REGISTRATION_NUMBER": "EPREL-123"}}}
+        registration_number_on_create["modelPayloadDigest"] = request_digest(registration_number_on_create["modelPayload"])
+        self.assertFalse(valid_eprel(registration_number_on_create, attrs, evidence, req))
+        update_model = {"OPERATION_TYPE": "UPDATE_PRODUCT_MODEL", "MODEL_VERSION": {
+            "EPREL_MODEL_REGISTRATION_NUMBER": "EPREL-123", "MODEL_IDENTIFIER": "MODEL-1"}}
+        update_data = {**data, "operationType": "UPDATE_PRODUCT_MODEL", "modelPayload": update_model,
+                       "modelPayloadDigest": request_digest(update_model)}
+        update_attrs = {**attrs, "operationType": "UPDATE_PRODUCT_MODEL"}
+        self.assertTrue(valid_eprel(update_data, update_attrs, evidence, req))
+        end_model = {"OPERATION_TYPE": "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET", "MODEL_VERSION": {
+            "EPREL_MODEL_REGISTRATION_NUMBER": "EPREL-123", "MODEL_IDENTIFIER": "MODEL-1", "ON_MARKET_END_DATE": "2026-12-01Z"}}
+        end_data = {**data, "operationType": "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET", "modelPayload": end_model,
+                    "modelPayloadDigest": request_digest(end_model)}
+        end_attrs = {**attrs, "operationType": end_data["operationType"]}
+        self.assertTrue(valid_eprel(end_data, end_attrs, evidence, req))
+        bad_end_model = {**end_model, "MODEL_VERSION": {**end_model["MODEL_VERSION"], "ON_MARKET_END_DATE": "2026-02-30"}}
+        bad_end_data = {**end_data, "modelPayload": bad_end_model, "modelPayloadDigest": request_digest(bad_end_model)}
+        self.assertFalse(valid_eprel(bad_end_data, end_attrs, evidence, req))
 
     def test_diwass_event_time_and_movement_evidence_are_bound(self):
         data = {"version": 1, "facilityReference": "facility-1", "movementDocumentReference": "movement-1",

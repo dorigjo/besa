@@ -87,7 +87,7 @@ export function createEprelPublicationProfileDefinitionV2(
     ["supplierReference", "modelIdentifier", "modelVersion", "operationType", "technicalDocumentationDigest"], [
       { kind: "eprel-supplier-authority", trustedIssuerIds: [supplierAuthorityIssuerId] },
       { kind: "eprel-product-evidence", trustedIssuerIds: [productEvidenceIssuerId] },
-    ]);
+    ], "2.0.0");
 }
 
 export interface EprelModelPublicationPayloadV2 {
@@ -113,6 +113,30 @@ export function validateEprelModelPublicationV2(profile: SignedOperationProfileV
       !exact(ID, body.modelIdentifier) || !exact(ID, body.modelVersion) ||
       !exact(SHA256, body.technicalDocumentationDigest) || !exact(SHA256, body.modelPayloadDigest)) return false;
   try { if (hashRequest(body.modelPayload) !== body.modelPayloadDigest) return false; } catch { return false; }
+  if (!body.modelPayload || typeof body.modelPayload !== "object" || Array.isArray(body.modelPayload)) return false;
+  const model = body.modelPayload as Record<string, unknown>;
+  if (model.OPERATION_TYPE !== body.operationType || !model.MODEL_VERSION || typeof model.MODEL_VERSION !== "object" ||
+      Array.isArray(model.MODEL_VERSION)) return false;
+  const modelVersion = model.MODEL_VERSION as Record<string, unknown>;
+  if (modelVersion.MODEL_IDENTIFIER !== body.modelIdentifier) return false;
+  const createsModel = body.operationType === "REGISTER_PRODUCT_MODEL" || body.operationType === "PREREGISTER_PRODUCT_MODEL";
+  const registrationNumber = modelVersion.EPREL_MODEL_REGISTRATION_NUMBER;
+  if (createsModel ? Object.hasOwn(modelVersion, "EPREL_MODEL_REGISTRATION_NUMBER") : !exact(ID, registrationNumber)) return false;
+  if (body.operationType === "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET") {
+    const endDate = modelVersion.ON_MARKET_END_DATE;
+    if (typeof endDate !== "string" || !/^\d{4}-\d{2}-\d{2}Z?$/u.test(endDate)) return false;
+    const date = endDate.endsWith("Z") ? endDate.slice(0, -1) : endDate;
+    const parsedDate = new Date(`${date}T00:00:00.000Z`);
+    if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) return false;
+  }
+  const changeReason = model.REASON_FOR_CHANGE;
+  const reasonComment = model.REASON_COMMENT;
+  if (changeReason !== undefined && (body.operationType !== "UPDATE_PRODUCT_MODEL" ||
+      !["CORRECT_TYPO", "LABEL_SCALE_RANGE_CHANGE", "CHANGE_REQUESTED_BY_MSA",
+        "ADDED_INFORMATION_NO_EFFECT_ON_DECLARATION", "REQUEST_CHANGE_BY_EXTERNAL_BODY"].includes(changeReason as string))) return false;
+  if (reasonComment !== undefined && (body.operationType !== "UPDATE_PRODUCT_MODEL" || typeof reasonComment !== "string" ||
+      reasonComment.length === 0 || CONTROL.test(reasonComment))) return false;
+  if (reasonComment !== undefined && changeReason === undefined) return false;
   if (!intent.evidence.some((item) => item.kind === "eprel-product-evidence" &&
       item.reference === body.modelIdentifier && item.digest === body.technicalDocumentationDigest)) return false;
   return intent.entityReference === body.supplierReference && intent.jurisdiction === "EU" &&

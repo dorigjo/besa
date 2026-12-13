@@ -2946,7 +2946,7 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       bcpReference: "bcp:DE123", chedType: "CHED-P", plannedArrivalAt: chedPlannedArrivalAt },
     validate: validateChedPreNotificationV2 });
 
-  const modelPayload = { synthetic: true, energyClass: "A" };
+  const modelPayload = { OPERATION_TYPE: "REGISTER_PRODUCT_MODEL", MODEL_VERSION: { MODEL_IDENTIFIER: "MODEL-1" } };
   const modelDigest = hashRequest(modelPayload);
   cases.push({ id: "eprel", tool: "eprel.model", operation: "register", resource: "product-model:MODEL-1",
     entity: "supplier:test", definition: (id) => createEprelPublicationProfileDefinitionV2(id, "issuer:supplier", "issuer:product"),
@@ -2978,7 +2978,8 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       receivedAt: diwassPayload.receivedAt, receiptStatus: "received" }, validate: validateDiwassReceiptConfirmationV2 });
 
   for (const candidate of cases) {
-    const make = (payload: Record<string, unknown>, evidence = candidate.evidence) => {
+    const make = (payload: Record<string, unknown>, evidence = candidate.evidence,
+      attributes = candidate.attributes) => {
       const f = fixture();
       const destination = `receiver:${candidate.id}`;
       const tenantId = `tenant:${candidate.id}`;
@@ -2990,7 +2991,7 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       const profile = createOperationProfileV2(candidate.definition(`urn:example.test:${candidate.id}`),
         "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
       const pin = { profile, tenantId, entityReference: candidate.entity, destination, jurisdiction: "EU" };
-      const intent = createOperationProfileIntentV2(pin, payload, evidence, candidate.attributes);
+      const intent = createOperationProfileIntentV2(pin, payload, evidence, attributes);
       const parameters = JSON.parse(JSON.stringify({ submissionPayload: payload, besaOperationProfileV2: intent })) as
         typeof f.input.request.parameters;
       f.policy.rules[0].tools = [candidate.tool];
@@ -3042,6 +3043,29 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       const mutatedClaim = make({ ...candidate.payload, receiptStatus: "partially-received" });
       await assert.rejects(mutatedClaim.execute(mutatedClaim.input), "mutated DIWASS receipt status must be rejected");
       assert.equal(mutatedClaim.calls(), 0, "mutated DIWASS receipt status must not invoke protected handler");
+    }
+    if (candidate.id === "eprel") {
+      const originalModel = candidate.payload.modelPayload as Record<string, unknown>;
+      const mismatchBody: Record<string, unknown> = { ...candidate.payload, modelPayload: { ...originalModel, OPERATION_TYPE: "UPDATE_PRODUCT_MODEL" } };
+      mismatchBody.modelPayloadDigest = hashRequest(mismatchBody.modelPayload);
+      const operationMismatch = make(mismatchBody);
+      await assert.rejects(operationMismatch.execute(operationMismatch.input), "EPREL inner operation mismatch must be rejected");
+      assert.equal(operationMismatch.calls(), 0, "EPREL operation mismatch must not invoke protected handler");
+
+      const createWithNumberBody: Record<string, unknown> = { ...candidate.payload, modelPayload: { ...originalModel,
+        MODEL_VERSION: { ...(originalModel.MODEL_VERSION as Record<string, unknown>), EPREL_MODEL_REGISTRATION_NUMBER: "EPREL-123" } } };
+      createWithNumberBody.modelPayloadDigest = hashRequest(createWithNumberBody.modelPayload);
+      const createWithNumber = make(createWithNumberBody);
+      await assert.rejects(createWithNumber.execute(createWithNumber.input), "EPREL registration must not carry a pre-existing registration number");
+      assert.equal(createWithNumber.calls(), 0, "EPREL registration-number misuse must not invoke protected handler");
+
+      const updateModel = { OPERATION_TYPE: "UPDATE_PRODUCT_MODEL", MODEL_VERSION: { MODEL_IDENTIFIER: "MODEL-1" } };
+      const updateBody = { ...candidate.payload, operationType: "UPDATE_PRODUCT_MODEL", modelPayload: updateModel,
+        modelPayloadDigest: hashRequest(updateModel) };
+      const updateAttributes = { ...candidate.attributes, operationType: "UPDATE_PRODUCT_MODEL" };
+      const updateWithoutNumber = make(updateBody, candidate.evidence, updateAttributes);
+      await assert.rejects(updateWithoutNumber.execute(updateWithoutNumber.input), "EPREL update must identify the existing registration");
+      assert.equal(updateWithoutNumber.calls(), 0, "invalid EPREL update must not invoke protected handler");
     }
   }
 });

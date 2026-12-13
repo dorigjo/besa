@@ -53,7 +53,7 @@ test("CHED binds a Part I notification to its operator, consignment, BCP and act
 test("EPREL binds a supplier model operation to its exact payload and documentation digest", () => {
   const definition = createEprelPublicationProfileDefinitionV2("urn:example.test:eprel", "issuer:supplier", "issuer:product");
   const profile = createOperationProfileV2(definition, "publisher:test", issuerKey, ISSUED, EXPIRES);
-  const modelPayload = { synthetic: true, energyClass: "A" };
+  const modelPayload = { OPERATION_TYPE: "REGISTER_PRODUCT_MODEL", MODEL_VERSION: { MODEL_IDENTIFIER: "MODEL-1" } };
   const payload = { version: 1 as const, operationType: "REGISTER_PRODUCT_MODEL" as const, supplierReference: "supplier:test",
     modelIdentifier: "MODEL-1", modelVersion: "1", technicalDocumentationDigest: "b".repeat(64),
     modelPayload, modelPayloadDigest: digest(modelPayload) };
@@ -77,6 +77,45 @@ test("EPREL binds a supplier model operation to its exact payload and documentat
   assert.equal(validateEprelModelPublicationV2(profile, payload, intent,
     input("eprel.model", "publish", "product-model:MODEL-1")), false);
   assert.equal(validateEprelModelPublicationV2(profile, { ...payload, operationType: "PUBLISH_PRODUCT_MODEL" }, intent,
+    input("eprel.model", "register", "product-model:MODEL-1")), false);
+
+  const updateModelPayload = { OPERATION_TYPE: "UPDATE_PRODUCT_MODEL", MODEL_VERSION: {
+    EPREL_MODEL_REGISTRATION_NUMBER: "EPREL-123", MODEL_IDENTIFIER: "MODEL-1" } };
+  const updatePayload = { ...payload, operationType: "UPDATE_PRODUCT_MODEL" as const,
+    modelPayload: updateModelPayload, modelPayloadDigest: digest(updateModelPayload) };
+  const updateIntent = createOperationProfileIntentV2(pin, updatePayload, [
+    { kind: "eprel-supplier-authority", issuerId: "issuer:supplier", reference: "authority:1", digest: "e".repeat(64) },
+    { kind: "eprel-product-evidence", issuerId: "issuer:product", reference: payload.modelIdentifier,
+      digest: payload.technicalDocumentationDigest },
+  ], { supplierReference: payload.supplierReference, modelIdentifier: payload.modelIdentifier,
+    modelVersion: payload.modelVersion, operationType: updatePayload.operationType,
+    technicalDocumentationDigest: payload.technicalDocumentationDigest });
+  assert.equal(validateEprelModelPublicationV2(profile, updatePayload, updateIntent,
+    input("eprel.model", "register", "product-model:MODEL-1")), true);
+  const mismatchedOperation = { ...updatePayload, modelPayload: { ...updateModelPayload, OPERATION_TYPE: "REGISTER_PRODUCT_MODEL" } };
+  mismatchedOperation.modelPayloadDigest = digest(mismatchedOperation.modelPayload);
+  const mismatchedIntent = createOperationProfileIntentV2(pin, mismatchedOperation, updateIntent.evidence,
+    updateIntent.attributes);
+  assert.equal(validateEprelModelPublicationV2(profile, mismatchedOperation, mismatchedIntent,
+    input("eprel.model", "register", "product-model:MODEL-1")), false);
+  const createWithRegistrationNumber = { ...payload, modelPayload: { ...modelPayload, MODEL_VERSION: {
+    MODEL_IDENTIFIER: "MODEL-1", EPREL_MODEL_REGISTRATION_NUMBER: "EPREL-123" } } };
+  createWithRegistrationNumber.modelPayloadDigest = digest(createWithRegistrationNumber.modelPayload);
+  assert.equal(validateEprelModelPublicationV2(profile, createWithRegistrationNumber, intent,
+    input("eprel.model", "register", "product-model:MODEL-1")), false);
+  const endDateModelPayload = { OPERATION_TYPE: "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET", MODEL_VERSION: {
+    EPREL_MODEL_REGISTRATION_NUMBER: "EPREL-123", MODEL_IDENTIFIER: "MODEL-1", ON_MARKET_END_DATE: "2026-12-01Z" } };
+  const endDatePayload = { ...payload, operationType: "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET" as const,
+    modelPayload: endDateModelPayload, modelPayloadDigest: digest(endDateModelPayload) };
+  const endDateIntent = createOperationProfileIntentV2(pin, endDatePayload, updateIntent.evidence, {
+    ...updateIntent.attributes, operationType: endDatePayload.operationType });
+  assert.equal(validateEprelModelPublicationV2(profile, endDatePayload, endDateIntent,
+    input("eprel.model", "register", "product-model:MODEL-1")), true);
+  const invalidDatePayload = { ...endDatePayload, modelPayload: { ...endDateModelPayload,
+    MODEL_VERSION: { ...endDateModelPayload.MODEL_VERSION, ON_MARKET_END_DATE: "2026-02-30" } } };
+  invalidDatePayload.modelPayloadDigest = digest(invalidDatePayload.modelPayload);
+  const invalidDateIntent = createOperationProfileIntentV2(pin, invalidDatePayload, updateIntent.evidence, endDateIntent.attributes);
+  assert.equal(validateEprelModelPublicationV2(profile, invalidDatePayload, invalidDateIntent,
     input("eprel.model", "register", "product-model:MODEL-1")), false);
 });
 

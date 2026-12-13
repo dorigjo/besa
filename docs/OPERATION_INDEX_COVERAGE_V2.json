@@ -106,6 +106,22 @@
       "verifiedLocally": ["Article 17-oriented receiver-bound intent", "reason-text digest", "platform/decision/content reference binding", "receiver tenant/entity/audience/jurisdiction", "delegated exact-action admission", "trusted evidence callback contract", "atomic existing replay gate", "zero handler calls on invalid local intent", "Commission-documented API payload field/enum/conditional/date/territory/PUID-syntax validator in TypeScript and independent Python", "unknown wire fields rejected"],
       "notVerified": ["legal applicability", "substantive legality, privacy or clarity of statement", "official executable individual-statement JSON Schema (none identified in reviewed docs)", "binding the documented wire payload validator into a Commission sandbox submission", "platform-wide PUID uniqueness", "authenticated Transparency Database API delivery", "Commission response authenticity beyond customer transport", "official sandbox or production interoperability"],
       "classification": "PARTIALLY_IMPLEMENTED_EXTERNAL_INTEROPERABILITY_AND_LEGAL_ADEQUACY_UNVERIFIED"
+    },
+    {
+      "operationId": "OP-270",
+      "name": "STAMP — EPREL product-model registration and lifecycle submission",
+      "implementationLevel": "RECEIVER_ENFORCED_NORMALIZED_OPERATION_CONTRACT_WITH_LIFECYCLE_FIELD_BINDING",
+      "contract": "src/top10-domain-profiles.ts",
+      "protectedAdmission": "src/operation-profile.ts + existing pre-execution runtime",
+      "independentVerifier": "conformance/test_top10_domain_profiles.py",
+      "tests": ["src/tests/top10-domain-profiles.test.ts", "src/tests/pre-execution.test.ts", "conformance/test_top10_domain_profiles.py"],
+      "authoritativeSources": [
+        "https://ec.europa.eu/assets/move-ener/eprel/EPREL%20Compliance/User%20guides/Supplier/supplier-user-manual.html",
+        "https://eur-lex.europa.eu/eli/reg/2017/1369/oj"
+      ],
+      "verifiedLocally": ["normalized inner operation type and model identifier must match the receiver-authorized action", "register/pre-register reject an existing EPREL registration number", "update/end-date operations require an EPREL registration number", "end-date operation validates the declared calendar date", "optional change-reason values are restricted to Commission-guide values", "operation payload digest, receiver trust, exact action, tenant, audience and replay remain enforced", "cross-language tests reject operation mismatch and registration-number misuse"],
+      "notVerified": ["official XML exchange-model schema or parser", "current EPREL model lifecycle state and published-state conditional reason requirements", "whether an update qualifies as a correction rather than a label/product-information change", "product-group business rules or technical documentation validity", "supplier organizational verification", "EPREL eDelivery or authenticated response", "sandbox transaction, production interoperability, legal applicability or legal compliance"],
+      "classification": "PARTIALLY_IMPLEMENTED_OPERATION_FIELDS_LOCALLY_VERIFIED_OFFICIAL_SCHEMA_AND_EPREL_INTEROPERABILITY_UNVERIFIED"
     }
   ],
   "operations": [
@@ -7916,12 +7932,22 @@
       "technicalPrimitive": "Verified supplier electronic submission/publication of one covered new product model in EU EPREL before first market placement, including correction/update lifecycle",
       "regulatoryDriver": "Regulation (EU) 2017/1369 Article 4; tyre Regulation (EU) 2020/740; Commission Implementing Regulation (EU) 2024/994; EPREL",
       "jurisdictions": "European Union, European Economic Area and Northern Ireland market scope as applicable",
-      "coverageDisposition": "CUSTOM_PROFILE_SYNTHETICALLY_ENFORCED_DOMAIN_VALIDATION_UNVERIFIED",
+      "coverageDisposition": "PARTIAL_OPERATION_SPECIFIC_EPREL_OPERATION_FIELD_BINDING_LOCALLY_VERIFIED; NO_OFFICIAL_SCHEMA_OR_RECEIVER_INTEROPERABILITY",
       "genericCapabilityId": "BESA_RECEIVER_PINNED_CUSTOM_OPERATION_PROFILE_V2",
-      "domainSpecificSchemaValidation": "SYNTHETIC_TEST_SCHEMA_ONLY",
+      "domainSpecificSchemaValidation": "NO_OFFICIAL_EPREL_XML_SCHEMA_VALIDATED; NORMALIZED_OPERATION_TYPE_MODEL_IDENTIFIER_REGISTRATION_NUMBER_AND_END_DATE_FIELDS_CHECKED",
       "legalApplicability": "NOT_ESTABLISHED",
       "officialReceiverInteroperability": "NOT_ESTABLISHED",
       "externalExecutionOrAcceptance": "NOT_ESTABLISHED",
+      "operationSpecificImplementation": {
+        "profileFactory": "createEprelPublicationProfileDefinitionV2",
+        "domainValidator": "validateEprelModelPublicationV2",
+        "profileVersion": "2.0.0",
+        "implementationFiles": ["src/top10-domain-profiles.ts"],
+        "testFiles": ["src/tests/top10-domain-profiles.test.ts", "src/tests/pre-execution.test.ts", "conformance/test_top10_domain_profiles.py"],
+        "protectedBoundary": "Receiver-pinned operation profile applies normalized EPREL field-contract checks within the common exact-action admission boundary before the protected handler.",
+        "officialSchema": "NOT_VALIDATED; no official XML exchange-model schema is compiled by this local validator.",
+        "limits": ["Published model state is not independently queried or attested, so conditional published-state reason requirements cannot be evaluated.", "The validator does not determine whether an UPDATE is limited to correction/completion rather than changing label/product information.", "No EPREL sandbox or production transaction, supplier organizational verification, official response authentication, or legal compliance is claimed."]
+      },
       "syntheticProfile": {
         "profileId": "urn:example.org:besa:operation/op-270",
         "profileVersion": "1.0.0",

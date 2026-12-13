@@ -77,6 +77,12 @@ test("the 250-operation inventory maps every unique source operation to generic 
       assert.equal(operation.operationSpecificImplementation.receiverPreHandlerDomainValidator,
         "validateDsaTransparencyDatabaseSubmissionV2");
       assert.ok(operation.notVerified.includes("official executable individual-statement JSON Schema (none identified in reviewed docs)"));
+    } else if (operation.operationId === "OP-270") {
+      assert.match(operation.coverageDisposition, /^PARTIAL_OPERATION_SPECIFIC_EPREL_OPERATION_FIELD_BINDING_LOCALLY_VERIFIED/u);
+      assert.equal(operation.operationSpecificImplementation.profileFactory, "createEprelPublicationProfileDefinitionV2");
+      assert.equal(operation.operationSpecificImplementation.domainValidator, "validateEprelModelPublicationV2");
+      assert.equal(operation.operationSpecificImplementation.profileVersion, "2.0.0");
+      assert.match(operation.operationSpecificImplementation.officialSchema, /^NOT_VALIDATED/u);
     } else if (operation.operationId === "OP-322") {
       assert.match(operation.coverageDisposition, /^PARTIAL_OPERATION_SPECIFIC_RECEIPT_ATTESTATION_CONTRACT_LOCALLY_VERIFIED/u);
       assert.equal(operation.operationSpecificImplementation.profileFactory, "createDiwassReceiptProfileDefinitionV2");
