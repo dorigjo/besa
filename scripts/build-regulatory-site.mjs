@@ -5,11 +5,37 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "site");
 export const profiles = JSON.parse(await readFile(path.join(root, "profiles.json"), "utf8"));
 
+const textFields = ["name", "jurisdiction", "buyer", "boundary", "controls", "schema", "alternatives", "evidence", "limitation", "price", "docs", "tests"];
+
+export function validateProfile(profile) {
+  if (!profile || typeof profile !== "object" || Array.isArray(profile)) throw new TypeError("Profile must be an object");
+  if (typeof profile.slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(profile.slug)) throw new TypeError("Invalid profile slug");
+  for (const field of textFields) {
+    if (typeof profile[field] !== "string" || profile[field].trim().length === 0 || profile[field].length > 4000) {
+      throw new TypeError(`Invalid profile field: ${field}`);
+    }
+  }
+  if (!/^docs\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.md$/u.test(profile.docs)) throw new TypeError("Invalid profile documentation path");
+  if (!Array.isArray(profile.sources) || profile.sources.length === 0 || profile.sources.length > 12) throw new TypeError("Invalid profile sources");
+  for (const source of profile.sources) {
+    if (!source || typeof source.label !== "string" || source.label.trim().length === 0 || source.label.length > 300) {
+      throw new TypeError("Invalid profile source label");
+    }
+    let url;
+    try { url = new URL(source.url); } catch { throw new TypeError("Invalid profile source URL"); }
+    if (url.protocol !== "https:" || url.username || url.password) throw new TypeError("Profile source URLs must use HTTPS without embedded credentials");
+  }
+  return profile;
+}
+
+for (const profile of profiles) validateProfile(profile);
+
 const escapeHtml = (value) => String(value).replace(/[&<>"']/gu, (character) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
 }[character]));
 
 export function renderProfilePage(profile) {
+  validateProfile(profile);
   const sourceLinks = profile.sources.map((source) =>
     `<li><a href="${escapeHtml(source.url)}" rel="noreferrer">${escapeHtml(source.label)} ↗</a></li>`).join("\n");
   const docUrl = `https://github.com/dorigjo/besa/blob/codex/regulatory-v2/${profile.docs}`;
@@ -31,6 +57,7 @@ export async function build({ check = false } = {}) {
   const outDir = path.join(root, "profiles");
   if (!check) await mkdir(outDir, { recursive: true });
   for (const profile of profiles) {
+    validateProfile(profile);
     const destination = path.join(outDir, `${profile.slug}.html`);
     const expected = renderProfilePage(profile);
     if (check) {

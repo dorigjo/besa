@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { profiles, renderProfilePage } from "./build-regulatory-site.mjs";
+import { profiles, renderProfilePage, validateProfile } from "./build-regulatory-site.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "site");
 const profilePages = profiles.map((profile) => `profiles/${profile.slug}.html`);
@@ -49,6 +49,13 @@ for (const profile of ["PSD2 / SCA", "EMIR Article 9", "DORA", "EU AI Act", "GDP
   assert.ok(solutions.includes(profile), `solutions catalog missing ${profile}`);
 }
 assert.match(solutions, /external acceptance|authority acceptance/i);
+
+const profileFixture = structuredClone(profiles[0]);
+assert.throws(() => validateProfile({ ...profileFixture, slug: "../outside" }), /slug/u);
+assert.throws(() => validateProfile({ ...profileFixture, docs: "../../secret.md" }), /documentation path/u);
+assert.throws(() => validateProfile({ ...profileFixture, sources: [{ label: "unsafe", url: "javascript:alert(1)" }] }), /HTTPS/u);
+assert.throws(() => validateProfile({ ...profileFixture, sources: [{ label: "credentialed", url: "https://user:pass@example.com/" }] }), /credentials/u);
+assert.throws(() => renderProfilePage({ ...profileFixture, slug: "x/../../outside" }), /slug/u);
 
 const pricing = htmlByPage.get("pricing.html");
 assert.match(pricing, /NOT APPROVED FOR SALE/u);
