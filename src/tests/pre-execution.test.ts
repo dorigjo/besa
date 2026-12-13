@@ -3249,7 +3249,7 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
 
   for (const candidate of cases) {
     const make = (payload: Record<string, unknown>, evidence = candidate.evidence,
-      attributes = candidate.attributes) => {
+      attributes = candidate.attributes, noticePolicy?: { policyVersion: string; minimumLeadTimeSeconds: number }) => {
       const f = fixture();
       const destination = `receiver:${candidate.id}`;
       const tenantId = `tenant:${candidate.id}`;
@@ -3281,7 +3281,7 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
           items.some((item) => item.kind === requirement.kind && requirement.trustedIssuerIds.includes(item.issuerId))),
       };
       const handler = () => { handlerCalls++; return candidate.id; };
-      const execute = candidate.id === "ched" ? withChedPreNotificationAdmissionV2(f.runtime, receiver, handler)
+      const execute = candidate.id === "ched" ? withChedPreNotificationAdmissionV2(f.runtime, receiver, handler, noticePolicy)
         : candidate.id === "eprel" ? withEprelModelPublicationAdmissionV2(f.runtime, receiver, handler)
           : withDiwassReceiptConfirmationAdmissionV2(f.runtime, receiver, handler);
       return { execute, input: f.input, calls: () => handlerCalls,
@@ -3308,6 +3308,13 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       late.setClock(new Date(chedPlannedArrivalAt));
       await assert.rejects(late.execute(late.input), "CHED submission at the planned-arrival boundary must be rejected");
       assert.equal(late.calls(), 0, "late CHED submission must not invoke protected handler");
+
+      const insufficientNotice = make(candidate.payload, candidate.evidence, candidate.attributes,
+        { policyVersion: "authority-notice-2026-01", minimumLeadTimeSeconds: 30 * 60 * 60 });
+      await assert.rejects(insufficientNotice.execute(insufficientNotice.input),
+        "receiver-configured minimum notice must be enforced before execution");
+      assert.equal(insufficientNotice.calls(), 0,
+        "insufficient CHED notice must not invoke protected handler");
     }
     if (candidate.id === "diwass") {
       const substitutedAuthority = make(candidate.payload, candidate.evidence.map((entry) =>

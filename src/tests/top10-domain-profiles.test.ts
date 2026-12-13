@@ -45,6 +45,20 @@ test("CHED binds a Part I notification to its operator, consignment, BCP and act
   });
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
     input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), true);
+  const receiverNoticePolicy = { policyVersion: "authority-notice-2026-01", minimumLeadTimeSeconds: 4 * 60 * 60 };
+  assert.equal(validateChedPreNotificationV2(profile, payload, intent,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z"), receiverNoticePolicy), true);
+  assert.equal(validateChedPreNotificationV2(profile, payload, intent,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-13T06:00:00.001Z"), receiverNoticePolicy), false,
+  "receiver-configured minimum notice must be enforced at admission");
+  assert.equal(validateChedPreNotificationV2(profile, payload, intent,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z"),
+    { ...receiverNoticePolicy, minimumLeadTimeSeconds: -1 }), false,
+  "invalid receiver policy must fail closed");
+  assert.equal(validateChedPreNotificationV2(profile, payload, intent,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z"),
+    { ...receiverNoticePolicy, minimumLeadTimeSeconds: Number.MAX_SAFE_INTEGER + 1 }), false,
+  "unsafe receiver policy integer must fail closed");
   assert.equal(validateChedPreNotificationV2(profile, { ...payload, version: 2 }, intent,
     input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false,
   "the pre-evidence-separation payload version must not be interpreted under the updated profile");

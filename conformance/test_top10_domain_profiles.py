@@ -19,7 +19,7 @@ def request_digest(value):
     return hashlib.sha256(b"besa:request:v1\0" + raw).hexdigest()
 
 
-def valid_ched(payload, attributes, evidence, request):
+def valid_ched(payload, attributes, evidence, request, notice_policy=None):
     keys = {"version", "part", "chedType", "operatorReference", "notificationReference",
             "consignmentReference", "consignmentDocumentDigest", "bcpReference", "plannedArrivalAt",
             "notificationPayload", "notificationDigest"}
@@ -27,6 +27,14 @@ def valid_ched(payload, attributes, evidence, request):
         arrival = datetime.strptime(payload["plannedArrivalAt"], "%Y-%m-%dT%H:%M:%S.%fZ")
         now = datetime.strptime(request["verificationTime"], "%Y-%m-%dT%H:%M:%S.%fZ")
         arrival_valid = arrival.isoformat(timespec="milliseconds") + "Z" == payload["plannedArrivalAt"] and now < arrival
+        if notice_policy is not None:
+            policy_version = notice_policy.get("policyVersion")
+            minimum = notice_policy.get("minimumLeadTimeSeconds")
+            if (not isinstance(policy_version, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,63}", policy_version)
+                    or not isinstance(minimum, int) or isinstance(minimum, bool) or minimum < 0):
+                arrival_valid = False
+            else:
+                arrival_valid = arrival_valid and (arrival - now).total_seconds() >= minimum
     except (KeyError, TypeError, ValueError):
         arrival_valid = False
     payload_data = payload.get("notificationPayload") if isinstance(payload, dict) else None
@@ -143,6 +151,12 @@ class TestTop10DomainProfiles(unittest.TestCase):
         req = {"tool": "ched.notification", "operation": "submit", "resource": "consignment:CN-1",
                "verificationTime": "2026-12-12T10:00:00.000Z"}
         self.assertTrue(valid_ched(data, attrs, evidence, req))
+        receiver_policy = {"policyVersion": "authority-notice-2026-01", "minimumLeadTimeSeconds": 4 * 60 * 60}
+        self.assertTrue(valid_ched(data, attrs, evidence, req, receiver_policy))
+        self.assertFalse(valid_ched(data, attrs, evidence,
+                                   dict(req, verificationTime="2026-12-13T06:00:00.001Z"), receiver_policy))
+        self.assertFalse(valid_ched(data, attrs, evidence, req,
+                                   {**receiver_policy, "minimumLeadTimeSeconds": -1}))
         self.assertFalse(valid_ched(dict(data, version=2), attrs, evidence, req))
         substituted_authority = [{**item, "reference": "operator-2"} if item["kind"] == "ched-submission-authority" else item
                                  for item in evidence]

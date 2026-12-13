@@ -57,8 +57,15 @@ export interface ChedPreNotificationPayloadV2 {
   notificationDigest: string;
 }
 
+export interface ChedNoticePolicyV2 {
+  /** Receiver-owned versioned policy, configured from competent-authority rules or stricter controls. */
+  policyVersion: string;
+  minimumLeadTimeSeconds: number;
+}
+
 export function validateChedPreNotificationV2(profile: SignedOperationProfileV2, payload: unknown,
-  intent: OperationProfileIntentV2, input: PreExecutionAdmissionInput, now = new Date()): boolean {
+  intent: OperationProfileIntentV2, input: PreExecutionAdmissionInput, now = new Date(),
+  noticePolicy?: ChedNoticePolicyV2): boolean {
   if (profile.actionType !== "ched.notification.submit" || !payload || typeof payload !== "object" || Array.isArray(payload)) return false;
   const body = payload as Record<string, unknown>;
   const keys = "bcpReference,chedType,consignmentDocumentDigest,consignmentReference,notificationDigest,notificationPayload,notificationReference,operatorReference,part,plannedArrivalAt,version";
@@ -71,6 +78,10 @@ export function validateChedPreNotificationV2(profile: SignedOperationProfileV2,
     ? (body.notificationPayload as Record<string, unknown>).plannedArrivalAt : undefined;
   const normalizedPayload = body.notificationPayload && typeof body.notificationPayload === "object" && !Array.isArray(body.notificationPayload)
     ? body.notificationPayload as Record<string, unknown> : undefined;
+  const noticePolicyValid = noticePolicy === undefined ||
+    (exact(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/u, noticePolicy.policyVersion) &&
+      Number.isSafeInteger(noticePolicy.minimumLeadTimeSeconds) && noticePolicy.minimumLeadTimeSeconds >= 0 &&
+      arrivalAt - nowMs >= noticePolicy.minimumLeadTimeSeconds * 1000);
   return Object.keys(body).sort().join(",") === keys && body.version === 3 && body.part === "I" &&
     ["CHED-A", "CHED-P", "CHED-PP", "CHED-D"].includes(body.chedType as string) &&
     exact(ID, body.operatorReference) && exact(ID, body.notificationReference) &&
@@ -80,7 +91,7 @@ export function validateChedPreNotificationV2(profile: SignedOperationProfileV2,
     payloadArrival === body.plannedArrivalAt && normalizedPayload?.part === body.part &&
     normalizedPayload.chedType === body.chedType && normalizedPayload.operatorReference === body.operatorReference &&
     normalizedPayload.consignmentReference === body.consignmentReference && normalizedPayload.bcpReference === body.bcpReference &&
-    nowMs < arrivalAt &&
+    nowMs < arrivalAt && noticePolicyValid &&
     intent.evidence.some((item) => item.kind === "ched-submission-authority" &&
       item.reference === body.operatorReference) &&
     intent.evidence.some((item) => item.kind === "ched-consignment-document" &&
@@ -233,10 +244,11 @@ function withDomainAdmission<TResult>(runtime: PreExecutionRuntimeConfig, receiv
 }
 
 export function withChedPreNotificationAdmissionV2<TResult>(runtime: PreExecutionRuntimeConfig,
-  receiver: OperationProfileReceiverConfigV2, execute: (input: PreExecutionAdmissionInput) => TResult | Promise<TResult>) {
+  receiver: OperationProfileReceiverConfigV2, execute: (input: PreExecutionAdmissionInput) => TResult | Promise<TResult>,
+  noticePolicy?: ChedNoticePolicyV2) {
   return withDomainAdmission(runtime, receiver, "ched.notification.submit",
     (profile, payload, intent, input) => validateChedPreNotificationV2(profile, payload, intent, input,
-      runtime.clock?.() ?? new Date()), execute);
+      runtime.clock?.() ?? new Date(), noticePolicy), execute);
 }
 
 export function withEprelModelPublicationAdmissionV2<TResult>(runtime: PreExecutionRuntimeConfig,
