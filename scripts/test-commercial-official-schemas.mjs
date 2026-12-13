@@ -30,6 +30,7 @@ const ichSchemaRoot = resolve(ichSchemaRootArg);
 const ichPackage = resolve(ichPackageArg);
 const requiredFiles = [
   [schemaRoot, "ics2/IE3F20.xsd"], [schemaRoot, "ics2/V3/IE3N12.xsd"],
+  [schemaRoot, "ics2/V3/IE3F10.xsd"],
   [schemaRoot, "dac7/DPIXML_v1.0.xsd"], [schemaRoot, "dac7/isodpitypes_v1.0.xsd"],
   [schemaRoot, "dac7/oecddpitypes_v1.0.xsd"], [schemaRoot, "dac7/dac7-example-oecd1.xml"],
   [schemaRoot, "upu/M33_ITMATT_all_in_one_strict_schema.xsd"],
@@ -112,8 +113,8 @@ if (pythonXsd.stderr) process.stderr.write(pythonXsd.stderr);
 if (pythonXsd.error) throw pythonXsd.error;
 assert.equal(pythonXsd.status, 0, `independent Python XSD verifier exited ${pythonXsd.status}`);
 const pythonSummary = `${pythonXsd.stdout}\n${pythonXsd.stderr}`;
-assert.match(pythonSummary, /Ran 28 tests[\s\S]*OK/u,
+assert.match(pythonSummary, /Ran 29 tests[\s\S]*OK/u,
   "Independent Python XSD test inventory changed or the summary is not successful");
 assert.doesNotMatch(pythonSummary, /skipped|failures?|errors?/iu,
   "Independent Python XSD tests must not be skipped or fail");
-console.log("INDEPENDENT PYTHON XSD GATE PASS: 28 tests; 0 skipped.");
+console.log("INDEPENDENT PYTHON XSD GATE PASS: 29 tests; 0 skipped.");

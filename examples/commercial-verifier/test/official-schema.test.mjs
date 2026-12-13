@@ -23,6 +23,7 @@ const ics2Vector = JSON.parse(await readFile(resolve(root, "conformance/ics2-air
 const ics2F20 = await readFile(resolve(root, "conformance/fixtures/ics2-air-ie3f20.xml"), "utf8");
 const ics2N12V320 = await readFile(resolve(root, "conformance/fixtures/ics2-air-ie3n12-v320.xml"), "utf8");
 const ics2N12V320Vector = JSON.parse(await readFile(resolve(root, "conformance/ics2-air-ie3n12-v320.json"), "utf8"));
+const ics2MaritimeF10V3 = await readFile(resolve(root, "conformance/fixtures/ics2-maritime-ie3f10-v3.synthetic.xml"), "utf8");
 const syntheticIntrastatXml = await readFile(resolve(root, "conformance/fixtures/intrastat-de-instat-6.2.xml"), "utf8");
 const ics2SchemaSkip = process.env.BESA_ICS2_SCHEMA_ROOT ? false
   : "Provision the BMF ICS2 IE3F20 XSD locally; the schema files are not redistributed by this repository.";
@@ -354,12 +355,15 @@ test("ICS2 IE3F20 uses the operator-provisioned pinned XSD and rejects mutations
   }
 });
 
-test("ICS2 maritime IE3F10 V3 pin loads the exact operator-provisioned bundle and rejects wrong message roots", { skip: ics2MaritimeSchemaSkip }, async () => {
+test("ICS2 maritime IE3F10 V3 validates a synthetic positive and rejects root, action, and pin mutations", { skip: ics2MaritimeSchemaSkip }, async () => {
   const pin = { schemaId: "ICS2_MARITIME_IE3F10_V3_XSD", version: "V3",
     sha256: "76cfb0f41dfbc9cf68664dc336efb95b25de9ec69256a930173df26cccf681ef" };
   const previous = process.env.BESA_ICS2_SCHEMA_ROOT;
   process.env.BESA_ICS2_SCHEMA_ROOT = resolve(process.env.BESA_ICS2_SCHEMA_ROOT);
   try {
+    assert.deepEqual(await validateOfficialRegulatoryPayload(pin, ics2MaritimeF10V3,
+      new Date("2026-12-12T00:00:00.000Z"), "ics2.ens.submit"),
+    { valid: true, reasonCode: "OFFICIAL_SCHEMA_VALID" });
     assert.deepEqual(await validateOfficialRegulatoryPayload(pin,
       '<WrongMessage xmlns="urn:wco:datamodel:eu:ics2:3"/>', new Date("2026-12-12T00:00:00.000Z"), "ics2.ens.submit"),
     { valid: false, reasonCode: "OFFICIAL_SCHEMA_PAYLOAD_INVALID" });

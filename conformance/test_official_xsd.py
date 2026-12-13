@@ -51,6 +51,13 @@ ICS2_V3_FILES = {
     "stypes.xsd": "7b2c3996f5d48a7f8c2ba61011c63994e3784384d271390979fa6725dbd97d8a",
 }
 ICS2_V3_BUNDLE = "9b4d05810a700d48bf88c912033ba07cc119cab8e852c004992bd33bf8b937fe"
+ICS2_MARITIME_V3_FILES = {
+    "IE3F10.xsd": "d1928949e01bf9a3252a9d2ecb1b10fae29c06051fe65723cf66a8bca0518a09",
+    "ctypes.xsd": "88c6dcd0ae361bec5ad9545c25b963b7ac9345b6e7ffcee3d833715ecefb20bf",
+    "htypes.xsd": "8e26629680c8f548bac13a4d091a2b2ba2512a691ad693a3433c92694a440481",
+    "stypes.xsd": "7b2c3996f5d48a7f8c2ba61011c63994e3784384d271390979fa6725dbd97d8a",
+}
+ICS2_MARITIME_V3_BUNDLE = "76cfb0f41dfbc9cf68664dc336efb95b25de9ec69256a930173df26cccf681ef"
 DAC7_FILES = {
     "DPIXML_v1.0.xsd": "b618b5ac35b5fd52da51ee3f3249b4ca0cb97e6e8707165253cbce0b617c8e08",
     "isodpitypes_v1.0.xsd": "188cf3ec0a7ff4e482851424b50802e6260514972e4f9c7fb5875c583f745b21",
@@ -229,6 +236,8 @@ class OfficialXsdIndependentTests(unittest.TestCase):
             cls.ics2 = _load_schema(ICS2_ROOT / "IE3F20.xsd")
             _verify_files(ICS2_ROOT / "V3", ICS2_V3_FILES, ICS2_V3_BUNDLE)
             cls.ics2_v3 = _load_schema(ICS2_ROOT / "V3" / "IE3N12.xsd")
+            _verify_files(ICS2_ROOT / "V3", ICS2_MARITIME_V3_FILES, ICS2_MARITIME_V3_BUNDLE)
+            cls.ics2_maritime_v3 = _load_schema(ICS2_ROOT / "V3" / "IE3F10.xsd")
             for label, root, files, bundle in (
                 ("DAC7", DAC7_ROOT, DAC7_FILES, DAC7_BUNDLE),
                 ("UPU", UPU_ROOT, UPU_FILES, UPU_BUNDLE),
@@ -291,6 +300,16 @@ class OfficialXsdIndependentTests(unittest.TestCase):
         with self.assertRaises(XMLSchemaValidationError):
             _validate(self.ics2_v3, fixture.replace(b"urn:wco:datamodel:eu:ics2:3",
                                                      b"urn:wco:datamodel:eu:ics2:2"))
+
+    def test_ics2_maritime_pinned_synthetic_ie3f10_v3(self):
+        fixture = (ROOT / "conformance" / "fixtures" / "ics2-maritime-ie3f10-v3.synthetic.xml").read_bytes()
+        _validate(self.ics2_maritime_v3, fixture)
+        with self.assertRaises(XMLSchemaValidationError):
+            _validate(self.ics2_maritime_v3, fixture.replace(b"urn:wco:datamodel:eu:ics2:3",
+                                                              b"urn:wco:datamodel:eu:ics2:2"))
+        with self.assertRaises(XMLSchemaValidationError):
+            _validate(self.ics2_maritime_v3, fixture.replace(b"<IE3F10", b"<WrongRoot", 1)
+                                                   .replace(b"</IE3F10>", b"</WrongRoot>"))
 
     def test_slovak_dac7_official_sample_and_mutations(self):
         sample = DAC7_SAMPLE.read_bytes()
