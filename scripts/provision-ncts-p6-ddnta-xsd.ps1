@@ -10,8 +10,10 @@ $archiveSha256 = "ac0783d8bdec6fa7cd192e70bb75d8a5df7c93340ded02ebd3d4d4d283b46a
 $maximumArchiveBytes = 50MB
 $maximumTotalSchemaBytes = 2MB
 $schemaDirectory = "DDNTA_Appendices-6.4.1-v1.00/DDNTA_APP_X_6.4.1-v1.00(SfA)"
-$expectedBundleSha256 = "caf829e8db2c653302f3b3f395124e7f7e72a2f5beb683f10b6355631adbe083"
+$expectedBundleSha256 = "d788c362e44f47cadbecbf843c70f39668211084763e05f78a6df2e233b9a2a3"
 $members = [ordered]@{
+  "CC013C.xsd" = "584268ae1daac84b238734950aba2cd3a6e44842163fc2c04d4fcb2b84b628ad"
+  "CC014C.xsd" = "2ff51bb9eee552385f19c999d3dc3fd7351c9de98fbac6d5f3cdb445c27a3ade"
   "CC015C.xsd" = "33e06fb1c9865fbe2d7bcbb5012638fde8af93065c65ee4e7f97e7f35daeeb29"
   "ctypes.xsd" = "7ed40925984db34115be1686d3478fdff099219490da0869888cd5d503c4b7d9"
   "htypes.xsd" = "1b45c5548b45b6cfeb25d5218fb625620e0330e6be5d9887aae5465eb14b3b9d"
@@ -137,11 +139,11 @@ try {
 }
 
 [pscustomobject]@{
-  schema = "Common Transit Convention NCTS-P6 DDNTA 6.4.1-v1.00, XSD 60.4.16, CC015C"
+  schema = "Common Transit Convention NCTS-P6 DDNTA 6.4.1-v1.00, XSD 60.4.16, CC013C/CC014C/CC015C"
   jurisdiction = "Schema is shared DDNTA; local national adaptations are not included. Receiver profile remains explicitly IE-scoped."
   source = "https://www.toll.no/en/corporate/transport-and-customs-warehouse/ncts--the-norwegian-customs-electronic-transit-system/documentation-and-specifications-for-development-of-ncts-software"
   archiveSha256 = $actualArchiveHash
   schemaBundleSha256 = $bundleHash
   destination = $target
-  note = "XSD 1.1 structure only; not a customs authority connection, declaration eligibility check, acceptance, or legal compliance result. Archive is not redistributed by this repository."
+  note = "XSD 1.1 structures only; national adaptations, business rules, authority connection, declaration eligibility, acceptance, and legal compliance are not established. Archive is not redistributed by this repository."
 } | ConvertTo-Json -Depth 4

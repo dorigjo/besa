@@ -135,6 +135,35 @@ test("NCTS P6 submission envelope requires the receiver-pinned Irish schema and 
   assert.equal(validateReceiverSubmissionProfilesV2({ NCTS_P6_IE: { ...receiver.NCTS_P6_IE, jurisdiction: "EU" } }, policy), false);
   assert.equal(validateReceiverSubmissionProfilesV2({ NCTS_P6_IE: { ...receiver.NCTS_P6_IE,
     officialPayloadSchema: { ...pin, version: "P5" } } }, policy), false);
+  const lifecyclePins = {
+    "ncts.transit.amend": { schemaId: "NCTS_P6_DDNTA_6_4_1_CC013C", version: pin.version,
+      sha256: "d788c362e44f47cadbecbf843c70f39668211084763e05f78a6df2e233b9a2a3" },
+    "ncts.transit.invalidate": { schemaId: "NCTS_P6_DDNTA_6_4_1_CC014C", version: pin.version,
+      sha256: "d788c362e44f47cadbecbf843c70f39668211084763e05f78a6df2e233b9a2a3" },
+  };
+  const amend = { ...value, actionType: "ncts.transit.amend", attributes: {
+    jurisdiction: "IE", declarationReference: "SYNTHETIC-LRN-0001", holderReference: "holder:synthetic",
+    declarantReference: "holder:synthetic", departureOfficeReference: "IE3KMA8M",
+    destinationOfficeReference: "IE3KMB8M", guaranteeReference: "GUARANTEE-001" },
+  payloadValidation: { kind: "schema" as const, pin: lifecyclePins["ncts.transit.amend"] } };
+  assert.equal(validateRegulatorySubmissionV2(amend), true);
+  assert.equal(validateRegulatorySubmissionV2({ ...amend, payloadValidation: { kind: "schema", pin } }), false,
+    "an IE015 pin cannot be downgraded into an amendment contract");
+  const invalidate = { ...value, actionType: "ncts.transit.invalidate", attributes: {
+    jurisdiction: "IE", declarationReference: "SYNTHETIC-LRN-0001", holderReference: "holder:synthetic",
+    departureOfficeReference: "IE3KMA8M" },
+  payloadValidation: { kind: "schema" as const, pin: lifecyclePins["ncts.transit.invalidate"] } };
+  assert.equal(validateRegulatorySubmissionV2(invalidate), true);
+  const actionScoped = { ...receiver.NCTS_P6_IE, actionTypes: ["ncts.transit.amend", "ncts.transit.invalidate"],
+    officialPayloadSchemas: lifecyclePins };
+  delete (actionScoped as { officialPayloadSchema?: unknown }).officialPayloadSchema;
+  assert.equal(validateReceiverSubmissionProfilesV2({ NCTS_P6_IE: actionScoped }, policy), true);
+  assert.equal(validateReceiverSubmissionProfilesV2({ NCTS_P6_IE: { ...actionScoped,
+    officialPayloadSchemas: { ...lifecyclePins, "ncts.transit.amend": lifecyclePins["ncts.transit.invalidate"] } } }, policy), false,
+    "CC014C cannot substitute for CC013C");
+  assert.equal(validateReceiverSubmissionProfilesV2({ NCTS_P6_IE: { ...actionScoped,
+    actionTypes: ["ncts.transit.amend", "ncts.transit.invalidate", "ncts.transit.submit"] } }, policy), false,
+    "every enabled NCTS action must have an exact pin");
 });
 
 test("DORA incident envelopes bind the Annex II submission type and reclassification explanation", () => {
@@ -210,6 +239,8 @@ test("TypeScript accepts exactly the frozen receiver validator pins", () => {
       UPU_M33_ITMATT_V1_6_STRICT: "postal.itmatt.exchange",
       INTRASTAT_DE_INSTAT_XML_6_2: "intrastat.report.submit",
       NCTS_P6_DDNTA_6_4_1_CC015C: "ncts.transit.submit",
+      NCTS_P6_DDNTA_6_4_1_CC013C: "ncts.transit.amend",
+      NCTS_P6_DDNTA_6_4_1_CC014C: "ncts.transit.invalidate",
       EU_EMIR_ART9_INCOMING_DATTAR_1_1_0: "emir.report.submit",
       EU_EMIR_ART7B_AAR_CSV_2026_04: "emir.aar.submit",
       EBA_DORA_ROI_XBRLCSV_4_0: "dora.roi.submit",
@@ -224,6 +255,13 @@ test("TypeScript accepts exactly the frozen receiver validator pins", () => {
           reportingPeriod: "2026", reportDigest: "a".repeat(64) } } : {}),
       ...(aar ? { entityReference: reportingLei, reportingPeriod: "2026-07",
         attributes: { reportingCounterpartyReference: reportingLei, reportingDate: "2026-07-31" } } : {}),
+      ...(entry.pin.schemaId === "NCTS_P6_DDNTA_6_4_1_CC013C" ? { attributes: {
+        jurisdiction: "IE", declarationReference: "SYNTHETIC-LRN-0001", holderReference: "holder:synthetic",
+        declarantReference: "holder:synthetic", departureOfficeReference: "IE3KMA8M",
+        destinationOfficeReference: "IE3KMB8M", guaranteeReference: "GUARANTEE-001" } } : {}),
+      ...(entry.pin.schemaId === "NCTS_P6_DDNTA_6_4_1_CC014C" ? { attributes: {
+        jurisdiction: "IE", declarationReference: "SYNTHETIC-LRN-0001", holderReference: "holder:synthetic",
+        departureOfficeReference: "IE3KMA8M" } } : {}),
       payloadValidation: { kind: entry.kind, pin: entry.pin } };
     assert.equal(validateRegulatorySubmissionV2(candidate), true, entry.pin.schemaId ?? entry.pin.contractId);
     const mutated = structuredClone(candidate);

@@ -272,38 +272,74 @@ test("commercial verifier validates NCTS-P6 DDNTA before returning a structural 
     ? false : "Provision NCTS-P6 DDNTA schemas and the pinned xmlschema Python runtime to run this XSD-backed test.",
 }, async () => {
   const audience = "receiver:ncts:ie";
-  const payload = readFileSync(join(root, "conformance/fixtures/ncts-p6-ie015.xml"), "utf8");
-  const pin = { schemaId: "NCTS_P6_DDNTA_6_4_1_CC015C", version: "DDNTA-6.4.1-v1.00/XSD-60.4.16",
-    sha256: "caf829e8db2c653302f3b3f395124e7f7e72a2f5beb683f10b6355631adbe083" };
+  const pins = {
+    "ncts.transit.submit": { schemaId: "NCTS_P6_DDNTA_6_4_1_CC015C", version: "DDNTA-6.4.1-v1.00/XSD-60.4.16",
+      sha256: "caf829e8db2c653302f3b3f395124e7f7e72a2f5beb683f10b6355631adbe083" },
+    "ncts.transit.amend": { schemaId: "NCTS_P6_DDNTA_6_4_1_CC013C", version: "DDNTA-6.4.1-v1.00/XSD-60.4.16",
+      sha256: "d788c362e44f47cadbecbf843c70f39668211084763e05f78a6df2e233b9a2a3" },
+    "ncts.transit.invalidate": { schemaId: "NCTS_P6_DDNTA_6_4_1_CC014C", version: "DDNTA-6.4.1-v1.00/XSD-60.4.16",
+      sha256: "d788c362e44f47cadbecbf843c70f39668211084763e05f78a6df2e233b9a2a3" },
+  };
+  const payloads = {
+    "ncts.transit.submit": readFileSync(join(root, "conformance/fixtures/ncts-p6-ie015.xml"), "utf8"),
+    "ncts.transit.amend": readFileSync(join(root, "conformance/fixtures/ncts-p6-ie013.xml"), "utf8"),
+    "ncts.transit.invalidate": readFileSync(join(root, "conformance/fixtures/ncts-p6-ie014.xml"), "utf8"),
+  };
   const policy = { version: 2, policyId: "regulatory:ncts-ie", effectiveFrom: "2026-03-24T00:00:00.000Z",
     expiresAt: null, profiles: [{ profileId: "ncts-ie", framework: "NCTS_P6_IE", jurisdiction: "IE",
       entityCategory: "operator-configured", controlIds: ["NCTS-P6-IE015-RECEIVER-BOUND"] }], rules: [] };
   const profile = { entityReference: "SYNHOLDER001", destination: audience,
     payloadParameter: "submissionPayload", jurisdiction: "IE", schemaVersions: ["v1"],
-    actionTypes: ["ncts.transit.submit"], officialPayloadSchema: pin };
+    actionTypes: Object.keys(pins), officialPayloadSchemas: pins };
   const regulatory = { policy, submissionProfiles: { NCTS_P6_IE: profile } };
-  const submission = { version: 2, profileId: "NCTS_P6_IE", schemaVersion: "v1", actionType: "ncts.transit.submit",
-    entityReference: profile.entityReference, destination: audience, reportingPeriod: null,
-    payloadDigest: hashRequest(payload), authorizationReference: "authorization:ncts-synthetic",
-    evidenceReferences: ["evidence:ncts-synthetic"], payloadValidation: { kind: "schema", pin },
-    attributes: { jurisdiction: "IE", declarationReference: "SYNTHETIC-LRN-0001", holderReference: "SYNHOLDER001",
+  const attributes = {
+    "ncts.transit.submit": { jurisdiction: "IE", declarationReference: "SYNTHETIC-LRN-0001", holderReference: "SYNHOLDER001",
       declarantReference: "SYNHOLDER001", departureOfficeReference: "IE3KMA8M", destinationOfficeReference: "IE3KMB8M",
-      guaranteeReference: "SYNTHETIC-GUARANTEE-001" } };
-  const input = { request: { action: { principalId: "principal:ncts-holder", agentId: "agent:ncts",
-    tool: "ncts.transit", operation: "submit" }, audience,
-    parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: submission } } };
+      guaranteeReference: "SYNTHETIC-GUARANTEE-001" },
+    "ncts.transit.amend": { jurisdiction: "IE", declarationReference: "SYNTHETIC-LRN-0001", holderReference: "SYNHOLDER001",
+      declarantReference: "SYNHOLDER001", departureOfficeReference: "IE3KMA8M", destinationOfficeReference: "IE3KMB8M",
+      guaranteeReference: "SYNTHETIC-GUARANTEE-001" },
+    "ncts.transit.invalidate": { jurisdiction: "IE", declarationReference: "SYNTHETIC-LRN-0001", holderReference: "SYNHOLDER001",
+      departureOfficeReference: "IE3KMA8M" },
+  };
+  const makeInput = (actionType) => {
+    const payload = payloads[actionType];
+    const operation = actionType.slice("ncts.transit.".length);
+    const submission = { version: 2, profileId: "NCTS_P6_IE", schemaVersion: "v1", actionType,
+      entityReference: profile.entityReference, destination: audience, reportingPeriod: null,
+      payloadDigest: hashRequest(payload), authorizationReference: "authorization:ncts-synthetic",
+      evidenceReferences: ["evidence:ncts-synthetic"], payloadValidation: { kind: "schema", pin: pins[actionType] },
+      attributes: attributes[actionType] };
+    return { request: { action: { principalId: "principal:ncts-holder", agentId: "agent:ncts",
+      tool: "ncts.transit", operation }, audience,
+      parameters: { submissionPayload: payload, besaRegulatorySubmissionV2: submission } } };
+  };
 
-  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(input, regulatory, audience),
-    { valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED" });
+  for (const actionType of Object.keys(pins)) {
+    assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(makeInput(actionType), regulatory, audience),
+      { valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED" }, actionType);
+  }
+  const substituted = makeInput("ncts.transit.amend");
+  substituted.request.parameters.besaRegulatorySubmissionV2.payloadValidation.pin = pins["ncts.transit.invalidate"];
+  assert.equal((await verifyTenantRegulatorySubmissionBinding(substituted, regulatory, audience)).reasonCode,
+    "REGULATORY_SUBMISSION_SCHEMA_INVALID", "IE014 pin cannot authorize an IE013 payload");
 
   const changedJurisdiction = structuredClone(regulatory);
   changedJurisdiction.submissionProfiles.NCTS_P6_IE.jurisdiction = "EU";
   assert.equal(validateReceiverSubmissionProfilesV2(changedJurisdiction.submissionProfiles, policy), false);
 
-  const changedPin = structuredClone(input);
+  const changedPin = makeInput("ncts.transit.submit");
   changedPin.request.parameters.besaRegulatorySubmissionV2.payloadValidation.pin.sha256 = "0".repeat(64);
   assert.equal((await verifyTenantRegulatorySubmissionBinding(changedPin, regulatory, audience)).reasonCode,
     "REGULATORY_SUBMISSION_SCHEMA_INVALID");
+  const mrnPayload = readFileSync(join(root, "conformance/fixtures/ncts-p6-ie014-mrn.xml"), "utf8");
+  const invalidationByMrn = makeInput("ncts.transit.invalidate");
+  invalidationByMrn.request.parameters.submissionPayload = mrnPayload;
+  invalidationByMrn.request.parameters.besaRegulatorySubmissionV2.payloadDigest = hashRequest(mrnPayload);
+  invalidationByMrn.request.parameters.besaRegulatorySubmissionV2.attributes.declarationReference = "26IE000000000000J0";
+  assert.deepEqual(await verifyTenantRegulatorySubmissionBinding(invalidationByMrn, regulatory, audience),
+    { valid: true, reasonCode: "REGULATORY_SUBMISSION_BINDING_VERIFIED" },
+    "an official-schema-valid MRN-keyed IE014 binds the MRN exactly");
 });
 
 test("commercial verifier binds EUDR V4 operator context to a tenant-pinned authenticated principal", async () => {

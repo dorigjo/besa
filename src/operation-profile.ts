@@ -8,6 +8,7 @@ import { checkTrustedKey, validateTrustStore } from "./trust.js";
 import type { TrustStore } from "./types.js";
 import { snapshotJson } from "./snapshot.js";
 import { STRICT_REGULATORY_SUBMISSION_ACTION_TYPES_V2 } from "./regulatory-submission.js";
+import { NCTS_LIFECYCLE_PROFILE_ADMISSION } from "./operation-profile-internal.js";
 
 const PROFILE_DOMAIN = "operation-profile-v2";
 const DIGEST = /^[a-f0-9]{64}$/;
@@ -247,6 +248,9 @@ export function withOperationProfileAdmissionV2<TResult>(
       !validateTrustStore(receiver.profileTrustStore).ok) throw new TypeError("operation profile receiver config is invalid");
   const pins = new Map<string, ReceiverOperationProfilePinV2>();
   const actions = new Set([...STRICT_REGULATORY_SUBMISSION_ACTION_TYPES_V2, ...receiver.strictActionTypes]);
+  const dedicatedNctsLifecycleAdmission = (receiver as OperationProfileReceiverConfigV2 &
+    { [NCTS_LIFECYCLE_PROFILE_ADMISSION]?: true })[NCTS_LIFECYCLE_PROFILE_ADMISSION] === true;
+  const nctsLifecycleActions = new Set(["ncts.transit.amend", "ncts.transit.invalidate"]);
   const at = runtime.clock?.() ?? new Date();
   if (!(at instanceof Date) || !Number.isFinite(at.getTime())) throw new TypeError("operation profile clock is invalid");
   for (const pinValue of receiver.profiles) {
@@ -254,7 +258,9 @@ export function withOperationProfileAdmissionV2<TResult>(
     const verified = verifyOperationProfileV2(pin.profile, receiver.profileTrustStore, at);
     if (!verified.valid || !verified.profileDigest || !exactMatch(IDENTIFIER, pin.tenantId) ||
         !exactMatch(IDENTIFIER, pin.entityReference) || !exactMatch(IDENTIFIER, pin.destination) || !exactMatch(IDENTIFIER, pin.jurisdiction) ||
-        actions.has(pin.profile.actionType) || pins.has(pin.profile.profileId)) {
+        (actions.has(pin.profile.actionType) &&
+          !(dedicatedNctsLifecycleAdmission && nctsLifecycleActions.has(pin.profile.actionType))) ||
+        pins.has(pin.profile.profileId)) {
       throw new TypeError("operation profile pin is invalid or conflicts with a strict profile");
     }
     actions.add(pin.profile.actionType);

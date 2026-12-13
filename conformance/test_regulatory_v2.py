@@ -250,7 +250,7 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                 self.assertTrue(set(optional).isdisjoint(case["requiredAttributes"]))
 
     def test_receiver_selected_validator_pins_are_strict_and_profile_bound(self):
-        self.assertEqual(len(SUBMISSIONS["payloadValidationPins"]), 15)
+        self.assertEqual(len(SUBMISSIONS["payloadValidationPins"]), 17)
         for pin in SUBMISSIONS["payloadValidationPins"]:
             case = next(item for item in SUBMISSIONS["cases"] if item["profileId"] == pin["profileId"])
             action = {
@@ -262,7 +262,11 @@ class TestRegulatoryEvidenceV2(unittest.TestCase):
                 "ICS2_AIR": "ics2.ens.submit", "ICS2_MARITIME": "ics2.ens.submit",
                 "DAC7": "dac7.submit", "POSTAL_CUSTOMS": "postal.itmatt.exchange",
                 "INTRASTAT_DE": "intrastat.report.submit",
-                "NCTS_P6_IE": "ncts.transit.submit",
+                "NCTS_P6_IE": {
+                    "NCTS_P6_DDNTA_6_4_1_CC015C": "ncts.transit.submit",
+                    "NCTS_P6_DDNTA_6_4_1_CC013C": "ncts.transit.amend",
+                    "NCTS_P6_DDNTA_6_4_1_CC014C": "ncts.transit.invalidate",
+                }.get(pin["pin"].get("schemaId"), "report.submit"),
                 "EU_EMIR": "emir.aar.submit" if pin["pin"].get("schemaId") == "EU_EMIR_ART7B_AAR_CSV_2026_04" else "emir.report.submit",
                 "CPSC": "cpsc.certificate.submit",
             }[pin["profileId"]]

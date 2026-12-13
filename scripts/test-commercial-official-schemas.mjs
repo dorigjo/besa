@@ -35,6 +35,7 @@ const requiredFiles = [
   [schemaRoot, "upu/M33_ITMATT_all_in_one_strict_schema.xsd"],
   [schemaRoot, "upu/m33-13_itmatt_1_6_0_example.xml"],
   [schemaRoot, "intrastat/instat6.2.xsd"],
+  [schemaRoot, "ncts-p6/CC013C.xsd"], [schemaRoot, "ncts-p6/CC014C.xsd"],
   [schemaRoot, "ncts-p6/CC015C.xsd"], [schemaRoot, "ncts-p6/ctypes.xsd"],
   [schemaRoot, "ncts-p6/htypes.xsd"], [schemaRoot, "ncts-p6/doc.xsd"],
   [schemaRoot, "ncts-p6/stypes.xsd"], [schemaRoot, "ncts-p6/tcl.xsd"],

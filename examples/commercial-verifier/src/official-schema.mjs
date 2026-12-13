@@ -238,6 +238,27 @@ const NCTS_P6_DDNTA_6_4_1_CC015C = Object.freeze({
     "tcl.xsd": "e2e38ba5e8e87c69c0b96976818cf4125a3a2a0f97f60eeed37c161f43e51291",
   }),
 });
+const NCTS_P6_DDNTA_6_4_1_CC013C = Object.freeze({
+  schemaId: "NCTS_P6_DDNTA_6_4_1_CC013C",
+  version: "DDNTA-6.4.1-v1.00/XSD-60.4.16",
+  availableFrom: "2026-03-24T00:00:00.000Z",
+  sha256: "d788c362e44f47cadbecbf843c70f39668211084763e05f78a6df2e233b9a2a3",
+  actionType: "ncts.transit.amend",
+  entry: "CC013C.xsd",
+});
+const NCTS_P6_DDNTA_6_4_1_CC014C = Object.freeze({
+  schemaId: "NCTS_P6_DDNTA_6_4_1_CC014C",
+  version: "DDNTA-6.4.1-v1.00/XSD-60.4.16",
+  availableFrom: "2026-03-24T00:00:00.000Z",
+  sha256: "d788c362e44f47cadbecbf843c70f39668211084763e05f78a6df2e233b9a2a3",
+  actionType: "ncts.transit.invalidate",
+  entry: "CC014C.xsd",
+});
+const NCTS_P6_SCHEMAS = Object.freeze({
+  [NCTS_P6_DDNTA_6_4_1_CC013C.schemaId]: NCTS_P6_DDNTA_6_4_1_CC013C,
+  [NCTS_P6_DDNTA_6_4_1_CC014C.schemaId]: NCTS_P6_DDNTA_6_4_1_CC014C,
+  [NCTS_P6_DDNTA_6_4_1_CC015C.schemaId]: NCTS_P6_DDNTA_6_4_1_CC015C,
+});
 const MAX_XML_BYTES = 1_048_576;
 const MAX_OPERATOR_SCHEMA_BYTES = 1_048_576;
 const MAX_CPSC_ITEMS = 100;
@@ -989,7 +1010,7 @@ const NCTS_VALIDATION_TIMEOUT_MS = 15_000;
 const NCTS_MAX_VALIDATION_OUTPUT = 8_192;
 let nctsValidationInFlight = false;
 
-async function validateNctsP6Payload(payload) {
+async function validateNctsP6Payload(schemaId, payload) {
   const python = process.env.BESA_NCTS_P6_PYTHON;
   const schemaRoot = process.env.BESA_NCTS_P6_SCHEMA_ROOT;
   if (typeof python !== "string" || !path.isAbsolute(python) ||
@@ -1042,7 +1063,7 @@ async function validateNctsP6Payload(payload) {
                 ? result.reasonCode : "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" });
         } catch { finish({ valid: false, reasonCode: "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" }); }
       });
-      child.stdin.end(JSON.stringify({ version: 1, payloadBase64: Buffer.from(payload, "utf8").toString("base64") }));
+      child.stdin.end(JSON.stringify({ version: 1, schemaId, payloadBase64: Buffer.from(payload, "utf8").toString("base64") }));
     } catch { finish({ valid: false, reasonCode: "OFFICIAL_SCHEMA_VALIDATION_UNAVAILABLE" }); }
   });
 }
@@ -1095,8 +1116,9 @@ export function isSupportedOfficialSchemaPin(pin) {
   if (pin.schemaId === EU_EMIR_ART9_INCOMING_DATTAR_1_1_0.schemaId) {
     return pin.version === EU_EMIR_ART9_INCOMING_DATTAR_1_1_0.version && pin.sha256 === EU_EMIR_ART9_INCOMING_DATTAR_1_1_0.sha256;
   }
-  if (pin.schemaId === NCTS_P6_DDNTA_6_4_1_CC015C.schemaId) {
-    return pin.version === NCTS_P6_DDNTA_6_4_1_CC015C.version && pin.sha256 === NCTS_P6_DDNTA_6_4_1_CC015C.sha256;
+  if (NCTS_P6_SCHEMAS[pin.schemaId]) {
+    const schema = NCTS_P6_SCHEMAS[pin.schemaId];
+    return pin.version === schema.version && pin.sha256 === schema.sha256;
   }
   if (pin.schemaId === EU_EMIR_ART7B_AAR_CSV_2026_04.schemaId) {
     return pin.version === EU_EMIR_ART7B_AAR_CSV_2026_04.version && pin.sha256 === EU_EMIR_ART7B_AAR_CSV_2026_04.sha256;
@@ -1116,7 +1138,7 @@ export async function validateOfficialRegulatoryPayload(pin, payload, at = new D
   const intrastatSchema = pin.schemaId === INTRASTAT_DE_INSTAT_XML_6_2.schemaId ? INTRASTAT_DE_INSTAT_XML_6_2 : undefined;
   const emirSchema = pin.schemaId === EU_EMIR_ART9_INCOMING_DATTAR_1_1_0.schemaId ? EU_EMIR_ART9_INCOMING_DATTAR_1_1_0 : undefined;
   const emirAarSchema = pin.schemaId === EU_EMIR_ART7B_AAR_CSV_2026_04.schemaId ? EU_EMIR_ART7B_AAR_CSV_2026_04 : undefined;
-  const nctsSchema = pin.schemaId === NCTS_P6_DDNTA_6_4_1_CC015C.schemaId ? NCTS_P6_DDNTA_6_4_1_CC015C : undefined;
+  const nctsSchema = NCTS_P6_SCHEMAS[pin.schemaId];
   const eudrOperation = eudrSchema ? EUDR_REQUEST_OPERATIONS[eudrSchema.service]?.[actionType] : undefined;
   if ((eudrSchema && !eudrOperation) ||
       (!eudrSchema && (ics2Schema || dac7Schema || upuSchema || intrastatSchema || emirSchema || emirAarSchema || nctsSchema) &&
@@ -1151,10 +1173,10 @@ export async function validateOfficialRegulatoryPayload(pin, payload, at = new D
         : intrastatSchema ? await getIntrastatValidator(intrastatSchema)
       : emirSchema ? await getEmirValidator(emirSchema) : await getCarfValidator();
     if (nctsSchema) {
-      if (root.name !== "CC015C" || parseNctsPhaseId(payload) !== "NCTS6") {
+      if (root.name !== nctsSchema.entry.slice(0, -4) || parseNctsPhaseId(payload) !== "NCTS6") {
         return { valid: false, reasonCode: "NCTS_P6_MESSAGE_IDENTITY_MISMATCH" };
       }
-      return validateNctsP6Payload(payload);
+      return validateNctsP6Payload(nctsSchema.schemaId, payload);
     }
     const result = await validator.validate(payload);
     if (!result.valid) return { valid: false, reasonCode: "OFFICIAL_SCHEMA_PAYLOAD_INVALID" };
@@ -1540,7 +1562,7 @@ function parseNctsPhaseId(xml) {
     if (end >= xml.length) return undefined;
     const token = xml.slice(open + 1, end).trim();
     const element = /^([A-Za-z_][A-Za-z0-9._:-]*)/.exec(token);
-    if (!element || element[1].split(":").at(-1) !== "CC015C") return undefined;
+    if (!element || !["CC013C", "CC014C", "CC015C"].includes(element[1].split(":").at(-1))) return undefined;
     let rest = token.slice(element[0].length);
     const attributes = new Map();
     while (rest.trim()) {
@@ -1555,8 +1577,21 @@ function parseNctsPhaseId(xml) {
 }
 
 export function validateNctsP6SubmissionBindings(payload, receiverProfile, submission) {
+  const expectedSchemas = {
+    "ncts.transit.submit": "NCTS_P6_DDNTA_6_4_1_CC015C",
+    "ncts.transit.amend": "NCTS_P6_DDNTA_6_4_1_CC013C",
+    "ncts.transit.invalidate": "NCTS_P6_DDNTA_6_4_1_CC014C",
+  };
+  const actionType = submission?.actionType;
+  const receiverPin = receiverProfile?.officialPayloadSchemas?.[actionType] ?? receiverProfile?.officialPayloadSchema;
+  const expectedSchemaId = expectedSchemas[actionType];
   if (typeof payload !== "string" || receiverProfile?.jurisdiction !== "IE" ||
-      submission?.profileId !== "NCTS_P6_IE" || submission?.actionType !== "ncts.transit.submit" ||
+      submission?.profileId !== "NCTS_P6_IE" || !expectedSchemaId ||
+      !receiverProfile?.actionTypes?.includes(actionType) || receiverPin?.schemaId !== expectedSchemaId ||
+      submission?.payloadValidation?.kind !== "schema" ||
+      submission.payloadValidation.pin?.schemaId !== receiverPin.schemaId ||
+      submission.payloadValidation.pin?.version !== receiverPin.version ||
+      submission.payloadValidation.pin?.sha256 !== receiverPin.sha256 ||
       submission.entityReference !== receiverProfile.entityReference ||
       submission.attributes?.jurisdiction !== "IE" ||
       submission.attributes?.holderReference !== receiverProfile.entityReference) {
@@ -1565,7 +1600,8 @@ export function validateNctsP6SubmissionBindings(payload, receiverProfile, submi
   let root;
   try { root = parseBoundedXmlTree(payload); }
   catch { return { valid: false, reasonCode: "NCTS_P6_PAYLOAD_INVALID" }; }
-  if (root.name !== "CC015C" || root.namespaceURI !== "http://ncts.dgtaxud.ec" ||
+  const expectedRoot = expectedSchemaId.slice(-6);
+  if (root.name !== expectedRoot || root.namespaceURI !== "http://ncts.dgtaxud.ec" ||
       parseNctsPhaseId(payload) !== "NCTS6") {
     return { valid: false, reasonCode: "NCTS_P6_MESSAGE_IDENTITY_MISMATCH" };
   }
@@ -1576,32 +1612,49 @@ export function validateNctsP6SubmissionBindings(payload, receiverProfile, submi
       if (matches.length !== 1 || matches[0].children.length !== 0) throw new Error("missing or ambiguous NCTS field");
       return matches[0].text.trim();
     };
+    if (nctsText(root, "messageType") !== expectedRoot) {
+      return { valid: false, reasonCode: "NCTS_P6_MESSAGE_IDENTITY_MISMATCH" };
+    }
     const transit = nctsChildren(root, "TransitOperation");
     const holder = nctsChildren(root, "HolderOfTheTransitProcedure");
     const departure = nctsChildren(root, "CustomsOfficeOfDeparture");
-    const destination = nctsChildren(root, "CustomsOfficeOfDestinationDeclared");
-    const guarantees = nctsChildren(root, "Guarantee");
-    if ([transit.length, holder.length, departure.length, destination.length, guarantees.length].some((count) => count !== 1)) {
+    if ([transit.length, holder.length, departure.length].some((count) => count !== 1)) {
       return { valid: false, reasonCode: "NCTS_P6_PAYLOAD_AMBIGUOUS" };
     }
     const holderReference = nctsText(holder[0], "identificationNumber");
-    const representative = nctsChildren(root, "Representative");
-    if (representative.length > 1) return { valid: false, reasonCode: "NCTS_P6_PAYLOAD_AMBIGUOUS" };
-    const declarantReference = representative.length === 1
-      ? nctsText(representative[0], "identificationNumber") : holderReference;
-    const guaranteeReferences = guarantees[0].children.filter((child) => child.namespaceURI === "" &&
-      (child.name === "guaranteeReference" || child.name === "otherGuaranteeReference"));
-    if (guaranteeReferences.length !== 1 || guaranteeReferences[0].children.length !== 0) {
-      return { valid: false, reasonCode: "NCTS_P6_GUARANTEE_REFERENCE_AMBIGUOUS" };
+    const referenceNames = expectedRoot === "CC014C" ? ["LRN", "MRN"] : ["LRN"];
+    const declarationReferences = referenceNames.flatMap((name) => nctsChildren(transit[0], name));
+    if (declarationReferences.length !== 1 || declarationReferences[0].children.length !== 0) {
+      return { valid: false, reasonCode: "NCTS_P6_PAYLOAD_AMBIGUOUS" };
     }
     const actual = {
-      declarationReference: nctsText(transit[0], "LRN"),
+      declarationReference: declarationReferences[0].text.trim(),
       holderReference,
-      declarantReference,
       departureOfficeReference: nctsText(departure[0], "referenceNumber"),
-      destinationOfficeReference: nctsText(destination[0], "referenceNumber"),
-      guaranteeReference: guaranteeReferences[0].text.trim(),
     };
+    if (expectedRoot !== "CC014C") {
+      const destination = nctsChildren(root, "CustomsOfficeOfDestinationDeclared");
+      const guarantees = nctsChildren(root, "Guarantee");
+      if (destination.length !== 1 || guarantees.length !== 1) {
+        return { valid: false, reasonCode: "NCTS_P6_PAYLOAD_AMBIGUOUS" };
+      }
+      const representative = nctsChildren(root, "Representative");
+      if (representative.length > 1) return { valid: false, reasonCode: "NCTS_P6_PAYLOAD_AMBIGUOUS" };
+      const guaranteeReferences = guarantees[0].children.filter((child) => child.namespaceURI === "" &&
+        (child.name === "guaranteeReference" || child.name === "otherGuaranteeReference"));
+      if (guaranteeReferences.length !== 1 || guaranteeReferences[0].children.length !== 0) {
+        return { valid: false, reasonCode: "NCTS_P6_GUARANTEE_REFERENCE_AMBIGUOUS" };
+      }
+      actual.declarantReference = representative.length === 1
+        ? nctsText(representative[0], "identificationNumber") : holderReference;
+      actual.destinationOfficeReference = nctsText(destination[0], "referenceNumber");
+      actual.guaranteeReference = guaranteeReferences[0].text.trim();
+    } else {
+      const invalidation = nctsChildren(root, "Invalidation");
+      if (invalidation.length !== 1 || nctsText(invalidation[0], "initiatedByCustoms") !== "0") {
+        return { valid: false, reasonCode: "NCTS_P6_INVALIDATION_ORIGIN_NOT_ALLOWED" };
+      }
+    }
     return Object.entries(actual).every(([key, value]) => value === submission.attributes[key])
       ? { valid: true, reasonCode: "NCTS_P6_PAYLOAD_BINDING_VERIFIED" }
       : { valid: false, reasonCode: "NCTS_P6_PAYLOAD_BINDING_MISMATCH" };

@@ -3,6 +3,7 @@ import { hashRequest } from "./signing.js";
 import type { OperationProfileDefinitionBodyV2, OperationProfileIntentV2,
   OperationProfileReceiverConfigV2, SignedOperationProfileV2 } from "./operation-profile.js";
 import { withOperationProfileAdmissionV2 } from "./operation-profile.js";
+import { NCTS_LIFECYCLE_PROFILE_ADMISSION } from "./operation-profile-internal.js";
 import type { PreExecutionRuntimeConfig } from "./pre-execution-runtime.js";
 
 const NCTS_ACTION = "ncts.transit.submit";
@@ -225,8 +226,10 @@ export function withNctsTransitLifecycleAdmissionV2<TResult>(
   if (receiver.profiles.length !== 1 || receiver.profiles[0]?.profile.actionType !== actionType) {
     throw new TypeError("receiver must pin exactly the matching NCTS lifecycle profile");
   }
-  return withOperationProfileAdmissionV2(runtime, { ...receiver,
+  const lifecycleReceiver = { ...receiver,
+    [NCTS_LIFECYCLE_PROFILE_ADMISSION]: true,
     validateOperation: (profile, payload, intent, input) =>
       validateNctsTransitLifecycleV2(profile, payload, intent, input, runtime.clock?.() ?? new Date()),
-  }, execute);
+  } as OperationProfileReceiverConfigV2;
+  return withOperationProfileAdmissionV2(runtime, lifecycleReceiver, execute);
 }
