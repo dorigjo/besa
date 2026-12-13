@@ -83,6 +83,12 @@ test("the 250-operation inventory maps every unique source operation to generic 
       assert.equal(operation.operationSpecificImplementation.domainValidator, "validateEprelModelPublicationV2");
       assert.equal(operation.operationSpecificImplementation.profileVersion, "2.0.0");
       assert.match(operation.operationSpecificImplementation.officialSchema, /^NOT_VALIDATED/u);
+    } else if (operation.operationId === "OP-139") {
+      assert.match(operation.coverageDisposition, /^PARTIALLY_IMPLEMENTED_TOP10_CHED_PART_I/u);
+      assert.equal(operation.operationSpecificImplementation.profileFactory, "createChedPreNotificationProfileDefinitionV2");
+      assert.equal(operation.operationSpecificImplementation.domainValidator, "validateChedPreNotificationV2");
+      assert.equal(operation.operationSpecificImplementation.profileVersion, "2.0.0");
+      assert.match(operation.operationSpecificImplementation.officialSchema, /^NOT_VALIDATED/u);
     } else if (operation.operationId === "OP-322") {
       assert.match(operation.coverageDisposition, /^PARTIAL_OPERATION_SPECIFIC_RECEIPT_ATTESTATION_CONTRACT_LOCALLY_VERIFIED/u);
       assert.equal(operation.operationSpecificImplementation.profileFactory, "createDiwassReceiptProfileDefinitionV2");

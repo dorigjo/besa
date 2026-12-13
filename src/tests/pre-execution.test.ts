@@ -2927,15 +2927,16 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
   }> = [];
 
   const chedPlannedArrivalAt = "2026-10-04T10:00:00.000Z";
-  const chedNotification = { synthetic: true, commodities: [{ code: "010121", quantity: 1 }],
-    plannedArrivalAt: chedPlannedArrivalAt };
+  const chedNotification = { part: "I", chedType: "CHED-P", operatorReference: "operator:test",
+    consignmentReference: "CN-1", bcpReference: "bcp:DE123", synthetic: true,
+    commodities: [{ code: "010121", quantity: 1 }], plannedArrivalAt: chedPlannedArrivalAt };
   const chedDigest = hashRequest(chedNotification);
   cases.push({ id: "ched", tool: "ched.notification", operation: "submit", resource: "consignment:CN-1",
     entity: "operator:test", definition: (id) => createChedPreNotificationProfileDefinitionV2(id, "issuer:operator", "issuer:documents"),
-    payload: { version: 1, part: "I", chedType: "CHED-P", operatorReference: "operator:test",
+    payload: { version: 2, part: "I", chedType: "CHED-P", operatorReference: "operator:test",
       notificationReference: "notice:1", consignmentReference: "CN-1", bcpReference: "bcp:DE123",
       plannedArrivalAt: chedPlannedArrivalAt, notificationPayload: chedNotification, notificationDigest: chedDigest },
-    invalidPayload: { version: 1, part: "II", chedType: "CHED-P", operatorReference: "operator:test",
+    invalidPayload: { version: 2, part: "II", chedType: "CHED-P", operatorReference: "operator:test",
       notificationReference: "notice:1", consignmentReference: "CN-1", bcpReference: "bcp:DE123",
       plannedArrivalAt: chedPlannedArrivalAt, notificationPayload: chedNotification, notificationDigest: chedDigest },
     evidence: [
@@ -3026,6 +3027,14 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
     `${candidate.id}: invalid domain payload must be rejected`);
     assert.equal(invalid.calls(), 0, `${candidate.id}: rejected submission must not invoke handler`);
     if (candidate.id === "ched") {
+      const originalNotification = candidate.payload.notificationPayload as Record<string, unknown>;
+      const mismatchedNotification = { ...originalNotification, operatorReference: "operator:substituted" };
+      const mismatchedBody = { ...candidate.payload, notificationPayload: mismatchedNotification,
+        notificationDigest: hashRequest(mismatchedNotification) };
+      const innerMismatch = make(mismatchedBody);
+      await assert.rejects(innerMismatch.execute(innerMismatch.input), "CHED inner operator must match authorized operator");
+      assert.equal(innerMismatch.calls(), 0, "mutated CHED inner operator must not invoke protected handler");
+
       const late = make(candidate.payload);
       late.setClock(new Date(chedPlannedArrivalAt));
       await assert.rejects(late.execute(late.input), "CHED submission at the planned-arrival boundary must be rejected");

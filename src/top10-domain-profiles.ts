@@ -32,11 +32,11 @@ export function createChedPreNotificationProfileDefinitionV2(
     ["operatorReference", "notificationReference", "consignmentReference", "bcpReference", "chedType", "plannedArrivalAt"], [
       { kind: "ched-submission-authority", trustedIssuerIds: [operatorAuthorityIssuerId] },
       { kind: "ched-consignment-document", trustedIssuerIds: [consignmentEvidenceIssuerId] },
-    ]);
+    ], "2.0.0");
 }
 
 export interface ChedPreNotificationPayloadV2 {
-  version: 1;
+  version: 2;
   part: "I";
   chedType: "CHED-A" | "CHED-P" | "CHED-PP" | "CHED-D";
   operatorReference: string;
@@ -44,7 +44,15 @@ export interface ChedPreNotificationPayloadV2 {
   consignmentReference: string;
   bcpReference: string;
   plannedArrivalAt: string;
-  notificationPayload: unknown;
+  notificationPayload: {
+    part: "I";
+    chedType: "CHED-A" | "CHED-P" | "CHED-PP" | "CHED-D";
+    operatorReference: string;
+    consignmentReference: string;
+    bcpReference: string;
+    plannedArrivalAt: string;
+    [field: string]: unknown;
+  };
   notificationDigest: string;
 }
 
@@ -60,12 +68,17 @@ export function validateChedPreNotificationV2(profile: SignedOperationProfileV2,
     ? Date.parse(body.plannedArrivalAt) : Number.NaN;
   const payloadArrival = body.notificationPayload && typeof body.notificationPayload === "object" && !Array.isArray(body.notificationPayload)
     ? (body.notificationPayload as Record<string, unknown>).plannedArrivalAt : undefined;
-  return Object.keys(body).sort().join(",") === keys && body.version === 1 && body.part === "I" &&
+  const normalizedPayload = body.notificationPayload && typeof body.notificationPayload === "object" && !Array.isArray(body.notificationPayload)
+    ? body.notificationPayload as Record<string, unknown> : undefined;
+  return Object.keys(body).sort().join(",") === keys && body.version === 2 && body.part === "I" &&
     ["CHED-A", "CHED-P", "CHED-PP", "CHED-D"].includes(body.chedType as string) &&
     exact(ID, body.operatorReference) && exact(ID, body.notificationReference) &&
     exact(ID, body.consignmentReference) && exact(ID, body.bcpReference) && exact(SHA256, body.notificationDigest) && payloadDigestMatches &&
     Number.isFinite(nowMs) && Number.isFinite(arrivalAt) && new Date(arrivalAt).toISOString() === body.plannedArrivalAt &&
-    payloadArrival === body.plannedArrivalAt && nowMs < arrivalAt &&
+    payloadArrival === body.plannedArrivalAt && normalizedPayload?.part === body.part &&
+    normalizedPayload.chedType === body.chedType && normalizedPayload.operatorReference === body.operatorReference &&
+    normalizedPayload.consignmentReference === body.consignmentReference && normalizedPayload.bcpReference === body.bcpReference &&
+    nowMs < arrivalAt &&
     intent.evidence.some((item) => item.kind === "ched-consignment-document" &&
       item.reference === body.consignmentReference && item.digest === body.notificationDigest) &&
     intent.entityReference === body.operatorReference && intent.jurisdiction === "EU" &&

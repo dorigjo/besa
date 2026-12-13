@@ -23,8 +23,10 @@ test("CHED binds a Part I notification to its operator, consignment, BCP and act
   assert.deepEqual(definition.requiredEvidenceKinds.map((x) => x.kind), ["ched-submission-authority", "ched-consignment-document"]);
   const profile = createOperationProfileV2(definition, "publisher:test", issuerKey, ISSUED, EXPIRES);
   const plannedArrivalAt = "2026-12-13T10:00:00.000Z";
-  const notificationPayload = { synthetic: true, commodities: [{ code: "010121", quantity: 1 }], plannedArrivalAt };
-  const payload = { version: 1 as const, part: "I" as const, chedType: "CHED-P" as const,
+  const notificationPayload = { part: "I" as const, chedType: "CHED-P" as const, operatorReference: "operator:test",
+    consignmentReference: "CN-1", bcpReference: "bcp:DE123", synthetic: true,
+    commodities: [{ code: "010121", quantity: 1 }], plannedArrivalAt };
+  const payload = { version: 2 as const, part: "I" as const, chedType: "CHED-P" as const,
     operatorReference: "operator:test", notificationReference: "notification:1", consignmentReference: "CN-1",
     bcpReference: "bcp:DE123", plannedArrivalAt, notificationPayload, notificationDigest: digest(notificationPayload) };
   const pin = { profile, tenantId: "tenant:test", entityReference: payload.operatorReference,
@@ -46,6 +48,14 @@ test("CHED binds a Part I notification to its operator, consignment, BCP and act
     input("ched.notification", "submit", "consignment:other"), new Date("2026-12-12T10:00:00.000Z")), false);
   assert.equal(validateChedPreNotificationV2(profile, { ...payload, notificationPayload: { synthetic: false } }, intent,
     input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false);
+  for (const [field, value] of [["operatorReference", "operator:other"], ["consignmentReference", "CN-2"],
+    ["bcpReference", "bcp:FR001"], ["chedType", "CHED-A"], ["part", "II"]] as const) {
+    const changed = { ...notificationPayload, [field]: value };
+    const mutated = { ...payload, notificationPayload: changed, notificationDigest: digest(changed) };
+    assert.equal(validateChedPreNotificationV2(profile, mutated, intent,
+      input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false,
+    `inner ${field} mutation must be rejected even when the payload digest is recomputed`);
+  }
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
     input("ched.notification", "submit", "consignment:CN-1"), new Date(plannedArrivalAt)), false);
 });

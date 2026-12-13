@@ -1,6 +1,6 @@
 {
   "format": "besa-operation-index-custom-profile-coverage-v2",
-  "generatedAt": "2026-12-12",
+  "generatedAt": "2026-12-13",
   "source": {
     "description": "User-supplied FINAL_250_OPERATION_INDEX.jsonl; operation text is untrusted research input, not legal authority.",
     "sha256": "473b10ca20a048084899888a24fe60196ab2e7bcbfaef5e2416fa5c3b402db54",
@@ -34,6 +34,24 @@
     "verification": "For each operation ID, a distinct profile ID/actionType is signed with a disposable fixture key and admitted through receiver-pinned profile verification plus the protected pre-execution/replay wrapper. Positive calls invoke one synthetic handler; mutated payload, profile digest, profile ID and evidence issuer are rejected without another handler call. Independent Python/OpenSSL checks verify the frozen profile signature and receiver/payload digests."
   },
   "top10OperationSpecificAdditions": [
+    {
+      "operationId": "OP-139",
+      "name": "BORDER — CHED Part I pre-notification",
+      "implementationLevel": "RECEIVER_ENFORCED_NORMALIZED_PART_I_CONTRACT_WITH_INNER_ACTION_BINDING",
+      "contract": "src/top10-domain-profiles.ts",
+      "protectedAdmission": "src/operation-profile.ts + existing pre-execution runtime",
+      "independentVerifier": "conformance/test_top10_domain_profiles.py",
+      "tests": ["src/tests/top10-domain-profiles.test.ts", "src/tests/pre-execution.test.ts", "conformance/test_top10_domain_profiles.py"],
+      "authoritativeSources": [
+        "https://eur-lex.europa.eu/eli/reg/2017/625/oj",
+        "https://eur-lex.europa.eu/eli/reg_impl/2019/1715/oj",
+        "https://food.ec.europa.eu/horizontal-topics/traces/modules_en",
+        "https://webgate.ec.europa.eu/imsoc-guide/tracesnt-help/Content/en/getting-started/start/operator/operator-doesn-t-exist/ms-operator/responsible-for-the-load.html"
+      ],
+      "verifiedLocally": ["Part I-only operation profile v2.0.0", "normalized payload binds part, CHED type, responsible operator, consignment, BCP and planned arrival to the outer receiver-authorized values", "payload digest is recomputed; recomputed-digest inner-field substitutions reject", "prior-arrival time boundary", "existing receiver trust, exact action, tenant, audience and atomic replay admission", "protected-handler rejection test asserts zero invocation", "independent Python contract verifier matches accept/reject cases"],
+      "notVerified": ["TRACES official XML schema and complete CHED field rules", "category-specific minimum notification lead times", "operator or representative organizational authority beyond configured evidence issuer", "TRACES transport, API, sandbox, authenticated authority response or production acceptance", "consignment truth, legal applicability and compliance"],
+      "classification": "PARTIALLY_IMPLEMENTED_NORMALIZED_PART_I_ACTION_BINDING_OFFICIAL_SCHEMA_AND_TRACES_INTEROPERABILITY_UNVERIFIED"
+    },
     {
       "operationId": "OP-003",
       "name": "DOSE — EudraVigilance ICSR submission",
@@ -2870,12 +2888,19 @@
       "technicalPrimitive": "Operator Part I pre-notification in the common electronic Common Health Entry Document (CHED) for covered Article 47 consignments (A/P/PP/D profiles), with OP-139 originally evaluated through the CHED-P slice",
       "regulatoryDriver": "EU Official Controls Regulation / IMSOC / TRACES; certain third-country imports into EU",
       "jurisdictions": "See detailed operation evidence",
-      "coverageDisposition": "CUSTOM_PROFILE_SYNTHETICALLY_ENFORCED_DOMAIN_VALIDATION_UNVERIFIED",
+      "coverageDisposition": "PARTIALLY_IMPLEMENTED_TOP10_CHED_PART_I_NORMALIZED_CONTRACT; HISTORICAL_GENERIC_FIXTURE_RETAINED",
       "genericCapabilityId": "BESA_RECEIVER_PINNED_CUSTOM_OPERATION_PROFILE_V2",
-      "domainSpecificSchemaValidation": "SYNTHETIC_TEST_SCHEMA_ONLY",
+      "domainSpecificSchemaValidation": "BESA_NORMALIZED_FIELD_BINDING_ONLY; OFFICIAL_TRACES_SCHEMA_NOT_VALIDATED",
       "legalApplicability": "NOT_ESTABLISHED",
       "officialReceiverInteroperability": "NOT_ESTABLISHED",
       "externalExecutionOrAcceptance": "NOT_ESTABLISHED",
+      "operationSpecificImplementation": {
+        "profileFactory": "createChedPreNotificationProfileDefinitionV2",
+        "domainValidator": "validateChedPreNotificationV2",
+        "profileVersion": "2.0.0",
+        "contract": "Receiver-pinned normalized CHED Part I projection; binds inner part/type/operator/consignment/BCP/arrival values to outer admitted values.",
+        "officialSchema": "NOT_VALIDATED; no TRACES interoperability is claimed."
+      },
       "syntheticProfile": {
         "profileId": "urn:example.org:besa:operation/op-139",
         "profileVersion": "1.0.0",

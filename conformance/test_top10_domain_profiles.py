@@ -29,10 +29,15 @@ def valid_ched(payload, attributes, evidence, request):
     except (KeyError, TypeError, ValueError):
         arrival_valid = False
     payload_data = payload.get("notificationPayload") if isinstance(payload, dict) else None
-    return (isinstance(payload, dict) and set(payload) == keys and payload["version"] == 1 and payload["part"] == "I" and
+    return (isinstance(payload, dict) and set(payload) == keys and payload["version"] == 2 and payload["part"] == "I" and
             payload["chedType"] in {"CHED-A", "CHED-P", "CHED-PP", "CHED-D"} and
             all(ID.fullmatch(payload[k] or "") for k in ("operatorReference", "notificationReference", "consignmentReference", "bcpReference")) and
-            arrival_valid and isinstance(payload_data, dict) and payload_data.get("plannedArrivalAt") == payload["plannedArrivalAt"] and
+            arrival_valid and isinstance(payload_data, dict) and payload_data.get("part") == payload["part"] and
+            payload_data.get("chedType") == payload["chedType"] and
+            payload_data.get("operatorReference") == payload["operatorReference"] and
+            payload_data.get("consignmentReference") == payload["consignmentReference"] and
+            payload_data.get("bcpReference") == payload["bcpReference"] and
+            payload_data.get("plannedArrivalAt") == payload["plannedArrivalAt"] and
             HEX.fullmatch(payload["notificationDigest"] or "") and request_digest(payload["notificationPayload"]) == payload["notificationDigest"] and
             any(e.get("kind") == "ched-consignment-document" and e.get("reference") == payload["consignmentReference"] and
                 e.get("digest") == payload["notificationDigest"] for e in evidence) and
@@ -114,9 +119,12 @@ def valid_diwass(payload, attributes, evidence, request):
 class TestTop10DomainProfiles(unittest.TestCase):
     def test_ched_accepts_bound_part_one_only(self):
         arrival = "2026-12-13T10:00:00.000Z"
-        data = {"version": 1, "part": "I", "chedType": "CHED-P", "operatorReference": "operator-1",
+        normalized = {"part": "I", "chedType": "CHED-P", "operatorReference": "operator-1",
+                     "consignmentReference": "CN-1", "bcpReference": "DE123",
+                     "plannedArrivalAt": arrival, "synthetic": True}
+        data = {"version": 2, "part": "I", "chedType": "CHED-P", "operatorReference": "operator-1",
                 "notificationReference": "notice-1", "consignmentReference": "CN-1", "bcpReference": "DE123",
-                "plannedArrivalAt": arrival, "notificationPayload": {"synthetic": True, "plannedArrivalAt": arrival}, "notificationDigest": ""}
+                "plannedArrivalAt": arrival, "notificationPayload": normalized, "notificationDigest": ""}
         data["notificationDigest"] = request_digest(data["notificationPayload"])
         attrs = {k: data[k] for k in ("operatorReference", "notificationReference", "consignmentReference", "bcpReference", "chedType", "plannedArrivalAt")}
         evidence = [{"kind": "ched-consignment-document", "reference": "CN-1", "digest": data["notificationDigest"]}]
@@ -128,6 +136,12 @@ class TestTop10DomainProfiles(unittest.TestCase):
             self.assertFalse(valid_ched(changed, attrs, evidence, req))
         self.assertFalse(valid_ched(dict(data, plannedArrivalAt="2026-12-12T10:00:00.000Z"), attrs, evidence, req))
         self.assertFalse(valid_ched(data, attrs, evidence, dict(req, verificationTime="2026-12-13T10:00:00.000Z")))
+        for field, value in (("operatorReference", "operator-2"), ("consignmentReference", "CN-2"),
+                             ("bcpReference", "FR001"), ("chedType", "CHED-A"), ("part", "II")):
+            changed_payload = {**normalized, field: value}
+            changed = {**data, "notificationPayload": changed_payload,
+                       "notificationDigest": request_digest(changed_payload)}
+            self.assertFalse(valid_ched(changed, attrs, evidence, req), f"inner {field} substitution")
 
     def test_eprel_payload_and_document_digest_are_bound(self):
         model = {"OPERATION_TYPE": "REGISTER_PRODUCT_MODEL", "MODEL_VERSION": {"MODEL_IDENTIFIER": "MODEL-1"}}
