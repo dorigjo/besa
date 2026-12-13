@@ -14,6 +14,8 @@ test("PowerShell sandbox runner hides input, rejects live credentials and remove
   assert.match(script, /test\/postgres-e2e\.mjs/u);
   assert.match(script, /besa-stripe-sandbox-progress-v1/u);
   assert.match(script, /Get-JsonResultLine \$e2eResult\.Output/u);
+  assert.match(script, /param\(\[switch\]\$ManagedPayments\)/u);
+  assert.match(script, /if \(\$ManagedPayments\) \{ \$qualificationArgs \+= '--managed-payments' \}/u);
   assert.match(script, /--use-system-ca/u);
   assert.match(script, /NODE_OPTIONS/u);
   assert.match(script, /stripe-network-preflight/u);

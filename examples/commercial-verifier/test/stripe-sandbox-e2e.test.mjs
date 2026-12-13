@@ -5,7 +5,9 @@ import { createServer } from "node:http";
 import { PassThrough } from "node:stream";
 import test from "node:test";
 import { isStripeSandboxKey, sanitizedStripeFailure, safeStripeProviderDetails, resolveQualificationOutcome, cleanupStaleQualificationCustomers, verifyPinnedSandboxObjects,
+  cleanupManagedSetup, countQualificationCharges,
   stopChild, waitForReady, STRIPE_QUALIFICATION_FIXTURES, startWebhookForwarder, stopWebhookForwarder, summarizeWebhookCoverage } from "../scripts/stripe-sandbox-e2e.mjs";
+import { validateManagedCheckoutUrl } from "../scripts/stripe-sandbox-e2e.mjs";
 
 test("sandbox harness accepts only secret and restricted test-key prefixes", () => {
   assert.equal(isStripeSandboxKey("sk_test_reference_only_12345678"), true);
@@ -14,6 +16,52 @@ test("sandbox harness accepts only secret and restricted test-key prefixes", () 
     "sk_test_short", "sk_test_reference only 12345678", undefined]) {
     assert.equal(isStripeSandboxKey(key), false);
   }
+});
+
+test("Managed Payments checkout opener only accepts Stripe's HTTPS Checkout host", () => {
+  assert.equal(validateManagedCheckoutUrl("https://checkout.stripe.com/c/pay/cs_test_example").hostname,
+    "checkout.stripe.com");
+  for (const url of ["http://checkout.stripe.com/c/pay/x", "https://checkout.stripe.com.evil.example/c/pay/x",
+    "https://evil.example/checkout.stripe.com", "https://user@checkout.stripe.com/c/pay/x", "not-a-url"]) {
+    assert.throws(() => validateManagedCheckoutUrl(url), { qualificationCode: "CHECKOUT_URL_INVALID" });
+  }
+});
+
+test("Managed Payments setup cleanup cancels only sandbox subscriptions owned by its customer and removes its clock", async () => {
+  const calls = [];
+  const stripe = {
+    subscriptions: {
+      list: async () => ({ data: [{ id: "sub_owned", status: "active", livemode: false }] }),
+      cancel: async (id) => { calls.push(["cancel", id]); return { id, status: "canceled", livemode: false }; },
+    },
+    customers: {
+      retrieve: async () => ({ id: "cus_owned", livemode: false, metadata: { besa_sandbox_qualification: "run-1" } }),
+      del: async (id) => { calls.push(["customer-delete", id]); return { id, deleted: true }; },
+    },
+    testHelpers: { testClocks: {
+      retrieve: async () => ({ id: "clock-1", status: "ready" }),
+      del: async (id) => { calls.push(["clock-delete", id]); return { id, deleted: true }; },
+    } },
+  };
+  await cleanupManagedSetup(stripe, {
+    customer: { id: "cus_owned", metadata: { besa_sandbox_qualification: "run-1" } },
+    testClock: { id: "clock-1" },
+  });
+  assert.deepEqual(calls, [["cancel", "sub_owned"], ["customer-delete", "cus_owned"], ["clock-delete", "clock-1"]]);
+});
+
+test("Managed Payments paid-charge count comes from complete sandbox provider results", async () => {
+  const stripe = { charges: { list: async (params) => {
+    assert.deepEqual(params, { customer: "cus_test", created: { gte: 100 }, limit: 100 });
+    return { has_more: false, data: [
+      { livemode: false, paid: true, refunded: true },
+      { livemode: false, paid: true, refunded: false },
+      { livemode: false, paid: false, refunded: false },
+    ] };
+  } } };
+  assert.equal(await countQualificationCharges(stripe, "cus_test", 100), 2);
+  await assert.rejects(() => countQualificationCharges({ charges: { list: async () => ({ has_more: true, data: [] }) } },
+    "cus_test", 100), { qualificationCode: "QUALIFICATION_CHARGE_SCAN_INCOMPLETE" });
 });
 
 test("sandbox failure preserves the exact failed step when cleanup also fails", () => {
@@ -151,6 +199,29 @@ test("webhook coverage uses the persisted record for each event rather than an a
   assert.equal(result.byType[0].processingRecord, "checkout_attempt_state");
   assert.equal(result.byType[0].signatureVerifiedByBesa, true);
   assert.equal(result.byType[1].processingRecord, "stripe_entitlement_event");
+});
+
+test("Managed Payments coverage requires exact paid Checkout and subscription event correlation", () => {
+  const requiredEventTypes = ["checkout.session.completed", "customer.subscription.created", "customer.subscription.deleted"];
+  const generatedEvents = [
+    { id: "evt_paid_checkout_1", type: "checkout.session.completed" },
+    { id: "evt_mp_created_1", type: "customer.subscription.created" },
+    { id: "evt_mp_deleted_1", type: "customer.subscription.deleted" },
+  ];
+  const forwardedEvents = new Map(generatedEvents.map((event) => [event.id, { ...event, received: true,
+    responses: [{ httpStatus: 200, reasonCode: "STRIPE_EVENT_APPLIED" }] }]));
+  const persistedEvents = generatedEvents.map((event) => ({ event_id: event.id, event_type: event.type }));
+  const complete = summarizeWebhookCoverage({ generatedEvents, forwardedEvents, persistedEvents,
+    checkoutAttemptState: "completed", requiredEventTypes });
+  assert.equal(complete.complete, true);
+  assert.deepEqual(complete.byType.map((entry) => entry.signatureVerifiedByBesa), [true, true, true]);
+
+  const transplanted = summarizeWebhookCoverage({ generatedEvents,
+    forwardedEvents: new Map([...forwardedEvents].filter(([id]) => id !== "evt_paid_checkout_1")),
+    persistedEvents, checkoutAttemptState: "completed", requiredEventTypes });
+  assert.equal(transplanted.complete, false);
+  assert.equal(transplanted.reasonCode, "STRIPE_FORWARDER_OBSERVATION_INCONSISTENT");
+  assert.equal(transplanted.byType[0].cliReceived, 0);
 });
 
 test("webhook coverage identifies generated-but-not-forwarded and rejected event types", () => {

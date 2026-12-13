@@ -340,14 +340,32 @@
     },
     {
       "id": "stripe-sandbox-e2e",
-      "status": "UNVERIFIED",
+      "status": "VERIFIED_BASELINE_MANAGED_PAYMENTS_PENDING",
       "evidence": [
         "Unit tests use synthetic webhook signatures and mocks",
         "2026-12-12: commercial verifier PostgreSQL E2E passed a synthetic checkout-completed recovery case. The provider checkout terminal state is persisted; a forced transient local entitlement-store failure returns 503 without partial activation; retrying the same event reapplies entitlement exactly once and binds the expected Stripe customer. This validates local recovery semantics only; no Stripe API, account, sandbox credentials, or external test-mode flow was used.",
       "2026-12-13 exact PR #101 head 6393d11c71494f4eb66c58f30afbd7421e21ab9f: environment has no STRIPE/DATABASE/OIDC/BESA credential variables; no real Stripe sandbox flow was available. Synthetic Stripe tests remain distinct from provider interoperability.",
-      "2026-12-13 exact PR #101 head acb99649690fad918af214447f00f51e36c2105d: Commercial Verifier 120 passed, 0 failed, 15 operator-provisioned-schema skips; PostgreSQL E2E passed. New coverage proves independent subscription aggregation, stale-event isolation, active-subscription checkout denial, bounded Stripe subscription reconciliation, fail-closed handling of unavailable or cross-tenant provider results, and rejection of invoice failures lacking subscription binding. This is local/mocked provider qualification only; real Stripe sandbox verification remains unperformed."
+      "2026-12-13 exact PR #101 head acb99649690fad918af214447f00f51e36c2105d: Commercial Verifier 120 passed, 0 failed, 15 operator-provisioned-schema skips; PostgreSQL E2E passed. New coverage proves independent subscription aggregation, stale-event isolation, active-subscription checkout denial, bounded Stripe subscription reconciliation, fail-closed handling of unavailable or cross-tenant provider results, and rejection of invoice failures lacking subscription binding. This is local/mocked provider qualification only; real Stripe sandbox verification remains unperformed.",
+      "2026-12-13 exact PR #101 head 8cbfdaff962cc3874cfa98c0f0ff31f81668c5ad: redacted local harness record confirms Stripe test mode, pinned sandbox account, Checkout creation and expiration, trial subscription webhook, entitlement provision/revocation, meter-event acceptance, three persisted provider events, zero paid charges, and confirmed cleanup. This is a real Stripe test-mode baseline; it did not complete a hosted Checkout payment and explicitly reports Managed Payments NOT_TESTED_DISABLED_BY_DEFAULT."
       ],
-      "blocker": "No real Stripe test-mode account flow was executed"
+      "blocker": "Managed Payments test Checkout/payment, paid invoice and refund/renewal lifecycle have not been qualified; customer-hosted BESA integration is currently fixed-price Checkout plus separately accepted meter events, not a proven metered line item on a Managed Payments subscription"
+    },
+    {
+      "id": "stripe-managed-payments-qualification",
+      "status": "IN_PROGRESS",
+      "evidence": [
+        "2026-12-13: Stripe primary documentation reviewed. Germany is an eligible business location; Managed Payments supports eligible direct-sale digital products and requires an eligible Product Tax Code. txcd_10103001 is documented for standardized cloud SaaS delivered over the internet for business use; candidate fit is limited to BESA's hosted, automated B2B verifier/API offering and is not a tax determination or Stripe approval.",
+        "2026-12-13: Stripe CLI OAuth reports the expected sandbox account context; a redacted account API read identifies country DE. The Account API did not expose a Managed Payments capability field, so this is not evidence that the account/product is approved or that the feature is enabled.",
+        "2026-12-13: Secret-free preflight passed Node syntax, DNS and TLS certificate verification with TLS enabled; Commercial Verifier suite passed 141, failed 0, skipped 15 due to unavailable operator-provisioned official schemas. Existing source tests verify explicit Managed Payments opt-in and Checkout idempotency parameter pinning; they are not provider interoperability evidence."
+      ],
+      "blocker": "Needs a fresh masked Stripe test-key entry after implementation/preflight, confirmation via test-mode API of eligible product and Managed Payments Checkout creation, and an actual hosted sandbox payment; account review/activation, mixed metered subscription compatibility, accelerated renewals, refunds and account-specific fees remain unverified",
+      "officialSources": [
+        "https://docs.stripe.com/payments/managed-payments/eligibility",
+        "https://docs.stripe.com/payments/managed-payments/set-up",
+        "https://docs.stripe.com/payments/managed-payments/how-it-works",
+        "https://docs.stripe.com/payments/managed-payments/tax-compliance",
+        "https://support.stripe.com/questions/stripe-managed-payments-pricing-and-payment-methods"
+      ]
     },
     {
       "id": "external-adoption-and-revenue",

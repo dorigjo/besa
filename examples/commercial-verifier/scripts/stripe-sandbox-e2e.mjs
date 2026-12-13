@@ -49,7 +49,13 @@ const REQUIRED_SANDBOX_WEBHOOK_EVENTS = Object.freeze([
   "customer.subscription.created",
   "customer.subscription.deleted",
 ]);
+const MANAGED_PAYMENTS_WEBHOOK_EVENTS = Object.freeze([
+  "checkout.session.completed",
+  "customer.subscription.created",
+  "customer.subscription.deleted",
+]);
 const MAX_WEBHOOK_BODY_BYTES = 1_000_000;
+const stripeObjectId = (value) => typeof value === "string" ? value : value?.id;
 
 const STRIPE_NETWORK_FAILURES = new Map([
   ["ETIMEDOUT", "timeout"], ["ECONNRESET", "connection_reset"], ["ENOTFOUND", "dns"],
@@ -130,19 +136,83 @@ export function verifyPinnedSandboxObjects({ account, product, meter, meteredPri
     meteredPrice?.recurring?.meter === pins.meterId;
 }
 
-function parsedEventIdentity(rawBody) {
+async function ensureManagedPaymentsFixtures(stripe) {
+  const products = await stripe.products.list({ active: true, limit: 100 });
+  let product = products.data.find((entry) => entry.metadata?.besa_sandbox_qualification === "managed_payments_product");
+  if (!product) {
+    product = await stripe.products.create({ name: "BESA Managed Payments qualification (test only)",
+      description: "Synthetic standardized hosted B2B software for sandbox qualification only; not for sale.",
+      tax_code: "txcd_10103001", metadata: { besa_sandbox_qualification: "managed_payments_product", not_for_sale: "true" } },
+    { idempotencyKey: "besa-managed-payments-qualification-product-v1" });
+  }
+  if (product.livemode !== false || product.active !== true || product.tax_code !== "txcd_10103001" ||
+      product.metadata?.not_for_sale !== "true") {
+    throw Object.assign(new Error("MANAGED_PAYMENTS_PRODUCT_BINDING_INVALID"), { qualificationCode: "MANAGED_PAYMENTS_PRODUCT_BINDING_INVALID" });
+  }
+  const prices = await stripe.prices.list({ product: product.id, active: true, limit: 100 });
+  let price = prices.data.find((entry) => entry.metadata?.besa_sandbox_qualification === "managed_payments_price");
+  if (!price) {
+    price = await stripe.prices.create({ product: product.id, currency: "eur", unit_amount: 100,
+      tax_behavior: "exclusive", recurring: { interval: "month" },
+      metadata: { besa_sandbox_qualification: "managed_payments_price", not_for_sale: "true" } },
+    { idempotencyKey: "besa-managed-payments-qualification-price-v1" });
+  }
+  if (price.livemode !== false || price.active !== true || price.product !== product.id || price.currency !== "eur" ||
+      price.unit_amount !== 100 || price.recurring?.interval !== "month" || price.recurring?.meter ||
+      price.tax_behavior !== "exclusive" || price.metadata?.not_for_sale !== "true") {
+    throw Object.assign(new Error("MANAGED_PAYMENTS_PRICE_BINDING_INVALID"), { qualificationCode: "MANAGED_PAYMENTS_PRICE_BINDING_INVALID" });
+  }
+  return { product, price };
+}
+
+export async function cleanupManagedSetup(stripe, { customer, testClock }) {
+  if (customer?.id) {
+    const subscriptions = await stripe.subscriptions.list({ customer: customer.id, status: "all", limit: 100 });
+    for (const subscription of subscriptions.data.filter((entry) => entry.status !== "canceled" && entry.livemode === false)) {
+      const canceled = await stripe.subscriptions.cancel(subscription.id);
+      if (canceled.status !== "canceled" || canceled.livemode !== false) {
+        throw Object.assign(new Error("SUBSCRIPTION_CLEANUP_UNCONFIRMED"), { qualificationCode: "SUBSCRIPTION_CLEANUP_UNCONFIRMED" });
+      }
+    }
+    const current = await stripe.customers.retrieve(customer.id);
+    if (current?.deleted !== true) {
+      if (current?.livemode !== false || current?.metadata?.besa_sandbox_qualification !== customer.metadata?.besa_sandbox_qualification) {
+        throw Object.assign(new Error("TEST_CUSTOMER_CLEANUP_BINDING_MISMATCH"), { qualificationCode: "TEST_CUSTOMER_CLEANUP_BINDING_MISMATCH" });
+      }
+      const deleted = await stripe.customers.del(customer.id);
+      if (deleted?.deleted !== true) throw Object.assign(new Error("TEST_CUSTOMER_CLEANUP_UNCONFIRMED"), { qualificationCode: "TEST_CUSTOMER_CLEANUP_UNCONFIRMED" });
+    }
+  }
+  if (testClock?.id) {
+    const current = await stripe.testHelpers.testClocks.retrieve(testClock.id);
+    if (current.status !== "ready") throw Object.assign(new Error("TEST_CLOCK_CLEANUP_NOT_READY"), { qualificationCode: "TEST_CLOCK_CLEANUP_NOT_READY" });
+    const deleted = await stripe.testHelpers.testClocks.del(testClock.id);
+    if (deleted?.deleted !== true) throw Object.assign(new Error("TEST_CLOCK_CLEANUP_UNCONFIRMED"), { qualificationCode: "TEST_CLOCK_CLEANUP_UNCONFIRMED" });
+  }
+}
+
+export async function countQualificationCharges(stripe, customerId, createdAfter) {
+  const charges = await stripe.charges.list({ customer: customerId, created: { gte: createdAfter }, limit: 100 });
+  if (charges.has_more || charges.data.some((charge) => charge.livemode !== false)) {
+    throw Object.assign(new Error("QUALIFICATION_CHARGE_SCAN_INCOMPLETE"), { qualificationCode: "QUALIFICATION_CHARGE_SCAN_INCOMPLETE" });
+  }
+  return charges.data.filter((charge) => charge.paid).length;
+}
+
+function parsedEventIdentity(rawBody, allowedTypes = REQUIRED_SANDBOX_WEBHOOK_EVENTS) {
   try {
     const event = JSON.parse(rawBody.toString("utf8"));
     if (typeof event?.id !== "string" || !/^evt_[A-Za-z0-9_]+$/.test(event.id) ||
-        !REQUIRED_SANDBOX_WEBHOOK_EVENTS.includes(event.type)) return undefined;
+        !allowedTypes.includes(event.type)) return undefined;
     return { id: event.id, type: event.type };
   } catch { return undefined; }
 }
 
-export function summarizeWebhookCoverage({ generatedEvents, forwardedEvents, persistedEvents, checkoutAttemptState }) {
+export function summarizeWebhookCoverage({ generatedEvents, forwardedEvents, persistedEvents, checkoutAttemptState,
+  requiredEventTypes = REQUIRED_SANDBOX_WEBHOOK_EVENTS }) {
   const forwardedById = forwardedEvents;
   const persistedById = new Map(persistedEvents.map((row) => [row.event_id, row]));
-  const byType = REQUIRED_SANDBOX_WEBHOOK_EVENTS.map((type) => {
+  const byType = requiredEventTypes.map((type) => {
     const generated = generatedEvents.filter((entry) => entry.type === type);
     const correlated = generated.map((event) => ({ event,
       delivery: forwardedById.get(event.id), persisted: persistedById.get(event.id) }));
@@ -151,10 +221,11 @@ export function summarizeWebhookCoverage({ generatedEvents, forwardedEvents, per
     const accepted = delivered.filter(({ delivery }) => delivery.responses.some((response) => response.httpStatus >= 200 && response.httpStatus < 300));
     const rejected = delivered.some(({ delivery }) => delivery.responses.some((response) => response.httpStatus >= 400 && response.httpStatus < 500));
     const handlerFailed = delivered.some(({ delivery }) => delivery.responses.some((response) => response.httpStatus >= 500));
-    const isCheckoutExpiry = type === "checkout.session.expired";
-    const acceptedCheckout = accepted.some(({ delivery }) => delivery.responses.some((response) => response.reasonCode === "STRIPE_CHECKOUT_EXPIRED"));
+    const acceptedCheckout = accepted.some(({ delivery }) => delivery.responses.some((response) =>
+      type === "checkout.session.expired" ? response.reasonCode === "STRIPE_CHECKOUT_EXPIRED" :
+        response.reasonCode?.startsWith("STRIPE_EVENT_") === true));
     const persistedMatches = correlated.filter(({ persisted }) => persisted?.event_type === type);
-    const signatureVerified = isCheckoutExpiry
+    const signatureVerified = type === "checkout.session.expired"
       ? checkoutAttemptState === "expired" && acceptedCheckout
       : persistedMatches.length > 0 && accepted.length > 0;
     const processed = signatureVerified;
@@ -169,8 +240,8 @@ export function summarizeWebhookCoverage({ generatedEvents, forwardedEvents, per
         delivered[0]?.delivery.responses.at(-1)?.httpStatus ?? null,
       besaReasonCode: responded[0]?.delivery.responses.at(-1)?.reasonCode ??
         delivered[0]?.delivery.responses.at(-1)?.reasonCode ?? null,
-      persistedCount: isCheckoutExpiry ? (checkoutAttemptState === "expired" ? 1 : 0) : persistedMatches.length,
-      processingRecord: isCheckoutExpiry ? "checkout_attempt_state" : "stripe_entitlement_event",
+      persistedCount: type === "checkout.session.expired" ? (checkoutAttemptState === "expired" ? 1 : 0) : persistedMatches.length,
+      processingRecord: type === "checkout.session.expired" ? "checkout_attempt_state" : "stripe_entitlement_event",
       signatureVerifiedByBesa: processed,
       processed,
       ...(persistedMatches.length > 0 && correlated.some(({ delivery, event }) =>
@@ -191,7 +262,7 @@ export function summarizeWebhookCoverage({ generatedEvents, forwardedEvents, per
   return { complete: missing.length === 0, ...(reasonCode ? { reasonCode } : {}), byType };
 }
 
-export async function startWebhookForwarder(servicePort) {
+export async function startWebhookForwarder(servicePort, { allowedTypes = REQUIRED_SANDBOX_WEBHOOK_EVENTS } = {}) {
   if (!Number.isInteger(servicePort) || servicePort < 1 || servicePort > 65_535) {
     throw Object.assign(new Error("WEBHOOK_FORWARD_TARGET_INVALID"), { qualificationCode: "WEBHOOK_FORWARD_TARGET_INVALID" });
   }
@@ -217,7 +288,7 @@ export async function startWebhookForwarder(servicePort) {
         return;
       }
       const body = Buffer.concat(chunks);
-      const identity = parsedEventIdentity(body);
+      const identity = parsedEventIdentity(body, allowedTypes);
       const recordResponse = (httpStatus, reasonCode) => {
         if (!identity) return;
         const record = events.get(identity.id) ?? { id: identity.id, type: identity.type, received: true, responses: [] };
@@ -273,9 +344,10 @@ export async function stopWebhookForwarder(forwarder) {
   return true;
 }
 
-async function listQualificationEvents(stripe, { since, customerId, sessionId, subscriptionId }) {
+async function listQualificationEvents(stripe, { since, customerId, sessionId, subscriptionId,
+  requiredEventTypes = REQUIRED_SANDBOX_WEBHOOK_EVENTS }) {
   const events = [];
-  for (const type of REQUIRED_SANDBOX_WEBHOOK_EVENTS) {
+  for (const type of requiredEventTypes) {
     const page = await stripe.events.list({ type, created: { gte: since }, limit: 100 });
     if (!Array.isArray(page?.data) || page.data.length > 100) {
       throw Object.assign(new Error("STRIPE_EVENT_LIST_RESPONSE_INVALID"), { qualificationCode: "STRIPE_EVENT_LIST_RESPONSE_INVALID" });
@@ -283,7 +355,7 @@ async function listQualificationEvents(stripe, { since, customerId, sessionId, s
     for (const event of page.data) {
       const object = event?.data?.object;
       const eventCustomerId = typeof object?.customer === "string" ? object.customer : object?.customer?.id;
-      const matches = type === "checkout.session.expired"
+      const matches = type === "checkout.session.expired" || type === "checkout.session.completed"
         ? object?.id === sessionId && eventCustomerId === customerId
         : object?.id === subscriptionId && eventCustomerId === customerId;
       if (matches && event?.type === type && event?.livemode === false &&
@@ -325,6 +397,32 @@ function spawnQuiet(command, args, options = {}) {
   child.stdout.on("data", consume);
   child.stderr.on("data", consume);
   return child;
+}
+
+export function validateManagedCheckoutUrl(checkoutUrl) {
+  let url;
+  try { url = new URL(checkoutUrl); } catch { throw Object.assign(new Error("CHECKOUT_URL_INVALID"), { qualificationCode: "CHECKOUT_URL_INVALID" }); }
+  if (url.protocol !== "https:" || url.hostname !== "checkout.stripe.com" || url.username || url.password) {
+    throw Object.assign(new Error("CHECKOUT_URL_INVALID"), { qualificationCode: "CHECKOUT_URL_INVALID" });
+  }
+  return url;
+}
+
+async function openCheckoutInDefaultBrowser(checkoutUrl) {
+  const url = validateManagedCheckoutUrl(checkoutUrl);
+  const childEnv = { ...process.env };
+  delete childEnv.STRIPE_SECRET_KEY;
+  delete childEnv.STRIPE_API_KEY;
+  const child = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command",
+    "$url = [Console]::In.ReadLine(); if ($url -notmatch '^https://checkout\\.stripe\\.com/') { exit 2 }; Start-Process -FilePath $url"],
+  { env: childEnv, windowsHide: true, stdio: ["pipe", "ignore", "ignore"] });
+  const exit = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { child.kill(); reject(Object.assign(new Error("CHECKOUT_BROWSER_OPEN_TIMEOUT"), { qualificationCode: "CHECKOUT_BROWSER_OPEN_TIMEOUT" })); }, 15_000);
+    child.once("error", (error) => { clearTimeout(timer); reject(Object.assign(new Error("CHECKOUT_BROWSER_OPEN_FAILED"), { qualificationCode: "CHECKOUT_BROWSER_OPEN_FAILED", cause: error })); });
+    child.once("exit", (code) => { clearTimeout(timer); resolve(code); });
+  });
+  child.stdin.end(`${url.toString()}\n`);
+  if (await exit !== 0) throw Object.assign(new Error("CHECKOUT_BROWSER_OPEN_FAILED"), { qualificationCode: "CHECKOUT_BROWSER_OPEN_FAILED" });
 }
 
 function progress(step, status, extra = {}) {
@@ -423,14 +521,17 @@ async function waitUntil(check, { timeoutMs = 30_000, intervalMs = 250, failureC
   throw Object.assign(new Error(failureCode), { qualificationCode: failureCode });
 }
 
-async function startStripeListener(cliPath, port) {
+async function startStripeListener(cliPath, port, { managedPayments = false } = {}) {
   if (typeof cliPath !== "string" || !path.isAbsolute(cliPath)) {
     throw Object.assign(new Error("STRIPE_CLI_NOT_CONFIGURED"), { qualificationCode: "STRIPE_CLI_NOT_CONFIGURED" });
   }
   const cliEnv = { ...process.env };
   delete cliEnv.STRIPE_SECRET_KEY;
   delete cliEnv.STRIPE_API_KEY;
-  const child = spawnQuiet(cliPath, ["listen", "--events", "checkout.session.expired,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted",
+  const eventList = managedPayments
+    ? "checkout.session.completed,customer.subscription.created,customer.subscription.deleted"
+    : "checkout.session.expired,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted";
+  const child = spawnQuiet(cliPath, ["listen", "--events", eventList,
     "--forward-to", `http://127.0.0.1:${port}/v1/stripe/webhook`], { env: cliEnv });
   try {
     const secret = await waitForReady(child, (line) => /webhook signing secret is (whsec_[A-Za-z0-9_]+)/u.exec(line)?.[1],
@@ -442,10 +543,10 @@ async function startStripeListener(cliPath, port) {
   }
 }
 
-async function startService(port, { databaseUrl, tenantsPath, webhookSecret, key, priceId }) {
+async function startService(port, { databaseUrl, tenantsPath, webhookSecret, key, priceId, managedPayments = false }) {
   const serviceEnv = { ...process.env, PORT: String(port), DATABASE_URL: databaseUrl, BESA_TENANTS_PATH: tenantsPath,
     STRIPE_SECRET_KEY: key, STRIPE_WEBHOOK_SECRET: webhookSecret, BESA_BILLING_RETURN_ORIGIN: "https://example.test",
-    STRIPE_PRICE_BUSINESS: priceId, STRIPE_MANAGED_PAYMENTS_ENABLED: "0" };
+    STRIPE_PRICE_BUSINESS: priceId, STRIPE_MANAGED_PAYMENTS_ENABLED: managedPayments ? "1" : "0" };
   for (const name of ["BESA_OIDC_ISSUER", "BESA_OIDC_CLIENT_ID", "BESA_OIDC_CLIENT_SECRET", "BESA_OIDC_REDIRECT_URI", "BESA_PUBLIC_ORIGIN"]) {
     delete serviceEnv[name];
   }
@@ -538,10 +639,13 @@ export async function cleanupStaleQualificationCustomers(stripe) {
 }
 
 export async function runStripeSandboxQualification({ stripeCliPath = process.env.BESA_STRIPE_CLI_EXE,
-  key = process.env.STRIPE_SECRET_KEY } = {}) {
+  key = process.env.STRIPE_SECRET_KEY, managedPayments = false } = {}) {
   if (!isStripeSandboxKey(key)) throw Object.assign(new Error("TEST_KEY_NOT_ACCEPTED"), { qualificationCode: "TEST_KEY_NOT_ACCEPTED" });
+  if (typeof managedPayments !== "boolean") throw Object.assign(new Error("QUALIFICATION_MODE_INVALID"), { qualificationCode: "QUALIFICATION_MODE_INVALID" });
   const stripe = new Stripe(key, { maxNetworkRetries: 0, timeout: 20_000 });
   const runStartedAt = Math.floor(Date.now() / 1000) - 2;
+  const runId = randomUUID();
+  const tenantId = `besaSandbox${runId.replaceAll("-", "")}`;
   let account; let product; let meter; let meteredPrice;
   account = await runStep("stripe-account-api-read", async () => {
     try { return await stripe.accounts.retrieveCurrent(); }
@@ -567,18 +671,23 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
 
   await runStep("cleanup-prior-run-test-artifacts", async () => cleanupStaleQualificationCustomers(stripe));
 
+  const managedFixtures = managedPayments
+    ? await runStep("managed-payments-product-and-price", async () => ensureManagedPaymentsFixtures(stripe))
+    : undefined;
+  const checkoutProduct = managedFixtures?.product ?? product;
   const checkoutPrice = await runStep("checkout-test-price", async () => {
     try {
-      const pricePage = await stripe.prices.list({ product: product.id, active: true, limit: 100 });
-      let price = pricePage.data.find((entry) => entry.metadata?.besa_sandbox_qualification === "checkout" &&
+      const pricePage = managedFixtures ? undefined : await stripe.prices.list({ product: checkoutProduct.id, active: true, limit: 100 });
+      let price = managedFixtures?.price ?? pricePage.data.find((entry) => entry.metadata?.besa_sandbox_qualification === "checkout" &&
         entry.currency === "eur" && entry.unit_amount === 1 && entry.recurring?.interval === "month" && !entry.recurring.meter);
-      if (!price) {
-        price = await stripe.prices.create({ product: product.id, currency: "eur", unit_amount: 1,
+      if (!managedFixtures && !price) {
+        price = await stripe.prices.create({ product: checkoutProduct.id, currency: "eur", unit_amount: 1,
           recurring: { interval: "month" }, metadata: { besa_sandbox_qualification: "checkout", not_for_sale: "true" } },
         { idempotencyKey: "besa-sandbox-qualification-checkout-price-v1" });
       }
-      if (price.livemode !== false || price.active !== true || price.product !== product.id ||
-          price.currency !== "eur" || price.unit_amount !== 1 || price.recurring?.interval !== "month" || price.recurring?.meter) {
+      const expectedAmount = managedFixtures ? 100 : 1;
+      if (price.livemode !== false || price.active !== true || price.product !== checkoutProduct.id ||
+          price.currency !== "eur" || price.unit_amount !== expectedAmount || price.recurring?.interval !== "month" || price.recurring?.meter) {
         throw Object.assign(new Error("CHECKOUT_PRICE_NOT_SANDBOX"), { qualificationCode: "CHECKOUT_PRICE_NOT_SANDBOX" });
       }
       return price;
@@ -590,30 +699,56 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
     }
   });
 
-  const runId = randomUUID();
-  const tenantId = `besaSandbox${runId.replaceAll("-", "")}`;
   const apiKey = randomBytes(32).toString("base64url");
-  const customer = await runStep("test-customer-create", async () => {
-    try {
-      return await stripe.customers.create({ name: "BESA sandbox qualification (not a customer)",
-        metadata: { besa_sandbox_qualification: runId, not_for_sale: "true" } },
-      { idempotencyKey: `besa-sandbox-qualification-customer-${runId}` });
-    } catch (error) {
-      throw Object.assign(new Error("TEST_CUSTOMER_CREATE_FAILED"), {
-        qualificationCode: "TEST_CUSTOMER_CREATE_FAILED", statusCode: error?.statusCode,
-      });
-    }
-  });
+  let testClock;
+  if (managedPayments) {
+    testClock = await runStep("managed-payments-test-clock-create", async () => {
+      const created = await stripe.testHelpers.testClocks.create({ frozen_time: Math.floor(Date.now() / 1000) - 30,
+        name: `BESA Managed Payments qualification ${runId}` },
+      { idempotencyKey: `besa-managed-payments-test-clock-${runId}` });
+      if (created.livemode !== false || created.status !== "ready") {
+        throw Object.assign(new Error("TEST_CLOCK_BINDING_INVALID"), { qualificationCode: "TEST_CLOCK_BINDING_INVALID" });
+      }
+      return created;
+    });
+  }
+  let customer;
+  try {
+    customer = await runStep("test-customer-create", async () => {
+      try {
+        return await stripe.customers.create({ name: "BESA sandbox qualification (not a customer)",
+          ...(managedPayments ? { email: "besa-managed-payments-qualification@example.com",
+            address: { line1: "Teststrasse 1", city: "Berlin", postal_code: "10115", country: "DE" } } : {}),
+          metadata: { besa_sandbox_qualification: runId, not_for_sale: "true" }, ...(testClock ? { test_clock: testClock.id } : {}) },
+        { idempotencyKey: `besa-sandbox-qualification-customer-${runId}` });
+      } catch (error) {
+        throw Object.assign(new Error("TEST_CUSTOMER_CREATE_FAILED"), {
+          qualificationCode: "TEST_CUSTOMER_CREATE_FAILED", statusCode: error?.statusCode,
+        });
+      }
+    });
+  } catch (error) {
+    if (testClock) await stripe.testHelpers.testClocks.del(testClock.id).catch(() => undefined);
+    throw error;
+  }
   if (customer.livemode !== false) throw Object.assign(new Error("CUSTOMER_NOT_SANDBOX"), { qualificationCode: "CUSTOMER_NOT_SANDBOX" });
 
-  const tempRoot = await mkdtemp(path.join(tmpdir(), `besa-stripe-qualification-${process.pid}-`));
+  let tempRoot;
+  try {
+    tempRoot = await mkdtemp(path.join(tmpdir(), `besa-stripe-qualification-${process.pid}-`));
+  } catch (error) {
+    await cleanupManagedSetup(stripe, { customer, testClock });
+    throw Object.assign(new Error("TEMP_DIRECTORY_CREATE_FAILED"), { qualificationCode: "TEMP_DIRECTORY_CREATE_FAILED", cause: error });
+  }
   const normalizedTemp = path.resolve(tempRoot);
   if (!normalizedTemp.toLowerCase().startsWith(path.resolve(tmpdir()).toLowerCase() + path.sep)) {
     await rm(normalizedTemp, { recursive: true, force: true }).catch(() => undefined);
+    await cleanupManagedSetup(stripe, { customer, testClock });
     throw Object.assign(new Error("TEMP_PATH_INVALID"), { qualificationCode: "TEMP_PATH_INVALID" });
   }
   const containerName = `besa-stripe-qual-${process.pid}-${randomBytes(5).toString("hex")}`;
   let pool; let listener; let forwarder; let service; let subscription; let subscriptionCancelled = false; let sessionId;
+  let initialInvoice;
   let containerCreateAttempted = false; let cleanupOk = true;
   let completed = false;
   let qualificationError;
@@ -651,10 +786,13 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
     });
 
     const servicePort = await availablePort();
-    forwarder = await runStep("stripe-webhook-forwarder-start", async () => startWebhookForwarder(servicePort));
-    listener = await runStep("stripe-cli-webhook-listener", async () => startStripeListener(stripeCliPath, forwarder.port));
+    const requiredEventTypes = managedPayments ? MANAGED_PAYMENTS_WEBHOOK_EVENTS : REQUIRED_SANDBOX_WEBHOOK_EVENTS;
+    forwarder = await runStep("stripe-webhook-forwarder-start", async () => startWebhookForwarder(servicePort,
+      { allowedTypes: requiredEventTypes }));
+    listener = await runStep("stripe-cli-webhook-listener", async () => startStripeListener(stripeCliPath, forwarder.port,
+      { managedPayments }));
     service = await runStep("commercial-verifier-service-start", async () => startService(servicePort, { databaseUrl, tenantsPath,
-      webhookSecret: listener.secret, key, priceId: checkoutPrice.id }));
+      webhookSecret: listener.secret, key, priceId: checkoutPrice.id, managedPayments }));
 
     const checkoutBody = await runStep("checkout-session-create", async () => {
       let response;
@@ -696,33 +834,86 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
       try { value = await stripe.checkout.sessions.retrieve(sessionId, { expand: ["line_items"] }); }
       catch (error) { throw Object.assign(new Error("CHECKOUT_SESSION_READ_FAILED"), { qualificationCode: "CHECKOUT_SESSION_READ_FAILED", statusCode: error?.statusCode }); }
       if (value.livemode !== false || value.mode !== "subscription" || value.customer !== customer.id ||
-          value.line_items?.data?.[0]?.price?.id !== checkoutPrice.id) {
+          value.line_items?.data?.[0]?.price?.id !== checkoutPrice.id ||
+          (managedPayments && value.managed_payments?.enabled !== true)) {
         throw Object.assign(new Error("CHECKOUT_SESSION_BINDING_MISMATCH"), { qualificationCode: "CHECKOUT_SESSION_BINDING_MISMATCH" });
       }
       return value;
     });
-    await runStep("checkout-expiry-webhook", async () => {
-      await stripe.checkout.sessions.expire(sessionId);
-      await waitUntil(async () => (await pool.query("SELECT attempt_state FROM public.besa_stripe_checkout_attempts WHERE tenant_id=$1", [tenantId])).rows[0]?.attempt_state === "expired",
-        { timeoutMs: 30_000, failureCode: "CHECKOUT_EXPIRY_WEBHOOK_NOT_APPLIED" });
-    });
-
-    subscription = await runStep("trial-subscription-create", async () => stripe.subscriptions.create({ customer: customer.id,
-      items: [{ price: checkoutPrice.id }, { price: meteredPrice.id }],
-      trial_end: Math.floor(Date.now() / 1000) + (365 * 24 * 60 * 60),
-      metadata: { tenant_id: tenantId, besa_sandbox_qualification: runId } },
-    { idempotencyKey: `besa-sandbox-qualification-subscription-${runId}` }));
-    await runStep("trial-subscription-sandbox-binding", async () => {
-      if (subscription.livemode !== false || subscription.status !== "trialing" ||
-          subscription.trial_end < Math.floor(Date.now() / 1000) + (364 * 24 * 60 * 60)) {
-        throw Object.assign(new Error("TRIAL_SUBSCRIPTION_NOT_SANDBOX"), { qualificationCode: "TRIAL_SUBSCRIPTION_NOT_SANDBOX" });
+    if (managedPayments) {
+      await runStep("managed-payments-checkout-open", async () => openCheckoutInDefaultBrowser(checkoutBody.url));
+      progress("managed-payments-checkout-ready", "WAITING_FOR_TEST_PAYMENT", { browserOpened: true });
+      await runStep("managed-payments-hosted-test-payment", async () => waitUntil(async () => {
+        const current = await stripe.checkout.sessions.retrieve(sessionId, { expand: ["invoice"] });
+        return current.status === "complete" && current.payment_status === "paid";
+      }, { timeoutMs: 10 * 60_000, intervalMs: 2_000, failureCode: "MANAGED_PAYMENTS_TEST_PAYMENT_NOT_COMPLETED" }));
+      const paidSession = await stripe.checkout.sessions.retrieve(sessionId, { expand: ["invoice"] });
+      if (paidSession.livemode !== false || paidSession.status !== "complete" || paidSession.payment_status !== "paid" ||
+          paidSession.managed_payments?.enabled !== true || stripeObjectId(paidSession.subscription) === undefined) {
+        throw Object.assign(new Error("MANAGED_PAYMENTS_PAYMENT_BINDING_INVALID"), { qualificationCode: "MANAGED_PAYMENTS_PAYMENT_BINDING_INVALID" });
       }
-    });
+      subscription = await runStep("managed-payments-subscription-read", async () =>
+        stripe.subscriptions.retrieve(stripeObjectId(paidSession.subscription)));
+      if (subscription.livemode !== false || subscription.status !== "active" || subscription.customer !== customer.id) {
+        throw Object.assign(new Error("MANAGED_PAYMENTS_SUBSCRIPTION_NOT_ACTIVE"), { qualificationCode: "MANAGED_PAYMENTS_SUBSCRIPTION_NOT_ACTIVE" });
+      }
+      initialInvoice = typeof paidSession.invoice === "object" ? paidSession.invoice :
+        await stripe.invoices.retrieve(paidSession.invoice);
+      if (initialInvoice.livemode !== false || initialInvoice.status !== "paid" ||
+          stripeObjectId(initialInvoice.subscription) !== subscription.id) {
+        throw Object.assign(new Error("MANAGED_PAYMENTS_INITIAL_INVOICE_NOT_PAID"), { qualificationCode: "MANAGED_PAYMENTS_INITIAL_INVOICE_NOT_PAID" });
+      }
+    } else {
+      await runStep("checkout-expiry-webhook", async () => {
+        await stripe.checkout.sessions.expire(sessionId);
+        await waitUntil(async () => (await pool.query("SELECT attempt_state FROM public.besa_stripe_checkout_attempts WHERE tenant_id=$1", [tenantId])).rows[0]?.attempt_state === "expired",
+          { timeoutMs: 30_000, failureCode: "CHECKOUT_EXPIRY_WEBHOOK_NOT_APPLIED" });
+      });
+
+      subscription = await runStep("trial-subscription-create", async () => stripe.subscriptions.create({ customer: customer.id,
+        items: [{ price: checkoutPrice.id }, { price: meteredPrice.id }],
+        trial_end: Math.floor(Date.now() / 1000) + (365 * 24 * 60 * 60),
+        metadata: { tenant_id: tenantId, besa_sandbox_qualification: runId } },
+      { idempotencyKey: `besa-sandbox-qualification-subscription-${runId}` }));
+      await runStep("trial-subscription-sandbox-binding", async () => {
+        if (subscription.livemode !== false || subscription.status !== "trialing" ||
+            subscription.trial_end < Math.floor(Date.now() / 1000) + (364 * 24 * 60 * 60)) {
+          throw Object.assign(new Error("TRIAL_SUBSCRIPTION_NOT_SANDBOX"), { qualificationCode: "TRIAL_SUBSCRIPTION_NOT_SANDBOX" });
+        }
+      });
+    }
     await runStep("subscription-webhook-entitlement", async () => waitUntil(async () => {
       const row = (await pool.query("SELECT t.entitlement_status,s.status FROM public.besa_commercial_tenants t JOIN public.besa_stripe_subscriptions s USING (tenant_id) WHERE t.tenant_id=$1 AND s.stripe_subscription_id=$2",
         [tenantId, subscription.id])).rows[0];
       return row?.entitlement_status === "active" && row.status === "active";
     }, { timeoutMs: 30_000, failureCode: "SUBSCRIPTION_WEBHOOK_NOT_APPLIED" }));
+
+    let managedUsagePrice;
+    let renewalInvoice;
+    let refund;
+    if (managedPayments) {
+      managedUsagePrice = await runStep("managed-metered-price-create", async () => {
+        const page = await stripe.prices.list({ product: checkoutProduct.id, active: true, limit: 100 });
+        let price = page.data.find((entry) => entry.metadata?.besa_sandbox_qualification === "managed_payments_metered_price");
+        if (!price) price = await stripe.prices.create({ product: checkoutProduct.id, currency: "eur", unit_amount: 1,
+          tax_behavior: "exclusive", recurring: { interval: "month", meter: meter.id },
+          metadata: { besa_sandbox_qualification: "managed_payments_metered_price", not_for_sale: "true" } },
+        { idempotencyKey: "besa-managed-payments-qualification-metered-price-v1" });
+        if (price.livemode !== false || price.product !== checkoutProduct.id || price.currency !== "eur" ||
+            price.recurring?.meter !== meter.id || price.metadata?.not_for_sale !== "true") {
+          throw Object.assign(new Error("MANAGED_METERED_PRICE_BINDING_INVALID"), { qualificationCode: "MANAGED_METERED_PRICE_BINDING_INVALID" });
+        }
+        return price;
+      });
+      await runStep("managed-metered-subscription-item-add", async () => {
+        const item = await stripe.subscriptionItems.create({ subscription: subscription.id, price: managedUsagePrice.id },
+          { idempotencyKey: `besa-managed-payments-metered-item-${runId}` });
+        if (item.livemode !== false || item.subscription !== subscription.id || item.price?.id !== managedUsagePrice.id) {
+          throw Object.assign(new Error("MANAGED_METERED_SUBSCRIPTION_ITEM_INVALID"), { qualificationCode: "MANAGED_METERED_SUBSCRIPTION_ITEM_INVALID" });
+        }
+        return item;
+      });
+    }
 
     const eventIdentifier = createHash("sha256").update(`besa-sandbox-meter:${runId}`, "utf8").digest("hex");
     await pool.query("INSERT INTO public.besa_stripe_meter_outbox (event_identifier,tenant_id,stripe_customer_id,event_name,occurred_at,status,next_attempt_at,created_at) VALUES ($1,$2,$3,$4,clock_timestamp(),'pending',clock_timestamp(),clock_timestamp())",
@@ -734,7 +925,48 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
       if (meterResult.sent !== 1 || meterStatus !== "sent") throw Object.assign(new Error("METER_EVENT_NOT_ACCEPTED"), { qualificationCode: "METER_EVENT_NOT_ACCEPTED" });
     });
 
-    const cancelled = await runStep("trial-subscription-cancel", async () => stripe.subscriptions.cancel(subscription.id));
+    if (managedPayments) {
+      await runStep("managed-subscription-renewal-advance", async () => {
+        const target = testClock.frozen_time + 32 * 24 * 60 * 60;
+        await stripe.testHelpers.testClocks.advance(testClock.id, { frozen_time: target });
+        await waitUntil(async () => (await stripe.testHelpers.testClocks.retrieve(testClock.id)).status === "ready",
+          { timeoutMs: 5 * 60_000, intervalMs: 2_000, failureCode: "TEST_CLOCK_ADVANCE_FAILED" });
+      });
+      renewalInvoice = await runStep("managed-metered-renewal-invoice", async () => {
+        let found;
+        await waitUntil(async () => {
+          const invoices = await stripe.invoices.list({ customer: customer.id, limit: 100 });
+          found = invoices.data.find((entry) => stripeObjectId(entry.subscription) === subscription.id &&
+            entry.billing_reason === "subscription_cycle" && entry.status === "paid" && entry.livemode === false);
+          return Boolean(found);
+        }, { timeoutMs: 90_000, intervalMs: 2_000, failureCode: "MANAGED_RENEWAL_INVOICE_NOT_PAID" });
+        const invoice = await stripe.invoices.retrieve(found.id, { expand: ["lines.data.price"] });
+        if (!invoice.lines?.data?.some((line) => stripeObjectId(line.price) === managedUsagePrice.id && line.amount > 0)) {
+          throw Object.assign(new Error("MANAGED_RENEWAL_USAGE_LINE_MISSING"), { qualificationCode: "MANAGED_RENEWAL_USAGE_LINE_MISSING" });
+        }
+        return invoice;
+      });
+      await runStep("managed-refund-create-and-verify", async () => {
+        const charges = await stripe.charges.list({ customer: customer.id, limit: 100 });
+        const charge = charges.data.find((entry) => entry.invoice === renewalInvoice.id && entry.paid && !entry.refunded &&
+          entry.livemode === false && typeof entry.payment_intent === "string");
+        if (!charge) throw Object.assign(new Error("MANAGED_RENEWAL_CHARGE_NOT_FOUND"), { qualificationCode: "MANAGED_RENEWAL_CHARGE_NOT_FOUND" });
+        refund = await stripe.refunds.create({ payment_intent: charge.payment_intent },
+          { idempotencyKey: `besa-managed-payments-refund-${runId}` });
+        if (refund.livemode !== false || refund.status !== "succeeded" || refund.payment_intent !== charge.payment_intent) {
+          throw Object.assign(new Error("MANAGED_REFUND_NOT_CONFIRMED"), { qualificationCode: "MANAGED_REFUND_NOT_CONFIRMED" });
+        }
+      });
+      await runStep("refund-does-not-bypass-subscription-policy", async () => {
+        const row = (await pool.query("SELECT entitlement_status FROM public.besa_commercial_tenants WHERE tenant_id=$1", [tenantId])).rows[0];
+        if (row?.entitlement_status !== "active") {
+          throw Object.assign(new Error("REFUND_ENTITLEMENT_STATE_UNEXPECTED"), { qualificationCode: "REFUND_ENTITLEMENT_STATE_UNEXPECTED" });
+        }
+      });
+    }
+
+    const cancelled = await runStep(managedPayments ? "managed-subscription-cancel" : "trial-subscription-cancel",
+      async () => stripe.subscriptions.cancel(subscription.id));
     await runStep("trial-cancellation-sandbox-binding", async () => {
       if (cancelled.livemode !== false || cancelled.status !== "canceled") {
         throw Object.assign(new Error("SUBSCRIPTION_CANCELLATION_NOT_CONFIRMED"), { qualificationCode: "SUBSCRIPTION_CANCELLATION_NOT_CONFIRMED" });
@@ -747,7 +979,7 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
       return row?.entitlement_status === "canceled" && row.status === "canceled";
     }, { timeoutMs: 30_000, failureCode: "CANCELLATION_WEBHOOK_NOT_APPLIED" }));
 
-    await runStep("no-paid-charge-assertion", async () => {
+    if (!managedPayments) await runStep("no-paid-charge-assertion", async () => {
       let paidCharges;
       try { paidCharges = await stripe.charges.list({ customer: customer.id, limit: 10 }); }
       catch (error) { throw Object.assign(new Error("TEST_CHARGE_READ_FAILED"), { qualificationCode: "TEST_CHARGE_READ_FAILED", statusCode: error?.statusCode }); }
@@ -761,11 +993,13 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
       try {
         do {
           const [generatedEvents, persistedEvents] = await Promise.all([
-            listQualificationEvents(stripe, { since: runStartedAt, customerId: customer.id, sessionId, subscriptionId: subscription.id }),
+            listQualificationEvents(stripe, { since: runStartedAt, customerId: customer.id, sessionId, subscriptionId: subscription.id,
+              requiredEventTypes }),
             readPersistedQualificationEvents(pool, tenantId),
           ]);
           const checkoutAttemptState = (await pool.query("SELECT attempt_state FROM public.besa_stripe_checkout_attempts WHERE tenant_id=$1", [tenantId])).rows[0]?.attempt_state;
-          diagnostic = summarizeWebhookCoverage({ generatedEvents, forwardedEvents: forwarder.events, persistedEvents, checkoutAttemptState });
+          diagnostic = summarizeWebhookCoverage({ generatedEvents, forwardedEvents: forwarder.events, persistedEvents,
+            checkoutAttemptState, requiredEventTypes });
           if (diagnostic.complete) break;
           if (Date.now() >= deadline) {
             throw Object.assign(new Error("WEBHOOK_EVENT_COVERAGE_INCOMPLETE"), {
@@ -782,18 +1016,23 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
     });
     completed = true;
     qualificationResult = { format: "besa-stripe-sandbox-qualification-v1", status: "PASS", liveMode: false,
-      accountVerified: true, checkoutCreatedAndExpired: true, trialSubscriptionWebhook: true,
-      entitlementProvisionedAndRevoked: true, meterEventAccepted: true, paidCharges: 0,
+      accountVerified: true, checkoutCreatedAndExpired: !managedPayments,
+      ...(managedPayments ? { managedPaymentsCheckoutPaid: true, initialInvoicePaid: true,
+        testClockRenewalPaid: Boolean(renewalInvoice), meteredRenewalInvoiced: Boolean(renewalInvoice), refundSucceeded: refund?.status === "succeeded" } : {}),
+      trialSubscriptionWebhook: !managedPayments,
+      entitlementProvisionedAndRevoked: true, meterEventAccepted: true,
+      paidCharges: managedPayments ? await countQualificationCharges(stripe, customer.id, runStartedAt) : 0,
       webhookEventsApplied: eventCoverage.coverage.byType.reduce((sum, entry) => sum + entry.persistedCount, 0),
-      managedPayments: "NOT_TESTED_DISABLED_BY_DEFAULT" };
+      managedPayments: managedPayments ? "SANDBOX_PAID_CHECKOUT_TESTED" : "NOT_TESTED_DISABLED_BY_DEFAULT" };
   } catch (error) {
     qualificationError = error;
   } finally {
     cleanupOk = await cleanupStep("cleanup-test-subscriptions", async () => {
       if (!subscriptionCancelled) {
         const subscriptions = await stripe.subscriptions.list({ customer: customer.id, status: "all", limit: 100 });
-        const candidates = subscriptions.data.filter((entry) => entry.metadata?.besa_sandbox_qualification === runId &&
-          entry.status !== "canceled");
+        const candidates = subscriptions.data.filter((entry) =>
+          (entry.id === subscription?.id || entry.metadata?.tenant_id === tenantId ||
+            entry.metadata?.besa_sandbox_qualification === runId) && entry.status !== "canceled");
         for (const candidate of candidates) {
           const cancellation = await stripe.subscriptions.cancel(candidate.id);
           if (cancellation.status !== "canceled" || cancellation.livemode !== false) throw Object.assign(new Error("SUBSCRIPTION_CLEANUP_UNCONFIRMED"), { qualificationCode: "SUBSCRIPTION_CLEANUP_UNCONFIRMED" });
@@ -830,6 +1069,11 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
       }
       return true;
     }) && cleanupOk;
+    cleanupOk = await cleanupStep("cleanup-test-clock", async () => {
+      if (!testClock) return true;
+      await stripe.testHelpers.testClocks.del(testClock.id);
+      return true;
+    }) && cleanupOk;
     cleanupOk = await cleanupStep("cleanup-stripe-cli-listener", async () => stopChild(listener?.child)) && cleanupOk;
     cleanupOk = await cleanupStep("cleanup-webhook-forwarder", async () => stopWebhookForwarder(forwarder)) && cleanupOk;
     cleanupOk = await cleanupStep("cleanup-verifier-service", async () => stopChild(service)) && cleanupOk;
@@ -861,7 +1105,7 @@ async function main() {
       process.stdout.write(`${JSON.stringify(result)}\n`);
       return;
     }
-    const result = await runStripeSandboxQualification();
+    const result = await runStripeSandboxQualification({ managedPayments: process.argv.includes("--managed-payments") });
     process.stdout.write(`${JSON.stringify(result)}\n`);
   } catch (error) {
     const code = typeof error?.qualificationCode === "string" ? error.qualificationCode :

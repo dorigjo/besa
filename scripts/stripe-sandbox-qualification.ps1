@@ -1,3 +1,5 @@
+param([switch]$ManagedPayments)
+
 $ErrorActionPreference = 'Stop'
 $secret = $null
 $candidate = $null
@@ -234,7 +236,9 @@ try {
   }
   Push-Location $root
   try {
-    $e2eResult = Invoke-CapturedNative $node @('examples/commercial-verifier/scripts/stripe-sandbox-e2e.mjs') 'Stripe sandbox E2E'
+    $qualificationArgs = @('examples/commercial-verifier/scripts/stripe-sandbox-e2e.mjs')
+    if ($ManagedPayments) { $qualificationArgs += '--managed-payments' }
+    $e2eResult = Invoke-CapturedNative $node $qualificationArgs 'Stripe sandbox E2E'
   } finally {
     Pop-Location
     if ($null -ne $previousNodeOptions) { $env:NODE_OPTIONS = $previousNodeOptions }
