@@ -45,7 +45,9 @@ test("DSA API contract rejects unknown fields, invalid enums and invalid dates",
   assert.equal(validateDsaTransparencyStatementV2({ ...statement, puid: "trailing-newline\n" }), false);
   assert.equal(validateDsaTransparencyStatementV2({ ...statement, content_language: "ZZ" }), false);
   assert.equal(validateDsaTransparencyStatementV2({ ...statement,
-    content_id: { "EAN-13": "0123456789013" } }), false);
+    content_id: { "EAN-13": "0123456789123" } }), true);
+  assert.equal(validateDsaTransparencyStatementV2({ ...statement,
+    content_id: { "EAN-13": "0123456789013" } }), true);
   assert.equal(validateDsaTransparencyStatementV2({ ...statement,
     content_id: { "EAN-13": "0123456789012\n" } }), false);
   assert.equal(validateDsaTransparencyStatementV2({ ...statement,

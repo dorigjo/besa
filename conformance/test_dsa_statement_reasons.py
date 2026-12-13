@@ -87,7 +87,7 @@ class TestDsaStatementReasons(unittest.TestCase):
         candidate["content_language"] = "ZZ"
         mutations.append(candidate)
         candidate = deepcopy(API_STATEMENT)
-        candidate["content_id"] = {"EAN-13": "0123456789013"}
+        candidate["content_id"] = {"EAN-13": "01234567890AB"}
         mutations.append(candidate)
         candidate = deepcopy(API_STATEMENT)
         candidate["end_date_visibility_restriction"] = "2025-01-02"
@@ -95,6 +95,12 @@ class TestDsaStatementReasons(unittest.TestCase):
         for candidate in mutations:
             with self.subTest(candidate=candidate), self.assertRaises(ValueError):
                 verify_dsa_transparency_statement(candidate)
+
+    def test_commission_documented_ean_example_uses_thirteen_digit_shape(self):
+        candidate = deepcopy(API_STATEMENT)
+        candidate["content_id"] = {"EAN-13": "0123456789123"}
+        result = verify_dsa_transparency_statement(candidate)
+        self.assertTrue(result["valid"])
 
     def test_synthetic_statement_shape_is_valid_without_external_claims(self):
         result = verify_dsa_statement(VECTOR["payload"], VECTOR["attributes"], VECTOR["evidence"],

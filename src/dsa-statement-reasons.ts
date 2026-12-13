@@ -129,11 +129,8 @@ function validEnumArray(value: unknown, allowed: Set<string>, minimum = 1): valu
   return new Set(value).size === value.length;
 }
 
-function validEan13(value: unknown): boolean {
-  if (typeof value !== "string" || !exactMatch(/^\d{13}$/u, value)) return false;
-  const sum = [...value.slice(0, 12)].reduce((total, digit, index) =>
-    total + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
-  return (10 - sum % 10) % 10 === Number(value[12]);
+function validEan13Identifier(value: unknown): boolean {
+  return typeof value === "string" && exactMatch(/^\d{13}$/u, value);
 }
 
 /**
@@ -203,7 +200,7 @@ export function validateDsaTransparencyStatementV2(payload: unknown): boolean {
   if (hasValue(body, "content_id")) {
     if (!isRecord(body.content_id) || Reflect.ownKeys(body.content_id).length !== 1 ||
         Object.values(Object.getOwnPropertyDescriptors(body.content_id)).some((descriptor) => !("value" in descriptor)) ||
-        !validEan13(body.content_id["EAN-13"])) return false;
+        !validEan13Identifier(body.content_id["EAN-13"])) return false;
   }
   if (!validEnumArray(body.territorial_scope, EEA_COUNTRIES) ||
       hasValue(body, "content_language") &&

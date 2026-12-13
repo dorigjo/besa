@@ -107,10 +107,7 @@ def _dsa_option(value, allowed):
 
 
 def _dsa_ean13(value):
-    if not isinstance(value, str) or not re.fullmatch(r"\d{13}", value):
-        return False
-    checksum = sum(int(digit) * (1 if index % 2 == 0 else 3) for index, digit in enumerate(value[:12]))
-    return (10 - checksum % 10) % 10 == int(value[12])
+    return isinstance(value, str) and re.fullmatch(r"\d{13}", value) is not None
 
 
 def verify_dsa_transparency_statement(payload):
