@@ -35,6 +35,14 @@ const workspace = mkdtempSync(join(tmpdir(), "besa-package-smoke-"));
 const installRoot = join(workspace, "consumer");
 const executionRoot = join(installRoot, "run");
 const npmCli = process.env.npm_execpath;
+const childEnv = { ...process.env };
+
+if (process.allowedNodeEnvironmentFlags.has("--use-system-ca")) {
+  const options = childEnv.NODE_OPTIONS ?? "";
+  if (!/(?:^|\s)--use-system-ca(?:\s|$)/u.test(options)) {
+    childEnv.NODE_OPTIONS = [options.trim(), "--use-system-ca"].filter(Boolean).join(" ");
+  }
+}
 
 if (!npmCli) {
   throw new Error("npm_execpath is unavailable; run this script through npm");
@@ -42,7 +50,7 @@ if (!npmCli) {
 
 function run(label, command, args, cwd, expectedCode = 0) {
   return runBoundedProcess(label, command, args, cwd,
-    { expectedCode, timeoutMs: commandTimeoutMs, env: process.env });
+    { expectedCode, timeoutMs: commandTimeoutMs, env: childEnv });
 }
 
 function runNpm(label, args, cwd) {
