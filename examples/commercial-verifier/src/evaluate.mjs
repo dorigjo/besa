@@ -7,6 +7,7 @@ import { parseArtifactJson } from "@dorigjo/besa";
 import { createVerificationEngine, tenantApiKeyHash } from "./engine.mjs";
 
 const exampleRoot = dirname(fileURLToPath(import.meta.url));
+const repositoryPackage = JSON.parse(readFileSync(resolve(exampleRoot, "../../../package.json"), "utf8"));
 const proofScript = resolve(exampleRoot, "../../cross-operator-proof.mjs");
 const apiKey = "local_evaluation_only_besa_verifier_key_0001";
 const otherTenantKey = "local_evaluation_only_other_tenant_key_0002";
@@ -100,7 +101,8 @@ try {
 
   const report = {
     format: "besa-commercial-evaluation-v1",
-    sdk: "@dorigjo/besa@1.6.0",
+    sdk: `@dorigjo/besa@${repositoryPackage.version}`,
+    evidenceFormat: "legacy-v1-admission-and-execution",
     mode: "local-fixture-backed",
     externalServicesUsed: false,
     validEvidence: {

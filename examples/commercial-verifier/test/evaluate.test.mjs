@@ -15,6 +15,8 @@ test("one-command commercial evaluation is local, bounded, and reports only veri
   });
   const report = JSON.parse(raw);
   assert.equal(report.mode, "local-fixture-backed");
+  assert.match(report.sdk, /^@dorigjo\/besa@\d+\.\d+\.\d+$/);
+  assert.equal(report.evidenceFormat, "legacy-v1-admission-and-execution");
   assert.equal(report.externalServicesUsed, false);
   assert.equal(report.validEvidence.valid, true);
   assert.equal(report.validEvidence.executionEvidence, "verified");

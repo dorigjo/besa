@@ -137,12 +137,14 @@ transcript. The result remains a local clean-checkout run, not an external
 operator, customer, production integration, or third-party security review.
 
 The evaluation builds the local fixture producer, installs the commercial
-reference package's locked dependencies, then verifies evidence using the exact
-published `@dorigjo/besa@1.6.0` dependency. It needs no Docker, database, Stripe
-account, or cloud credentials, and no network connection during evaluation
-beyond dependency installation. Record the checked-out commit, Node/npm
-versions, setup time, command exit codes, and JSON result. Expected checks
-include `validEvidence.valid: true`, two delegation hops,
+reference package's locked dependencies, then verifies a legacy V1-format
+admission and execution artifact using the SDK built from the current checkout
+(the JSON report reads its version from the root `package.json`). This is not a
+test of the published 1.6.0 package's V2 commercial-evidence APIs. It needs no
+Docker, database, Stripe account, or cloud credentials, and no network
+connection during evaluation beyond dependency installation. Record the
+checked-out commit, Node/npm versions, setup time, command exit codes, and JSON
+result. Expected checks include `validEvidence.valid: true`, two delegation hops,
 `modifiedRequest.valid: false`, `tenantIsolation.valid: false`, an idempotent
 duplicate request, `authorizedNow: false`, and
 `externalEffectVerified: false`. The receiver audit additionally uses the
