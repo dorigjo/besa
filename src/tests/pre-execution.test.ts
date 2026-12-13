@@ -792,7 +792,7 @@ test("DSA statement-of-reasons submission is bound to the exact delegated platfo
   const pin = { profile, tenantId, entityReference: entity, destination, jurisdiction: "EU" };
   const evidence = [
     { kind: "platform-submission-authority", issuerId: "issuer:platform-authority-test",
-      reference: "authority:synthetic-01", digest: "a".repeat(64) },
+      reference: entity, digest: "a".repeat(64) },
     { kind: "moderation-decision-reference", issuerId: "issuer:decision-record-test",
       reference: payload.decisionReference, digest: "b".repeat(64) },
   ];
@@ -831,6 +831,9 @@ test("DSA statement-of-reasons submission is bound to the exact delegated platfo
   f.runtime.delegationTrustStore = delegationTrust;
   f.admissionConfig.delegationTrustStore = delegationTrust;
   assert.equal(validateDsaStatementReasonsV2(profile, payload, intent, f.input), true);
+  assert.equal(validateDsaStatementReasonsV2(profile, payload, { ...intent, evidence: evidence.map((item) =>
+    item.kind === "platform-submission-authority" ? { ...item, reference: "platform:other" } : item) }, f.input), false,
+  "platform submission authority evidence must bind the named platform");
   assert.equal(validateDsaStatementReasonsV2(profile, payload, { ...intent, entityReference: "platform:other" }, f.input), false,
     "the pinned receiver entity must be the platform named by the statement");
 
@@ -928,6 +931,32 @@ test("DSA statement-of-reasons submission is bound to the exact delegated platfo
   }, () => { apiHandlerCalls++; return "submitted"; });
   assert.equal((await apiReceiver(f.input)).result, "submitted");
   assert.equal(apiHandlerCalls, 1, "validated, delegated API submission should reach the protected handler once");
+  assert.equal(validateDsaTransparencyDatabaseSubmissionV2(apiProfile, apiPayload, { ...apiIntent, evidence: apiEvidence.map((item) =>
+    item.kind === "platform-submission-authority" ? { ...item, reference: "platform:other" } : item) }, f.input), false,
+  "Commission API platform authority evidence must bind the receiving platform");
+
+  const substitutedApiEvidence = apiEvidence.map((item) => item.kind === "platform-submission-authority"
+    ? { ...item, reference: "platform:other" } : item);
+  const substitutedApiIntent = createOperationProfileIntentV2(apiPin, apiPayload, substitutedApiEvidence, apiAttributes);
+  const substitutedApiInput = copy(f.input);
+  substitutedApiInput.request.parameters.besaOperationProfileV2 = substitutedApiIntent as unknown as
+    typeof substitutedApiInput.request.parameters.besaOperationProfileV2;
+  substitutedApiInput.request.action.requestHash = hashRequest(substitutedApiInput.request.parameters);
+  substitutedApiInput.request.action.constraints = copy(substitutedApiInput.request.parameters);
+  f.policy.rules[0].constraints = { exact: substitutedApiInput.request.parameters, maximums: {} };
+  substitutedApiInput.request.policy.hash = hashActionPolicy(f.policy);
+  substitutedApiInput.authority = normalizeDelegationAuthority(f.input.delegationChain!, substitutedApiInput.request.action, {
+    issuer: f.claims.issuer, audience: destination, normalizerId: "normalizer:enterprise",
+    keyPair: f.normalizer, clock: () => new Date(NOW), trustStore: delegationTrust,
+    authenticatedAgentId: f.claims.agentId,
+  });
+  const rejectSubstitutedApi = withOperationProfileAdmissionV2({ ...f.runtime, replayStore: new InMemoryReplayStore() }, {
+    profiles: [apiPin], strictActionTypes: [], profileTrustStore: f.admissionConfig.authorityTrustStore,
+    verifyEvidence: () => true, validateOperation: validateDsaTransparencyDatabaseSubmissionV2,
+  }, () => { apiHandlerCalls++; return "must-not-submit"; });
+  await assert.rejects(rejectSubstitutedApi(substitutedApiInput), (error: unknown) =>
+    error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_DOMAIN_VALIDATION_REJECTED");
+  assert.equal(apiHandlerCalls, 1, "transplanted platform authority evidence must not reach external submission");
 
   const invalidApiPayload = { ...apiPayload, category: "UNSUPPORTED_CATEGORY" };
   const invalidApiIntent = createOperationProfileIntentV2(apiPin, invalidApiPayload, apiEvidence, apiAttributes);

@@ -18,7 +18,7 @@ VECTOR = {
         "reasonDigest": hashlib.sha256(TEXT.encode("utf-8")).hexdigest()},
     "evidence": [
         {"kind": "platform-submission-authority", "issuerId": "issuer:platform-authority-test",
-         "reference": "authority:synthetic-01", "digest": "a" * 64},
+         "reference": "platform:synthetic", "digest": "a" * 64},
         {"kind": "moderation-decision-reference", "issuerId": "issuer:decision-record-test",
          "reference": "decision:synthetic-01", "digest": "b" * 64},
     ],
@@ -142,6 +142,13 @@ class TestDsaStatementReasons(unittest.TestCase):
     def test_decision_evidence_must_name_the_exact_decision(self):
         candidate = deepcopy(VECTOR)
         candidate["evidence"][1]["reference"] = "decision:other"
+        with self.assertRaises(ValueError):
+            verify_dsa_statement(candidate["payload"], candidate["attributes"], candidate["evidence"],
+                                 candidate["request"], candidate["receiver"])
+
+    def test_platform_authority_evidence_must_name_the_exact_platform(self):
+        candidate = deepcopy(VECTOR)
+        candidate["evidence"][0]["reference"] = "platform:other"
         with self.assertRaises(ValueError):
             verify_dsa_statement(candidate["payload"], candidate["attributes"], candidate["evidence"],
                                  candidate["request"], candidate["receiver"])

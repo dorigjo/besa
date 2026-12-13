@@ -251,6 +251,8 @@ def verify_dsa_statement(payload, attributes, evidence, request, receiver):
                 "DSA_EVIDENCE_BINDING_INVALID")
         if kind == "moderation-decision-reference":
             require(item["reference"] == payload["decisionReference"], "DSA_DECISION_EVIDENCE_SUBJECT_MISMATCH")
+        if kind == "platform-submission-authority":
+            require(item["reference"] == payload["platformReference"], "DSA_PLATFORM_EVIDENCE_SUBJECT_MISMATCH")
         seen.add(kind)
     require(seen == set(required), "DSA_EVIDENCE_REQUIRED")
     return {"valid": True, "officialSchemaValidated": False,

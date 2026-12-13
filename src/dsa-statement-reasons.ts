@@ -294,6 +294,10 @@ export function validateDsaTransparencyDatabaseSubmissionV2(
       typeof attributes.platformReference !== "string" || !exactMatch(ID, attributes.platformReference) ||
       typeof attributes.decisionReference !== "string" || !exactMatch(ID, attributes.decisionReference) ||
       typeof attributes.puid !== "string" || attributes.puid !== body.puid ||
+      !intent.evidence.some((item) => item.kind === "platform-submission-authority" &&
+        item.reference === attributes.platformReference) ||
+      !intent.evidence.some((item) => item.kind === "moderation-decision-reference" &&
+        item.reference === attributes.decisionReference) ||
       intent.entityReference !== attributes.platformReference || intent.jurisdiction !== "EU" ||
       input.request.action.tool !== "dsa.statement-reasons" || input.request.action.operation !== "submit" ||
       input.request.action.resource !== `moderation-decision:${attributes.decisionReference}`) return false;
@@ -331,6 +335,8 @@ export function validateDsaStatementReasonsV2(
       new Set(body.redressChannels).size !== body.redressChannels.length) return false;
   if (!intent.evidence.some((item) => item.kind === "moderation-decision-reference" &&
       item.reference === body.decisionReference)) return false;
+  if (!intent.evidence.some((item) => item.kind === "platform-submission-authority" &&
+      item.reference === body.platformReference)) return false;
   if (!intent.attributes || intent.attributes.platformReference !== body.platformReference ||
       intent.entityReference !== body.platformReference || intent.jurisdiction !== "EU" ||
       intent.attributes.decisionReference !== body.decisionReference ||
