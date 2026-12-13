@@ -157,7 +157,8 @@
         "Exact-head CI run 48961859803 on commit 11f3a26e2013313c430ff333429a5965badbc2c8 exposed a separate setup defect before the pull step: the image-print CLI imported the built SDK at module load, but the container job had not built dist/sdk.js. The workflow now builds the SDK before resolving the image and invokes the proof directly for cold/warm runs to avoid repeated builds.",
         "On follow-up code commit df99b9423caa24c89f813921642ae5ad2baa0724, local npm test passed 455 main and 11 supplementary tests (0 failures, 0 skips); npm run conformance passed 58 Node vectors, 23 Python tests (1 existing skip), and 5 DORA validator tests; test:examples, test:docs, package-surface verification, smoke, the 2-test credential-isolation contract, two direct Docker proof runs, and git diff --check passed.",
         "Exact PR-head qualification for df99b9423caa24c89f813921642ae5ad2baa0724: PR CI run 48962205322 passed; push CI run 48962201164 passed; CodeQL run 48962205370 passed; Manifest Gate run 48962205347 passed; n8n package validation run 48962205414 passed. Container smoke job 150593757994 logged the pinned digest pulled after cold-cache eviction, cold proof success, warm proof success, cleanup success, and Trivy success. Pages deployment was skipped.",
-        "Reconfirmed on exact remote PR head 9b98bb6561dd5c3adcaccd6129da0528c9b406a6: PR CI run 48963825857 passed all Node 20/22/24, n8n, commercial-verifier and container jobs; container job 150598948337 explicitly evicted the proof image, pulled node:24.24.0-alpine3.25@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4, then reported directNetworkBlocked=true, privileged credential absent, one protected handler invocation, mutation and replay rejected on both cold and warm runs, and cleanup succeeded. CodeQL run 48963825888, Manifest Gate 48963825789, n8n integration 48963825805, and Pages build 48963825816 passed on the same head; Pages deploy job 150599169977 was skipped.",
+        "2026-12-13 exact PR #101 head 6393d11c71494f4eb66c58f30afbd7421e21ab9f: npm run demo:credential-isolation:container passed on Docker Engine 29.10.1; directNetworkBlocked=true, privileged credential absent, one protected handler invocation, mutation and replay rejected, network=none/read-only/no-capabilities profile reported. This synthetic proof does not claim general host sandboxing.",
+        "2026-12-13 exact PR #101 head 6393d11c71494f4eb66c58f30afbd7421e21ab9f: PR CI run 49121946037, push CI 49121940117, CodeQL 49121946054, Manifest Gate 49121946091, n8n integration CI 49121946097, and Pages build 49121946014 succeeded; Pages deploy was skipped.",
         "Latest requalification of the credential-isolation fix: failed baseline run 48959588051/job 150585446498 used Node 24.22.3/Alpine 3.24 and combined image acquisition with container execution; after the fix commits 11f3a26 and df99b94, PR CI run 48968634958 passed on exact head 5d6250c3647267914b236e338d0a1727d20b6b86. Container job 150614110660 separately pulled the digest-pinned Node 24.24.0/Alpine 3.25 image on a cold cache, passed the cold proof, passed the repeated warm-cache proof and cleanup, then passed image vulnerability scan and runtime security assertions. Push CI run 48968631427 also passed on that exact head. CodeQL 48968634794, manifest gate 48968634816, n8n CI 48968634779 and Pages build 48968634881 passed; Pages deployment was skipped."
       ],
       "limitations": [
@@ -304,7 +305,8 @@
         "2026-12-13 local commit a0b84353e13f93d19977b9dbea8c25fde22ab61e: npm run adoption:evaluate passed in 55.252 seconds on Node v24.22.2 win32-x64; workingTreeClean=true; commercial verifier 116 tests, 102 passed, 0 failed, 14 skipped for unprovisioned official schemas; receiver audit verified two-hop delegation via independent Python/OpenSSL and rejected six mutations; credential-isolation proof showed broad credentials permit one direct write, restricted credentials deny direct write (403, zero writes), and BESA conditional admission permits the exact action once while denying direct, mutated, and replayed requests; docs proof passed; external services=false, externalOperatorVerified=false, customerOrRevenueVerified=false.",
       "2026-12-13 exact PR #101 head 96d37d8a3cb7b0302dbf832448497eea199b55b2: npm run adoption:evaluate passed in 69.690 seconds on Node v24.22.2 win32-x64 with workingTreeClean=true; five steps passed (commercial fixture, commercial-verifier suite, receiver audit, credential-isolation demo, docs proof); commercial verifier 114/129 passed, 0 failed, 15 skipped for unprovisioned/restricted official schemas; receiver audit verified two-hop delegation and rejected six mutations; credential fixture showed broad-credential direct write, restricted-credential 403 with zero writes, and conditional BESA exact admission once with direct, mutation, and replay rejected; externalOperatorVerified=false and customerOrRevenueVerified=false.",
         "2026-12-13 bounded npm registry metadata query reported @dorigjo/besa version and latest dist-tag both 1.6.0; npm exec --yes --package=@dorigjo/besa@1.6.0 -- besa demo ran from the published package and produced one DENY with zero executor calls, one ALLOW with one executor call, and valid signed evidence verification. This is published-artifact evaluation, not adoption.",
-        "2026-12-13 PR #101 code commit 408b26998905bc3dbd0ad28bbe3f138a28d8b199: npm run adoption:evaluate passed in 56.368 seconds on Node v24.22.2 Win32 x64 with workingTreeClean=true; commercial evaluation identified the local @dorigjo/besa@2.0.0 checkout and legacy V1-format evidence; commercial verifier 114/129 passed, 0 failed, 15 operator-schema-dependent skipped; independent receiver audit rejected six mutations; credential-isolation and docs proofs passed; externalOperatorVerified=false and customerOrRevenueVerified=false."
+        "2026-12-13 PR #101 code commit 408b26998905bc3dbd0ad28bbe3f138a28d8b199: npm run adoption:evaluate passed in 56.368 seconds on Node v24.22.2 Win32 x64 with workingTreeClean=true; commercial evaluation identified the local @dorigjo/besa@2.0.0 checkout and legacy V1-format evidence; commercial verifier 114/129 passed, 0 failed, 15 operator-schema-dependent skipped; independent receiver audit rejected six mutations; credential-isolation and docs proofs passed; externalOperatorVerified=false and customerOrRevenueVerified=false.",
+        "2026-12-13 exact PR #101 head 6393d11c71494f4eb66c58f30afbd7421e21ab9f: npm run adoption:evaluate passed in 56.203 seconds on Node v24.22.2 win32-x64 with a clean worktree. Commercial verifier 114/129 passed, 0 failed, 15 official-schema provisioning skips; receiver audit accepted the valid two-hop proof and rejected six mutations; local credential-isolation and docs proofs passed. externalOperatorVerified=false and customerOrRevenueVerified=false."
       ],
       "limitations": [
         "Evaluation is a local clean-checkout run, not independent external reproduction",
@@ -340,7 +342,8 @@
       "status": "UNVERIFIED",
       "evidence": [
         "Unit tests use synthetic webhook signatures and mocks",
-        "2026-12-12: commercial verifier PostgreSQL E2E passed a synthetic checkout-completed recovery case. The provider checkout terminal state is persisted; a forced transient local entitlement-store failure returns 503 without partial activation; retrying the same event reapplies entitlement exactly once and binds the expected Stripe customer. This validates local recovery semantics only; no Stripe API, account, sandbox credentials, or external test-mode flow was used."
+        "2026-12-12: commercial verifier PostgreSQL E2E passed a synthetic checkout-completed recovery case. The provider checkout terminal state is persisted; a forced transient local entitlement-store failure returns 503 without partial activation; retrying the same event reapplies entitlement exactly once and binds the expected Stripe customer. This validates local recovery semantics only; no Stripe API, account, sandbox credentials, or external test-mode flow was used.",
+        "2026-12-13 exact PR #101 head 6393d11c71494f4eb66c58f30afbd7421e21ab9f: environment has no STRIPE/DATABASE/OIDC/BESA credential variables; no real Stripe sandbox flow was available. Synthetic Stripe tests remain distinct from provider interoperability."
       ],
       "blocker": "No real Stripe test-mode account flow was executed"
     },
@@ -394,6 +397,38 @@
     }
   ],
   "validation": {
+    "latestSovereignQualification": {
+      "candidateCommit": "6393d11c71494f4eb66c58f30afbd7421e21ab9f",
+      "local": {
+        "rootTests": "npm test passed: 480 root tests and 13 supplementary tests; 0 failures or skips",
+        "conformance": "58 Node tests passed; Python regulatory suite ran 23 tests (22 passed, 1 skipped); independent profile suite ran 36 tests (35 passed, 1 skipped)",
+        "commercialVerifier": "114 passed, 0 failed, 15 skipped for operator-provisioned official schema artifacts",
+        "commercialPostgres": "PASS; cross-instance source limiting, tenant ownership, key rotation, trust enrollment, metering outbox and subscription event recovery exercised",
+        "postgresReplay": "PASS; 16 concurrent executors, one claim and one handler call; restart replay and store/commit failure cases rejected",
+        "agentgateway": "PASS against pinned Agentgateway 1.7.0; direct backend bypass, missing admission, argument mutation and replay blocked; offline evidence verified in a separate process",
+        "credentialIsolationContainer": "PASS on Docker Engine 29.10.1; isolated agent had no network route to resource, no privileged credential, and one admitted handler invocation; mutation/replay rejected",
+        "packageAndSmoke": "smoke, server smoke, package install/upgrade, 193-file package-surface check, docs proof and git diff --check passed",
+        "rootProductionAudit": "npm audit --omit=dev reported 0 findings; TLS verification retained with NODE_OPTIONS=--use-system-ca",
+        "officialSchemaSkips": "15 commercial tests skipped because operator-provisioned/restricted schemas were unavailable; no skipped test is reported as passed"
+      },
+      "remote": {
+        "pr": "https://github.com/dorigjo/besa/pull/101",
+        "state": "OPEN_DRAFT",
+        "exactHead": "6393d11c71494f4eb66c58f30afbd7421e21ab9f",
+        "ci": "https://github.com/dorigjo/besa/actions/runs/49121946037",
+        "pushCi": "https://github.com/dorigjo/besa/actions/runs/49121940117",
+        "codeql": "https://github.com/dorigjo/besa/actions/runs/49121946054",
+        "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49121946091",
+        "n8n": "https://github.com/dorigjo/besa/actions/runs/49121946097",
+        "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49121946014",
+        "pagesDeploy": "SKIPPED_BY_WORKFLOW_GUARD"
+      },
+      "externalLimits": [
+        "No Stripe test-mode credentials or OIDC provider configuration were present; no external sandbox flow was run.",
+        "Official-schema-dependent local tests remained skipped as listed above.",
+        "No independent external operator, customer, revenue, authority acceptance, or production interoperability is established."
+      ]
+    },
     "rootUnitTests": "377/377 plus 5/5 subprocess/credential-isolation/evaluation tests passed locally on PR #72 head 3d48203894fad092e08d7a2cdde554e7a4ec0a3e; post-merge CI passed on 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
     "conformance": "58 passed",
     "latestMainUnitTests": "PR #82 local candidate commit 2d24c43140dbdfc6c4bb634de335f1979de2e632: 377 root tests plus 5 script tests passed; post-merge CI run 47764848804 succeeded on Main 884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
