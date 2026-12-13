@@ -2,13 +2,17 @@ import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { profiles, renderProfilePage } from "./build-regulatory-site.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "site");
-const pages = ["index.html", "solutions.html", "protocol.html", "pricing.html", "security.html"];
+const profilePages = profiles.map((profile) => `profiles/${profile.slug}.html`);
+const pages = ["index.html", "solutions.html", "protocol.html", "pricing.html", "security.html", ...profilePages];
 const htmlByPage = new Map(await Promise.all(pages.map(async (page) => [page, await readFile(path.join(root, page), "utf8")])));
 const idsByPage = new Map([...htmlByPage].map(([page, html]) => [page, new Set([...html.matchAll(/\bid="([^"]+)"/gu)].map((match) => match[1]))]));
 
 for (const [page, html] of htmlByPage) {
+  const generatedProfile = profiles.find((profile) => `profiles/${profile.slug}.html` === page);
+  if (generatedProfile) assert.equal(html, renderProfilePage(generatedProfile), `${page}: generated page is current`);
   assert.match(html, /<!doctype html>/iu, `${page}: doctype`);
   assert.match(html, /<html lang="en">/u, `${page}: language`);
   assert.match(html, /<meta name="viewport"/u, `${page}: viewport`);
@@ -37,6 +41,7 @@ for (const [page, html] of htmlByPage) {
 }
 
 const solutions = htmlByPage.get("solutions.html");
+assert.match(solutions, /href="profiles\.json"/u);
 for (const profile of ["PSD2 / SCA", "EMIR Article 9", "DORA", "EU AI Act", "GDPR", "NIS2 / BSIG",
   "Cyber Resilience Act", "DSA Article 17", "EUDR", "ICS2 Air", "ICS2 Maritime", "NCTS Phase 6",
   "CHED Part I", "German Intrastat", "Postal ITMATT", "DIWASS receipt", "CARF / DAC8", "DAC7",
@@ -60,4 +65,4 @@ assert.match(css, /prefers-reduced-motion/u);
 assert.match(css, /@media \(max-width: 600px\)/u);
 assert.doesNotMatch(css, /@import|url\(\s*https?:/iu, "no remote stylesheet or font imports");
 
-process.stdout.write(`PASS: ${pages.length} static routes, local assets/anchors, ${23} evidenced solution profiles, ${23} founder-locked pricing entries, accessibility and privacy invariants.\n`);
+process.stdout.write(`PASS: ${pages.length} static routes including ${profilePages.length} generated detail pages, local assets/anchors, ${23} catalog profiles, ${23} founder-locked pricing entries, accessibility and privacy invariants.\n`);
