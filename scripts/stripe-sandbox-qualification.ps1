@@ -1,0 +1,230 @@
+$ErrorActionPreference = 'Stop'
+$secret = $null
+$candidate = $null
+$pointer = [IntPtr]::Zero
+$secretInstalled = $false
+$cliPathInstalled = $false
+$previousStripeApiKey = $env:STRIPE_API_KEY
+$previousStripeCliPath = $env:BESA_STRIPE_CLI_EXE
+$historyStyle = $null
+$exitCode = 1
+$failureReasonCode = 'QUALIFICATION_FAILED'
+$root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$postgresImage = 'postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73'
+
+function Write-Step {
+  param([string]$Step, [string]$Status, [string]$ReasonCode)
+  $record = [ordered]@{ step = $Step; status = $Status }
+  if ($ReasonCode) { $record.reasonCode = $ReasonCode }
+  Write-Output ($record | ConvertTo-Json -Compress)
+}
+
+function Invoke-CapturedNative {
+  param([string]$Executable, [string[]]$Arguments, [string]$Step)
+  $captured = @(& $Executable @Arguments 2>&1)
+  $code = $LASTEXITCODE
+  return [pscustomobject]@{ Output = $captured; ExitCode = $code; Step = $Step }
+}
+
+function Get-TestSummary {
+  param([object[]]$Output)
+  $joined = ($Output | ForEach-Object { [string]$_ }) -join "`n"
+  $result = [ordered]@{ tests = $null; passed = $null; failed = $null; skipped = 0 }
+  foreach ($name in @('tests', 'pass', 'fail', 'skipped')) {
+    $match = [regex]::Match($joined, "(?m)^#\s+$name\s+(\d+)\s*$")
+    if ($match.Success) {
+      $key = switch ($name) { 'pass' { 'passed' } 'fail' { 'failed' } default { $name } }
+      $result[$key] = [int]$match.Groups[1].Value
+    }
+  }
+  return $result
+}
+
+function Get-JsonResultLine {
+  param([object[]]$Output, [string]$Format)
+  foreach ($line in @($Output | ForEach-Object { [string]$_ })) {
+    if ($line -match '^\{') {
+      try {
+        $value = $line | ConvertFrom-Json
+        if ($value.format -eq $Format) { return $value }
+      } catch { }
+    }
+  }
+  return $null
+}
+
+try {
+  $failureReasonCode = 'REQUIRED_TOOL_MISSING'
+  Write-Step 'tool-availability' 'START' $null
+  $nodeCommand = Get-Command node.exe -ErrorAction SilentlyContinue
+  $npmCommand = Get-Command npm.cmd -ErrorAction SilentlyContinue
+  $dockerCommand = Get-Command docker.exe -ErrorAction SilentlyContinue
+  if (-not $nodeCommand -or -not $npmCommand -or -not $dockerCommand) { throw 'Required executable unavailable' }
+  $node = $nodeCommand.Source
+  $npm = $npmCommand.Source
+  $docker = $dockerCommand.Source
+  Write-Step 'tool-availability' 'PASS' $null
+
+  $failureReasonCode = 'STRIPE_CLI_NOT_FOUND'
+  Write-Step 'stripe-cli-discovery' 'START' $null
+  $npmRootResult = Invoke-CapturedNative $npm @('root', '--global') 'npm global root'
+  if ($npmRootResult.ExitCode -ne 0 -or $npmRootResult.Output.Count -lt 1) { throw 'Global npm package root unavailable' }
+  $npmRoot = ([string]$npmRootResult.Output[-1]).Trim()
+  $stripePackage = Join-Path $npmRoot '@stripe\cli'
+  $stripeCli = Join-Path $stripePackage 'node_modules\@stripe\cli-win32-x64\bin\stripe.exe'
+  if (-not (Test-Path -LiteralPath $stripeCli -PathType Leaf)) {
+    $stripeExe = Get-Command stripe.exe -ErrorAction SilentlyContinue
+    if ($stripeExe) { $stripeCli = $stripeExe.Source } else { throw 'Stripe CLI executable unavailable' }
+  }
+  Write-Step 'stripe-cli-discovery' 'PASS' $null
+
+  $failureReasonCode = 'STRIPE_CLI_ACCOUNT_MISMATCH'
+  Write-Step 'stripe-cli-version-and-account' 'START' $null
+  Remove-Item Env:\STRIPE_API_KEY -ErrorAction SilentlyContinue
+  $cliVersion = Invoke-CapturedNative $stripeCli @('version') 'Stripe CLI version'
+  $cliIdentity = Invoke-CapturedNative $stripeCli @('whoami') 'Stripe CLI identity'
+  if ($cliVersion.ExitCode -ne 0 -or $cliIdentity.ExitCode -ne 0) { throw 'Stripe CLI OAuth identity unavailable' }
+  $identityText = ($cliIdentity.Output | ForEach-Object { [string]$_ }) -join "`n"
+  $accountMatch = [regex]::Match($identityText, 'acct_[A-Za-z0-9]+')
+  if (-not $accountMatch.Success -or $accountMatch.Value -cne 'acct_1Um9pxD4ithqihv2') { throw 'Stripe CLI is not authenticated to the pinned sandbox account' }
+  $env:BESA_STRIPE_CLI_EXE = $stripeCli
+  $cliPathInstalled = $true
+  Write-Step 'stripe-cli-version-and-account' 'PASS' $null
+
+  $failureReasonCode = 'DOCKER_ENGINE_UNAVAILABLE'
+  Write-Step 'docker-engine' 'START' $null
+  $dockerInfo = Invoke-CapturedNative $docker @('info', '--format', '{{.ServerVersion}}') 'Docker Engine info'
+  if ($dockerInfo.ExitCode -ne 0 -or $dockerInfo.Output.Count -lt 1) { throw 'Docker Engine unavailable' }
+  Write-Step 'docker-engine' 'PASS' $null
+
+  $failureReasonCode = 'POSTGRES_IMAGE_UNAVAILABLE'
+  Write-Step 'postgres-image' 'START' $null
+  $imagePull = Invoke-CapturedNative $docker @('pull', '--quiet', $postgresImage) 'Pinned PostgreSQL image pull'
+  if ($imagePull.ExitCode -ne 0) { throw 'Pinned PostgreSQL image pull failed' }
+  $imageInspect = Invoke-CapturedNative $docker @('image', 'inspect', $postgresImage, '--format', '{{index .RepoDigests 0}}') 'Pinned PostgreSQL image verification'
+  if ($imageInspect.ExitCode -ne 0 -or [string]$imageInspect.Output[-1] -cne $postgresImage) { throw 'Pinned PostgreSQL image digest mismatch' }
+  Write-Step 'postgres-image' 'PASS' $null
+
+  Push-Location $root
+  try {
+    $failureReasonCode = 'HARNESS_SYNTAX_CHECK_FAILED'
+    Write-Step 'harness-node-syntax' 'START' $null
+    $syntax = Invoke-CapturedNative $node @('--check', 'examples/commercial-verifier/scripts/stripe-sandbox-e2e.mjs') 'Node syntax check'
+    if ($syntax.ExitCode -ne 0) { throw 'Node syntax check failed' }
+    Write-Step 'harness-node-syntax' 'PASS' $null
+
+    $failureReasonCode = 'HARNESS_REGRESSION_TESTS_FAILED'
+    Write-Step 'harness-regression-tests' 'START' $null
+    $harnessTests = Invoke-CapturedNative $node @('--test', '--test-reporter=tap',
+      'scripts/stripe-sandbox-qualification.test.mjs', 'examples/commercial-verifier/test/stripe-sandbox-e2e.test.mjs') 'Harness regression tests'
+    $harnessSummary = Get-TestSummary $harnessTests.Output
+    if ($harnessTests.ExitCode -ne 0 -or $harnessSummary.failed -ne 0 -or $harnessSummary.tests -eq $null) { throw 'Harness regression tests failed' }
+    Write-Step 'harness-regression-tests' 'PASS' $null
+
+    $failureReasonCode = 'COMMERCIAL_VERIFIER_TESTS_FAILED'
+    Write-Step 'commercial-verifier-tests' 'START' $null
+    $verifierRoot = Join-Path $root 'examples\commercial-verifier'
+    $testFiles = @(Get-ChildItem -LiteralPath (Join-Path $verifierRoot 'test') -Filter '*.test.mjs' -File |
+      Sort-Object Name | ForEach-Object { $_.FullName })
+    if ($testFiles.Count -eq 0) { throw 'Commercial Verifier test files unavailable' }
+    Push-Location $verifierRoot
+    try {
+      $commercialArgs = @('--test', '--test-reporter=tap') + $testFiles
+      $commercialResult = Invoke-CapturedNative $node $commercialArgs 'Commercial Verifier tests'
+    } finally { Pop-Location }
+    $commercialSummary = Get-TestSummary $commercialResult.Output
+    if ($commercialResult.ExitCode -ne 0 -or $commercialSummary.failed -ne 0 -or $commercialSummary.tests -eq $null) { throw 'Commercial Verifier tests failed' }
+    Write-Step 'commercial-verifier-tests' 'PASS' $null
+    ([ordered]@{ step = 'commercial-verifier-tests'; status = if ($commercialSummary.skipped -gt 0) { 'PASS_WITH_SKIPS' } else { 'PASS' }; summary = $commercialSummary }) |
+      ConvertTo-Json -Compress | Write-Output
+
+    $failureReasonCode = 'COMMERCIAL_POSTGRES_E2E_FAILED'
+    Write-Step 'commercial-postgres-e2e' 'START' $null
+    Push-Location $verifierRoot
+    try { $postgresResult = Invoke-CapturedNative $node @('test/postgres-e2e.mjs') 'Commercial PostgreSQL E2E' }
+    finally { Pop-Location }
+    if ($postgresResult.ExitCode -ne 0) { throw 'Commercial PostgreSQL E2E failed' }
+    Write-Step 'commercial-postgres-e2e' 'PASS' $null
+
+    $failureReasonCode = 'STRIPE_CLI_WEBHOOK_PREFLIGHT_FAILED'
+    Write-Step 'stripe-cli-webhook-preflight' 'START' $null
+    $listenerPreflight = Invoke-CapturedNative $node @('examples/commercial-verifier/scripts/stripe-sandbox-e2e.mjs', '--preflight') 'Stripe CLI webhook preflight'
+    $preflightResult = Get-JsonResultLine $listenerPreflight.Output 'besa-stripe-sandbox-preflight-v1'
+    if ($listenerPreflight.ExitCode -ne 0 -or -not $preflightResult -or $preflightResult.status -ne 'PASS' -or
+        $preflightResult.cliListenerReady -ne $true -or $preflightResult.cleanupConfirmed -ne $true) {
+      foreach ($line in @($listenerPreflight.Output | ForEach-Object { [string]$_ })) {
+        if ($line -match '^\{"format":"besa-stripe-sandbox-progress-v1"') { Write-Output $line }
+      }
+      if ($preflightResult -and $preflightResult.reasonCode) { $failureReasonCode = [string]$preflightResult.reasonCode }
+      throw 'Stripe CLI webhook preflight failed'
+    }
+    Write-Step 'stripe-cli-webhook-preflight' 'PASS' $null
+
+    $failureReasonCode = 'STALE_HARNESS_RESOURCES_FOUND'
+    Write-Step 'prior-run-cleanup-check' 'START' $null
+    $staleContainers = @(& $docker @('ps', '-aq', '--filter', 'label=com.dorigjo.besa.purpose=stripe-sandbox-qualification') 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw 'Docker stale-resource query failed' }
+    $staleContainers = @($staleContainers | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    $tempPath = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
+    $staleDirectories = @(Get-ChildItem -LiteralPath $tempPath -Directory -Filter 'besa-stripe-qualification-*' -ErrorAction SilentlyContinue)
+    $staleProcesses = @(Get-CimInstance Win32_Process -Filter "name = 'node.exe'" -ErrorAction SilentlyContinue |
+      Where-Object { $_.CommandLine -match 'stripe-sandbox-e2e\.mjs' })
+    if ($staleContainers.Count -gt 0 -or $staleDirectories.Count -gt 0 -or $staleProcesses.Count -gt 0) { throw 'Previous harness resources require cleanup review' }
+    Write-Step 'prior-run-cleanup-check' 'PASS' $null
+  } finally { Pop-Location }
+
+  if ($env:STRIPE_SECRET_KEY) {
+    $failureReasonCode = 'EXISTING_STRIPE_KEY_REFUSED'
+    throw 'Refusing to overwrite an existing Stripe key environment variable'
+  }
+
+  try {
+    $historyStyle = [string](Get-PSReadLineOption).HistorySaveStyle
+    Set-PSReadLineOption -HistorySaveStyle SaveNothing
+  } catch { $historyStyle = $null }
+
+  $failureReasonCode = 'KEY_PREFIX_REJECTED'
+  Write-Step 'hidden-test-key-input' 'START' $null
+  try { $secret = Read-Host 'Enter Stripe TEST secret key (hidden; sk_test_ or rk_test_)' -AsSecureString }
+  catch {
+    $failureReasonCode = 'KEY_INPUT_UNAVAILABLE'
+    throw 'Interactive hidden key input is unavailable'
+  }
+  $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+  $candidate = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
+  if ($candidate -cnotmatch '^(?:sk|rk)_test_[A-Za-z0-9_]{8,}$') { throw 'Only Stripe sandbox keys are accepted' }
+  $env:STRIPE_SECRET_KEY = $candidate
+  $secretInstalled = $true
+  $candidate = $null
+  [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
+  $pointer = [IntPtr]::Zero
+  $secret.Dispose()
+  $secret = $null
+  Write-Step 'hidden-test-key-input' 'PASS' $null
+
+  $failureReasonCode = 'STRIPE_SANDBOX_E2E_FAILED'
+  Write-Step 'stripe-sandbox-e2e' 'START' $null
+  Push-Location $root
+  try {
+    & $node 'examples/commercial-verifier/scripts/stripe-sandbox-e2e.mjs'
+    $e2eExitCode = $LASTEXITCODE
+  } finally { Pop-Location }
+  if ($e2eExitCode -ne 0) { throw 'Stripe sandbox E2E failed; inspect the redacted step reason above' }
+  $failureReasonCode = $null
+  $exitCode = 0
+} catch {
+  Write-Step 'qualification' 'FAIL' $failureReasonCode
+  $exitCode = 1
+} finally {
+  if ($pointer -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+  if ($secret) { $secret.Dispose() }
+  $candidate = $null
+  if ($secretInstalled) { Remove-Item Env:\STRIPE_SECRET_KEY -ErrorAction SilentlyContinue }
+  if ($null -ne $previousStripeCliPath) { $env:BESA_STRIPE_CLI_EXE = $previousStripeCliPath }
+  elseif ($cliPathInstalled) { Remove-Item Env:\BESA_STRIPE_CLI_EXE -ErrorAction SilentlyContinue }
+  if ($null -ne $previousStripeApiKey) { $env:STRIPE_API_KEY = $previousStripeApiKey }
+  else { Remove-Item Env:\STRIPE_API_KEY -ErrorAction SilentlyContinue }
+  if ($historyStyle) { try { Set-PSReadLineOption -HistorySaveStyle $historyStyle } catch { } }
+}
+
+$global:LASTEXITCODE = $exitCode
