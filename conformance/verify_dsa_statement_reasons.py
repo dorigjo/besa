@@ -116,7 +116,9 @@ def _dsa_ean13(value):
 def verify_dsa_transparency_statement(payload):
     """Validate the Commission-documented API payload contract, not legal adequacy."""
     require(isinstance(payload, dict) and set(payload) <= DSA_API_FIELDS and
-            all(value is not None for value in payload.values()), "DSA_API_FIELDS_INVALID")
+            all(value is not None and value != "" and
+                not (isinstance(value, list) and not value) for value in payload.values()),
+            "DSA_API_FIELDS_INVALID")
     has = lambda key: key in payload and payload[key] != ""
     require(any(has(key) for key in ("decision_visibility", "decision_monetary", "decision_provision", "decision_account")),
             "DSA_API_DECISION_REQUIRED")
@@ -145,16 +147,23 @@ def verify_dsa_transparency_statement(payload):
                     "DSA_API_URL_INVALID")
         except (TypeError, ValueError):
             raise ValueError("DSA_API_URL_INVALID")
-    if payload["decision_ground"] == "DECISION_GROUND_ILLEGAL_CONTENT":
-        require(_dsa_text(payload.get("illegal_content_legal_ground"), 500) and
-                _dsa_text(payload.get("illegal_content_explanation"), 2000) and
-                not has("incompatible_content_ground") and not has("incompatible_content_explanation"),
-                "DSA_API_ILLEGAL_GROUND_INVALID")
-    else:
-        require(_dsa_text(payload.get("incompatible_content_ground"), 500) and
-                _dsa_text(payload.get("incompatible_content_explanation"), 2000) and
-                not has("illegal_content_legal_ground") and not has("illegal_content_explanation"),
-                "DSA_API_TERMS_GROUND_INVALID")
+    illegal = payload["decision_ground"] == "DECISION_GROUND_ILLEGAL_CONTENT"
+    has_illegal_ground = has("illegal_content_legal_ground")
+    has_illegal_explanation = has("illegal_content_explanation")
+    has_terms_ground = has("incompatible_content_ground")
+    has_terms_explanation = has("incompatible_content_explanation")
+    require(not illegal or has_illegal_ground and has_illegal_explanation,
+            "DSA_API_ILLEGAL_GROUND_INVALID")
+    require(illegal or has_terms_ground and has_terms_explanation,
+            "DSA_API_TERMS_GROUND_INVALID")
+    require(not has_illegal_ground or _dsa_text(payload["illegal_content_legal_ground"], 500),
+            "DSA_API_ILLEGAL_GROUND_INVALID")
+    require(not has_illegal_explanation or _dsa_text(payload["illegal_content_explanation"], 2000),
+            "DSA_API_ILLEGAL_GROUND_INVALID")
+    require(not has_terms_ground or _dsa_text(payload["incompatible_content_ground"], 500),
+            "DSA_API_TERMS_GROUND_INVALID")
+    require(not has_terms_explanation or _dsa_text(payload["incompatible_content_explanation"], 2000),
+            "DSA_API_TERMS_GROUND_INVALID")
     if has("incompatible_content_illegal"):
         require(_dsa_option(payload["incompatible_content_illegal"], {"Yes", "No"}), "DSA_API_BOOLEAN_INVALID")
     require(_dsa_enum_array(payload.get("content_type"), DSA_CONTENT_TYPES) and

@@ -23,6 +23,19 @@ test("DSA official API documented contract accepts a valid synthetic statement",
   assert.equal(validateDsaTransparencyStatementV2(statement), true);
 });
 
+test("DSA API accepts optional fields documented alongside the selected decision ground", () => {
+  assert.equal(validateDsaTransparencyStatementV2({
+    ...statement,
+    illegal_content_legal_ground: "Synthetic legal reference.",
+    illegal_content_explanation: "Synthetic separate legal explanation.",
+  }), true);
+  assert.equal(validateDsaTransparencyStatementV2({
+    ...statement,
+    illegal_content_legal_ground: "",
+    illegal_content_explanation: "Synthetic separate legal explanation.",
+  }), false);
+});
+
 test("DSA API contract rejects unknown fields, invalid enums and invalid dates", () => {
   assert.equal(validateDsaTransparencyStatementV2({ ...statement, moderationDecision: "approved" }), false);
   assert.equal(validateDsaTransparencyStatementV2({ ...statement, category: "UNSUPPORTED" }), false);

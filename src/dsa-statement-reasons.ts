@@ -179,12 +179,16 @@ export function validateDsaTransparencyStatementV2(payload: unknown): boolean {
     } catch { return false; }
   }
   const illegal = body.decision_ground === "DECISION_GROUND_ILLEGAL_CONTENT";
-  if (illegal ? (!validText(body.illegal_content_legal_ground, 500) ||
-      !validText(body.illegal_content_explanation, 2000) || hasValue(body, "incompatible_content_ground") ||
-      hasValue(body, "incompatible_content_explanation")) :
-      (!validText(body.incompatible_content_ground, 500) ||
-       !validText(body.incompatible_content_explanation, 2000) || hasValue(body, "illegal_content_legal_ground") ||
-       hasValue(body, "illegal_content_explanation"))) return false;
+  const hasIllegalGround = hasValue(body, "illegal_content_legal_ground");
+  const hasIllegalExplanation = hasValue(body, "illegal_content_explanation");
+  const hasTermsGround = hasValue(body, "incompatible_content_ground");
+  const hasTermsExplanation = hasValue(body, "incompatible_content_explanation");
+  if ((illegal && (!hasIllegalGround || !hasIllegalExplanation)) ||
+      (body.decision_ground === "DECISION_GROUND_INCOMPATIBLE_CONTENT" && (!hasTermsGround || !hasTermsExplanation)) ||
+      hasIllegalGround && !validText(body.illegal_content_legal_ground, 500) ||
+      hasIllegalExplanation && !validText(body.illegal_content_explanation, 2000) ||
+      hasTermsGround && !validText(body.incompatible_content_ground, 500) ||
+      hasTermsExplanation && !validText(body.incompatible_content_explanation, 2000)) return false;
   if (hasValue(body, "incompatible_content_illegal") &&
       body.incompatible_content_illegal !== "Yes" && body.incompatible_content_illegal !== "No") return false;
   if (!validEnumArray(body.content_type, CONTENT_TYPES) ||

@@ -48,6 +48,15 @@ class TestDsaStatementReasons(unittest.TestCase):
                                   "personalDataReviewed": False, "puidUniquenessChecked": False,
                                   "authorityAcceptanceVerified": False})
 
+    def test_commission_api_contract_accepts_optional_other_ground_fields(self):
+        candidate = deepcopy(API_STATEMENT)
+        candidate["illegal_content_legal_ground"] = "Synthetic legal reference."
+        candidate["illegal_content_explanation"] = "Synthetic separate legal explanation."
+        self.assertTrue(verify_dsa_transparency_statement(candidate)["valid"])
+        candidate["illegal_content_legal_ground"] = ""
+        with self.assertRaises(ValueError):
+            verify_dsa_transparency_statement(candidate)
+
     def test_commission_api_contract_rejects_mutations(self):
         mutations = []
         candidate = deepcopy(API_STATEMENT)
