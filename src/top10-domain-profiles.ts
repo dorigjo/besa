@@ -16,9 +16,10 @@ function exact(pattern: RegExp, value: unknown): value is string {
 }
 
 function profileDefinition(profileId: string, actionType: string, requiredAttributes: string[],
-  requiredEvidenceKinds: Array<{ kind: string; trustedIssuerIds: string[] }>): OperationProfileDefinitionBodyV2 {
+  requiredEvidenceKinds: Array<{ kind: string; trustedIssuerIds: string[] }>,
+  profileVersion = "1.0.0"): OperationProfileDefinitionBodyV2 {
   if (!exact(URN, profileId)) throw new TypeError("operation profile ID is invalid");
-  return { artifactVersion: 2, profileId, profileVersion: "1.0.0", actionType,
+  return { artifactVersion: 2, profileId, profileVersion, actionType,
     payloadParameter: "submissionPayload", requiredAttributes, requiredEvidenceKinds };
 }
 
@@ -131,7 +132,8 @@ export function createDiwassReceiptProfileDefinitionV2(
     ["facilityReference", "movementDocumentReference", "receiptReference", "receivedAt", "receiptStatus"], [
       { kind: "diwass-facility-authority", trustedIssuerIds: [facilityAuthorityIssuerId] },
       { kind: "diwass-movement-document", trustedIssuerIds: [movementEvidenceIssuerId] },
-    ]);
+      { kind: "diwass-receipt-attestation", trustedIssuerIds: [facilityAuthorityIssuerId] },
+    ], "2.0.0");
 }
 
 export interface DiwassReceiptConfirmationPayloadV2 {
@@ -142,23 +144,30 @@ export interface DiwassReceiptConfirmationPayloadV2 {
   receivedAt: string;
   receiptStatus: "received" | "partially-received" | "not-received";
   documentDigest: string;
+  receiptAttestationDigest: string;
 }
 
 export function validateDiwassReceiptConfirmationV2(profile: SignedOperationProfileV2, payload: unknown,
   intent: OperationProfileIntentV2, input: PreExecutionAdmissionInput, now = new Date()): boolean {
   if (profile.actionType !== "diwass.receipt.confirm" || !payload || typeof payload !== "object" || Array.isArray(payload)) return false;
   const body = payload as Record<string, unknown>;
-  const keys = "documentDigest,facilityReference,movementDocumentReference,receiptReference,receiptStatus,receivedAt,version";
+  const keys = "documentDigest,facilityReference,movementDocumentReference,receiptAttestationDigest,receiptReference,receiptStatus,receivedAt,version";
   if (Object.keys(body).sort().join(",") !== keys || body.version !== 1 || !exact(ID, body.facilityReference) ||
       !exact(ID, body.movementDocumentReference) || !exact(ID, body.receiptReference) ||
-      !exact(SHA256, body.documentDigest) ||
+      !exact(SHA256, body.documentDigest) || !exact(SHA256, body.receiptAttestationDigest) ||
       !["received", "partially-received", "not-received"].includes(body.receiptStatus as string) ||
       !exact(ISO_UTC, body.receivedAt) || !Number.isFinite(Date.parse(body.receivedAt)) ||
       new Date(body.receivedAt).toISOString() !== body.receivedAt || !(now instanceof Date) ||
       !Number.isFinite(now.getTime()) || Date.parse(body.receivedAt) > now.getTime() ||
       CONTROL.test(body.receiptStatus as string)) return false;
+  const { receiptAttestationDigest, ...claim } = body;
+  let expectedAttestationDigest: string;
+  try { expectedAttestationDigest = hashRequest(claim); } catch { return false; }
+  if (receiptAttestationDigest !== expectedAttestationDigest) return false;
   return intent.evidence.some((item) => item.kind === "diwass-movement-document" &&
       item.reference === body.movementDocumentReference && item.digest === body.documentDigest) &&
+    intent.evidence.some((item) => item.kind === "diwass-receipt-attestation" &&
+      item.reference === body.receiptReference && item.digest === receiptAttestationDigest) &&
     intent.entityReference === body.facilityReference && intent.jurisdiction === "EU" &&
     intent.attributes.facilityReference === body.facilityReference &&
     intent.attributes.movementDocumentReference === body.movementDocumentReference &&

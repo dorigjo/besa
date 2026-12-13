@@ -82,17 +82,21 @@ test("EPREL binds a supplier model operation to its exact payload and documentat
 
 test("DIWASS receipt confirmation binds facility authority and movement evidence references", () => {
   const definition = createDiwassReceiptProfileDefinitionV2("urn:example.test:diwass", "issuer:facility", "issuer:movement");
-  assert.deepEqual(definition.requiredEvidenceKinds.map((x) => x.kind), ["diwass-facility-authority", "diwass-movement-document"]);
+  assert.deepEqual(definition.requiredEvidenceKinds.map((x) => x.kind), ["diwass-facility-authority", "diwass-movement-document",
+    "diwass-receipt-attestation"]);
   const profile = createOperationProfileV2(definition, "publisher:test", issuerKey, ISSUED, EXPIRES);
-  const payload = { version: 1 as const, facilityReference: "facility:test", movementDocumentReference: "movement:123",
+  const receiptClaim = { version: 1 as const, facilityReference: "facility:test", movementDocumentReference: "movement:123",
     receiptReference: "receipt:1", receivedAt: "2026-12-12T10:30:00.000Z", receiptStatus: "received" as const,
     documentDigest: "d".repeat(64) };
+  const payload = { ...receiptClaim, receiptAttestationDigest: digest(receiptClaim) };
   const pin = { profile, tenantId: "tenant:test", entityReference: payload.facilityReference,
     destination: "receiver:diwass", jurisdiction: "EU" };
   const intent = createOperationProfileIntentV2(pin, payload, [
     { kind: "diwass-facility-authority", issuerId: "issuer:facility", reference: "authority:1", digest: "e".repeat(64) },
     { kind: "diwass-movement-document", issuerId: "issuer:movement", reference: payload.movementDocumentReference,
       digest: payload.documentDigest },
+    { kind: "diwass-receipt-attestation", issuerId: "issuer:facility", reference: payload.receiptReference,
+      digest: payload.receiptAttestationDigest },
   ], {
     facilityReference: payload.facilityReference, movementDocumentReference: payload.movementDocumentReference,
     receiptReference: payload.receiptReference, receivedAt: payload.receivedAt, receiptStatus: payload.receiptStatus,
@@ -105,4 +109,9 @@ test("DIWASS receipt confirmation binds facility authority and movement evidence
     input("diwass.receipt", "confirm", "waste-movement:movement:123"), new Date("2026-12-12T10:29:59.999Z")), false);
   assert.equal(validateDiwassReceiptConfirmationV2(profile, payload, intent,
     input("diwass.receipt", "confirm", "waste-movement:other")), false);
+  assert.equal(validateDiwassReceiptConfirmationV2(profile, { ...payload, receiptStatus: "not-received" }, intent,
+    input("diwass.receipt", "confirm", "waste-movement:movement:123"), new Date("2026-12-12T11:00:00.000Z")), false);
+  assert.equal(validateDiwassReceiptConfirmationV2(profile, payload, { ...intent, evidence: intent.evidence.map((entry) =>
+    entry.kind === "diwass-receipt-attestation" ? { ...entry, digest: "f".repeat(64) } : entry) },
+    input("diwass.receipt", "confirm", "waste-movement:movement:123"), new Date("2026-12-12T11:00:00.000Z")), false);
 });

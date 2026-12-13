@@ -77,6 +77,12 @@ test("the 250-operation inventory maps every unique source operation to generic 
       assert.equal(operation.operationSpecificImplementation.receiverPreHandlerDomainValidator,
         "validateDsaTransparencyDatabaseSubmissionV2");
       assert.ok(operation.notVerified.includes("official executable individual-statement JSON Schema (none identified in reviewed docs)"));
+    } else if (operation.operationId === "OP-322") {
+      assert.match(operation.coverageDisposition, /^PARTIAL_OPERATION_SPECIFIC_RECEIPT_ATTESTATION_CONTRACT_LOCALLY_VERIFIED/u);
+      assert.equal(operation.operationSpecificImplementation.profileFactory, "createDiwassReceiptProfileDefinitionV2");
+      assert.equal(operation.operationSpecificImplementation.domainValidator, "validateDiwassReceiptConfirmationV2");
+      assert.equal(operation.operationSpecificImplementation.profileVersion, "2.0.0");
+      assert.equal(operation.operationSpecificImplementation.officialSchema, "NOT_VALIDATED; Commission API interconnection material and operator-specific API details were not available to this implementation.");
     } else {
       assert.equal(operation.coverageDisposition, "CUSTOM_PROFILE_SYNTHETICALLY_ENFORCED_DOMAIN_VALIDATION_UNVERIFIED");
       assert.equal(operation.domainSpecificSchemaValidation, "SYNTHETIC_TEST_SCHEMA_ONLY");

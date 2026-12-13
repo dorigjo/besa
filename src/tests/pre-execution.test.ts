@@ -2961,21 +2961,24 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
     attributes: { supplierReference: "supplier:test", modelIdentifier: "MODEL-1", modelVersion: "1", operationType: "REGISTER_PRODUCT_MODEL",
       technicalDocumentationDigest: "b".repeat(64) }, validate: validateEprelModelPublicationV2 });
 
-  const diwassPayload = { version: 1, facilityReference: "facility:test", movementDocumentReference: "movement:1",
-    receiptReference: "receipt:1", receivedAt: "2026-10-03T10:30:00.000Z", receiptStatus: "received",
+  const diwassClaim = { version: 1 as const, facilityReference: "facility:test", movementDocumentReference: "movement:1",
+    receiptReference: "receipt:1", receivedAt: "2026-10-03T10:30:00.000Z", receiptStatus: "received" as const,
     documentDigest: "d".repeat(64) };
+  const diwassPayload = { ...diwassClaim, receiptAttestationDigest: hashRequest(diwassClaim) };
   cases.push({ id: "diwass", tool: "diwass.receipt", operation: "confirm", resource: "waste-movement:movement:1",
     entity: "facility:test", definition: (id) => createDiwassReceiptProfileDefinitionV2(id, "issuer:facility", "issuer:movement"),
     payload: diwassPayload, invalidPayload: { ...diwassPayload, receivedAt: "2026-10-03" },
     evidence: [
       { kind: "diwass-facility-authority", issuerId: "issuer:facility", reference: "authority:1", digest: "e".repeat(64) },
       { kind: "diwass-movement-document", issuerId: "issuer:movement", reference: "movement:1", digest: "d".repeat(64) },
+      { kind: "diwass-receipt-attestation", issuerId: "issuer:facility", reference: "receipt:1",
+        digest: diwassPayload.receiptAttestationDigest },
     ],
     attributes: { facilityReference: "facility:test", movementDocumentReference: "movement:1", receiptReference: "receipt:1",
       receivedAt: diwassPayload.receivedAt, receiptStatus: "received" }, validate: validateDiwassReceiptConfirmationV2 });
 
   for (const candidate of cases) {
-    const make = (payload: Record<string, unknown>) => {
+    const make = (payload: Record<string, unknown>, evidence = candidate.evidence) => {
       const f = fixture();
       const destination = `receiver:${candidate.id}`;
       const tenantId = `tenant:${candidate.id}`;
@@ -2987,7 +2990,7 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       const profile = createOperationProfileV2(candidate.definition(`urn:example.test:${candidate.id}`),
         "profile-publisher:synthetic", f.normalizer, BEFORE, EXPIRY);
       const pin = { profile, tenantId, entityReference: candidate.entity, destination, jurisdiction: "EU" };
-      const intent = createOperationProfileIntentV2(pin, payload, candidate.evidence, candidate.attributes);
+      const intent = createOperationProfileIntentV2(pin, payload, evidence, candidate.attributes);
       const parameters = JSON.parse(JSON.stringify({ submissionPayload: payload, besaOperationProfileV2: intent })) as
         typeof f.input.request.parameters;
       f.policy.rules[0].tools = [candidate.tool];
@@ -3032,6 +3035,13 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       future.setClock(new Date(Date.parse(candidate.payload.receivedAt as string) - 1));
       await assert.rejects(future.execute(future.input), "future DIWASS receipt time must be rejected");
       assert.equal(future.calls(), 0, "future DIWASS receipt must not invoke protected handler");
+      const noAttestation = make(candidate.payload, candidate.evidence.filter((entry) =>
+        entry.kind !== "diwass-receipt-attestation"));
+      await assert.rejects(noAttestation.execute(noAttestation.input), "missing DIWASS event attestation must be rejected");
+      assert.equal(noAttestation.calls(), 0, "missing DIWASS event attestation must not invoke protected handler");
+      const mutatedClaim = make({ ...candidate.payload, receiptStatus: "partially-received" });
+      await assert.rejects(mutatedClaim.execute(mutatedClaim.input), "mutated DIWASS receipt status must be rejected");
+      assert.equal(mutatedClaim.calls(), 0, "mutated DIWASS receipt status must not invoke protected handler");
     }
   }
 });

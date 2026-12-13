@@ -58,7 +58,7 @@ def valid_eprel(payload, attributes, evidence, request):
 
 def valid_diwass(payload, attributes, evidence, request):
     keys = {"version", "facilityReference", "movementDocumentReference", "receiptReference",
-            "receivedAt", "receiptStatus", "documentDigest"}
+            "receivedAt", "receiptStatus", "documentDigest", "receiptAttestationDigest"}
     if not isinstance(payload, dict) or set(payload) != keys:
         return False
     try:
@@ -67,12 +67,16 @@ def valid_diwass(payload, attributes, evidence, request):
         time_valid = parsed.isoformat(timespec="milliseconds") + "Z" == payload["receivedAt"] and parsed <= now
     except (KeyError, TypeError, ValueError):
         time_valid = False
-    return (payload["version"] == 1 and
+    claim = {key: value for key, value in payload.items() if key != "receiptAttestationDigest"}
+    attestation_digest = request_digest(claim)
+    return (payload["version"] == 1 and payload["receiptAttestationDigest"] == attestation_digest and
             all(ID.fullmatch(payload[k] or "") for k in ("facilityReference", "movementDocumentReference", "receiptReference")) and
             time_valid and payload["receiptStatus"] in {"received", "partially-received", "not-received"} and
             HEX.fullmatch(payload["documentDigest"] or "") and
             any(e.get("kind") == "diwass-movement-document" and e.get("reference") == payload["movementDocumentReference"] and
                 e.get("digest") == payload["documentDigest"] for e in evidence) and
+            any(e.get("kind") == "diwass-receipt-attestation" and e.get("reference") == payload["receiptReference"] and
+                e.get("digest") == attestation_digest for e in evidence) and
             attributes == {k: payload[k] for k in ("facilityReference", "movementDocumentReference", "receiptReference", "receivedAt", "receiptStatus")} and
             {k: request[k] for k in ("tool", "operation", "resource")} ==
             {"tool": "diwass.receipt", "operation": "confirm", "resource": f"waste-movement:{payload['movementDocumentReference']}"})
@@ -113,14 +117,20 @@ class TestTop10DomainProfiles(unittest.TestCase):
         data = {"version": 1, "facilityReference": "facility-1", "movementDocumentReference": "movement-1",
                 "receiptReference": "receipt-1", "receivedAt": "2026-12-12T10:30:00.000Z",
                 "receiptStatus": "received", "documentDigest": "d" * 64}
+        data["receiptAttestationDigest"] = request_digest(data)
         attrs = {k: data[k] for k in ("facilityReference", "movementDocumentReference", "receiptReference", "receivedAt", "receiptStatus")}
-        evidence = [{"kind": "diwass-movement-document", "reference": "movement-1", "digest": "d" * 64}]
+        evidence = [{"kind": "diwass-movement-document", "reference": "movement-1", "digest": "d" * 64},
+                    {"kind": "diwass-receipt-attestation", "reference": "receipt-1",
+                     "digest": data["receiptAttestationDigest"]}]
         req = {"tool": "diwass.receipt", "operation": "confirm", "resource": "waste-movement:movement-1",
                "verificationTime": "2026-12-12T11:00:00.000Z"}
         self.assertTrue(valid_diwass(data, attrs, evidence, req))
         self.assertFalse(valid_diwass(dict(data, receivedAt="2026-12-12"), attrs, evidence, req))
         self.assertFalse(valid_diwass(data, attrs, evidence, dict(req, verificationTime="2026-12-12T10:29:59.999Z")))
         self.assertFalse(valid_diwass(data, attrs, [{**evidence[0], "digest": "e" * 64}], req))
+        self.assertFalse(valid_diwass(data, attrs, evidence, dict(req, resource="waste-movement:other")))
+        changed = dict(data, receiptStatus="not-received")
+        self.assertFalse(valid_diwass(changed, attrs, evidence, req))
 
 
 if __name__ == "__main__":
