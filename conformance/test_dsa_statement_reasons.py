@@ -139,5 +139,12 @@ class TestDsaStatementReasons(unittest.TestCase):
                 verify_dsa_statement(candidate["payload"], candidate["attributes"], candidate["evidence"],
                                      candidate["request"], candidate["receiver"])
 
+    def test_decision_evidence_must_name_the_exact_decision(self):
+        candidate = deepcopy(VECTOR)
+        candidate["evidence"][1]["reference"] = "decision:other"
+        with self.assertRaises(ValueError):
+            verify_dsa_statement(candidate["payload"], candidate["attributes"], candidate["evidence"],
+                                 candidate["request"], candidate["receiver"])
+
 if __name__ == "__main__":
     unittest.main()

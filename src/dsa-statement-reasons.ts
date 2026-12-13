@@ -329,6 +329,8 @@ export function validateDsaStatementReasonsV2(
       !Array.isArray(body.redressChannels) || body.redressChannels.length < 1 || body.redressChannels.length > 3 ||
       body.redressChannels.some((channel) => typeof channel !== "string" || !ALLOWED_CHANNELS.has(channel)) ||
       new Set(body.redressChannels).size !== body.redressChannels.length) return false;
+  if (!intent.evidence.some((item) => item.kind === "moderation-decision-reference" &&
+      item.reference === body.decisionReference)) return false;
   if (!intent.attributes || intent.attributes.platformReference !== body.platformReference ||
       intent.entityReference !== body.platformReference || intent.jurisdiction !== "EU" ||
       intent.attributes.decisionReference !== body.decisionReference ||

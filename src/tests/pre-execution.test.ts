@@ -834,6 +834,27 @@ test("DSA statement-of-reasons submission is bound to the exact delegated platfo
     error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_DOMAIN_VALIDATION_REJECTED");
   assert.equal(handlerCalls, 1, "invalid statement must not reach the protected handler");
 
+  const substitutedEvidence = evidence.map((item) => item.kind === "moderation-decision-reference"
+    ? { ...item, reference: "decision:other" } : item);
+  const substitutedIntent = createOperationProfileIntentV2(pin, payload, substitutedEvidence, attributes);
+  assert.equal(validateDsaStatementReasonsV2(profile, payload, substitutedIntent, f.input), false,
+    "decision evidence must identify the exact platform decision");
+  const substitutedInput = copy(f.input);
+  substitutedInput.request.parameters.besaOperationProfileV2 = substitutedIntent as unknown as
+    typeof substitutedInput.request.parameters.besaOperationProfileV2;
+  substitutedInput.request.action.requestHash = hashRequest(substitutedInput.request.parameters);
+  substitutedInput.request.action.constraints = copy(substitutedInput.request.parameters);
+  f.policy.rules[0].constraints = { exact: substitutedInput.request.parameters, maximums: {} };
+  substitutedInput.request.policy.hash = hashActionPolicy(f.policy);
+  substitutedInput.authority = normalizeDelegationAuthority(substitutedInput.delegationChain!, substitutedInput.request.action, {
+    issuer: f.claims.issuer, audience: destination, normalizerId: "normalizer:enterprise",
+    keyPair: f.normalizer, clock: () => new Date(NOW), trustStore: delegationTrust,
+    authenticatedAgentId: f.claims.agentId,
+  });
+  await assert.rejects(reject(substitutedInput), (error: unknown) =>
+    error instanceof BesaAdmissionError && error.reasonCode === "OP_PROFILE_DOMAIN_VALIDATION_REJECTED");
+  assert.equal(handlerCalls, 1, "transplanted decision evidence must not reach the protected handler");
+
   const apiPayload = {
     decision_visibility: ["DECISION_VISIBILITY_CONTENT_REMOVED"],
     decision_ground: "DECISION_GROUND_INCOMPATIBLE_CONTENT",

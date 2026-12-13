@@ -249,6 +249,8 @@ def verify_dsa_statement(payload, attributes, evidence, request, receiver):
                 isinstance(item["reference"], str) and ID.fullmatch(item["reference"]) and
                 isinstance(item["digest"], str) and re.fullmatch(r"[a-f0-9]{64}", item["digest"]),
                 "DSA_EVIDENCE_BINDING_INVALID")
+        if kind == "moderation-decision-reference":
+            require(item["reference"] == payload["decisionReference"], "DSA_DECISION_EVIDENCE_SUBJECT_MISMATCH")
         seen.add(kind)
     require(seen == set(required), "DSA_EVIDENCE_REQUIRED")
     return {"valid": True, "officialSchemaValidated": False,
