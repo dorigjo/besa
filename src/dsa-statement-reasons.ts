@@ -115,8 +115,18 @@ function hasValue(body: Record<string, unknown>, key: string): boolean {
 }
 
 function validEnumArray(value: unknown, allowed: Set<string>, minimum = 1): value is string[] {
-  return Array.isArray(value) && value.length >= minimum && value.length <= allowed.size && value.every((item) =>
-    typeof item === "string" && allowed.has(item)) && new Set(value).size === value.length;
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype ||
+      value.length < minimum || value.length > allowed.size) return false;
+  const keys = Reflect.ownKeys(value);
+  if (keys.length !== value.length + 1 || !keys.includes("length") ||
+      keys.some((key) => typeof key !== "string" || key !== "length" &&
+        (!/^(?:0|[1-9]\d*)$/u.test(key) || Number(key) >= value.length))) return false;
+  for (let index = 0; index < value.length; index += 1) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor) ||
+        typeof descriptor.value !== "string" || !allowed.has(descriptor.value)) return false;
+  }
+  return new Set(value).size === value.length;
 }
 
 function validEan13(value: unknown): boolean {

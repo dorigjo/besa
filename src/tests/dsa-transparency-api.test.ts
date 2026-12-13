@@ -62,3 +62,19 @@ test("DSA API contract is read-only and rejects object accessors", () => {
   assert.equal(validateDsaTransparencyStatementV2(hiddenProperty), false);
   assert.equal(validateDsaTransparencyStatementV2({ ...statement, decision_facts: null }), false);
 });
+
+test("DSA enum arrays reject sparse, accessor-backed, and extended array objects", () => {
+  const sparse = [...statement.decision_visibility];
+  sparse.length = 2;
+  assert.equal(validateDsaTransparencyStatementV2({ ...statement, decision_visibility: sparse }), false);
+
+  let getterCalls = 0;
+  const accessor = ["DECISION_VISIBILITY_CONTENT_REMOVED"] as string[];
+  Object.defineProperty(accessor, "0", { get() { getterCalls++; return "DECISION_VISIBILITY_CONTENT_REMOVED"; } });
+  assert.equal(validateDsaTransparencyStatementV2({ ...statement, decision_visibility: accessor }), false);
+  assert.equal(getterCalls, 0);
+
+  const extended = [...statement.decision_visibility] as string[] & { metadata?: string };
+  extended.metadata = "not part of a JSON array";
+  assert.equal(validateDsaTransparencyStatementV2({ ...statement, decision_visibility: extended }), false);
+});
