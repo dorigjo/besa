@@ -273,29 +273,34 @@ passed and the account/product eligibility is confirmed.
 
 ### Optional local sandbox qualification (Windows)
 
-From an already-open PowerShell in this checkout, run
-`& '<checkout-root>\scripts\stripe-sandbox-qualification.ps1'`. It prompts
-with masked input and accepts only `sk_test_` or `rk_test_` keys. The key is
-kept in the current process environment for the bounded test run, is not
-written to a file or command history, and is removed in `finally`. The runner
-also invokes the real Stripe CLI using its existing local OAuth login, after
-removing API-key environment variables from that child process. Docker, Node,
-npm and the globally installed Stripe CLI must be available.
+From Windows PowerShell 5.1 in this checkout, run
+`& '<checkout-root>\scripts\stripe-sandbox-qualification.ps1'`. It accepts
+only `sk_test_` or `rk_test_` keys and removes the temporary process key when
+the run ends. To avoid repeated entry, it can read a test key from the signed-in
+user's Windows Credential Manager entry `BESA/StripeSandboxQualification`.
+Persist a newly entered key only when explicitly using `-SaveCredential`; the
+stored value is revalidated before use. Remove it with
+`scripts/remove-stripe-sandbox-credential.ps1`. The runner invokes Stripe CLI
+using its existing OAuth login after removing API-key environment variables
+from that child process. Docker, Node, npm and the globally installed Stripe
+CLI must be available.
 
-The runner first checks the configured sandbox account and pinned qualification
-fixtures, then exercises the service's real Checkout Session creation and
-expiry webhooks, a test-only trial subscription's creation/cancellation
-webhooks, entitlement changes, and one real meter-event API request. It also
-runs the Commercial Verifier and PostgreSQL test suites. It does **not** enter
-or complete the hosted Checkout page: Stripe requires a customer interaction
-there, so this run does not qualify a paid Checkout conversion, invoice payment,
-Managed Payments eligibility, tax behavior, or live billing. It creates a
+The 2026-12-13 authenticated baseline run verified test-mode account binding,
+real Checkout Session creation/expiry, a trial subscription's creation and
+cancellation webhooks, entitlement changes, and meter-event API acceptance; it
+also observed three persisted provider events, zero paid charges, and confirmed
+cleanup. The harness also runs the Commercial Verifier and PostgreSQL suites.
+That baseline did **not** enter or complete hosted Checkout: Stripe requires a
+customer interaction there. It therefore does not qualify a paid Checkout
+conversion, invoice payment, Managed Payments eligibility, tax behavior, or live
+billing. The separate Managed Payments mode requires an actual hosted sandbox
+payment and is not qualified yet. The harness creates a
 clearly marked sandbox customer and may create a marked one-cent monthly test
 Price if absent; those non-secret test objects remain in the existing sandbox.
 The test subscription is a long trial and is canceled during cleanup. Output
-contains only allowlisted result fields. Do not treat this harness as having
-passed against Stripe until it has actually been run with the existing
-sandbox's key.
+contains only allowlisted result fields. See
+[Managed Payments qualification status](./STRIPE_MANAGED_PAYMENTS_QUALIFICATION.md)
+for the exact verified scope and open blockers.
 
 Operational probes:
 
@@ -513,9 +518,11 @@ LIMIT 100;
 See [Stripe meter events](https://docs.stripe.com/api/billing/meter-event/create)
 and [usage recording and asynchronous error reports](https://docs.stripe.com/billing/subscriptions/usage-based/recording-usage-api).
 
-The local mock and PostgreSQL tests do not contact Stripe. No Stripe sandbox
-account has been exercised, and this outbox does not make the example a
-financial ledger, production billing system, or verified invoice pipeline.
+The local mock and PostgreSQL tests do not contact Stripe. The authenticated
+test-mode baseline accepted a real meter-event API request, but did not verify
+meter-event invoice inclusion, billing settlement, or Managed Payments. This
+outbox does not make the example a financial ledger, production billing system,
+or verified invoice pipeline.
 
 ## Security boundary
 
@@ -534,11 +541,12 @@ It uses a transactionally updated per-tenant/month counter for quota checks,
 backfills that counter from historical ledger rows when the schema is applied,
 and deduplicates idempotency keys across service instances. The append-only
 usage rows still grow with volume and need a reviewed retention/partitioning
-policy before high-volume production. The optional outbox described above can
-submit usage meter events, but no real Stripe sandbox delivery, invoice
-inclusion, or payment settlement has been verified. Configured subscription
-Prices and their invoice behavior also require sandbox validation. This is a
-technical prototype, not a financial ledger or billing accuracy claim.
+policy before high-volume production. The optional outbox can submit usage
+meter events; the authenticated baseline sandbox accepted a meter-event API
+request but did not verify invoice inclusion or payment settlement. Configured
+subscription prices and their invoice behavior remain unqualified. Managed
+Payments also remains unqualified. This is a technical prototype, not a
+financial ledger or billing accuracy claim.
 
 ## Reproducing official-schema tests
 
