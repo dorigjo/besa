@@ -138,7 +138,7 @@
         "https://ec.europa.eu/assets/move-ener/eprel/EPREL%20Compliance/User%20guides/Supplier/supplier-user-manual.html",
         "https://eur-lex.europa.eu/eli/reg/2017/1369/oj"
       ],
-      "verifiedLocally": ["normalized inner operation type and model identifier must match the receiver-authorized action", "register/pre-register reject an existing EPREL registration number", "update/end-date operations require an EPREL registration number", "end-date operation validates the declared calendar date", "optional change-reason values are restricted to Commission-guide values", "operation payload digest, receiver trust, exact action, tenant, audience and replay remain enforced", "cross-language tests reject operation mismatch and registration-number misuse"],
+      "verifiedLocally": ["normalized inner operation type and model identifier must match the receiver-authorized action", "register/pre-register reject an existing EPREL registration number", "update/end-date require an ASCII decimal registration number without assuming a fixed length", "end-date operation validates the declared calendar date", "optional change-reason values are restricted to Commission-guide values", "operation payload digest, receiver trust, exact action, tenant, audience and replay remain enforced", "cross-language tests reject operation mismatch, nonnumeric registration numbers and registration-number misuse"],
       "notVerified": ["official XML exchange-model schema or parser", "current EPREL model lifecycle state and published-state conditional reason requirements", "whether an update qualifies as a correction rather than a label/product-information change", "product-group business rules or technical documentation validity", "supplier organizational verification", "EPREL eDelivery or authenticated response", "sandbox transaction, production interoperability, legal applicability or legal compliance"],
       "classification": "PARTIALLY_IMPLEMENTED_OPERATION_FIELDS_LOCALLY_VERIFIED_OFFICIAL_SCHEMA_AND_EPREL_INTEROPERABILITY_UNVERIFIED"
     }
@@ -7960,7 +7960,7 @@
       "jurisdictions": "European Union, European Economic Area and Northern Ireland market scope as applicable",
       "coverageDisposition": "PARTIAL_OPERATION_SPECIFIC_EPREL_OPERATION_FIELD_BINDING_LOCALLY_VERIFIED; NO_OFFICIAL_SCHEMA_OR_RECEIVER_INTEROPERABILITY",
       "genericCapabilityId": "BESA_RECEIVER_PINNED_CUSTOM_OPERATION_PROFILE_V2",
-      "domainSpecificSchemaValidation": "NO_OFFICIAL_EPREL_XML_SCHEMA_VALIDATED; NORMALIZED_OPERATION_TYPE_MODEL_IDENTIFIER_REGISTRATION_NUMBER_AND_END_DATE_FIELDS_CHECKED",
+      "domainSpecificSchemaValidation": "NO_OFFICIAL_EPREL_XML_SCHEMA_VALIDATED; NORMALIZED_OPERATION_TYPE_MODEL_IDENTIFIER_DECIMAL_REGISTRATION_NUMBER_AND_END_DATE_FIELDS_CHECKED",
       "legalApplicability": "NOT_ESTABLISHED",
       "officialReceiverInteroperability": "NOT_ESTABLISHED",
       "externalExecutionOrAcceptance": "NOT_ESTABLISHED",

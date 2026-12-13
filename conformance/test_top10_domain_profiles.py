@@ -77,7 +77,7 @@ def valid_eprel(payload, attributes, evidence, request):
     creates_model = payload["operationType"] in {"PREREGISTER_PRODUCT_MODEL", "REGISTER_PRODUCT_MODEL"}
     if creates_model and "EPREL_MODEL_REGISTRATION_NUMBER" in model_version:
         return False
-    if not creates_model and not ID.fullmatch(model_version.get("EPREL_MODEL_REGISTRATION_NUMBER") or ""):
+    if not creates_model and not re.fullmatch(r"[0-9]+", model_version.get("EPREL_MODEL_REGISTRATION_NUMBER") or ""):
         return False
     if payload["operationType"] == "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET":
         end_date = model_version.get("ON_MARKET_END_DATE")
@@ -198,21 +198,25 @@ class TestTop10DomainProfiles(unittest.TestCase):
         mismatched["modelPayloadDigest"] = request_digest(mismatched["modelPayload"])
         self.assertFalse(valid_eprel(mismatched, attrs, evidence, req))
         registration_number_on_create = {**data, "modelPayload": {**model, "MODEL_VERSION": {
-            "MODEL_IDENTIFIER": "MODEL-1", "EPREL_MODEL_REGISTRATION_NUMBER": "EPREL-123"}}}
+            "MODEL_IDENTIFIER": "MODEL-1", "EPREL_MODEL_REGISTRATION_NUMBER": "123456789"}}}
         registration_number_on_create["modelPayloadDigest"] = request_digest(registration_number_on_create["modelPayload"])
         self.assertFalse(valid_eprel(registration_number_on_create, attrs, evidence, req))
         update_model = {"OPERATION_TYPE": "UPDATE_PRODUCT_MODEL", "MODEL_VERSION": {
-            "EPREL_MODEL_REGISTRATION_NUMBER": "EPREL-123", "MODEL_IDENTIFIER": "MODEL-1"}}
+            "EPREL_MODEL_REGISTRATION_NUMBER": "123456789", "MODEL_IDENTIFIER": "MODEL-1"}}
         update_data = {**data, "operationType": "UPDATE_PRODUCT_MODEL", "modelPayload": update_model,
                        "modelPayloadDigest": request_digest(update_model)}
         update_attrs = {**attrs, "operationType": "UPDATE_PRODUCT_MODEL"}
         self.assertTrue(valid_eprel(update_data, update_attrs, evidence, req))
         end_model = {"OPERATION_TYPE": "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET", "MODEL_VERSION": {
-            "EPREL_MODEL_REGISTRATION_NUMBER": "EPREL-123", "MODEL_IDENTIFIER": "MODEL-1", "ON_MARKET_END_DATE": "2026-12-01Z"}}
+            "EPREL_MODEL_REGISTRATION_NUMBER": "123456789", "MODEL_IDENTIFIER": "MODEL-1", "ON_MARKET_END_DATE": "2026-12-01Z"}}
         end_data = {**data, "operationType": "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET", "modelPayload": end_model,
                     "modelPayloadDigest": request_digest(end_model)}
         end_attrs = {**attrs, "operationType": end_data["operationType"]}
         self.assertTrue(valid_eprel(end_data, end_attrs, evidence, req))
+        invalid_registration = {**end_data, "modelPayload": {**end_model, "MODEL_VERSION": {
+            **end_model["MODEL_VERSION"], "EPREL_MODEL_REGISTRATION_NUMBER": "EPREL-123"}}}
+        invalid_registration["modelPayloadDigest"] = request_digest(invalid_registration["modelPayload"])
+        self.assertFalse(valid_eprel(invalid_registration, end_attrs, evidence, req))
         bad_end_model = {**end_model, "MODEL_VERSION": {**end_model["MODEL_VERSION"], "ON_MARKET_END_DATE": "2026-02-30"}}
         bad_end_data = {**end_data, "modelPayload": bad_end_model, "modelPayloadDigest": request_digest(bad_end_model)}
         self.assertFalse(valid_eprel(bad_end_data, end_attrs, evidence, req))

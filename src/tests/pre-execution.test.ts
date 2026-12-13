@@ -3296,6 +3296,13 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
     `${candidate.id}: invalid domain payload must be rejected`);
     assert.equal(invalid.calls(), 0, `${candidate.id}: rejected submission must not invoke handler`);
     if (candidate.id === "ched") {
+      const mutableNoticePolicy = { policyVersion: "authority-notice-2026-01", minimumLeadTimeSeconds: 4 * 60 * 60 };
+      const pinnedNotice = make(candidate.payload, candidate.evidence, candidate.attributes, mutableNoticePolicy);
+      mutableNoticePolicy.minimumLeadTimeSeconds = 0;
+      pinnedNotice.setClock(new Date("2026-12-13T07:00:00.000Z"));
+      await assert.rejects(pinnedNotice.execute(pinnedNotice.input),
+        "mutating a receiver notice policy after wrapper creation must not weaken admission");
+      assert.equal(pinnedNotice.calls(), 0, "mutated CHED policy must not invoke the protected handler");
       const originalNotification = candidate.payload.notificationPayload as Record<string, unknown>;
       const mismatchedNotification = { ...originalNotification, operatorReference: "operator:substituted" };
       const mismatchedBody = { ...candidate.payload, notificationPayload: mismatchedNotification,
@@ -3358,7 +3365,7 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       assert.equal(operationMismatch.calls(), 0, "EPREL operation mismatch must not invoke protected handler");
 
       const createWithNumberBody: Record<string, unknown> = { ...candidate.payload, modelPayload: { ...originalModel,
-        MODEL_VERSION: { ...(originalModel.MODEL_VERSION as Record<string, unknown>), EPREL_MODEL_REGISTRATION_NUMBER: "EPREL-123" } } };
+        MODEL_VERSION: { ...(originalModel.MODEL_VERSION as Record<string, unknown>), EPREL_MODEL_REGISTRATION_NUMBER: "123456789" } } };
       createWithNumberBody.modelPayloadDigest = hashRequest(createWithNumberBody.modelPayload);
       const createWithNumber = make(createWithNumberBody);
       await assert.rejects(createWithNumber.execute(createWithNumber.input), "EPREL registration must not carry a pre-existing registration number");

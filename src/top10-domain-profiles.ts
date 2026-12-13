@@ -63,6 +63,25 @@ export interface ChedNoticePolicyV2 {
   minimumLeadTimeSeconds: number;
 }
 
+function snapshotChedNoticePolicy(value: unknown): ChedNoticePolicyV2 | undefined | null {
+  if (value === undefined) return undefined;
+  try {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) return null;
+    const descriptors = Object.getOwnPropertyDescriptors(value);
+    if (Object.keys(descriptors).sort().join(",") !== "minimumLeadTimeSeconds,policyVersion" ||
+        Object.values(descriptors).some((descriptor) => !descriptor.enumerable || !Object.hasOwn(descriptor, "value"))) return null;
+    const policyVersion = descriptors.policyVersion?.value;
+    const minimumLeadTimeSeconds = descriptors.minimumLeadTimeSeconds?.value;
+    if (!exact(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/u, policyVersion) ||
+        !Number.isSafeInteger(minimumLeadTimeSeconds) || minimumLeadTimeSeconds < 0) return null;
+    return { policyVersion, minimumLeadTimeSeconds };
+  } catch {
+    return null;
+  }
+}
+
 export function validateChedPreNotificationV2(profile: SignedOperationProfileV2, payload: unknown,
   intent: OperationProfileIntentV2, input: PreExecutionAdmissionInput, now = new Date(),
   noticePolicy?: ChedNoticePolicyV2): boolean {
@@ -78,10 +97,9 @@ export function validateChedPreNotificationV2(profile: SignedOperationProfileV2,
     ? (body.notificationPayload as Record<string, unknown>).plannedArrivalAt : undefined;
   const normalizedPayload = body.notificationPayload && typeof body.notificationPayload === "object" && !Array.isArray(body.notificationPayload)
     ? body.notificationPayload as Record<string, unknown> : undefined;
-  const noticePolicyValid = noticePolicy === undefined ||
-    (exact(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/u, noticePolicy.policyVersion) &&
-      Number.isSafeInteger(noticePolicy.minimumLeadTimeSeconds) && noticePolicy.minimumLeadTimeSeconds >= 0 &&
-      arrivalAt - nowMs >= noticePolicy.minimumLeadTimeSeconds * 1000);
+  const pinnedNoticePolicy = snapshotChedNoticePolicy(noticePolicy);
+  const noticePolicyValid = pinnedNoticePolicy === undefined ||
+    (pinnedNoticePolicy !== null && (arrivalAt - nowMs) / 1000 >= pinnedNoticePolicy.minimumLeadTimeSeconds);
   return Object.keys(body).sort().join(",") === keys && body.version === 3 && body.part === "I" &&
     ["CHED-A", "CHED-P", "CHED-PP", "CHED-D"].includes(body.chedType as string) &&
     exact(ID, body.operatorReference) && exact(ID, body.notificationReference) &&
@@ -150,7 +168,8 @@ export function validateEprelModelPublicationV2(profile: SignedOperationProfileV
   if (modelVersion.MODEL_IDENTIFIER !== body.modelIdentifier) return false;
   const createsModel = body.operationType === "REGISTER_PRODUCT_MODEL" || body.operationType === "PREREGISTER_PRODUCT_MODEL";
   const registrationNumber = modelVersion.EPREL_MODEL_REGISTRATION_NUMBER;
-  if (createsModel ? Object.hasOwn(modelVersion, "EPREL_MODEL_REGISTRATION_NUMBER") : !exact(ID, registrationNumber)) return false;
+  if (createsModel ? Object.hasOwn(modelVersion, "EPREL_MODEL_REGISTRATION_NUMBER") :
+      !exact(/^[0-9]+$/u, registrationNumber)) return false;
   if (body.operationType === "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET") {
     const endDate = modelVersion.ON_MARKET_END_DATE;
     if (typeof endDate !== "string" || !/^\d{4}-\d{2}-\d{2}Z?$/u.test(endDate)) return false;
@@ -246,9 +265,11 @@ function withDomainAdmission<TResult>(runtime: PreExecutionRuntimeConfig, receiv
 export function withChedPreNotificationAdmissionV2<TResult>(runtime: PreExecutionRuntimeConfig,
   receiver: OperationProfileReceiverConfigV2, execute: (input: PreExecutionAdmissionInput) => TResult | Promise<TResult>,
   noticePolicy?: ChedNoticePolicyV2) {
+  const pinnedNoticePolicy = snapshotChedNoticePolicy(noticePolicy);
+  if (pinnedNoticePolicy === null) throw new TypeError("CHED notice policy is invalid");
   return withDomainAdmission(runtime, receiver, "ched.notification.submit",
     (profile, payload, intent, input) => validateChedPreNotificationV2(profile, payload, intent, input,
-      runtime.clock?.() ?? new Date(), noticePolicy), execute);
+      runtime.clock?.() ?? new Date(), pinnedNoticePolicy), execute);
 }
 
 export function withEprelModelPublicationAdmissionV2<TResult>(runtime: PreExecutionRuntimeConfig,

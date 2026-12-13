@@ -59,6 +59,19 @@ test("CHED binds a Part I notification to its operator, consignment, BCP and act
     input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z"),
     { ...receiverNoticePolicy, minimumLeadTimeSeconds: Number.MAX_SAFE_INTEGER + 1 }), false,
   "unsafe receiver policy integer must fail closed");
+  assert.equal(validateChedPreNotificationV2(profile, payload, intent,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z"),
+    { ...receiverNoticePolicy, unexpected: true } as typeof receiverNoticePolicy), false,
+  "receiver policy extensions must fail closed");
+  let getterCalled = false;
+  const accessorPolicy = Object.defineProperty({}, "policyVersion", {
+    enumerable: true, get() { getterCalled = true; return receiverNoticePolicy.policyVersion; },
+  }) as typeof receiverNoticePolicy;
+  Object.defineProperty(accessorPolicy, "minimumLeadTimeSeconds", { enumerable: true, value: 0 });
+  assert.equal(validateChedPreNotificationV2(profile, payload, intent,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z"), accessorPolicy), false,
+  "accessor-backed receiver policies must fail closed");
+  assert.equal(getterCalled, false, "policy validation must not invoke accessors");
   assert.equal(validateChedPreNotificationV2(profile, { ...payload, version: 2 }, intent,
     input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false,
   "the pre-evidence-separation payload version must not be interpreted under the updated profile");
@@ -124,7 +137,7 @@ test("EPREL binds a supplier model operation to its exact payload and documentat
     input("eprel.model", "register", "product-model:MODEL-1")), false);
 
   const updateModelPayload = { OPERATION_TYPE: "UPDATE_PRODUCT_MODEL", MODEL_VERSION: {
-    EPREL_MODEL_REGISTRATION_NUMBER: "EPREL-123", MODEL_IDENTIFIER: "MODEL-1" } };
+    EPREL_MODEL_REGISTRATION_NUMBER: "123456789", MODEL_IDENTIFIER: "MODEL-1" } };
   const updatePayload = { ...payload, operationType: "UPDATE_PRODUCT_MODEL" as const,
     modelPayload: updateModelPayload, modelPayloadDigest: digest(updateModelPayload) };
   const updateIntent = createOperationProfileIntentV2(pin, updatePayload, [
@@ -136,6 +149,13 @@ test("EPREL binds a supplier model operation to its exact payload and documentat
     technicalDocumentationDigest: payload.technicalDocumentationDigest });
   assert.equal(validateEprelModelPublicationV2(profile, updatePayload, updateIntent,
     input("eprel.model", "register", "product-model:MODEL-1")), true);
+  const nonNumericRegistration = { ...updatePayload, modelPayload: { ...updateModelPayload, MODEL_VERSION: {
+    ...updateModelPayload.MODEL_VERSION, EPREL_MODEL_REGISTRATION_NUMBER: "EPREL-123" } } };
+  nonNumericRegistration.modelPayloadDigest = digest(nonNumericRegistration.modelPayload);
+  const nonNumericIntent = createOperationProfileIntentV2(pin, nonNumericRegistration, updateIntent.evidence,
+    updateIntent.attributes);
+  assert.equal(validateEprelModelPublicationV2(profile, nonNumericRegistration, nonNumericIntent,
+    input("eprel.model", "register", "product-model:MODEL-1")), false);
   const mismatchedOperation = { ...updatePayload, modelPayload: { ...updateModelPayload, OPERATION_TYPE: "REGISTER_PRODUCT_MODEL" } };
   mismatchedOperation.modelPayloadDigest = digest(mismatchedOperation.modelPayload);
   const mismatchedIntent = createOperationProfileIntentV2(pin, mismatchedOperation, updateIntent.evidence,
@@ -143,12 +163,12 @@ test("EPREL binds a supplier model operation to its exact payload and documentat
   assert.equal(validateEprelModelPublicationV2(profile, mismatchedOperation, mismatchedIntent,
     input("eprel.model", "register", "product-model:MODEL-1")), false);
   const createWithRegistrationNumber = { ...payload, modelPayload: { ...modelPayload, MODEL_VERSION: {
-    MODEL_IDENTIFIER: "MODEL-1", EPREL_MODEL_REGISTRATION_NUMBER: "EPREL-123" } } };
+    MODEL_IDENTIFIER: "MODEL-1", EPREL_MODEL_REGISTRATION_NUMBER: "123456789" } } };
   createWithRegistrationNumber.modelPayloadDigest = digest(createWithRegistrationNumber.modelPayload);
   assert.equal(validateEprelModelPublicationV2(profile, createWithRegistrationNumber, intent,
     input("eprel.model", "register", "product-model:MODEL-1")), false);
   const endDateModelPayload = { OPERATION_TYPE: "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET", MODEL_VERSION: {
-    EPREL_MODEL_REGISTRATION_NUMBER: "EPREL-123", MODEL_IDENTIFIER: "MODEL-1", ON_MARKET_END_DATE: "2026-12-01Z" } };
+    EPREL_MODEL_REGISTRATION_NUMBER: "123456789", MODEL_IDENTIFIER: "MODEL-1", ON_MARKET_END_DATE: "2026-12-01Z" } };
   const endDatePayload = { ...payload, operationType: "DECLARE_END_DATE_OF_PLACEMENT_ON_MARKET" as const,
     modelPayload: endDateModelPayload, modelPayloadDigest: digest(endDateModelPayload) };
   const endDateIntent = createOperationProfileIntentV2(pin, endDatePayload, updateIntent.evidence, {
