@@ -6,7 +6,8 @@ import hashlib
 import json
 import re
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$")
 HEX = re.compile(r"^[a-f0-9]{64}$")
@@ -24,18 +25,50 @@ def valid_ched(payload, attributes, evidence, request, notice_policy=None):
             "consignmentReference", "consignmentDocumentDigest", "bcpReference", "plannedArrivalAt",
             "notificationPayload", "notificationDigest"}
     try:
-        arrival = datetime.strptime(payload["plannedArrivalAt"], "%Y-%m-%dT%H:%M:%S.%fZ")
-        now = datetime.strptime(request["verificationTime"], "%Y-%m-%dT%H:%M:%S.%fZ")
-        arrival_valid = arrival.isoformat(timespec="milliseconds") + "Z" == payload["plannedArrivalAt"] and now < arrival
-        if notice_policy is not None:
-            policy_version = notice_policy.get("policyVersion")
-            minimum = notice_policy.get("minimumLeadTimeSeconds")
-            if (not isinstance(policy_version, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,63}", policy_version)
-                    or not isinstance(minimum, int) or isinstance(minimum, bool) or minimum < 0):
-                arrival_valid = False
-            else:
-                arrival_valid = arrival_valid and (arrival - now).total_seconds() >= minimum
-    except (KeyError, TypeError, ValueError):
+        arrival = datetime.strptime(payload["plannedArrivalAt"], "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+        now = datetime.strptime(request["verificationTime"], "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+        policy_keys = {"policyVersion", "rule", "calendarId", "timeZone", "submissionCutoffLocalTime",
+                       "workingWeekdays", "holidays", "minimumWorkingDaysBefore"}
+        valid_policy = (isinstance(notice_policy, dict) and set(notice_policy) == policy_keys and
+                        isinstance(notice_policy["policyVersion"], str) and
+                        re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,63}", notice_policy["policyVersion"]) and
+                        notice_policy["rule"] == "EU_2019_1013_ART1_1" and
+                        isinstance(notice_policy["calendarId"], str) and ID.fullmatch(notice_policy["calendarId"]) and
+                        isinstance(notice_policy["submissionCutoffLocalTime"], str) and
+                        re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", notice_policy["submissionCutoffLocalTime"]) and
+                        isinstance(notice_policy["workingWeekdays"], list) and
+                        1 <= len(notice_policy["workingWeekdays"]) <= 7 and
+                        all(isinstance(day, int) and not isinstance(day, bool) and 0 <= day <= 6
+                            for day in notice_policy["workingWeekdays"]) and
+                        len(set(notice_policy["workingWeekdays"])) == len(notice_policy["workingWeekdays"]) and
+                        isinstance(notice_policy["holidays"], list) and len(notice_policy["holidays"]) <= 5000 and
+                        all(isinstance(day, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) and
+                            datetime.strptime(day, "%Y-%m-%d").date().isoformat() == day
+                            for day in notice_policy["holidays"]) and
+                        len(set(notice_policy["holidays"])) == len(notice_policy["holidays"]) and
+                        isinstance(notice_policy["minimumWorkingDaysBefore"], int) and
+                        not isinstance(notice_policy["minimumWorkingDaysBefore"], bool) and
+                        1 <= notice_policy["minimumWorkingDaysBefore"] <= 10)
+        zone = (timezone.utc if notice_policy["timeZone"] in {"UTC", "Etc/UTC"} else ZoneInfo(notice_policy["timeZone"])) if valid_policy else None
+        arrival_valid = (arrival.isoformat(timespec="milliseconds").replace("+00:00", "Z") == payload["plannedArrivalAt"]
+                         and now < arrival and valid_policy)
+        if arrival_valid:
+            workdays = set(notice_policy["workingWeekdays"])
+            holidays = set(notice_policy["holidays"])
+            current_day = now.astimezone(zone).date()
+            arrival_day = arrival.astimezone(zone).date()
+            submission_day = current_day
+            before_cutoff = now.astimezone(zone).strftime("%H:%M:%S") <= f"{notice_policy['submissionCutoffLocalTime']}:00"
+            count = 0
+            scanned = 0
+            while current_day < arrival_day and scanned < 370 and count < notice_policy["minimumWorkingDaysBefore"]:
+                if ((current_day.weekday() + 1) % 7 in workdays and current_day.isoformat() not in holidays and
+                        (current_day != submission_day or before_cutoff)):
+                    count += 1
+                current_day += timedelta(days=1)
+                scanned += 1
+            arrival_valid = count >= notice_policy["minimumWorkingDaysBefore"]
+    except (KeyError, TypeError, ValueError, ZoneInfoNotFoundError):
         arrival_valid = False
     payload_data = payload.get("notificationPayload") if isinstance(payload, dict) else None
     return (isinstance(payload, dict) and set(payload) == keys and payload["version"] == 3 and payload["part"] == "I" and
@@ -135,7 +168,7 @@ def valid_diwass(payload, attributes, evidence, request):
 
 class TestTop10DomainProfiles(unittest.TestCase):
     def test_ched_accepts_bound_part_one_only(self):
-        arrival = "2026-12-13T10:00:00.000Z"
+        arrival = "2026-12-14T10:00:00.000Z"
         normalized = {"part": "I", "chedType": "CHED-P", "operatorReference": "operator-1",
                      "consignmentReference": "CN-1", "bcpReference": "DE123",
                      "plannedArrivalAt": arrival, "synthetic": True}
@@ -149,34 +182,50 @@ class TestTop10DomainProfiles(unittest.TestCase):
         evidence = [{"kind": "ched-submission-authority", "reference": data["operatorReference"], "digest": "e" * 64},
                     {"kind": "ched-consignment-document", "reference": "CN-1", "digest": data["consignmentDocumentDigest"]}]
         req = {"tool": "ched.notification", "operation": "submit", "resource": "consignment:CN-1",
-               "verificationTime": "2026-12-12T10:00:00.000Z"}
-        self.assertTrue(valid_ched(data, attrs, evidence, req))
-        receiver_policy = {"policyVersion": "authority-notice-2026-01", "minimumLeadTimeSeconds": 4 * 60 * 60}
+               "verificationTime": "2026-12-11T10:00:00.000Z"}
+        receiver_policy = {"policyVersion": "authority-notice-2026-01", "rule": "EU_2019_1013_ART1_1",
+                           "calendarId": "bcp:DE123:calendar-2026", "timeZone": "UTC",
+                           "submissionCutoffLocalTime": "17:00", "workingWeekdays": [1, 2, 3, 4, 5],
+                           "holidays": ["2026-12-14"],
+                           "minimumWorkingDaysBefore": 1}
+        self.assertFalse(valid_ched(data, attrs, evidence, req), "omitted receiver calendar must fail closed")
         self.assertTrue(valid_ched(data, attrs, evidence, req, receiver_policy))
+        self.assertTrue(valid_ched(data, attrs, evidence,
+                                  dict(req, verificationTime="2026-12-11T17:00:00.000Z"), receiver_policy),
+                        "the configured local cutoff instant counts")
         self.assertFalse(valid_ched(data, attrs, evidence,
-                                   dict(req, verificationTime="2026-12-13T06:00:00.001Z"), receiver_policy))
+                                   dict(req, verificationTime="2026-12-11T17:00:01.000Z"), receiver_policy),
+                         "a submission after the receiver-pinned local cutoff does not count that day")
+        self.assertFalse(valid_ched(data, attrs, evidence,
+                                   dict(req, verificationTime="2026-12-14T08:00:00.000Z"), receiver_policy))
+        self.assertFalse(valid_ched(data, attrs, evidence,
+                                   dict(req, verificationTime="2026-12-12T10:00:00.000Z"), receiver_policy),
+                         "weekend plus configured holiday has no working day before arrival")
         self.assertFalse(valid_ched(data, attrs, evidence, req,
-                                   {**receiver_policy, "minimumLeadTimeSeconds": -1}))
-        self.assertFalse(valid_ched(dict(data, version=2), attrs, evidence, req))
+                                   {**receiver_policy, "minimumWorkingDaysBefore": 0}))
+        self.assertFalse(valid_ched(data, attrs, evidence, req,
+                                   {**receiver_policy, "timeZone": "Not/A_Timezone"}))
+        self.assertFalse(valid_ched(dict(data, version=2), attrs, evidence, req, receiver_policy))
         substituted_authority = [{**item, "reference": "operator-2"} if item["kind"] == "ched-submission-authority" else item
                                  for item in evidence]
-        self.assertFalse(valid_ched(data, attrs, substituted_authority, req))
+        self.assertFalse(valid_ched(data, attrs, substituted_authority, req, receiver_policy))
         substituted_document = [{**item, "digest": data["notificationDigest"]}
                                 if item["kind"] == "ched-consignment-document" else item for item in evidence]
         self.assertNotEqual(data["consignmentDocumentDigest"], data["notificationDigest"])
-        self.assertFalse(valid_ched(data, attrs, substituted_document, req))
+        self.assertFalse(valid_ched(data, attrs, substituted_document, req, receiver_policy))
         for field, value in (("part", "II"), ("bcpReference", "FR999"), ("notificationDigest", "f" * 64),
                              ("consignmentDocumentDigest", "f" * 64)):
             changed = dict(data, **{field: value})
-            self.assertFalse(valid_ched(changed, attrs, evidence, req))
-        self.assertFalse(valid_ched(dict(data, plannedArrivalAt="2026-12-12T10:00:00.000Z"), attrs, evidence, req))
-        self.assertFalse(valid_ched(data, attrs, evidence, dict(req, verificationTime="2026-12-13T10:00:00.000Z")))
+            self.assertFalse(valid_ched(changed, attrs, evidence, req, receiver_policy))
+        self.assertFalse(valid_ched(dict(data, plannedArrivalAt="2026-12-11T10:00:00.000Z"), attrs, evidence, req, receiver_policy))
+        self.assertFalse(valid_ched(data, attrs, evidence, dict(req, verificationTime="2026-12-14T10:00:00.000Z"), receiver_policy))
         for field, value in (("operatorReference", "operator-2"), ("consignmentReference", "CN-2"),
                              ("bcpReference", "FR001"), ("chedType", "CHED-A"), ("part", "II")):
             changed_payload = {**normalized, field: value}
             changed = {**data, "notificationPayload": changed_payload,
                        "notificationDigest": request_digest(changed_payload)}
-            self.assertFalse(valid_ched(changed, attrs, evidence, req), f"inner {field} substitution")
+            self.assertFalse(valid_ched(changed, attrs, evidence, req, receiver_policy),
+                             f"inner {field} substitution")
 
     def test_eprel_payload_and_document_digest_are_bound(self):
         model = {"OPERATION_TYPE": "REGISTER_PRODUCT_MODEL", "MODEL_VERSION": {"MODEL_IDENTIFIER": "MODEL-1"}}

@@ -3191,7 +3191,7 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
     validate: NonNullable<OperationProfileReceiverConfigV2["validateOperation"]>;
   }> = [];
 
-  const chedPlannedArrivalAt = "2026-10-04T10:00:00.000Z";
+  const chedPlannedArrivalAt = "2026-10-06T10:00:00.000Z";
   const chedNotification = { part: "I", chedType: "CHED-P", operatorReference: "operator:test",
     consignmentReference: "CN-1", bcpReference: "bcp:DE123", synthetic: true,
     commodities: [{ code: "010121", quantity: 1 }], plannedArrivalAt: chedPlannedArrivalAt };
@@ -3249,7 +3249,10 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
 
   for (const candidate of cases) {
     const make = (payload: Record<string, unknown>, evidence = candidate.evidence,
-      attributes = candidate.attributes, noticePolicy?: { policyVersion: string; minimumLeadTimeSeconds: number }) => {
+      attributes = candidate.attributes, noticePolicy?: {
+        policyVersion: string; rule: "EU_2019_1013_ART1_1"; calendarId: string; timeZone: string;
+        submissionCutoffLocalTime: string; workingWeekdays: number[]; holidays: string[]; minimumWorkingDaysBefore: number;
+      }) => {
       const f = fixture();
       const destination = `receiver:${candidate.id}`;
       const tenantId = `tenant:${candidate.id}`;
@@ -3281,7 +3284,10 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
           items.some((item) => item.kind === requirement.kind && requirement.trustedIssuerIds.includes(item.issuerId))),
       };
       const handler = () => { handlerCalls++; return candidate.id; };
-      const execute = candidate.id === "ched" ? withChedPreNotificationAdmissionV2(f.runtime, receiver, handler, noticePolicy)
+      const chedCalendarPolicy = noticePolicy ?? { policyVersion: "test-calendar-2026",
+        rule: "EU_2019_1013_ART1_1" as const, calendarId: "bcp:test:calendar-2026", timeZone: "UTC",
+        submissionCutoffLocalTime: "23:59", workingWeekdays: [1, 2, 3, 4, 5], holidays: [], minimumWorkingDaysBefore: 1 };
+      const execute = candidate.id === "ched" ? withChedPreNotificationAdmissionV2(f.runtime, receiver, handler, chedCalendarPolicy)
         : candidate.id === "eprel" ? withEprelModelPublicationAdmissionV2(f.runtime, receiver, handler)
           : withDiwassReceiptConfirmationAdmissionV2(f.runtime, receiver, handler);
       return { execute, input: f.input, calls: () => handlerCalls,
@@ -3296,10 +3302,13 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
     `${candidate.id}: invalid domain payload must be rejected`);
     assert.equal(invalid.calls(), 0, `${candidate.id}: rejected submission must not invoke handler`);
     if (candidate.id === "ched") {
-      const mutableNoticePolicy = { policyVersion: "authority-notice-2026-01", minimumLeadTimeSeconds: 4 * 60 * 60 };
+      const mutableNoticePolicy = { policyVersion: "authority-notice-2026-01", rule: "EU_2019_1013_ART1_1" as const,
+        calendarId: "bcp:test:calendar-2026", timeZone: "UTC", submissionCutoffLocalTime: "23:59",
+        workingWeekdays: [1, 2, 3, 4, 5], holidays: [],
+        minimumWorkingDaysBefore: 2 };
       const pinnedNotice = make(candidate.payload, candidate.evidence, candidate.attributes, mutableNoticePolicy);
-      mutableNoticePolicy.minimumLeadTimeSeconds = 0;
-      pinnedNotice.setClock(new Date("2026-12-13T07:00:00.000Z"));
+      mutableNoticePolicy.minimumWorkingDaysBefore = 0;
+      pinnedNotice.setClock(new Date("2026-10-05T07:00:00.000Z"));
       await assert.rejects(pinnedNotice.execute(pinnedNotice.input),
         "mutating a receiver notice policy after wrapper creation must not weaken admission");
       assert.equal(pinnedNotice.calls(), 0, "mutated CHED policy must not invoke the protected handler");
@@ -3317,7 +3326,9 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
       assert.equal(late.calls(), 0, "late CHED submission must not invoke protected handler");
 
       const insufficientNotice = make(candidate.payload, candidate.evidence, candidate.attributes,
-        { policyVersion: "authority-notice-2026-01", minimumLeadTimeSeconds: 30 * 60 * 60 });
+        { policyVersion: "authority-notice-2026-01", rule: "EU_2019_1013_ART1_1", calendarId: "bcp:test:calendar-2026",
+          timeZone: "UTC", submissionCutoffLocalTime: "23:59", workingWeekdays: [1, 2, 3, 4, 5],
+          holidays: [], minimumWorkingDaysBefore: 2 });
       await assert.rejects(insufficientNotice.execute(insufficientNotice.input),
         "receiver-configured minimum notice must be enforced before execution");
       assert.equal(insufficientNotice.calls(), 0,

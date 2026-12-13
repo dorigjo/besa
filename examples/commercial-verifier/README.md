@@ -191,7 +191,12 @@ reference account-management path, omit it and configure an OIDC issuer that
 you control, a confidential client registered with the exact callback URI, and
 the public HTTPS origin. Apply `schema.sql` before startup. The Node process
 binds to loopback; a TLS-terminating reverse proxy must expose only the intended
-routes and must not inject identity from forwarded headers. OIDC discovery and
+routes. Source-address rate limiting uses the immediate socket peer by default.
+For proxy deployments, set `BESA_TRUSTED_PROXY_ADDRESSES` to the comma-separated
+literal IPs of every trusted proxy hop. Forwarded addresses are honored only
+when the immediate peer is explicitly trusted; the chain is bounded and
+malformed chains are rejected. The proxy must safely overwrite or append
+`X-Forwarded-For`. Direct deployments should leave this unset. OIDC discovery and
 all discovered endpoints are restricted to the configured HTTPS issuer origin,
 and redirects are rejected by the back-channel HTTP client.
 
@@ -360,15 +365,19 @@ blocks verification). Subscription cancellation and payment-failure events
 remove the active entitlement. A later trusted subscription update is needed
 to restore it.
 
-Authenticated verification requests also claim one of 120 requests per tenant
-per database-clock UTC minute in PostgreSQL before JSON parsing, metering, or
-cryptographic verification. This shared tenant bucket applies across service
-replicas and fails closed if PostgreSQL is unavailable. The limit is a
-reference default, not a plan entitlement or a substitute for edge DDoS
-controls. Unauthenticated requests and account/OIDC routes still use the
-process-local source-address limiter; deployments behind a proxy need a
-trusted edge limiter because the service does not trust forwarded client-IP
-headers.
+Every HTTP endpoint first claims one of 120 requests per observed source
+address per database-clock UTC minute in PostgreSQL. The address is HMACed with
+`DATABASE_URL`; raw addresses are not stored. All replicas must use the same
+`DATABASE_URL` for source buckets to be shared. Expired source buckets are
+removed in bounded batches during subsequent traffic. Deployments must apply
+`schema.sql` before running the updated service. Forwarded client-IP headers
+are ignored unless the immediate peer is in the operator-configured
+`BESA_TRUSTED_PROXY_ADDRESSES` list; in that case, the bounded and validated
+forwarded chain is resolved from the nearest untrusted hop. Operators must
+configure only proxies that sanitize the header. This shared source limit fails closed on store errors and is separate from
+authenticated verification requests' additional atomic per-tenant limit and
+the monthly billable usage quota. These limits are reference defaults, not a
+plan entitlement or a substitute for upstream DDoS controls.
 
 The OIDC account path is a self-hosted reference implementation, not a
 production-ready public signup service. It has no email verification beyond
@@ -376,9 +385,10 @@ the configured OIDC provider's claims, organization verification, invite or
 multi-member administration, external identity-proofing, automated key
 provenance checks, migration runner, hosted deployment, production monitoring,
 or account recovery workflow. Its IP-based account and unauthenticated-request
-limit is process-local and not effective across replicas. Trust ownership and
-legal organization authority remain operator responsibilities. The monthly
-quota remains a hard cap. The audit table rejects normal update/delete/truncate
+limit is a shared PostgreSQL source bucket, but a proxy deployment can still
+aggregate clients under one observed proxy address. Trust ownership and legal
+organization authority remain operator responsibilities. The monthly quota
+remains a hard cap. The audit table rejects normal update/delete/truncate
 operations, but a database owner or superuser can alter the schema or disable
 triggers; it is not cryptographic or externally immutable evidence.
 

@@ -21,6 +21,24 @@ The following links were checked on 2026-12-10. These mappings identify candidat
 | FDA Prior Notice | FDA [Prior Notice guidance](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/guidance-industry-what-you-need-know-about-prior-notice-imported-food-shipments), 21 CFR Part 1 Subpart I; CBP [FDA Supplemental Guide 2.5.13](https://www.cbp.gov/sites/default/files/2025-09/FDASupplementalGuideVersion2.5.13__Sept2025.pdf), section 8 documents ACE PGA stand-alone filing fields. Bind submitter, shipment, receiver-pinned filing method, mode and arrival/send-by time. | Food importers, brokers and filing agents; PNSI and ACE/ABI are established submission paths. Hypothesis: prevent unauthorized or time-window-ineligible submission actions and bind corrections to their exact shipment. | SDK checks the published local timing window only; mode and schedule still need trusted source evidence. There is no complete ACE PE/PGA record parser, PNSI/ACE connector, authenticated FDA confirmation/hold verification, admissibility decision or entry clearance. FDA confirmation indicates facial completeness for review, not approval. |
 | Postal customs | UPU [Customs Declaration System](https://www.upu.int/en/Postal-Solutions/Technical-Solutions/Products/CDS---Customs-Declaration-System) describes ITMATT, ITMREF, REFRSP, CUSITM and CUSRSP exchange and PLACI referral flows. Bind operator, item, destination, message type and declaration digest. | Designated postal operators and customs authorities; UPU CDS and national postal/customs platforms are substitutes. Hypothesis: bind cross-operator declaration/amendment authority and evidence. | Private reference validates the operator-provisioned UPU M33 ITMATT 1.6 XSD only. It is not a customs-declaration/EAD schema, destination rules, authenticated customs response, authority/hold state, or acceptance connector; some destination specs remain restricted. |
 
+## CHED notice timing
+
+[Regulation (EU) 2017/625 Article 56(3)](https://eur-lex.europa.eu/eli/reg/2017/625/oj)
+requires prior notification for covered consignments through the CHED/IMSOC.
+[Implementing Regulation (EU) 2019/1013 Article 1(1)](https://eur-lex.europa.eu/eli/reg_impl/2019/1013/oj)
+sets one working day before expected arrival; Article 1(2)-(3) provides
+authority-controlled derogations. Protected CHED Part I admission now requires
+a receiver-owned policy pin with a calendar identifier, IANA time zone, working
+weekdays, holiday dates, local submission cutoff, and minimum working-day
+count. The cutoff is the exact local instant at the configured minute's start
+(`HH:mm:00`). `workingWeekdays` uses JavaScript weekday numbering (Sunday `0` through
+Saturday `6`); `calendarId` is an operator label, not a loaded or authenticated
+holiday calendar. The submission's local date counts only if it is a configured workday
+and at or before that cutoff minute; the arrival local date is excluded. It does
+not determine applicability, local calendars, derogations or compliance.
+Article 1(2) and (3) exception handling is not implemented and must not be
+implied by the standard calendar rule.
+
 ## Evidence semantics
 
 An authorization reference is an input reference, not proof of external authority acceptance. A BESA admission result says only that configured receiver policy and cryptographic checks passed at the protected boundary. Execution evidence is an executor statement; it does not prove that the external recipient accepted a filing, that supplied facts were true, or that a legal duty was discharged. External acknowledgement and outcome evidence need a separately authenticated source.

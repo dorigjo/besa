@@ -380,6 +380,34 @@ try {
     "the database-authoritative minute boundary resets an older tenant bucket");
   assert.equal((await pool.query("SELECT request_count FROM public.besa_tenant_api_rate_limits WHERE tenant_id=$1",
     ["tenant:other"])).rows[0].request_count, 1);
+
+  const sourceHash = createHash("sha256").update("synthetic-source-a").digest("hex");
+  const sourceClaims = await Promise.all(Array.from({ length: 100 }, (_, index) =>
+    (index % 2 ? store : secondStore).consumeSourceRequestLimit({ sourceHash, limit: 38 })));
+  assert.equal(sourceClaims.filter(Boolean).length, 38,
+    "independent application instances share one atomic source request limit");
+  assert.equal((await pool.query("SELECT request_count FROM public.besa_source_api_rate_limits WHERE source_hash=$1",
+    [sourceHash])).rows[0].request_count, 39,
+  "source request counter saturates on the first denied request");
+  const otherSourceHash = createHash("sha256").update("synthetic-source-b").digest("hex");
+  assert.equal(await secondStore.consumeSourceRequestLimit({ sourceHash: otherSourceHash, limit: 1 }), true,
+    "source buckets are isolated");
+  assert.equal(await store.consumeSourceRequestLimit({ sourceHash: otherSourceHash, limit: 1 }), false,
+    "the shared source bucket rejects the next concurrent-instance claim");
+  await pool.query(`INSERT INTO public.besa_source_api_rate_limits (source_hash,window_start,request_count)
+    VALUES ($1,date_trunc('minute',clock_timestamp()) - interval '2 days',10)`,
+    [createHash("sha256").update("synthetic-expired-source").digest("hex")]);
+  await store.consumeSourceRequestLimit({ sourceHash: sourceHash, limit: 120 });
+  assert.equal((await pool.query("SELECT 1 FROM public.besa_source_api_rate_limits WHERE source_hash=$1",
+    [createHash("sha256").update("synthetic-expired-source").digest("hex")])).rowCount, 0,
+  "bounded cleanup removes stale source keys on subsequent traffic");
+  const unavailableRateStore = new PostgresCommercialStore({
+    connect: async () => { throw new Error("offline"); },
+    query: async () => { throw new Error("offline"); },
+  });
+  await assert.rejects(unavailableRateStore.consumeSourceRequestLimit({ sourceHash, limit: 10 }), /offline/,
+    "database failure is surfaced to the HTTP layer for fail-closed handling");
+
   const claimAt = new Date(Date.now() + 1_000);
   const concurrentClaims = await Promise.all([
     store.claimStripeMeterEvents({ limit: 10 }),
@@ -710,6 +738,7 @@ try {
 
   process.stdout.write(JSON.stringify({ image, concurrentRequests: 12, reservations: 2,
     monthlyLimitFailClosed: true, idempotency: "tenant-scoped", aggregateCounter: "transactional-with-legacy-backfill",
+    sourceRateLimit: "cross-instance-postgres-atomic-hmac-keyed-fail-closed",
     stripeMeterOutbox: "transactional-idempotent-per-customer-worker-lease-and-bounded-retry-window", cancellation: "applied",
     staleEvent: "ignored", ambiguousTimestamp: "indeterminate-fail-closed",
     accountOwnership: "issuer-subject-bound", loginState: "atomic-single-use",

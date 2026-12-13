@@ -48,6 +48,21 @@ or authority acceptance. Some artifacts must be provisioned by the operator
 under their applicable terms; follow
 [`REGULATORY_SCHEMA_SUPPORT_V2.md`](REGULATORY_SCHEMA_SUPPORT_V2.md).
 
+The CHED Part I admission wrapper requires receiver-owned `ChedNoticePolicyV2`
+configuration. For Article 1(1) of Implementing Regulation (EU) 2019/1013, pin
+`rule: "EU_2019_1013_ART1_1"`, a calendar identifier, IANA time zone, working
+weekdays, holiday dates, local `submissionCutoffLocalTime`, and
+`minimumWorkingDaysBefore`. Counting includes the submission's local date only
+when it is a configured workday and the local time is at or before the pinned
+cutoff instant (`HH:mm:00`); it excludes the expected-arrival local date.
+`workingWeekdays` uses JavaScript weekday numbers: Sunday `0`, Monday `1`,
+through Saturday `6`. Convert any ISO weekday calendar before configuring it.
+`calendarId` is an operator-owned identifier and does not load or verify an
+official holiday calendar. These settings define explicit calendar semantics,
+not an applicability determination. The Article
+1(2) logistical derogation and Article 1(3) wood rule are not supported by this
+policy and must not be treated as accepted exceptions.
+
 ## Replay and approvals
 
 Single-process memory replay protection is not a distributed guarantee. Use a

@@ -22,6 +22,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 * Add shared execution examples, independent verification vectors, commercial
   verification controls, and integration qualification for PostgreSQL replay,
   MCP, Agentgateway, containers, and n8n.
+* Require a receiver-pinned CHED working-calendar policy for protected Part I
+  admission; it counts configured local working dates and does not infer legal
+  applicability or derogations.
+* Enforce the Commercial Verifier's per-source request cap through shared
+  PostgreSQL state across replicas; forwarded client addresses are used only
+  behind explicitly trusted proxy IPs, and admission fails closed on store or
+  proxy-chain errors.
 
 ### Compatibility
 

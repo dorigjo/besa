@@ -60,26 +60,85 @@ export interface ChedPreNotificationPayloadV2 {
 export interface ChedNoticePolicyV2 {
   /** Receiver-owned versioned policy, configured from competent-authority rules or stricter controls. */
   policyVersion: string;
-  minimumLeadTimeSeconds: number;
+  rule: "EU_2019_1013_ART1_1";
+  calendarId: string;
+  timeZone: string;
+  submissionCutoffLocalTime: string;
+  workingWeekdays: number[];
+  holidays: string[];
+  minimumWorkingDaysBefore: number;
 }
 
-function snapshotChedNoticePolicy(value: unknown): ChedNoticePolicyV2 | undefined | null {
-  if (value === undefined) return undefined;
+function snapshotChedNoticePolicy(value: unknown): ChedNoticePolicyV2 | null {
+  if (value === undefined) return null;
   try {
     if (!value || typeof value !== "object" || Array.isArray(value)) return null;
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) return null;
     const descriptors = Object.getOwnPropertyDescriptors(value);
-    if (Object.keys(descriptors).sort().join(",") !== "minimumLeadTimeSeconds,policyVersion" ||
+    if (Object.keys(descriptors).sort().join(",") !==
+        "calendarId,holidays,minimumWorkingDaysBefore,policyVersion,rule,submissionCutoffLocalTime,timeZone,workingWeekdays" ||
         Object.values(descriptors).some((descriptor) => !descriptor.enumerable || !Object.hasOwn(descriptor, "value"))) return null;
     const policyVersion = descriptors.policyVersion?.value;
-    const minimumLeadTimeSeconds = descriptors.minimumLeadTimeSeconds?.value;
+    const rule = descriptors.rule?.value;
+    const calendarId = descriptors.calendarId?.value;
+    const timeZone = descriptors.timeZone?.value;
+    const submissionCutoffLocalTime = descriptors.submissionCutoffLocalTime?.value;
+    const workingWeekdays = descriptors.workingWeekdays?.value;
+    const holidays = descriptors.holidays?.value;
+    const minimumWorkingDaysBefore = descriptors.minimumWorkingDaysBefore?.value;
     if (!exact(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/u, policyVersion) ||
-        !Number.isSafeInteger(minimumLeadTimeSeconds) || minimumLeadTimeSeconds < 0) return null;
-    return { policyVersion, minimumLeadTimeSeconds };
+        rule !== "EU_2019_1013_ART1_1" || !exact(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u, calendarId) ||
+        !exact(/^[A-Za-z0-9_+./-]{1,128}$/u, timeZone) ||
+        !exact(/^(?:[01]\d|2[0-3]):[0-5]\d$/u, submissionCutoffLocalTime) || !Array.isArray(workingWeekdays) ||
+        workingWeekdays.length < 1 || workingWeekdays.length > 7 ||
+        workingWeekdays.some((day) => !Number.isInteger(day) || day < 0 || day > 6) ||
+        new Set(workingWeekdays).size !== workingWeekdays.length || !Array.isArray(holidays) || holidays.length > 5000 ||
+        holidays.some((day) => !exact(/^\d{4}-\d{2}-\d{2}$/u, day) || !isValidCalendarDate(day)) ||
+        new Set(holidays).size !== holidays.length || !Number.isSafeInteger(minimumWorkingDaysBefore) ||
+        minimumWorkingDaysBefore < 1 || minimumWorkingDaysBefore > 10) return null;
+    new Intl.DateTimeFormat("en-US", { timeZone, calendar: "gregory", numberingSystem: "latn" });
+    return { policyVersion, rule, calendarId, timeZone, submissionCutoffLocalTime,
+      workingWeekdays: [...workingWeekdays].sort((a, b) => a - b), holidays: [...holidays].sort(), minimumWorkingDaysBefore };
   } catch {
     return null;
   }
+}
+
+function isValidCalendarDate(value: string): boolean {
+  const timestamp = Date.parse(`${value}T00:00:00.000Z`);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
+function localCalendarDate(value: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, calendar: "gregory", numberingSystem: "latn",
+    year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(value);
+  const fields = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${fields.year}-${fields.month}-${fields.day}`;
+}
+
+function localCalendarTime(value: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, hourCycle: "h23", hour: "2-digit", minute: "2-digit",
+    second: "2-digit" })
+    .formatToParts(value);
+  const fields = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${fields.hour}:${fields.minute}:${fields.second}`;
+}
+
+function meetsChedWorkingDayLeadTime(now: Date, arrivalAt: Date, policy: ChedNoticePolicyV2): boolean {
+  const holidays = new Set(policy.holidays);
+  const workdays = new Set(policy.workingWeekdays);
+  const arrivalDate = localCalendarDate(arrivalAt, policy.timeZone);
+  let date = localCalendarDate(now, policy.timeZone);
+  const submissionDate = date;
+  const submissionIsBeforeCutoff = localCalendarTime(now, policy.timeZone) <= `${policy.submissionCutoffLocalTime}:00`;
+  let counted = 0;
+  for (let scanned = 0; scanned < 370 && date < arrivalDate && counted < policy.minimumWorkingDaysBefore; scanned++) {
+    const day = new Date(`${date}T00:00:00.000Z`).getUTCDay();
+    if (workdays.has(day) && !holidays.has(date) && (date !== submissionDate || submissionIsBeforeCutoff)) counted++;
+    date = new Date(Date.parse(`${date}T00:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
+  }
+  return counted >= policy.minimumWorkingDaysBefore;
 }
 
 export function validateChedPreNotificationV2(profile: SignedOperationProfileV2, payload: unknown,
@@ -98,8 +157,8 @@ export function validateChedPreNotificationV2(profile: SignedOperationProfileV2,
   const normalizedPayload = body.notificationPayload && typeof body.notificationPayload === "object" && !Array.isArray(body.notificationPayload)
     ? body.notificationPayload as Record<string, unknown> : undefined;
   const pinnedNoticePolicy = snapshotChedNoticePolicy(noticePolicy);
-  const noticePolicyValid = pinnedNoticePolicy === undefined ||
-    (pinnedNoticePolicy !== null && (arrivalAt - nowMs) / 1000 >= pinnedNoticePolicy.minimumLeadTimeSeconds);
+  const noticePolicyValid = pinnedNoticePolicy !== null && Number.isFinite(nowMs) && Number.isFinite(arrivalAt) &&
+    meetsChedWorkingDayLeadTime(now, new Date(arrivalAt), pinnedNoticePolicy);
   return Object.keys(body).sort().join(",") === keys && body.version === 3 && body.part === "I" &&
     ["CHED-A", "CHED-P", "CHED-PP", "CHED-D"].includes(body.chedType as string) &&
     exact(ID, body.operatorReference) && exact(ID, body.notificationReference) &&
@@ -264,7 +323,7 @@ function withDomainAdmission<TResult>(runtime: PreExecutionRuntimeConfig, receiv
 
 export function withChedPreNotificationAdmissionV2<TResult>(runtime: PreExecutionRuntimeConfig,
   receiver: OperationProfileReceiverConfigV2, execute: (input: PreExecutionAdmissionInput) => TResult | Promise<TResult>,
-  noticePolicy?: ChedNoticePolicyV2) {
+  noticePolicy: ChedNoticePolicyV2) {
   const pinnedNoticePolicy = snapshotChedNoticePolicy(noticePolicy);
   if (pinnedNoticePolicy === null) throw new TypeError("CHED notice policy is invalid");
   return withDomainAdmission(runtime, receiver, "ched.notification.submit",

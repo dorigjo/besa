@@ -176,3 +176,23 @@ used by another dependency does not replace the nested 10.x copy. A fresh
 (4 high, 5 moderate, 0 critical; 6 unique advisories). No compatible,
 coverage-preserving update was identified; do not force the major replacement,
 add an override, or dismiss the two alerts.
+
+## Registry Recheck: 2026-12-13
+
+The audit was repeated against the current `n8n-nodes-besa/package-lock.json`
+with Node's system CA trust enabled. `npm audit --json --prefix
+n8n-nodes-besa` again reported 9 aggregate vulnerable package nodes (4 high,
+5 moderate, 0 critical; 6 unique GHSA identities). The root production audit
+(`npm audit --omit=dev --json`) reported 0 findings. The affected packages
+remain confined to the n8n development and CI toolchain and are not included
+in the packed community-node runtime artifact; this does not remove CI supply-
+chain risk.
+
+Current registry metadata still provides no compatible, coverage-preserving
+update for the pinned minimatch, css-what, and Zod dependency paths described
+above. The compatible n8n community lint plugin remains pinned to the affected
+TypeScript-ESLint and CSS parser ranges; upgrading to an incompatible major,
+using an npm override, or removing the lint preset would not be an acceptable
+remediation. The advisories are therefore externally blocked on upstream
+compatible releases. Recheck after upstream dependency metadata changes; keep
+the findings visible and do not weaken lint, TLS, or audit gates.

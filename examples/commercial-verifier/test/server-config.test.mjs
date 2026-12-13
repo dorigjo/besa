@@ -26,6 +26,17 @@ test("API-key expiry is bounded and explicitly configurable", () => {
   }
 });
 
+test("trusted proxy addresses are an explicit bounded list of literal IPs", () => {
+  assert.deepEqual(loadCommercialVerifierConfig(account).trustedProxyAddresses, []);
+  assert.deepEqual(loadCommercialVerifierConfig({ ...account,
+    BESA_TRUSTED_PROXY_ADDRESSES: "127.0.0.1,2001:db8::1" }).trustedProxyAddresses,
+  ["127.0.0.1", "2001:db8::1"]);
+  for (const BESA_TRUSTED_PROXY_ADDRESSES of ["proxy.example", "127.0.0.1,127.0.0.1", `${"127.0.0.1,".repeat(64)}127.0.0.1`]) {
+    assert.throws(() => loadCommercialVerifierConfig({ ...account, BESA_TRUSTED_PROXY_ADDRESSES }),
+      /BESA_TRUSTED_PROXY_ADDRESSES/u);
+  }
+});
+
 test("billing requires a complete sandbox credential and callback configuration", () => {
   assert.throws(() => loadCommercialVerifierConfig({ ...account, STRIPE_SECRET_KEY: "sk_test_only" }),
     /either no Stripe settings or a complete sandbox configuration/);

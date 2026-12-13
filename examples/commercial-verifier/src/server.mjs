@@ -1,4 +1,5 @@
 import http from "node:http";
+import { createHmac } from "node:crypto";
 import { createInterface } from "node:readline";
 import { readFileSync } from "node:fs";
 import { performance, monitorEventLoopDelay } from "node:perf_hooks";
@@ -7,18 +8,19 @@ import Stripe from "stripe";
 import { parseArtifactJson } from "@dorigjo/besa";
 import { authenticateTenant, createVerificationEngine, tenantApiKeyHash } from "./engine.mjs";
 import { PostgresCommercialStore } from "./postgres-usage-store.mjs";
+import { createClientAddressResolver } from "./client-address.mjs";
+import { admitSourceRequest } from "./source-admission.mjs";
 import { createStripeSandbox } from "./stripe-billing.mjs";
 import { createOidcAccountAuth } from "./oidc-account-auth.mjs";
 import { createTenantControlPlane } from "./tenant-control.mjs";
 import { createAccountRoutes } from "./account-routes.mjs";
 import { loadCommercialVerifierConfig } from "./server-config.mjs";
 import { createBenchmarkMetrics } from "./benchmark-metrics.mjs";
-import { createProcessRateLimiter } from "./process-rate-limit.mjs";
 
 const MAX_BODY_BYTES = 1_048_576;
 const config = loadCommercialVerifierConfig();
 const { port, tenantsPath, accountMode, databaseUrl, oidc, billingConfigured, billingOrigin,
-  meterWebhookConfigured, meterWebhookSecret, priceIds } = config;
+  meterWebhookConfigured, meterWebhookSecret, priceIds, trustedProxyAddresses } = config;
 const benchmarkMetrics = config.benchmarkMode ? createBenchmarkMetrics() : undefined;
 const eventLoopDelay = config.benchmarkMode ? monitorEventLoopDelay({ resolution: 20 }) : undefined;
 if (eventLoopDelay) eventLoopDelay.enable();
@@ -32,6 +34,7 @@ const pool = new Pool({ connectionString: databaseUrl, max: config.benchmarkMode
   application_name: config.benchmarkMode ? "besa-benchmark-server" : "besa-commercial-verifier",
   connectionTimeoutMillis: 3_000, statement_timeout: 5_000 });
 const store = new PostgresCommercialStore(pool, { benchmarkMetrics });
+const resolveClientAddress = createClientAddressResolver(trustedProxyAddresses);
 function benchmarkSnapshot() {
   const cpu = process.cpuUsage(lastCpuUsage);
   lastCpuUsage = process.cpuUsage();
@@ -82,7 +85,13 @@ const engine = createVerificationEngine({ tenants, usageStore: store, benchmarkM
 const stripe = billingConfigured ? new Stripe(stripeKey) : undefined;
 const billing = stripe ? createStripeSandbox({ stripe, secretKey: stripeKey, webhookSecret,
   meterWebhookSecret: meterWebhookConfigured ? meterWebhookSecret : undefined, store }) : undefined;
-const rateAllowed = createProcessRateLimiter({ limit: 120 });
+function sourceRateLimitHash(address) {
+  return createHmac("sha256", databaseUrl).update(`besa-source-rate-limit-v1\0${address}`).digest("hex");
+}
+
+async function consumeSourceRateLimit(address) {
+  return store.consumeSourceRequestLimit({ sourceHash: sourceRateLimitHash(address), limit: 120 });
+}
 
 function send(res, status, body) {
   const raw = JSON.stringify(body);
@@ -121,14 +130,8 @@ const server = http.createServer(async (req, res) => {
   });
   const pathname = (req.url ?? "").split("?", 1)[0];
   if (accountMode && /^\/v1\/(account|tenants)(\/|$)/.test(pathname)) {
-    const clientKey = req.socket.remoteAddress ?? "unknown";
-    if (!rateAllowed(clientKey)) {
-      req.resume(); send(res, 429, { valid: false, reasonCode: "RATE_LIMITED" }); return;
-    }
-    if (req.method === "POST" && pathname !== "/v1/account/logout" &&
-        req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
-      req.resume(); send(res, 415, { reasonCode: "CONTENT_TYPE_UNSUPPORTED" }); return;
-    }
+    if (!await admitSourceRequest(req, { resolveClientAddress, consumeSourceRateLimit, send: (status, body) => send(res, status, body),
+      requireJson: req.method === "POST" && pathname !== "/v1/account/logout" })) return;
     await accountRoutes(req, res, { send, readBody });
     return;
   }
@@ -137,17 +140,8 @@ const server = http.createServer(async (req, res) => {
     send(res, 404, { valid: false, reasonCode: "ROUTE_NOT_FOUND" });
     return;
   }
-  if (req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
-    req.resume();
-    send(res, 415, { valid: false, reasonCode: "CONTENT_TYPE_UNSUPPORTED" });
-    return;
-  }
-  const clientKey = req.socket.remoteAddress ?? "unknown";
-  if (!rateAllowed(clientKey)) {
-    req.resume();
-    send(res, 429, { valid: false, reasonCode: "RATE_LIMITED" });
-    return;
-  }
+  if (!await admitSourceRequest(req, { resolveClientAddress, consumeSourceRateLimit,
+    send: (status, body) => send(res, status, body), requireJson: true })) return;
   let rawBody;
   try { rawBody = await readBody(req); }
   catch (error) {

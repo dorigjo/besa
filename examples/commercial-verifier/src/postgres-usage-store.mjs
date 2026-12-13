@@ -270,6 +270,38 @@ export class PostgresCommercialStore {
     return result.rows[0].request_count <= limit;
   }
 
+  async consumeSourceRequestLimit({ sourceHash, limit = 120 }) {
+    if (typeof sourceHash !== "string" || !/^[0-9a-f]{64}$/.test(sourceHash) ||
+        !Number.isSafeInteger(limit) || limit < 1 || limit > 600) {
+      throw new TypeError("valid source rate-limit claim required");
+    }
+    const result = await this.#pool.query(
+      `WITH stale AS MATERIALIZED (
+         SELECT source_hash FROM public.besa_source_api_rate_limits
+         WHERE window_start < date_trunc('minute', clock_timestamp()) - interval '1 day'
+         ORDER BY window_start LIMIT 100
+       ), deleted AS (
+         DELETE FROM public.besa_source_api_rate_limits stored USING stale
+         WHERE stored.source_hash = stale.source_hash
+           AND stored.window_start < date_trunc('minute', clock_timestamp()) - interval '1 day'
+         RETURNING 1
+       )
+       INSERT INTO public.besa_source_api_rate_limits AS stored
+         (source_hash, window_start, request_count)
+       VALUES ($1, date_trunc('minute', clock_timestamp()), 1)
+       ON CONFLICT (source_hash) DO UPDATE SET
+         window_start = GREATEST(stored.window_start, EXCLUDED.window_start),
+         request_count = CASE WHEN EXCLUDED.window_start > stored.window_start
+           THEN 1 ELSE LEAST(stored.request_count + 1, $2 + 1) END
+       RETURNING request_count`,
+      [sourceHash, limit],
+    );
+    if (result.rows?.length !== 1 || !Number.isSafeInteger(result.rows[0].request_count)) {
+      throw new Error("source rate-limit store returned an invalid result");
+    }
+    return result.rows[0].request_count <= limit;
+  }
+
   async createTrustEnrollmentChallenge({ challengeId, tenantId, issuer, subject, purpose,
     publicKeyId, publicKey, challenge, payloadDigest, expiresAt, at = new Date() }) {
     const client = await this.#pool.connect();

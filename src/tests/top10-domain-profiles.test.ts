@@ -22,7 +22,7 @@ test("CHED binds a Part I notification to its operator, consignment, BCP and act
   const definition = createChedPreNotificationProfileDefinitionV2("urn:example.test:ched", "issuer:operator", "issuer:documents");
   assert.deepEqual(definition.requiredEvidenceKinds.map((x) => x.kind), ["ched-submission-authority", "ched-consignment-document"]);
   const profile = createOperationProfileV2(definition, "publisher:test", issuerKey, ISSUED, EXPIRES);
-  const plannedArrivalAt = "2026-12-13T10:00:00.000Z";
+  const plannedArrivalAt = "2026-12-14T10:00:00.000Z";
   const notificationPayload = { part: "I" as const, chedType: "CHED-P" as const, operatorReference: "operator:test",
     consignmentReference: "CN-1", bcpReference: "bcp:DE123", synthetic: true,
     commodities: [{ code: "010121", quantity: 1 }], plannedArrivalAt };
@@ -43,64 +43,73 @@ test("CHED binds a Part I notification to its operator, consignment, BCP and act
     bcpReference: payload.bcpReference, chedType: payload.chedType,
     plannedArrivalAt: payload.plannedArrivalAt,
   });
+  const receiverNoticePolicy = { policyVersion: "authority-notice-2026-01", rule: "EU_2019_1013_ART1_1" as const,
+    calendarId: "bcp:DE123:calendar-2026", timeZone: "Europe/Berlin", workingWeekdays: [1, 2, 3, 4, 5],
+    submissionCutoffLocalTime: "17:00", holidays: ["2026-12-14"], minimumWorkingDaysBefore: 1 };
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
-    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), true);
-  const receiverNoticePolicy = { policyVersion: "authority-notice-2026-01", minimumLeadTimeSeconds: 4 * 60 * 60 };
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-11T16:00:00.000Z"), receiverNoticePolicy), true,
+  "the configured local Friday is one working day before the holiday Monday arrival");
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
-    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z"), receiverNoticePolicy), true);
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-11T16:00:01.000Z"), receiverNoticePolicy), false,
+  "the submission date does not count after the receiver-configured local cutoff");
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
-    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-13T06:00:00.001Z"), receiverNoticePolicy), false,
-  "receiver-configured minimum notice must be enforced at admission");
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-14T08:00:00.000Z"), receiverNoticePolicy), false,
+  "a same-day submission does not satisfy one working day even when arrival is later");
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
-    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z"),
-    { ...receiverNoticePolicy, minimumLeadTimeSeconds: -1 }), false,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z"), receiverNoticePolicy), false,
+  "a weekend and configured holiday do not count as working days");
+  assert.equal(validateChedPreNotificationV2(profile, payload, intent,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-11T10:00:00.000Z"),
+    { ...receiverNoticePolicy, minimumWorkingDaysBefore: 0 }), false,
   "invalid receiver policy must fail closed");
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
-    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z"),
-    { ...receiverNoticePolicy, minimumLeadTimeSeconds: Number.MAX_SAFE_INTEGER + 1 }), false,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-11T10:00:00.000Z"),
+    { ...receiverNoticePolicy, minimumWorkingDaysBefore: 11 }), false,
   "unsafe receiver policy integer must fail closed");
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
-    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z"),
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-11T10:00:00.000Z"),
     { ...receiverNoticePolicy, unexpected: true } as typeof receiverNoticePolicy), false,
   "receiver policy extensions must fail closed");
   let getterCalled = false;
   const accessorPolicy = Object.defineProperty({}, "policyVersion", {
     enumerable: true, get() { getterCalled = true; return receiverNoticePolicy.policyVersion; },
   }) as typeof receiverNoticePolicy;
-  Object.defineProperty(accessorPolicy, "minimumLeadTimeSeconds", { enumerable: true, value: 0 });
+  for (const [key, value] of Object.entries(receiverNoticePolicy)) {
+    if (key !== "policyVersion") Object.defineProperty(accessorPolicy, key, { enumerable: true, value });
+  }
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
-    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z"), accessorPolicy), false,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-11T10:00:00.000Z"), accessorPolicy), false,
   "accessor-backed receiver policies must fail closed");
   assert.equal(getterCalled, false, "policy validation must not invoke accessors");
   assert.equal(validateChedPreNotificationV2(profile, { ...payload, version: 2 }, intent,
-    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-11T10:00:00.000Z"), receiverNoticePolicy), false,
   "the pre-evidence-separation payload version must not be interpreted under the updated profile");
   const substitutedAuthority = { ...intent, evidence: intent.evidence.map((item) => item.kind === "ched-submission-authority"
     ? { ...item, reference: "operator:other" } : item) };
   assert.equal(validateChedPreNotificationV2(profile, payload, substitutedAuthority,
-    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false);
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-11T10:00:00.000Z"), receiverNoticePolicy), false);
   const substitutedConsignmentEvidence = { ...intent, evidence: intent.evidence.map((item) => item.kind === "ched-consignment-document"
     ? { ...item, digest: payload.notificationDigest } : item) };
   assert.notEqual(payload.consignmentDocumentDigest, payload.notificationDigest);
   assert.equal(validateChedPreNotificationV2(profile, payload, substitutedConsignmentEvidence,
-    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-11T10:00:00.000Z"), receiverNoticePolicy), false,
   "consignment evidence digest must be independently bound from notification payload digest");
   assert.equal(validateChedPreNotificationV2(profile, { ...payload, part: "II" }, intent,
-    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false);
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-11T10:00:00.000Z"), receiverNoticePolicy), false);
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
-    input("ched.notification", "submit", "consignment:other"), new Date("2026-12-12T10:00:00.000Z")), false);
+    input("ched.notification", "submit", "consignment:other"), new Date("2026-12-11T10:00:00.000Z"), receiverNoticePolicy), false);
   assert.equal(validateChedPreNotificationV2(profile, { ...payload, notificationPayload: { synthetic: false } }, intent,
-    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false);
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-11T10:00:00.000Z"), receiverNoticePolicy), false);
   for (const [field, value] of [["operatorReference", "operator:other"], ["consignmentReference", "CN-2"],
     ["bcpReference", "bcp:FR001"], ["chedType", "CHED-A"], ["part", "II"]] as const) {
     const changed = { ...notificationPayload, [field]: value };
     const mutated = { ...payload, notificationPayload: changed, notificationDigest: digest(changed) };
     assert.equal(validateChedPreNotificationV2(profile, mutated, intent,
-      input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false,
+      input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-11T10:00:00.000Z"), receiverNoticePolicy), false,
     `inner ${field} mutation must be rejected even when the payload digest is recomputed`);
   }
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
-    input("ched.notification", "submit", "consignment:CN-1"), new Date(plannedArrivalAt)), false);
+    input("ched.notification", "submit", "consignment:CN-1"), new Date(plannedArrivalAt), receiverNoticePolicy), false);
 });
 
 test("EPREL binds a supplier model operation to its exact payload and documentation digest", () => {
