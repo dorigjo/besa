@@ -15,8 +15,11 @@ MESSAGE_SCHEMA_PATHS = {
     "FILED_FLIGHT_PLAN": ROOT_RELATIVE,
     "FLIGHT_PLAN_UPDATE": Path("applications/fficemessage/fficetemplates/flightplanupdate/FlightPlanUpdate.xsd"),
     "FLIGHT_CANCELLATION": Path("applications/fficemessage/fficetemplates/flightcancellation/FlightCancellation.xsd"),
+    "SUBMISSION_RESPONSE": Path("applications/fficemessage/fficetemplates/submissionresponse/SubmissionResponse.xsd"),
+    "FILING_STATUS": Path("applications/fficemessage/fficetemplates/filingstatus/FilingStatus.xsd"),
 }
 ROOT_MESSAGE = "http://www.fixm.aero/app/ffice/1.1"
+UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 MAX_XML_BYTES = 1_048_576
 DTD_OR_ENTITY = re.compile(br"<!\s*(?:DOCTYPE|ENTITY)", re.I)
 
@@ -118,3 +121,76 @@ def validate_lifecycle_payload(schema, payload, expected_message_type):
         if len(versions) != 1 or versions[0].text != str(payload.get("operatorFlightPlanVersion")):
             raise ValueError("FFICE_XML_VERSION_BINDING_MISMATCH")
     return {**result, "payloadBindingVerified": True}
+
+
+def load_submission_response_schema(directory):
+    return load_message_schema(directory, "SUBMISSION_RESPONSE")
+
+
+def validate_submission_response_xml(schema, payload, expected_submission_message_id):
+    if not isinstance(expected_submission_message_id, str) or not UUID.fullmatch(expected_submission_message_id):
+        raise ValueError("FFICE_EXPECTED_MESSAGE_ID_INVALID")
+    result = validate_message_xml(schema, payload, "SUBMISSION_RESPONSE")
+    raw = payload.encode("utf-8", errors="strict") if isinstance(payload, str) else payload
+    root = ET.fromstring(raw)
+    ffice = "{http://www.fixm.aero/app/ffice/1.1}"
+    declared_types = root.findall(f"{ffice}type")
+    referenced = root.findall(f"{ffice}referencedMessageIdentifier")
+    identifiers = root.findall(f"{ffice}uniqueMessageIdentifier")
+    values = root.findall(f"{ffice}submissionStatus/{ffice}value")
+    if len(declared_types) != 1 or declared_types[0].text != "SUBMISSION_RESPONSE" or \
+            len(referenced) != 1 or referenced[0].text != expected_submission_message_id or \
+            len(identifiers) != 1 or not UUID.fullmatch(identifiers[0].text or "") or \
+            len(values) != 1 or values[0].text not in {"ACK", "REJ", "MAN"}:
+        raise ValueError("FFICE_SUBMISSION_RESPONSE_CORRELATION_INVALID")
+    return {**result, "submissionStatus": values[0].text,
+            "responseMessageIdentifier": identifiers[0].text,
+            "referencedMessageIdentifier": referenced[0].text,
+            "acknowledgedForProcessing": values[0].text == "ACK",
+            "transportPeerAuthenticated": False,
+            "authorityAcceptanceVerified": False,
+            "externalEffectVerified": False}
+
+
+def load_filing_status_schema(directory):
+    return load_message_schema(directory, "FILING_STATUS")
+
+
+def validate_filing_status_xml(schema, payload, expected_submission_message_id, expected_flight_id,
+                               expected_operator_flight_plan_version):
+    if not isinstance(expected_submission_message_id, str) or not UUID.fullmatch(expected_submission_message_id) or \
+            not isinstance(expected_flight_id, str) or not UUID.fullmatch(expected_flight_id) or \
+            isinstance(expected_operator_flight_plan_version, bool) or \
+            not isinstance(expected_operator_flight_plan_version, int) or expected_operator_flight_plan_version < 1:
+        raise ValueError("FFICE_EXPECTED_FILING_STATUS_BINDING_INVALID")
+    result = validate_message_xml(schema, payload, "FILING_STATUS")
+    raw = payload.encode("utf-8", errors="strict") if isinstance(payload, str) else payload
+    root = ET.fromstring(raw)
+    ffice = "{http://www.fixm.aero/app/ffice/1.1}"
+    flight_ns = "{http://www.fixm.aero/flight/4.3}"
+    declared_types = root.findall(f"{ffice}type")
+    referenced = root.findall(f"{ffice}referencedMessageIdentifier")
+    identifiers = root.findall(f"{ffice}uniqueMessageIdentifier")
+    versions = root.findall(f"{ffice}operatorFlightPlanVersion")
+    status_values = root.findall(f"{ffice}filingStatus/{ffice}value")
+    flight_identification = f"{ffice}flight/{flight_ns}flightIdentification"
+    flight_ids = (root.findall(f"{flight_identification}/{flight_ns}gufi") +
+                  root.findall(f"{flight_identification}/{flight_ns}gufiLegacy"))
+    if len(declared_types) != 1 or declared_types[0].text != "FILING_STATUS" or \
+            len(referenced) != 1 or referenced[0].text != expected_submission_message_id or \
+            len(identifiers) != 1 or not UUID.fullmatch(identifiers[0].text or "") or \
+            len(versions) != 1 or versions[0].text != str(expected_operator_flight_plan_version) or \
+            len(flight_ids) != 1 or flight_ids[0].text != expected_flight_id or \
+            len(status_values) != 1 or status_values[0].text not in {"ACCEPTABLE", "NOT_ACCEPTABLE", "PENDING"}:
+        raise ValueError("FFICE_FILING_STATUS_CORRELATION_INVALID")
+    status = status_values[0].text
+    return {**result, "filingStatus": status,
+            "responseMessageIdentifier": identifiers[0].text,
+            "referencedMessageIdentifier": referenced[0].text,
+            "flightId": flight_ids[0].text,
+            "operatorFlightPlanVersion": expected_operator_flight_plan_version,
+            "routeTrajectoryMarkedAcceptable": status == "ACCEPTABLE",
+            "transportPeerAuthenticated": False,
+            "authorityAcceptanceVerified": False,
+            "flightClearanceVerified": False,
+            "externalEffectVerified": False}

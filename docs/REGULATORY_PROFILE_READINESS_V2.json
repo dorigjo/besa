@@ -64,6 +64,18 @@
     }
   },
   "schemaObservations": {
+    "FFICE_SUBMISSION_RESPONSE": {
+      "observedAt": "2026-12-13",
+      "technicalSource": "https://www.fixm.aero/releases/FFICE-Msg-1.1.0/",
+      "schemaVersion": "FIXM Core 4.3.0 / FF-ICE Message 1.1.0",
+      "schemaTreeSha256": "cf2023e52f872fb56bab71fd2fa631f9bf5b06a0b81b1d0cd93cded318557e21",
+      "repositoryValidator": "OFFLINE_PINNED_XSD; SUBMISSION_RESPONSE_UUID_CORRELATION_AND_ACK_REJ_MAN; FILING_STATUS_MESSAGE_UUID_GUFI_AND_PLAN_VERSION_CORRELATION; SYNTHETIC_FIXTURES",
+      "responseSemantics": "ACK_MEANS_MESSAGE_CAN_BE_PROCESSED_AND_ACTED_ON; FILING_STATUS_ACCEPTABLE_IS_NOT_FLIGHT_CLEARANCE",
+      "transportPeerAuthenticated": "NOT_VERIFIED",
+      "authorityAcceptance": "NOT_VERIFIED",
+      "externalEffect": "NOT_VERIFIED",
+      "limitation": "No eASP/NM B2B/ANSP response was received. Receiver must authenticate transport and apply receiver-owned peer trust before acting on a response."
+    },
     "DSA_TRANSPARENCY_DATABASE_API": {
       "observedAt": "2026-12-13",
       "officialApiDocumentation": "https://transparency.dsa.ec.europa.eu/page/api-documentation",
