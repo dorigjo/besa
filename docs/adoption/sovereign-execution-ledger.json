@@ -1,6 +1,6 @@
 {
   "ledgerVersion": 1,
-  "recordedAt": "2026-12-12",
+  "recordedAt": "2026-12-13",
   "repository": "dorigjo/besa",
   "mainCommit": "53b5f9b91f3a5d7ec03eb24fc8424de80708302e",
   "package": {
@@ -530,6 +530,43 @@
         "GHSA-c859-jr93-m5j4 (minimatch; n8n development dependency)"
       ],
       "npmAuditTls": "npm audit required NODE_OPTIONS=--use-system-ca in this Windows environment; TLS verification was not disabled"
+    },
+    "currentPr101Qualification": {
+      "observedAt": "2026-12-13",
+      "head": "294b31ab042748153207c7216cfc338efc3f299c",
+      "branch": "codex/regulatory-v2",
+      "state": "open_draft_unmerged",
+      "exactHeadChecks": {
+        "prCi": "https://github.com/dorigjo/besa/actions/runs/49112431393; success",
+        "pushCi": "https://github.com/dorigjo/besa/actions/runs/49112426541; success",
+        "codeql": "https://github.com/dorigjo/besa/actions/runs/49112431407; success",
+        "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49112431377; success",
+        "n8nIntegration": "https://github.com/dorigjo/besa/actions/runs/49112431411; success",
+        "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49112431384; build success, deploy skipped"
+      },
+      "launchLock": "Founder-only launch authorization persisted in root AGENTS.md and docs/RELEASE_CHECKLIST.md; PR remains Draft; no merge, publication, tag, deployment, live billing, or launch announcement performed.",
+      "localVerification": {
+        "cleanClone": "git clone at exact head, npm ci, and npm run adoption:evaluate passed on Node v24.22.2 Win32 x64; workingTreeClean=true",
+        "adoptionEvaluation": "5 steps passed; commercial verifier 114/129 passed, 0 failed, 15 unprovisioned-schema skips; externalOperatorVerified=false; customerOrRevenueVerified=false",
+        "strictOfficialSchemas": "129/129 Commercial Verifier tests passed with 0 failures/skips/todos using operator-provisioned, source-pinned material; independent Python XSD suite passed 29/29 with 0 skips; no restricted schemas added to the repository",
+        "commercialPostgres": "PASS; 100 competing requests across two independent store instances enforced one shared per-tenant limit; source buckets shared; fail-closed store error verified",
+        "postgresReplay": "PASS; 16 concurrent executors yielded one successful claim and one protected-handler call; restart replay, commit failure, lost response, namespace isolation and fail-closed behavior verified",
+        "agentgateway": "PASS on pinned Agentgateway 1.7.0; direct-backend bypass, missing admission, tampered arguments and replay blocked; offline evidence verified in an independent process",
+        "credentialIsolation": "PASS; no-network, read-only, no-capability Docker agent lacked privileged credential and could not reach resource; exact protected executor action ran once",
+        "rootProductionAudit": "0 findings using NODE_OPTIONS=--use-system-ca; TLS verification remained enabled",
+        "n8nProductionAudit": "0 findings",
+        "n8nDevelopmentAudit": "9 affected package entries (4 high, 5 moderate) across 6 advisories; minimatch, css-what and Zod dependency paths; npm audit fix --dry-run offered only breaking/incompatible changes; no safe compatible remediation identified",
+        "n8nRegistryRecheck": "2026-12-13: @n8n/eslint-plugin-community-nodes latest 1.6.1 still pins TypeScript-ESLint 8.70.0; n8n-workflow latest 3.5.3 resolves expression-runtime 1.5.3 and Zod 3.25.76; css-select 6 remains on css-what 7 while latest css-what is 8.1.0",
+        "internalReview": "Two isolated read-only agent reviews found no substantiated release-critical issue in distributed rate limiting or CHED Article 1(1) policy. No GitHub review submissions exist; external/formal review remains pending.",
+        "stripeSandbox": "NOT RUN; local synthetic billing tests are not a real Stripe sandbox checkout or customer validation",
+        "externalOperatorVerified": false,
+        "customerOrRevenueVerified": false
+      },
+      "remainingLimitations": [
+        "The n8n development toolchain advisories require compatible upstream updates; production dependency trees audited here were clear.",
+        "Authority credentials, external regulatory sandboxes, formal independent reviewer approval, real Stripe sandbox credentials, external customer reproduction, adoption, and revenue remain unverified.",
+        "The CHED implementation enforces Article 1(1) using receiver-owned explicit calendar semantics; it does not infer Article 47 applicability or implement competent-authority exceptions in Article 1(2)-(3)."
+      ]
     },
     "securitySettingsObserved": {
       "dependabotSecurityUpdates": "enabled",
