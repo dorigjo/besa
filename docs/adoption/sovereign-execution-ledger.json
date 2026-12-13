@@ -575,20 +575,18 @@
     },
     "currentPr101Qualification": {
       "observedAt": "2026-12-13",
-      "head": "d7076b128724cab2f5c4bac2dd85039a125e71a1",
+      "head": "0419e343ab6d9ab9d1618ed5bef33fd0cb26cd96",
       "branch": "codex/regulatory-v2",
       "state": "open_draft_unmerged",
       "exactHeadChecks": {
-        "prCi": "https://github.com/dorigjo/besa/actions/runs/49121318878; success on exact head d7076b128724cab2f5c4bac2dd85039a125e71a1 (Node 20/22/24, commercial verifier 20/22/24, n8n 20/22/24, container smoke)",
-        "pushCi": "https://github.com/dorigjo/besa/actions/runs/49121312030; success on exact head d7076b128724cab2f5c4bac2dd85039a125e71a1",
-        "codeql": "https://github.com/dorigjo/besa/runs/151103452772; success on exact head d7076b128724cab2f5c4bac2dd85039a125e71a1",
-        "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49121318872; success on exact head d7076b128724cab2f5c4bac2dd85039a125e71a1",
-        "n8nIntegration": "https://github.com/dorigjo/besa/actions/runs/49121318868; success on exact head d7076b128724cab2f5c4bac2dd85039a125e71a1",
-        "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49121318912; build success on exact head d7076b128724cab2f5c4bac2dd85039a125e71a1, deploy skipped"
+        "observedThroughGhPrChecksAt": "2026-12-13; gh pr checks 101 reported all listed CI jobs passing; two workflow runs present",
+        "prUrl": "https://github.com/dorigjo/besa/pull/101",
+        "headState": "0419e343ab6d9ab9d1618ed5bef33fd0cb26cd96; PR open and Draft; deployment skipped",
+        "checks": "Node 20/22/24; Commercial Verifier Node 20/22/24; n8n Node 20/22/24; container smoke; build; CodeQL; manifest/policy; n8n package validation; JavaScript/TypeScript analysis all reported pass"
       },
       "launchLock": "Founder-only launch authorization persisted in root AGENTS.md and docs/RELEASE_CHECKLIST.md. npm publish and Pages deploy jobs require dorigjo as both github.actor and github.triggering_actor; the account gate does not prove or replace the direct founder instruction. PR remains Draft; no merge, publication, tag, deployment, live billing, or launch announcement performed.",
       "localVerification": {
-        "headEvidenceBoundary": "Current exact head d7076b128724cab2f5c4bac2dd85039a125e71a1 passed the root suite (480 main, 13 supplementary), launch-workflow regression test, docs proof, git diff check, and exact-head remote CI. Other detailed local qualification results below name their earlier tested commit and are historical evidence, not claimed as rerun on this head.",
+        "headEvidenceBoundary": "Exact head 0419e343ab6d9ab9d1618ed5bef33fd0cb26cd96 was clean locally and was the remote PR head at observation. The root suite (480 main, 13 supplementary), docs proof, JSON ledger parse, and git diff check passed locally on this tree; exact-head remote checks listed above passed. Detailed component qualification below is historical unless explicitly tied to this head.",
         "cleanClone": "Not rerun as a separate clone on 408b269; the local npm run adoption:evaluate reported workingTreeClean=true. Earlier clean-clone evidence remains historical and is not claimed for this head.",
         "adoptionEvaluation": "On 408b26998905bc3dbd0ad28bbe3f138a28d8b199, 5 steps passed; commercial verifier 114/129 passed, 0 failed, 15 unprovisioned-schema skips; externalOperatorVerified=false; customerOrRevenueVerified=false",
         "strictOfficialSchemas": "On 408b26998905bc3dbd0ad28bbe3f138a28d8b199, 129/129 Commercial Verifier tests passed with 0 failures/skips/todos using operator-provisioned, source-pinned material; independent Python XSD suite passed 29/29 with 0 skips; no restricted schemas added to the repository",
@@ -600,8 +598,8 @@
         "internalReview": "Isolated read-only reviews found no substantiated release-critical issue in distributed rate limiting, CHED Article 1(1), Stripe checkout/webhook/meter integrity, or OIDC tenant ownership/API-key/trust enrollment. No GitHub review submissions or independent external review exist; these reviews are internal evidence only.",
         "stripeSandbox": "NOT RUN; local synthetic billing tests are not a real Stripe sandbox checkout or customer validation",
         "stripeReview": "Read-only independent review of checkout idempotency/recovery, tenant binding, webhook ordering, entitlements and meter outbox at 408b269 found no substantiated code-level issue; focused suite 114 pass/15 schema skips and PostgreSQL E2E passed. Real provider behavior remains untested.",
-        "rootSuite": "On exact head d7076b128724cab2f5c4bac2dd85039a125e71a1: npm test passed 480 main and 13 supplementary tests; 0 failed/skipped. scripts/launch-authorization.test.mjs separately passed and is included in the supplementary run.",
-        "docsProof": "npm run test:docs passed on the d7076b128724cab2f5c4bac2dd85039a125e71a1 tree.",
+        "rootSuite": "Exact local head 0419e343ab6d9ab9d1618ed5bef33fd0cb26cd96: npm test passed 480 main and 13 supplementary tests; 0 failed/skipped. scripts/launch-authorization.test.mjs was included.",
+        "docsProof": "Exact local head 0419e343ab6d9ab9d1618ed5bef33fd0cb26cd96: npm run test:docs passed; docs receipt consistency verified.",
         "conformance": "npm run conformance on 408b26998905bc3dbd0ad28bbe3f138a28d8b199: 58 Node tests passed; 23 Python tests passed with 1 optional skip; 36 independent profile tests passed with 1 optional skip",
         "packageSmoke": "Reproduced default Node TLS failure to registry.npmjs.org as UNABLE_TO_VERIFY_LEAF_SIGNATURE; NODE_OPTIONS=--use-system-ca made npm ping succeed with TLS verification enabled. scripts/package-smoke.mjs now adds --use-system-ca to child NODE_OPTIONS only when the running Node supports it, preserving inherited options. Final package smoke passed the 2.0.0 tarball install, V1.0.1 upgrade, and published V1.6.0 upgrade with an existing quoted NODE_OPTIONS value.",
         "packageSurface": "npm run verify:package-surface passed on 408b269; 193 files, 78 required paths, no forbidden paths",
