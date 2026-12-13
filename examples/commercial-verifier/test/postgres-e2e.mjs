@@ -13,21 +13,27 @@ import { createStripeSandbox } from "../src/stripe-billing.mjs";
 const image = "postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73";
 const name = `besa-commercial-${process.pid}-${randomBytes(5).toString("hex")}`;
 const password = randomBytes(24).toString("base64url");
+const DOCKER_PULL_TIMEOUT_MS = 180_000;
+const DOCKER_RUN_TIMEOUT_MS = 30_000;
+const DOCKER_CLEANUP_TIMEOUT_MS = 30_000;
 let container;
 let pool;
-function docker(args) {
-  const result = spawnSync("docker", args, { encoding: "utf8", timeout: 90_000 });
-  if (result.status !== 0) throw new Error(`docker ${args[0]} failed: ${result.stderr || result.status}`);
+function docker(args, timeout) {
+  const result = spawnSync("docker", args, { encoding: "utf8", timeout, maxBuffer: 8 * 1024 * 1024 });
+  if (result.error) throw new Error(`docker ${args[0]} failed: ${result.error.code || result.error.message}`);
+  if (result.status !== 0) throw new Error(`docker ${args[0]} failed: ${result.stderr || result.stdout || result.status}`);
   return result.stdout.trim();
 }
 
 try {
   assert.equal(COMMERCIAL_SCHEMA_SQL,
     readFileSync(fileURLToPath(new URL("../schema.sql", import.meta.url)), "utf8"));
+  docker(["pull", "--quiet", image], DOCKER_PULL_TIMEOUT_MS);
   container = docker(["run", "--detach", "--rm", "--name", name,
     "--env", "POSTGRES_USER=besa", `--env=POSTGRES_PASSWORD=${password}`,
-    "--env", "POSTGRES_DB=besa_commercial", "--publish", "127.0.0.1::5432", image]);
-  const port = Number(docker(["port", container, "5432/tcp"]).split(":").at(-1));
+    "--env", "POSTGRES_DB=besa_commercial", "--publish", "127.0.0.1::5432", "--pull=never", image],
+  DOCKER_RUN_TIMEOUT_MS);
+  const port = Number(docker(["port", container, "5432/tcp"], DOCKER_RUN_TIMEOUT_MS).split(":").at(-1));
   pool = new Pool({ connectionString: `postgres://besa:${password}@127.0.0.1:${port}/besa_commercial`,
     max: 20, connectionTimeoutMillis: 1_000 });
   let ready = false;
@@ -712,5 +718,5 @@ try {
     controlAudit: "update-delete-truncate-trigger-guards" }) + "\n");
 } finally {
   if (pool) await pool.end().catch(() => undefined);
-  if (container) spawnSync("docker", ["rm", "--force", container], { stdio: "ignore", timeout: 30_000 });
+  spawnSync("docker", ["rm", "--force", name], { stdio: "ignore", timeout: DOCKER_CLEANUP_TIMEOUT_MS });
 }
