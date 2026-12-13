@@ -50,7 +50,7 @@ test("credential persistence is Windows Credential Manager only and opt-in for w
   assert.match(manager, /CredReadW/u);
   assert.match(manager, /CredWriteW/u);
   assert.match(manager, /CredFree/u);
-  assert.match(manager, /RtlSecureZeroMemory/u);
+  assert.match(manager, /Marshal\.WriteByte/u);
   assert.match(manager, /BESA\/StripeSandboxQualification/u);
   assert.doesNotMatch(manager, /WriteAllText|Set-Content|Out-File/u);
   const remove = readFileSync(new URL("./remove-stripe-sandbox-credential.ps1", import.meta.url), "utf8");

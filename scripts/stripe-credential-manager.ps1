@@ -17,7 +17,10 @@ public static class BesaStripeCredentialManager {
   [DllImport("Advapi32.dll", EntryPoint="CredDeleteW", CharSet=CharSet.Unicode, SetLastError=true)]
   private static extern bool CredDelete(string target, int type, int flags);
   [DllImport("Advapi32.dll")] private static extern void CredFree(IntPtr buffer);
-  [DllImport("Kernel32.dll", EntryPoint="RtlSecureZeroMemory")] private static extern IntPtr SecureZero(IntPtr buffer, UIntPtr length);
+  private static void SecureZero(IntPtr buffer, int length) {
+    if (buffer == IntPtr.Zero || length <= 0) return;
+    for (int i=0; i<length; i++) Marshal.WriteByte(buffer, i, 0);
+  }
   public static string Read(string target) {
     IntPtr p;
     if (!CredRead(target, 1, 0, out p)) {
@@ -33,7 +36,7 @@ public static class BesaStripeCredentialManager {
     try { var c=new CREDENTIAL { Type=1, TargetName=target, CredentialBlob=blob, CredentialBlobSize=size,
         Persist=2, UserName=Environment.UserName };
       if (!CredWrite(ref c, 0)) throw new Win32Exception(Marshal.GetLastWin32Error());
-    } finally { SecureZero(blob, (UIntPtr)allocated); Marshal.FreeCoTaskMem(blob); }
+    } finally { try { SecureZero(blob, allocated); } finally { Marshal.FreeCoTaskMem(blob); } }
   }
   public static void Delete(string target) { if (!CredDelete(target, 1, 0)) { int e=Marshal.GetLastWin32Error(); if(e!=1168) throw new Win32Exception(e); } }
 }

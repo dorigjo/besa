@@ -21,4 +21,16 @@ foreach ($testCase in $tests) {
 }
 . (Join-Path $PSScriptRoot 'stripe-credential-manager.ps1')
 if ($script:StripeQualificationCredentialTarget -cne 'BESA/StripeSandboxQualification') { throw 'Credential target regression' }
-Write-Output 'PASS: 6 recovery policy cases; Credential Manager binding loaded without reading or writing credentials.'
+$testTarget = 'BESA/StripeQualificationRegression'
+$syntheticTestKey = 'sk_test_reference_only_12345678'
+$readBack = $null
+try {
+  [BesaStripeCredentialManager]::Delete($testTarget)
+  [BesaStripeCredentialManager]::Write($testTarget, $syntheticTestKey)
+  $readBack = [BesaStripeCredentialManager]::Read($testTarget)
+  if ($readBack -cne $syntheticTestKey) { throw 'Credential Manager synthetic round-trip failed' }
+} finally {
+  $readBack = $null
+  [BesaStripeCredentialManager]::Delete($testTarget)
+}
+Write-Output 'PASS: 6 recovery policy cases; Windows Credential Manager synthetic write/read/delete round-trip passed.'
