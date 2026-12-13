@@ -54,11 +54,20 @@ export function renderProfilePage(profile) {
 </div></main><footer class="footer"><a class="brand footer-brand" href="../index.html"><img src="../logo.svg" alt="" width="26" height="26"><span>BESA</span></a><p>Local authorization evidence is not external acceptance.</p><nav aria-label="Footer"><a href="../protocol.html">Protocol</a><a href="../security.html">Security</a><a href="https://github.com/dorigjo/besa/blob/main/LICENSE">MIT license</a></nav></footer></body></html>\n`;
 }
 
-export async function assertOutputDirectory(siteRoot, outDir) {
-  const expected = path.join(await realpath(siteRoot), "profiles");
+const samePath = (left, right) => {
+  const a = path.resolve(left);
+  const b = path.resolve(right);
+  return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+};
+
+export async function assertOutputDirectory(repositoryRoot, siteRoot, outDir) {
+  const expectedSite = path.join(await realpath(repositoryRoot), "site");
+  const actualSite = await realpath(siteRoot);
+  if (!samePath(actualSite, expectedSite)) throw new Error("Site root resolves outside the repository");
+  const expected = path.join(actualSite, "profiles");
   const entry = await lstat(outDir);
   if (!entry.isDirectory() || entry.isSymbolicLink()) throw new Error("Regulatory page output must be a real directory");
-  if (path.resolve(await realpath(outDir)) !== path.resolve(expected)) throw new Error("Regulatory page output resolves outside the site root");
+  if (!samePath(await realpath(outDir), expected)) throw new Error("Regulatory page output resolves outside the site root");
 }
 
 async function writeGeneratedPage(destination, content) {
@@ -80,7 +89,7 @@ async function writeGeneratedPage(destination, content) {
 export async function build({ check = false } = {}) {
   const outDir = path.join(root, "profiles");
   if (!check) await mkdir(outDir, { recursive: true });
-  await assertOutputDirectory(root, outDir);
+  await assertOutputDirectory(path.dirname(root), root, outDir);
   for (const profile of profiles) {
     validateProfile(profile);
     const destination = path.join(outDir, `${profile.slug}.html`);

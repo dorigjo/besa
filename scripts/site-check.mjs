@@ -63,10 +63,13 @@ try {
   const siteRoot = path.join(temporaryRoot, "site");
   const redirected = path.join(temporaryRoot, "redirected");
   const linkedOutput = path.join(siteRoot, "profiles");
+  const linkedSite = path.join(temporaryRoot, "site-link");
   await mkdir(siteRoot);
   await mkdir(redirected);
+  await symlink(redirected, linkedSite, process.platform === "win32" ? "junction" : "dir");
+  await assert.rejects(() => assertOutputDirectory(temporaryRoot, linkedSite, path.join(linkedSite, "profiles")), /Site root resolves/u);
   await symlink(redirected, linkedOutput, process.platform === "win32" ? "junction" : "dir");
-  await assert.rejects(() => assertOutputDirectory(siteRoot, linkedOutput), /real directory|outside the site root/u);
+  await assert.rejects(() => assertOutputDirectory(temporaryRoot, siteRoot, linkedOutput), /real directory|outside the site root/u);
 } finally {
   await rm(temporaryRoot, { recursive: true, force: true });
 }
