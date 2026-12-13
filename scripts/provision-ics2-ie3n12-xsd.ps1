@@ -10,6 +10,7 @@ $archiveSha256 = "7b8d5f0b58627504f5d7b0ce0dba43e816d1d3c3bb0fcc70b55326f7bf7daf
 $maximumArchiveBytes = 20MB
 $maximumSchemaBytes = 4MB
 $files = [ordered]@{
+  "IE3F10.xsd" = "d1928949e01bf9a3252a9d2ecb1b10fae29c06051fe65723cf66a8bca0518a09"
   "IE3N12.xsd" = "596c180c412c4829c38da660222183d31bf4f9aab7c2b77e83833a0b66d6a962"
   "ctypes.xsd" = "88c6dcd0ae361bec5ad9545c25b963b7ac9345b6e7ffcee3d833715ecefb20bf"
   "htypes.xsd" = "8e26629680c8f548bac13a4d091a2b2ba2512a691ad693a3433c92694a440481"
@@ -92,7 +93,7 @@ foreach ($name in $files.Keys) {
 }
 
 [pscustomobject]@{
-  schema = "ICS2 IE3N12 namespace release V3"
+  schema = "ICS2 IE3F10 and IE3N12 namespace release V3"
   archiveSha256 = $actualArchiveHash
   destination = $target
   files = @($files.Keys | ForEach-Object { [pscustomobject]@{ name = $_; sha256 = $files[$_] } })
