@@ -29,7 +29,7 @@ export function createChedPreNotificationProfileDefinitionV2(
   if (!exact(ID, operatorAuthorityIssuerId) || !exact(ID, consignmentEvidenceIssuerId) ||
       operatorAuthorityIssuerId === consignmentEvidenceIssuerId) throw new TypeError("CHED evidence issuer IDs are invalid");
   return profileDefinition(profileId, "ched.notification.submit",
-    ["operatorReference", "notificationReference", "consignmentReference", "bcpReference", "chedType", "plannedArrivalAt"], [
+    ["operatorReference", "notificationReference", "consignmentReference", "consignmentDocumentDigest", "bcpReference", "chedType", "plannedArrivalAt"], [
       { kind: "ched-submission-authority", trustedIssuerIds: [operatorAuthorityIssuerId] },
       { kind: "ched-consignment-document", trustedIssuerIds: [consignmentEvidenceIssuerId] },
     ], "2.0.0");
@@ -42,6 +42,7 @@ export interface ChedPreNotificationPayloadV2 {
   operatorReference: string;
   notificationReference: string;
   consignmentReference: string;
+  consignmentDocumentDigest: string;
   bcpReference: string;
   plannedArrivalAt: string;
   notificationPayload: {
@@ -60,7 +61,7 @@ export function validateChedPreNotificationV2(profile: SignedOperationProfileV2,
   intent: OperationProfileIntentV2, input: PreExecutionAdmissionInput, now = new Date()): boolean {
   if (profile.actionType !== "ched.notification.submit" || !payload || typeof payload !== "object" || Array.isArray(payload)) return false;
   const body = payload as Record<string, unknown>;
-  const keys = "bcpReference,chedType,consignmentReference,notificationDigest,notificationPayload,notificationReference,operatorReference,part,plannedArrivalAt,version";
+  const keys = "bcpReference,chedType,consignmentDocumentDigest,consignmentReference,notificationDigest,notificationPayload,notificationReference,operatorReference,part,plannedArrivalAt,version";
   let payloadDigestMatches = false;
   try { payloadDigestMatches = hashRequest(body.notificationPayload) === body.notificationDigest; } catch { /* malformed payload */ }
   const nowMs = now instanceof Date ? now.getTime() : Number.NaN;
@@ -73,7 +74,8 @@ export function validateChedPreNotificationV2(profile: SignedOperationProfileV2,
   return Object.keys(body).sort().join(",") === keys && body.version === 2 && body.part === "I" &&
     ["CHED-A", "CHED-P", "CHED-PP", "CHED-D"].includes(body.chedType as string) &&
     exact(ID, body.operatorReference) && exact(ID, body.notificationReference) &&
-    exact(ID, body.consignmentReference) && exact(ID, body.bcpReference) && exact(SHA256, body.notificationDigest) && payloadDigestMatches &&
+    exact(ID, body.consignmentReference) && exact(SHA256, body.consignmentDocumentDigest) &&
+    exact(ID, body.bcpReference) && exact(SHA256, body.notificationDigest) && payloadDigestMatches &&
     Number.isFinite(nowMs) && Number.isFinite(arrivalAt) && new Date(arrivalAt).toISOString() === body.plannedArrivalAt &&
     payloadArrival === body.plannedArrivalAt && normalizedPayload?.part === body.part &&
     normalizedPayload.chedType === body.chedType && normalizedPayload.operatorReference === body.operatorReference &&
@@ -82,11 +84,12 @@ export function validateChedPreNotificationV2(profile: SignedOperationProfileV2,
     intent.evidence.some((item) => item.kind === "ched-submission-authority" &&
       item.reference === body.operatorReference) &&
     intent.evidence.some((item) => item.kind === "ched-consignment-document" &&
-      item.reference === body.consignmentReference && item.digest === body.notificationDigest) &&
+      item.reference === body.consignmentReference && item.digest === body.consignmentDocumentDigest) &&
     intent.entityReference === body.operatorReference && intent.jurisdiction === "EU" &&
     intent.attributes.operatorReference === body.operatorReference &&
     intent.attributes.notificationReference === body.notificationReference &&
     intent.attributes.consignmentReference === body.consignmentReference &&
+    intent.attributes.consignmentDocumentDigest === body.consignmentDocumentDigest &&
     intent.attributes.bcpReference === body.bcpReference && intent.attributes.chedType === body.chedType &&
     intent.attributes.plannedArrivalAt === body.plannedArrivalAt &&
     input.request.action.tool === "ched.notification" && input.request.action.operation === "submit" &&

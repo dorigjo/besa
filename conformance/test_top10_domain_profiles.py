@@ -21,7 +21,8 @@ def request_digest(value):
 
 def valid_ched(payload, attributes, evidence, request):
     keys = {"version", "part", "chedType", "operatorReference", "notificationReference",
-            "consignmentReference", "bcpReference", "plannedArrivalAt", "notificationPayload", "notificationDigest"}
+            "consignmentReference", "consignmentDocumentDigest", "bcpReference", "plannedArrivalAt",
+            "notificationPayload", "notificationDigest"}
     try:
         arrival = datetime.strptime(payload["plannedArrivalAt"], "%Y-%m-%dT%H:%M:%S.%fZ")
         now = datetime.strptime(request["verificationTime"], "%Y-%m-%dT%H:%M:%S.%fZ")
@@ -38,12 +39,14 @@ def valid_ched(payload, attributes, evidence, request):
             payload_data.get("consignmentReference") == payload["consignmentReference"] and
             payload_data.get("bcpReference") == payload["bcpReference"] and
             payload_data.get("plannedArrivalAt") == payload["plannedArrivalAt"] and
+            HEX.fullmatch(payload["consignmentDocumentDigest"] or "") and
             HEX.fullmatch(payload["notificationDigest"] or "") and request_digest(payload["notificationPayload"]) == payload["notificationDigest"] and
             any(e.get("kind") == "ched-submission-authority" and
                 e.get("reference") == payload["operatorReference"] for e in evidence) and
             any(e.get("kind") == "ched-consignment-document" and e.get("reference") == payload["consignmentReference"] and
-                e.get("digest") == payload["notificationDigest"] for e in evidence) and
-            attributes == {k: payload[k] for k in ("operatorReference", "notificationReference", "consignmentReference", "bcpReference", "chedType", "plannedArrivalAt")} and
+                e.get("digest") == payload["consignmentDocumentDigest"] for e in evidence) and
+            attributes == {k: payload[k] for k in ("operatorReference", "notificationReference", "consignmentReference",
+                "consignmentDocumentDigest", "bcpReference", "chedType", "plannedArrivalAt")} and
             {k: request[k] for k in ("tool", "operation", "resource")} ==
             {"tool": "ched.notification", "operation": "submit", "resource": f"consignment:{payload['consignmentReference']}"})
 
@@ -130,18 +133,25 @@ class TestTop10DomainProfiles(unittest.TestCase):
                      "plannedArrivalAt": arrival, "synthetic": True}
         data = {"version": 2, "part": "I", "chedType": "CHED-P", "operatorReference": "operator-1",
                 "notificationReference": "notice-1", "consignmentReference": "CN-1", "bcpReference": "DE123",
-                "plannedArrivalAt": arrival, "notificationPayload": normalized, "notificationDigest": ""}
+                "consignmentDocumentDigest": "c" * 64, "plannedArrivalAt": arrival,
+                "notificationPayload": normalized, "notificationDigest": ""}
         data["notificationDigest"] = request_digest(data["notificationPayload"])
-        attrs = {k: data[k] for k in ("operatorReference", "notificationReference", "consignmentReference", "bcpReference", "chedType", "plannedArrivalAt")}
+        attrs = {k: data[k] for k in ("operatorReference", "notificationReference", "consignmentReference",
+            "consignmentDocumentDigest", "bcpReference", "chedType", "plannedArrivalAt")}
         evidence = [{"kind": "ched-submission-authority", "reference": data["operatorReference"], "digest": "e" * 64},
-                    {"kind": "ched-consignment-document", "reference": "CN-1", "digest": data["notificationDigest"]}]
+                    {"kind": "ched-consignment-document", "reference": "CN-1", "digest": data["consignmentDocumentDigest"]}]
         req = {"tool": "ched.notification", "operation": "submit", "resource": "consignment:CN-1",
                "verificationTime": "2026-12-12T10:00:00.000Z"}
         self.assertTrue(valid_ched(data, attrs, evidence, req))
         substituted_authority = [{**item, "reference": "operator-2"} if item["kind"] == "ched-submission-authority" else item
                                  for item in evidence]
         self.assertFalse(valid_ched(data, attrs, substituted_authority, req))
-        for field, value in (("part", "II"), ("bcpReference", "FR999"), ("notificationDigest", "f" * 64)):
+        substituted_document = [{**item, "digest": data["notificationDigest"]}
+                                if item["kind"] == "ched-consignment-document" else item for item in evidence]
+        self.assertNotEqual(data["consignmentDocumentDigest"], data["notificationDigest"])
+        self.assertFalse(valid_ched(data, attrs, substituted_document, req))
+        for field, value in (("part", "II"), ("bcpReference", "FR999"), ("notificationDigest", "f" * 64),
+                             ("consignmentDocumentDigest", "f" * 64)):
             changed = dict(data, **{field: value})
             self.assertFalse(valid_ched(changed, attrs, evidence, req))
         self.assertFalse(valid_ched(dict(data, plannedArrivalAt="2026-12-12T10:00:00.000Z"), attrs, evidence, req))

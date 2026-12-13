@@ -3196,19 +3196,23 @@ test("CHED, EPREL and DIWASS domain checks run at the protected handler boundary
     consignmentReference: "CN-1", bcpReference: "bcp:DE123", synthetic: true,
     commodities: [{ code: "010121", quantity: 1 }], plannedArrivalAt: chedPlannedArrivalAt };
   const chedDigest = hashRequest(chedNotification);
+  const chedDocumentDigest = "c".repeat(64);
   cases.push({ id: "ched", tool: "ched.notification", operation: "submit", resource: "consignment:CN-1",
     entity: "operator:test", definition: (id) => createChedPreNotificationProfileDefinitionV2(id, "issuer:operator", "issuer:documents"),
     payload: { version: 2, part: "I", chedType: "CHED-P", operatorReference: "operator:test",
       notificationReference: "notice:1", consignmentReference: "CN-1", bcpReference: "bcp:DE123",
-      plannedArrivalAt: chedPlannedArrivalAt, notificationPayload: chedNotification, notificationDigest: chedDigest },
+      consignmentDocumentDigest: chedDocumentDigest, plannedArrivalAt: chedPlannedArrivalAt,
+      notificationPayload: chedNotification, notificationDigest: chedDigest },
     invalidPayload: { version: 2, part: "II", chedType: "CHED-P", operatorReference: "operator:test",
       notificationReference: "notice:1", consignmentReference: "CN-1", bcpReference: "bcp:DE123",
-      plannedArrivalAt: chedPlannedArrivalAt, notificationPayload: chedNotification, notificationDigest: chedDigest },
+      consignmentDocumentDigest: chedDocumentDigest, plannedArrivalAt: chedPlannedArrivalAt,
+      notificationPayload: chedNotification, notificationDigest: chedDigest },
     evidence: [
       { kind: "ched-submission-authority", issuerId: "issuer:operator", reference: "operator:test", digest: "e".repeat(64) },
-      { kind: "ched-consignment-document", issuerId: "issuer:documents", reference: "CN-1", digest: chedDigest },
+      { kind: "ched-consignment-document", issuerId: "issuer:documents", reference: "CN-1", digest: chedDocumentDigest },
     ],
     attributes: { operatorReference: "operator:test", notificationReference: "notice:1", consignmentReference: "CN-1",
+      consignmentDocumentDigest: chedDocumentDigest,
       bcpReference: "bcp:DE123", chedType: "CHED-P", plannedArrivalAt: chedPlannedArrivalAt },
     validate: validateChedPreNotificationV2 });
 

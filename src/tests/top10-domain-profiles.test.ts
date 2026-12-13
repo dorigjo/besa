@@ -26,18 +26,21 @@ test("CHED binds a Part I notification to its operator, consignment, BCP and act
   const notificationPayload = { part: "I" as const, chedType: "CHED-P" as const, operatorReference: "operator:test",
     consignmentReference: "CN-1", bcpReference: "bcp:DE123", synthetic: true,
     commodities: [{ code: "010121", quantity: 1 }], plannedArrivalAt };
+  const consignmentDocumentDigest = "c".repeat(64);
   const payload = { version: 2 as const, part: "I" as const, chedType: "CHED-P" as const,
     operatorReference: "operator:test", notificationReference: "notification:1", consignmentReference: "CN-1",
-    bcpReference: "bcp:DE123", plannedArrivalAt, notificationPayload, notificationDigest: digest(notificationPayload) };
+    consignmentDocumentDigest, bcpReference: "bcp:DE123", plannedArrivalAt, notificationPayload,
+    notificationDigest: digest(notificationPayload) };
   const pin = { profile, tenantId: "tenant:test", entityReference: payload.operatorReference,
     destination: "receiver:traces", jurisdiction: "EU" };
   const intent = createOperationProfileIntentV2(pin, payload, [
     { kind: "ched-submission-authority", issuerId: "issuer:operator", reference: payload.operatorReference, digest: "e".repeat(64) },
     { kind: "ched-consignment-document", issuerId: "issuer:documents", reference: payload.consignmentReference,
-      digest: payload.notificationDigest },
+      digest: payload.consignmentDocumentDigest },
   ], {
     operatorReference: payload.operatorReference, notificationReference: payload.notificationReference,
-    consignmentReference: payload.consignmentReference, bcpReference: payload.bcpReference, chedType: payload.chedType,
+    consignmentReference: payload.consignmentReference, consignmentDocumentDigest: payload.consignmentDocumentDigest,
+    bcpReference: payload.bcpReference, chedType: payload.chedType,
     plannedArrivalAt: payload.plannedArrivalAt,
   });
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
@@ -46,6 +49,12 @@ test("CHED binds a Part I notification to its operator, consignment, BCP and act
     ? { ...item, reference: "operator:other" } : item) };
   assert.equal(validateChedPreNotificationV2(profile, payload, substitutedAuthority,
     input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false);
+  const substitutedConsignmentEvidence = { ...intent, evidence: intent.evidence.map((item) => item.kind === "ched-consignment-document"
+    ? { ...item, digest: payload.notificationDigest } : item) };
+  assert.notEqual(payload.consignmentDocumentDigest, payload.notificationDigest);
+  assert.equal(validateChedPreNotificationV2(profile, payload, substitutedConsignmentEvidence,
+    input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false,
+  "consignment evidence digest must be independently bound from notification payload digest");
   assert.equal(validateChedPreNotificationV2(profile, { ...payload, part: "II" }, intent,
     input("ched.notification", "submit", "consignment:CN-1"), new Date("2026-12-12T10:00:00.000Z")), false);
   assert.equal(validateChedPreNotificationV2(profile, payload, intent,
