@@ -9,13 +9,19 @@ export function createProcessRateLimiter({ limit = 120, windowMs = 60_000, maxKe
     if (typeof key !== "string" || key.length < 1 || key.length > 256) return false;
     const now = clock();
     const current = windows.get(key);
-    if (!current || now - current.start >= windowMs) {
-      if (windows.size >= maxKeys) windows.delete(windows.keys().next().value);
-      windows.set(key, { start: now, count: 1 });
+    if (current && now - current.start < windowMs) {
+      if (current.count >= limit) return false;
+      current.count += 1;
       return true;
     }
-    if (current.count >= limit) return false;
-    current.count += 1;
+    if (current) windows.delete(key);
+    while (windows.size > 0) {
+      const [oldestKey, oldest] = windows.entries().next().value;
+      if (now - oldest.start < windowMs) break;
+      windows.delete(oldestKey);
+    }
+    if (windows.size >= maxKeys) return false;
+    windows.set(key, { start: now, count: 1 });
     return true;
   };
 }

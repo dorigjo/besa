@@ -74,6 +74,19 @@
       ]
     },
     {
+      "id": "bounded-process-rate-limit-key-churn",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "examples/commercial-verifier/src/process-rate-limit.mjs previously evicted the oldest active client window when maxKeys was reached, allowing source-address churn to reset limits.",
+        "The limiter now prunes only expired windows and rejects unseen keys while its bounded map is full; active clients retain their existing counters.",
+        "Dedicated limiter tests cover key-churn eviction, continued enforcement for active keys, and expired-window reclamation; all 4 tests passed.",
+        "Commercial verifier suite: 104 passed, 0 failed, 14 skipped for absent operator-provisioned schemas."
+      ],
+      "limitations": [
+        "This remains a process-local per-source-address limiter. It does not replace a trusted distributed edge limiter for unauthenticated/OIDC routes across replicas; authenticated tenant verification continues to use the PostgreSQL-shared limiter."
+      ]
+    },
+    {
       "id": "reddit-objections",
       "status": "IMPLEMENTED_AND_VERIFIED",
       "evidence": [
