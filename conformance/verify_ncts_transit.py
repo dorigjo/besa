@@ -64,12 +64,17 @@ def verify_ncts_submission(payload, attributes, evidence, request, receiver):
     }
     require(isinstance(evidence, list) and len(evidence) == len(expected_issuers), "NCTS_EVIDENCE_INVALID")
     seen = set()
+    expected_references = {
+        "transit-guarantee-coverage": payload["guaranteeReference"],
+        "transit-filing-authority": payload["declarantReference"],
+    }
     for item in evidence:
         require(isinstance(item, dict) and set(item) == {"kind", "issuerId", "reference", "digest"},
                 "NCTS_EVIDENCE_INVALID")
         kind = item["kind"]
         require(kind in expected_issuers and kind not in seen and item["issuerId"] == expected_issuers[kind] and
                 isinstance(item["reference"], str) and IDENTIFIER.fullmatch(item["reference"]) is not None and
+                item["reference"] == expected_references[kind] and
                 isinstance(item["digest"], str) and SHA256.fullmatch(item["digest"]) is not None,
                 "NCTS_EVIDENCE_BINDING_INVALID")
         seen.add(kind)

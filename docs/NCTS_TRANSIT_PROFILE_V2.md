@@ -4,7 +4,7 @@ Status: receiver-bound contracts and operator-provisioned XSD 1.1 validation for
 
 The protocol profile composes with the receiver-pinned operation-profile and pre-execution runtimes. It binds a `ncts.transit.submit` operation to a transit declaration reference, NCTS phase, holder, declarant, departure and destination customs-office references, guarantee reference, and a canonical digest of the submitted declaration payload. Existing BESA policy, authenticated authority, configured delegation, expiry and enforced replay checks remain in force. A receiver must require delegation in its action policy when the filing principal acts for a different holder.
 
-The profile requires receiver-verified `transit-guarantee-coverage` and `transit-filing-authority` evidence. Evidence labels and signatures alone do not prove guarantee validity or legal authority; the receiver's `verifyEvidence` callback must resolve and validate those claims against receiver-owned trust. A configured domain validator runs before admission and again inside the protected handler boundary. Exceptions and negative results fail closed.
+The profile requires receiver-verified `transit-guarantee-coverage` evidence whose subject reference equals the payload's `guaranteeReference`, and `transit-filing-authority` evidence whose subject reference equals the payload's `declarantReference`. Evidence labels and signatures alone do not prove guarantee validity or legal authority; the receiver's `verifyEvidence` callback must resolve and validate those claims against receiver-owned trust. A configured domain validator runs before admission and again inside the protected handler boundary. Exceptions and negative results fail closed.
 
 ## Regulatory and technical boundary
 

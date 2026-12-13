@@ -95,6 +95,10 @@ export function validateNctsTransitSubmissionV2(
   } catch { return false; }
   if (!exactAttributes(intent.attributes) ||
       intent.entityReference !== record.holderReference || intent.jurisdiction !== "EU" ||
+      !intent.evidence.some((item) => item.kind === "transit-guarantee-coverage" &&
+        item.reference === record.guaranteeReference) ||
+      !intent.evidence.some((item) => item.kind === "transit-filing-authority" &&
+        item.reference === record.declarantReference) ||
       intent.attributes.declarationReference !== record.declarationReference ||
       intent.attributes.procedureCode !== record.procedureCode ||
       intent.attributes.holderReference !== record.holderReference ||

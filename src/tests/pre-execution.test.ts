@@ -391,9 +391,9 @@ test("NCTS transit profile validates intent and cannot shadow the strict submiss
   const pin = { profile, tenantId, entityReference: entity, destination, jurisdiction: "EU" };
   const evidence = [
     { kind: "transit-guarantee-coverage", issuerId: "issuer:guarantee-test",
-      reference: "guarantee:synthetic-01", digest: "a".repeat(64) },
+      reference: payload.guaranteeReference, digest: "a".repeat(64) },
     { kind: "transit-filing-authority", issuerId: "issuer:filing-authority-test",
-      reference: "delegation:synthetic-01", digest: "b".repeat(64) },
+      reference: payload.declarantReference, digest: "b".repeat(64) },
   ];
   const attributes = {
     declarationReference: payload.declarationReference, procedureCode: payload.procedureCode,
@@ -434,6 +434,12 @@ test("NCTS transit profile validates intent and cannot shadow the strict submiss
   f.runtime.delegationTrustStore = delegationTrust;
   f.admissionConfig.delegationTrustStore = delegationTrust;
   assert.equal(validateNctsTransitSubmissionV2(profile, payload, intent, f.input), true);
+  assert.equal(validateNctsTransitSubmissionV2(profile, payload, { ...intent, evidence: [
+    { ...evidence[0]!, reference: "GRN:OTHER" }, evidence[1]!,
+  ] }, f.input), false, "guarantee coverage evidence must bind the declared guarantee");
+  assert.equal(validateNctsTransitSubmissionV2(profile, payload, { ...intent, evidence: [
+    evidence[0]!, { ...evidence[1]!, reference: "EORI:OTHER-AGENT" },
+  ] }, f.input), false, "filing authority evidence must bind the declared declarant");
   assert.equal(validateNctsTransitSubmissionV2(profile, payload, { ...intent, entityReference: "EORI:OTHER" }, f.input), false,
     "the pinned receiver entity must be the NCTS holder");
 

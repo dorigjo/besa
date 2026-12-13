@@ -29,9 +29,9 @@ VECTOR = {
     },
     "evidence": [
         {"kind": "transit-guarantee-coverage", "issuerId": "issuer:guarantee-test",
-         "reference": "guarantee:synthetic-01", "digest": "a" * 64},
+         "reference": "GRN:TEST-001", "digest": "a" * 64},
         {"kind": "transit-filing-authority", "issuerId": "issuer:filing-authority-test",
-         "reference": "delegation:synthetic-01", "digest": "b" * 64},
+         "reference": "EORI:TEST-AGENT", "digest": "b" * 64},
     ],
     "request": {"audience": "receiver:ncts-test", "context": {"tenantId": "tenant:transit-test"},
         "action": {"tool": "ncts.transit", "operation": "submit",
@@ -83,6 +83,12 @@ class TestNctsTransit(unittest.TestCase):
         mutations.append(candidate)
         candidate = deepcopy(VECTOR)
         candidate["evidence"][0]["issuerId"] = "issuer:untrusted"
+        mutations.append(candidate)
+        candidate = deepcopy(VECTOR)
+        candidate["evidence"][0]["reference"] = "GRN:OTHER"
+        mutations.append(candidate)
+        candidate = deepcopy(VECTOR)
+        candidate["evidence"][1]["reference"] = "EORI:OTHER-AGENT"
         mutations.append(candidate)
         candidate = deepcopy(VECTOR)
         candidate["payload"]["unexpected"] = True
