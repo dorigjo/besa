@@ -1104,6 +1104,21 @@
         "n8nIntegrationCi": "PASS",
         "pagesBuild": "PASS; deploy job SKIPPED"
       },
+      "zeroSlopQualification20261214": {
+        "commit": "289de7981e02f4086e758dbca8c72477ab6f5473",
+        "change": "scripts/validate-dora-roi.py rejects unknown report-table columns using the source-pinned EBA table definitions before invoking the expensive validator; valid payloads still run full Arelle validation. DORA timeout is now 180 seconds, and the strict suite bound is 420 seconds.",
+        "rootSuite": "npm test passed 480 core tests and 25 regression tests; zero failures, skips, cancellations or TODOs. Static site validation passed 30 routes and the existing profile/pricing/accessibility checks.",
+        "officialSchemas": "Provisioned strict gate passed 163/163 Commercial Verifier tests and independent Python XSD gate passed 29/29; zero skips. Licensed EMIR Article 9 material remains absent and fail-closed.",
+        "cleanCheckoutEvaluation": "npm run adoption:evaluate passed all five steps in 79.551 seconds on Node v24.22.2 Win32 x64 from a fresh isolated clone at this exact commit; workingTreeClean=true. Local fixture evaluation, receiver audit, credential-isolation proof and docs check passed. The ordinary Commercial Verifier step reported 148 passed and 15 explicitly skipped operator-schema tests; externalOperatorVerified=false and customerOrRevenueVerified=false.",
+        "remote": "origin/codex/regulatory-v2 and PR #101 head both equal this commit. Exact-head CodeQL, Manifest Gate, CI Node 20/22/24, Commercial Verifier Node 20/22/24, n8n Node 20/22/24 and package validation, Pages build, and container checks passed; Pages deployment was skipped. PR remains OPEN and Draft.",
+        "preservedUncommittedWork": "The founder's examples/commercial-verifier/scripts/stripe-sandbox-e2e.mjs modification was not staged or committed and remains in the original worktree.",
+        "limitations": [
+          "This is internal reproducibility only, not external operator reproduction, adoption, willingness to pay or revenue.",
+          "No Stripe API/CLI, Checkout, payment, account change, merge, npm publication, release tag or deployment occurred.",
+          "Two moderate default-branch dependency alerts and other documented n8n development dependency findings remain; compatible upstream remediation is required without reducing lint coverage."
+        ],
+        "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; STRIPE_MANAGED_PAYMENTS_QUALIFICATION: DEFERRED_FOUNDER_INTERACTION_REQUIRED."
+      },
       "limitations": [
         "The evaluation is internal clean-checkout reproducibility, not independent external reproduction, customer adoption, willingness to pay or revenue.",
         "The default Commercial Verifier test invocation skips 15 external-schema-dependent tests; those skips are not counted as passes. EMIR Article 9 licensed XSD remains unavailable and fail-closed.",
