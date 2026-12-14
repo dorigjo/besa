@@ -18,6 +18,8 @@ html { color-scheme: light; scroll-behavior: smooth; }
 body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.65; -webkit-font-smoothing: antialiased; }
 a { color: inherit; text-underline-offset: .2em; }
 a:focus-visible { outline: 3px solid var(--canopy); outline-offset: 3px; }
+.hero a:focus-visible, .dark-band a:focus-visible, .developer-band a:focus-visible,
+.page-hero a:focus-visible { outline-color: var(--sage); }
 .skip-link { position: absolute; left: 1rem; top: -5rem; z-index: 20; background: var(--white); color: var(--forest); padding: .8rem 1rem; }
 .skip-link:focus { top: 1rem; }
 .topbar { min-height: 76px; padding: 0 max(28px, calc((100% - 1160px) / 2)); display: flex; align-items: center; justify-content: space-between; gap: 2rem; background: var(--paper); }

@@ -749,6 +749,19 @@
     "pr": "https://github.com/dorigjo/besa/pull/101",
     "prState": "OPEN_DRAFT",
     "localVerification": {
+      "siteDesignReview": {
+        "observedAt": "2026-12-14",
+        "basisCommit": "4121f7061a6f04605aae0d3a916b0c067b14b356",
+        "reviewedSources": [
+          {"repository":"dickwu/apple-design-skill","commit":"244c4464ceac61de5aedbf5e406fe4734bade999","license":"MIT","used":"Web-build, accessibility, layout, typography, and color guidance inspected from the pinned local clone."},
+          {"repository":"Prisma-Labs-Dev/apple-skills","commit":"498626005e65783ebe8570a103b2335cf397768c","license":"MIT","used":"HIG reference skill and repository installation/dependency instructions inspected; no iOS dependency or code introduced."},
+          {"repository":"dpearson2699/swift-ios-skills","commit":"8d90fd121a263355a4fb44fd082af1416a5c1c2a","license":"PolyForm Perimeter 1.0.0","used":"Accessibility, motion, and layout skill instructions inspected for transferable accessibility principles only."}
+        ],
+        "installedSkills": [],
+        "installationDisposition": "No global skill installation or third-party installer execution. The inspected collections contain broad agent instructions and active scripts; the Swift collection includes unrelated repository-tool directives and is PolyForm-licensed. Pinned local clones were read-only and remained outside the repository.",
+        "change": "Keyboard focus rings use the existing sage brand token on dark forest/charcoal surfaces; light-surface focus styling and palette are preserved.",
+        "browserAudit": "Isolated headless desktop/tablet/mobile captures plus Chromium layout inspection at 320, 390, 768, and 1440 CSS pixels. documentElement.scrollWidth matched clientWidth at each tested width; primary navigation wraps on narrow layouts. Screenshots were stored outside the repository. Visual review is limited to the captured home-page viewports, not a WCAG certification."
+      },
       "actionCoreBenchmark": "2026-12-14 on 87e2a8b: npm run benchmark passed on Windows 10.0.26300 x64 / Node v24.22.2; 2,000 local full verifications in 4,151.977 ms (481.7/s). Single-host microbenchmark excludes HTTP, database, durable replay, multi-approver, schema and external side effects; not production capacity evidence.",
       "rootSuite": "2026-12-14 on 6bb86cb: npm test passed 480 main tests and 16 ancillary tests, 0 failures/skips; site-check passed 28 routes, 23 generated solution pages and 23 catalog/pricing entries.",
       "conformance": "2026-12-14 on 6bb86cb: npm run conformance passed 58 Node tests; Python suites passed 23 and 36 tests with one existing optional skip each; generated vectors reproducible.",

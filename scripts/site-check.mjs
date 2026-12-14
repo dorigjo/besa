@@ -108,6 +108,8 @@ assert.match(css, /@media \(max-width: 600px\)/u);
 assert.doesNotMatch(css, /\.topbar nav a:nth-child\(4\)\s*\{\s*display:\s*none;/u,
   "all primary navigation links remain available at mobile widths");
 assert.doesNotMatch(css, /@import|url\(\s*https?:/iu, "no remote stylesheet or font imports");
+assert.match(css, /\.hero a:focus-visible[\s\S]*\.page-hero a:focus-visible\s*\{\s*outline-color:\s*var\(--sage\);/u,
+  "dark surface keyboard focus uses the high-contrast sage token");
 
 const luminance = (hex) => {
   const channels = hex.slice(1).match(/.{2}/gu).map((channel) => parseInt(channel, 16) / 255)
@@ -136,5 +138,7 @@ for (const [foreground, background, label] of [
   ["#1b3a2d", "#a8d5b5", "primary button"],
 ]) assertContrast(foreground, background, 4.5, label);
 assertContrast("#2e6b4f", "#f5f8f3", 3, "keyboard focus indicator");
+assertContrast("#a8d5b5", "#1b3a2d", 3, "keyboard focus on forest surfaces");
+assertContrast("#a8d5b5", "#202624", 3, "keyboard focus on charcoal surfaces");
 
 process.stdout.write(`PASS: ${pages.length} static routes including ${profilePages.length} generated detail pages, local assets/anchors, ${23} catalog profiles, ${23} founder-locked pricing entries, 14 WCAG AA text contrasts, keyboard focus contrast, accessibility and privacy invariants.\n`);
