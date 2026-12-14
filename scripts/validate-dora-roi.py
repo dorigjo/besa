@@ -129,6 +129,48 @@ def inspect_report_package(path: Path) -> tuple[str, str]:
         return match.group(1), reference_date
 
 
+def validate_table_headers(report_path: Path, framework_archive: bytes) -> None:
+    """Reject unknown table columns before the expensive full taxonomy run."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(framework_archive)) as framework, zipfile.ZipFile(report_path) as report:
+            framework_names = framework.namelist()
+            for entry in report.infolist():
+                if entry.is_dir() or not entry.filename.lower().endswith(".csv"):
+                    continue
+                name = PurePosixPath(entry.filename).name
+                if name == "parameters.csv":
+                    continue
+                if name == "FilingIndicators.csv":
+                    with report.open(entry) as source:
+                        rows = csv.reader(io.TextIOWrapper(source, encoding="utf-8-sig", newline=""), strict=True)
+                        if next(rows, None) != ["templateID", "reported"]:
+                            raise ValueError("unsupported DORA filing-indicator columns")
+                    continue
+                if not re.fullmatch(r"b_\d{2}\.\d{2}\.csv", name):
+                    raise ValueError("unsupported DORA table name")
+                table = name[:-4]
+                suffix = f"/tab/{table}/{table}.json"
+                candidates = [item for item in framework_names if item.endswith(suffix)]
+                if len(candidates) != 1:
+                    raise ValueError("DORA table definition unavailable")
+                definition = json.loads(framework.read(candidates[0]))
+                templates = definition.get("tableTemplates")
+                if not isinstance(templates, dict) or not templates:
+                    raise ValueError("DORA table definition invalid")
+                allowed = {column for template in templates.values()
+                           if isinstance(template, dict) and isinstance(template.get("columns"), dict)
+                           for column in template["columns"]}
+                if not allowed:
+                    raise ValueError("DORA table columns unavailable")
+                with report.open(entry) as source:
+                    reader = csv.reader(io.TextIOWrapper(source, encoding="utf-8-sig", newline=""), strict=True)
+                    header = next(reader, None)
+                if not header or len(header) != len(set(header)) or any(column not in allowed for column in header):
+                    raise ValueError("unsupported DORA table columns")
+    except (OSError, UnicodeDecodeError, csv.Error, json.JSONDecodeError, zipfile.BadZipFile) as error:
+        raise ValueError("DORA report table structure invalid") from error
+
+
 def result_payload(value: object) -> bytes:
     if not isinstance(value, dict) or set(value) != {"version", "payloadBase64"} or value["version"] != 1:
         raise ValueError("request shape rejected")
@@ -166,6 +208,7 @@ def main() -> int:
             entity_reference, reference_date = inspect_report_package(report_path)
             stage = "taxonomy"
             package_paths: list[Path] = []
+            framework_archive = None
             with zipfile.ZipFile(schema_root / "taxonomy-v4.zip") as taxonomy:
                 for name, expected in PINNED_INNER_PACKAGES.items():
                     candidates = [member for member in taxonomy.namelist()
@@ -178,6 +221,14 @@ def main() -> int:
                     package_path = temporary_root / name
                     package_path.write_bytes(content)
                     package_paths.append(package_path)
+                    if name == "EBA_XBRL_4.0_Reporting_Frameworks_4.0.0.0.zip":
+                        framework_archive = content
+            if framework_archive is None:
+                return fail("DORA_VALIDATOR_CONFIGURATION_UNAVAILABLE")
+            try:
+                validate_table_headers(report_path, framework_archive)
+            except ValueError:
+                return fail("OFFICIAL_SCHEMA_PAYLOAD_INVALID")
             package_paths.append(schema_root / "eurofiling-2.2.zip")
 
             stage = "validator"

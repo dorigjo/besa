@@ -769,7 +769,7 @@ const DORA_ROI_SCHEMA = Object.freeze({ schemaId: "EBA_DORA_ROI_XBRLCSV_4_0", ve
   actionType: "dora.roi.submit" });
 const DORA_PAYLOAD_PREFIX = "BESA_DORA_ROI_ZIP_V1:";
 const DORA_MAX_BASE64_CHARS = 933_336;
-const DORA_VALIDATION_TIMEOUT_MS = 90_000;
+const DORA_VALIDATION_TIMEOUT_MS = 180_000;
 let doraValidationInFlight = false;
 
 function doraUnavailable() {
