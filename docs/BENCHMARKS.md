@@ -220,3 +220,30 @@ The sequential aggregate was 2,000 full verifications in 4,151.977 ms
 claim. It excludes HTTP, database access, durable replay, multi-approver
 coordination, regulatory schema validation, network latency, and protected
 external side effects. It is not representative production throughput.
+
+### SOVEREIGN qualification rerun, exact PR head `78edd7a213d73db9517690eab797ff4b124fd1bb`, 2026-12-14
+
+On Node.js v24.22.2, Windows 10.0.26300 x64, Intel Core i3-1005G1 @ 1.20 GHz,
+`npm run benchmark` completed 250 samples after 100 warmups. Full action
+verification measured 2,948.52 us p50, 4,299.56 us p95, and 7,703.04 us p99;
+the separate sequential run completed 2,000 operations in 5,396.305 ms
+(370.62/s).
+
+`npm run regulatory:benchmark -- 1000` completed 1,000 samples in each path,
+with 5,124.4 ms fixture setup outside timed operations. Results:
+
+| V2 operation | Throughput/s | p50 (us) | p95 (us) | p99 (us) |
+| --- | ---: | ---: | ---: | ---: |
+| Deterministic policy evaluation | 1,596 | 576.2 | 1,320.5 | 1,751.1 |
+| Approval signature and binding verification | 1,614 | 601.1 | 1,019.1 | 1,502.7 |
+| Offline regulatory evidence verification | 359 | 2,759.5 | 4,446.5 | 5,755.7 |
+| Offline admission-receipt verification | 252 | 3,695.6 | 6,695.6 | 9,589.1 |
+| Full admission and mock execution, in-memory replay | 37 | 25,999.7 | 38,062.1 | 52,310.5 |
+
+All 1,000 synthetic mock-handler calls completed. The reported memory delta was
+26.4 MB heap and 12.2 MB RSS. These are single-run local microbenchmarks, not
+production capacity or an SLA; fixture setup, HTTP, persistent replay, database
+contention, external authorities, hosted cost, and real side effects are
+excluded. Variation from the earlier exact-head run demonstrates host and
+runtime sensitivity. No operating-cost or margin claim follows from these
+measurements.
