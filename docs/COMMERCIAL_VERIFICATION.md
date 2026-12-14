@@ -221,9 +221,15 @@ handles customer data or payments, the operator must at minimum:
 - Exercise idempotency, quota exhaustion, backend outage, restore, alerting,
   and cancellation in the pilot environment before enabling paid verification.
 
-No live Stripe sandbox account has been tested by this repository, and no
-paid-pilot operational controls above are claimed as implemented merely
-because the reference code has unit or PostgreSQL tests.
+The evidence ledger records a real Stripe test-mode Standard Billing baseline
+on PR #101 head `8cbfdaff962cc3874cfa98c0f0ff31f81668c5ad`: sandbox Checkout
+creation and expiration, a trial subscription webhook, entitlement provision
+and revocation, meter-event acceptance, three persisted provider events, zero
+paid charges, and confirmed cleanup. This did not complete a hosted Checkout
+payment, qualify invoice inclusion or paid-invoice accuracy, or test Managed
+Payments. It is not evidence of live billing or production interoperability.
+The other operational controls above remain unqualified unless separately
+supported by evidence; unit and PostgreSQL tests alone do not establish them.
 
 ## Local HTTP/PostgreSQL Throughput Diagnostics
 
