@@ -51,7 +51,16 @@ for (const [page, html] of htmlByPage) {
   if (generatedProfile) assert.doesNotMatch(html, /<a href="\.\.\/solutions\.html" aria-current="page">/u,
     `${page}: parent category is not marked as the current page`);
   assert.doesNotMatch(html, /(?:src|href)="http:\/\//iu, `${page}: no insecure URL`);
-  if (page !== "developers.html") assert.doesNotMatch(html, /https:\/\/github\.com\/dorigjo\/besa/iu,
+  const linksToRepository = [...html.matchAll(/\bhref="([^"]+)"/giu)].some(([, href]) => {
+    try {
+      const url = new URL(href);
+      return url.protocol === "https:" && url.hostname === "github.com" &&
+        (url.pathname === "/dorigjo/besa" || url.pathname.startsWith("/dorigjo/besa/"));
+    } catch {
+      return false;
+    }
+  });
+  assert.equal(linksToRepository, page === "developers.html",
     `${page}: repository discovery is kept on the developer resources route`);
 
   for (const [, href] of html.matchAll(/\bhref="([^"]+)"/giu)) {
