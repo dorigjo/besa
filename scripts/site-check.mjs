@@ -10,6 +10,7 @@ const profilePages = profiles.map((profile) => `profiles/${profile.slug}.html`);
 const pages = ["index.html", "solutions.html", "protocol.html", "pricing.html", "security.html", ...profilePages];
 const htmlByPage = new Map(await Promise.all(pages.map(async (page) => [page, await readFile(path.join(root, page), "utf8")])));
 const idsByPage = new Map([...htmlByPage].map(([page, html]) => [page, new Set([...html.matchAll(/\bid="([^"]+)"/gu)].map((match) => match[1]))]));
+const staticCsp = "default-src 'none'; base-uri 'self'; connect-src 'none'; font-src 'self'; form-action 'self'; img-src 'self'; object-src 'none'; script-src 'none'; style-src 'self'; upgrade-insecure-requests";
 
 for (const [page, html] of htmlByPage) {
   const generatedProfile = profiles.find((profile) => `profiles/${profile.slug}.html` === page);
@@ -19,6 +20,7 @@ for (const [page, html] of htmlByPage) {
   assert.match(html, /<meta name="viewport"/u, `${page}: viewport`);
   assert.match(html, /<main\b/u, `${page}: main landmark`);
   assert.match(html, /class="skip-link"/u, `${page}: skip link`);
+  assert.ok(html.includes(`http-equiv="Content-Security-Policy" content="${staticCsp}"`), `${page}: restrictive static CSP`);
   assert.doesNotMatch(html, /<script\b|\bon[a-z]+="|<form\b|<iframe\b/iu, `${page}: no script, inline handlers, form or frame`);
   assert.doesNotMatch(html, /google-analytics|googletagmanager|segment\.com|hotjar|mixpanel/iu, `${page}: no tracking code`);
   if (generatedProfile) assert.doesNotMatch(html, /<a href="\.\.\/solutions\.html" aria-current="page">/u,
