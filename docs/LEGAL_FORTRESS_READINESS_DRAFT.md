@@ -1,8 +1,11 @@
 # BESA Legal Fortress: Internal Readiness Draft
 
-**Assessment date:** 2026-12-14  
-**Status:** Internal engineering assessment; not legal advice; not approved for publication or use as customer terms.  
-**Release state:** `V2_LAUNCH_STATUS: FOUNDER_LOCKED`  
+**Assessment date:** 2026-12-14
+
+**Status:** Internal engineering assessment; not legal advice; not approved for publication or use as customer terms.
+
+**Release state:** `V2_LAUNCH_STATUS: FOUNDER_LOCKED`
+
 **Stripe:** No API calls or payment activity performed. Managed Payments remains deferred.
 
 This document records repository-observable facts and conditional legal issues. It is not a legal opinion, a compliance attestation, a final privacy notice, or a substitute for review by qualified counsel. No company identity, address, registration, tax number, service provider, certification, or customer fact is inferred.
