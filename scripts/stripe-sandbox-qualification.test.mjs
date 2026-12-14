@@ -12,6 +12,10 @@ test("PowerShell sandbox runner hides input, rejects live credentials and remove
   assert.match(script, /--test-reporter=tap/u);
   assert.match(script, /\^#\\s\+/u);
   assert.match(script, /test\/postgres-e2e\.mjs/u);
+  assert.match(script, /besa-commercial-postgres-e2e-v1/u);
+  assert.match(script, /besa-commercial-postgres-e2e-cleanup-v1/u);
+  assert.match(script, /POSTGRES_FAILURE_DIAGNOSTIC_MISSING/u);
+  assert.match(script, /inspect redacted phase diagnostics above/u);
   assert.match(script, /besa-stripe-sandbox-progress-v1/u);
   assert.match(script, /Get-JsonResultLine \$e2eResult\.Output/u);
   assert.match(script, /param\(\[switch\]\$ManagedPayments, \[switch\]\$SaveCredential, \[switch\]\$PreflightOnly\)/u);

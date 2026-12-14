@@ -9,6 +9,7 @@ import { canonicalize, generateKeyPair, publicKeyId, signWithKeyPair } from "@do
 import { tenantApiKeyHash } from "../src/engine.mjs";
 import { createTenantControlPlane } from "../src/tenant-control.mjs";
 import { createStripeSandbox } from "../src/stripe-billing.mjs";
+import { postgresE2EDiagnostic } from "./postgres-e2e-diagnostics.mjs";
 
 const image = "postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73";
 const name = `besa-commercial-${process.pid}-${randomBytes(5).toString("hex")}`;
@@ -18,30 +19,53 @@ const DOCKER_RUN_TIMEOUT_MS = 30_000;
 const DOCKER_CLEANUP_TIMEOUT_MS = 30_000;
 let container;
 let pool;
+let phase = "schema-sync";
+let testFailure;
+let cleanupFailure;
+let postgresClientClosed = false;
+let postgresContainerRemoved = false;
 function docker(args, timeout) {
   const result = spawnSync("docker", args, { encoding: "utf8", timeout, maxBuffer: 8 * 1024 * 1024 });
-  if (result.error) throw new Error(`docker ${args[0]} failed: ${result.error.code || result.error.message}`);
-  if (result.status !== 0) throw new Error(`docker ${args[0]} failed: ${result.stderr || result.stdout || result.status}`);
+  if (result.error) throw Object.assign(new Error("Docker subprocess failed"), {
+    code: result.error.code ?? "DOCKER_SPAWN_FAILED", operation: args[0], stderr: result.stderr,
+  });
+  if (result.status !== 0) throw Object.assign(new Error("Docker command failed"), {
+    code: "DOCKER_EXIT_NONZERO", operation: args[0], exitCode: result.status,
+    stderr: result.stderr || result.stdout,
+  });
   return result.stdout.trim();
 }
 
 try {
   assert.equal(COMMERCIAL_SCHEMA_SQL,
     readFileSync(fileURLToPath(new URL("../schema.sql", import.meta.url)), "utf8"));
+  phase = "postgres-image-pull";
   docker(["pull", "--quiet", image], DOCKER_PULL_TIMEOUT_MS);
+  phase = "container-start";
   container = docker(["run", "--detach", "--rm", "--name", name,
     "--env", "POSTGRES_USER=besa", `--env=POSTGRES_PASSWORD=${password}`,
     "--env", "POSTGRES_DB=besa_commercial", "--publish", "127.0.0.1::5432", "--pull=never", image],
   DOCKER_RUN_TIMEOUT_MS);
+  phase = "host-port-discovery";
   const port = Number(docker(["port", container, "5432/tcp"], DOCKER_RUN_TIMEOUT_MS).split(":").at(-1));
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+    throw Object.assign(new Error("Docker returned an invalid PostgreSQL host port"), { code: "DOCKER_PORT_INVALID" });
+  }
   pool = new Pool({ connectionString: `postgres://besa:${password}@127.0.0.1:${port}/besa_commercial`,
     max: 20, connectionTimeoutMillis: 1_000 });
   let ready = false;
+  let lastReadinessError;
+  phase = "postgres-readiness";
   for (let attempt = 0; attempt < 60 && !ready; attempt++) {
     try { await pool.query("SELECT 1"); ready = true; }
-    catch { await new Promise((resolve) => setTimeout(resolve, 500)); }
+    catch (error) { lastReadinessError = error; await new Promise((resolve) => setTimeout(resolve, 500)); }
   }
-  assert.equal(ready, true, "ephemeral PostgreSQL did not become ready");
+  if (!ready) {
+    throw Object.assign(new Error("PostgreSQL readiness deadline exceeded"), {
+      code: "POSTGRES_READINESS_TIMEOUT", cause: lastReadinessError,
+    });
+  }
+  phase = "schema-migration";
   await pool.query(`CREATE TABLE public.besa_commercial_tenants (
     tenant_id text PRIMARY KEY,
     entitlement_status text NOT NULL CHECK (entitlement_status IN ('active', 'past_due', 'canceled', 'indeterminate')),
@@ -98,6 +122,7 @@ try {
     "SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='besa_tenant_api_keys' AND column_name='expires_at'");
   assert.equal(apiKeyExpiryColumn.rows[0]?.is_nullable, "NO",
     "API keys must have a non-null expiration after both fresh install and migration");
+  phase = "commercial-postgres-assertions";
   const migratedKey = await pool.query("SELECT expires_at FROM public.besa_tenant_api_keys WHERE key_id='key:legacy'");
   assert.equal(new Date(migratedKey.rows[0].expires_at).getTime(),
     legacyKeyCreatedAt.getTime() + 90 * 24 * 60 * 60 * 1000,
@@ -611,11 +636,12 @@ try {
     keyHash: tenantApiKeyHash(apiSecret), ttlSeconds: 86_400, at: new Date("2000-01-01T00:00:00.000Z") });
   assert.ok(apiKey?.keyId);
   const issuedApiKeyTiming = await pool.query(
-    "SELECT created_at,expires_at,extract(epoch FROM expires_at-created_at)::int AS ttl_seconds FROM public.besa_tenant_api_keys WHERE key_id=$1",
+    "SELECT created_at,expires_at,extract(epoch FROM expires_at-created_at)::int AS ttl_seconds,extract(epoch FROM clock_timestamp()-created_at)::int AS database_age_seconds FROM public.besa_tenant_api_keys WHERE key_id=$1",
     [apiKey.keyId]);
   assert.equal(issuedApiKeyTiming.rows[0].ttl_seconds, 86_400);
-  assert.ok(Math.abs(Date.now() - new Date(issuedApiKeyTiming.rows[0].created_at).getTime()) < 60_000,
-    "database time, not a skewed application clock, establishes issuance time");
+  assert.ok(issuedApiKeyTiming.rows[0].database_age_seconds >= 0 &&
+    issuedApiKeyTiming.rows[0].database_age_seconds < 60,
+  "database time, not the application clock, establishes issuance time");
   assert.equal((await store.tenantForApiKeyHash(tenantApiKeyHash(apiSecret))).id, owned.id);
   assert.equal(await store.revokeTenantApiKey({ tenantId: owned.id, keyId: apiKey.keyId,
     ...otherAccount, at }), false, "another account cannot revoke a tenant API key");
@@ -786,7 +812,51 @@ try {
     apiKeyRotation: "hash-only-and-revocable", trustEnrollment: "owner-plus-proof-of-possession-single-use",
     regulatoryIssuerRotation: "owner-selected-atomic-activation-with-historical-retirement",
     controlAudit: "update-delete-truncate-trigger-guards" }) + "\n");
+} catch (error) {
+  testFailure = error;
+  process.stderr.write(`${JSON.stringify(postgresE2EDiagnostic({ phase, error }))}\n`);
 } finally {
-  if (pool) await pool.end().catch(() => undefined);
-  spawnSync("docker", ["rm", "--force", name], { stdio: "ignore", timeout: DOCKER_CLEANUP_TIMEOUT_MS });
+  if (pool) {
+    try { await pool.end(); postgresClientClosed = true; }
+    catch (error) {
+      cleanupFailure = { phase: "postgres-client-cleanup", error };
+      process.stderr.write(`${JSON.stringify(postgresE2EDiagnostic(cleanupFailure))}\n`);
+    }
+  } else postgresClientClosed = true;
+  if (container) {
+    const removal = spawnSync("docker", ["rm", "--force", name], {
+      encoding: "utf8", timeout: DOCKER_CLEANUP_TIMEOUT_MS, maxBuffer: 64 * 1024,
+    });
+    let removed = removal.status === 0 && !removal.error;
+    if (!removed && !removal.error && /no such (?:object|container)/iu.test(removal.stderr ?? "")) removed = true;
+    if (removed) {
+      const inspection = spawnSync("docker", ["inspect", name], {
+        encoding: "utf8", timeout: DOCKER_CLEANUP_TIMEOUT_MS, maxBuffer: 64 * 1024,
+      });
+      removed = inspection.status !== 0 && !inspection.error && /no such (?:object|container)/iu.test(inspection.stderr ?? "");
+      if (!removed) {
+        cleanupFailure ??= { phase: "postgres-container-cleanup", error: {
+          code: inspection.error?.code ?? (inspection.error ? "ETIMEDOUT" : "DOCKER_EXIT_NONZERO"),
+          operation: "inspect", exitCode: inspection.status ?? undefined,
+          stderr: inspection.stderr,
+        } };
+      }
+    }
+    postgresContainerRemoved = removed;
+    if (!removed) {
+      cleanupFailure ??= { phase: "postgres-container-cleanup", error: {
+        code: removal.error?.code ?? (removal.error ? "ETIMEDOUT" : "DOCKER_EXIT_NONZERO"),
+        operation: "rm", exitCode: removal.status ?? undefined,
+        stderr: removal.stderr,
+      } };
+      process.stderr.write(`${JSON.stringify(postgresE2EDiagnostic(cleanupFailure))}\n`);
+    }
+  } else postgresContainerRemoved = true;
 }
+if (testFailure || cleanupFailure || !postgresClientClosed || !postgresContainerRemoved) process.exitCode = 1;
+else process.stdout.write(`${JSON.stringify({
+  format: "besa-commercial-postgres-e2e-cleanup-v1",
+  status: "PASS",
+  postgresClientClosed,
+  postgresContainerRemoved,
+})}\n`);

@@ -174,7 +174,22 @@ try {
     Push-Location $verifierRoot
     try { $postgresResult = Invoke-CapturedNative $node @('test/postgres-e2e.mjs') 'Commercial PostgreSQL E2E' }
     finally { Pop-Location }
-    if ($postgresResult.ExitCode -ne 0) { throw 'Commercial PostgreSQL E2E failed' }
+    $postgresCleanup = Get-JsonResultLine $postgresResult.Output 'besa-commercial-postgres-e2e-cleanup-v1'
+    if ($postgresResult.ExitCode -ne 0 -or -not $postgresCleanup -or
+        $postgresCleanup.status -ne 'PASS' -or $postgresCleanup.postgresClientClosed -ne $true -or
+        $postgresCleanup.postgresContainerRemoved -ne $true) {
+      $diagnosticFound = $false
+      foreach ($line in @($postgresResult.Output | ForEach-Object { [string]$_ })) {
+        if ($line -match '^\{"format":"besa-commercial-postgres-e2e-v1"') {
+          Write-Output $line
+          $diagnosticFound = $true
+        }
+      }
+      if (-not $diagnosticFound) {
+        Write-Output '{"format":"besa-commercial-postgres-e2e-v1","status":"FAIL","phase":"wrapper","reasonCode":"POSTGRES_FAILURE_DIAGNOSTIC_MISSING"}'
+      }
+      throw 'Commercial PostgreSQL E2E failed; inspect redacted phase diagnostics above'
+    }
     Write-Step 'commercial-postgres-e2e' 'PASS' $null
 
     $failureReasonCode = 'STRIPE_CLI_WEBHOOK_PREFLIGHT_FAILED'
@@ -324,4 +339,4 @@ try {
   if ($mutexAcquired -and $mutex) { try { $mutex.ReleaseMutex() } catch { }; $mutex.Dispose() }
 }
 
-$global:LASTEXITCODE = $exitCode
+exit $exitCode
