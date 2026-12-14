@@ -744,7 +744,7 @@
     }
   },
   "currentContinuationQualification": {
-    "commit": "87e2a8b5d5d83cbd0e260d012094a39d627c6047",
+    "commit": "24bc3c1d83cd6d37a37373eb5f5edcfaa967bad1",
     "branch": "codex/regulatory-v2",
     "pr": "https://github.com/dorigjo/besa/pull/101",
     "prState": "OPEN_DRAFT",
@@ -798,16 +798,16 @@
       "customerOrRevenueVerified": false
     },
     "remoteVerification": {
-      "exactHead": "87e2a8b5d5d83cbd0e260d012094a39d627c6047",
+      "exactHead": "24bc3c1d83cd6d37a37373eb5f5edcfaa967bad1",
       "ciRuns": [
-        "https://github.com/dorigjo/besa/actions/runs/49212657737",
-        "https://github.com/dorigjo/besa/actions/runs/49212662138"
+        "https://github.com/dorigjo/besa/actions/runs/49216284559",
+        "https://github.com/dorigjo/besa/actions/runs/49216291258"
       ],
-      "codeql": "https://github.com/dorigjo/besa/actions/runs/49212662070",
-      "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49212662077",
-      "n8n": "https://github.com/dorigjo/besa/actions/runs/49212662136",
-      "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49212662075",
-      "result": "Exact-head push/PR CI, CodeQL, Manifest Gate, n8n CI and Pages build succeeded; Pages deployment was skipped. No merge, publication, tag, deployment or billing activation occurred.",
+      "codeql": "https://github.com/dorigjo/besa/actions/runs/49216291359",
+      "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49216291444",
+      "n8n": "https://github.com/dorigjo/besa/actions/runs/49216291251",
+      "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49216291579",
+      "result": "On 2026-12-14, exact-head PR and push CI, Node 20/22/24 matrices, Commercial Verifier matrices, container smoke, CodeQL, Manifest Gate, n8n CI, and Pages build passed. Pages deployment was skipped. No merge, publication, tag, deployment or billing activation occurred.",
       "historicalCleanClone": {
         "commit": "0335b7f18c64683fc2bb02a01db2db1e162ff3c6",
         "ciRuns": [
@@ -816,6 +816,22 @@
         ],
         "note": "Historical clean-clone adoption evaluation, not exact-head qualification for 87e2a8b."
       }
+    },
+    "exactHeadRefresh2026-12-14": {
+      "head": "24bc3c1d83cd6d37a37373eb5f5edcfaa967bad1",
+      "rootSuite": "npm test: build passed; 480 core tests and 16 ancillary tests passed, zero failures or skips; site-check passed 28 routes, 23 generated solution pages, 23 catalogue/pricing profiles and accessibility/privacy assertions.",
+      "conformance": "npm run conformance: 58 Node tests passed with zero skips; independent Python suites passed 23 and 36 tests with one existing optional skip in each suite; all generated vectors reproduced.",
+      "commercialVerifierDefault": "npm run test:commercial-verifier: 146 passed, zero failures, 15 operator-provisioned-schema cases skipped; skips were not treated as passes.",
+      "commercialVerifierStrict": "On this exact code head, the strict operator-provisioned gate passed 161/161 Commercial Verifier tests and independent Python/XSD validation passed 29/29; zero failures, skips, cancellations or TODOs. Existing source-pinned operator cache only; no schema download/copy. Arelle 2.48.1 and xmlschema 4.3.2. DORA RoI synthetic taxonomy validation passed. Licensed EMIR Article 9 XSD remains unavailable and fail-closed.",
+      "commercialPostgres": "npm run test:commercial-verifier:postgres passed: 12 concurrent requests, tenant-scoped idempotency, transactional quota, cross-instance PostgreSQL HMAC-keyed rate limiting, cancellation/stale-event handling, owner-bound identity, API-key rotation, trust enrollment and billing outbox exercised with provider calls mocked.",
+      "agentgateway": "npm run test:e2e:agentgateway passed against pinned 1.7.0: direct backend bypass, missing admission, parameter mutation and replay blocked; one protected handler invocation; independent offline admission/evidence verification passed. Native gateway comparison is limited to request-phase policy and did not produce BESA evidence.",
+      "documentationSite": "npm run test:docs, npm run test:site, and npm run build:site -- --check passed; 28 routes, 23 deterministic generated profile pages, 23 catalogue/pricing entries, text/focus contrast and privacy checks.",
+      "package": "npm run test:package passed for the local V2.0.0 tarball, SDK/CLI/types/executor install, V1.0.1 upgrade and published V1.6.0 upgrade; npm run verify:package-surface passed (193 files, 78 required paths, no forbidden paths). Nothing was published.",
+      "dependencyAudit": "With TLS verification enabled and the Windows system CA configured, root production audit reported zero findings. The n8n full development tree reports 9 entries (4 high, 5 moderate) across 6 unique advisories; automatic audit fixes propose major upgrades and were not applied. Prior ledger records n8n production audit as zero findings; this refresh did not rerun it.",
+      "powershellRecovery": "Windows PowerShell 5.1 ran scripts/stripe-harness-recovery.test.ps1: 9 recovery-policy cases, process-inventory fail-closed checks, Docker ID/owner/run-label binding and synthetic Credential Manager write/read/delete passed. Only the dedicated synthetic test target was touched; no real credential was read or written.",
+      "harnessInventory": "Read-only local inventory found zero matching qualification processes, zero containers with the exact BESA qualification-purpose label and zero harness temp directories. No cleanup deletion was performed.",
+      "stripeBoundary": "No Stripe CLI/API request, Checkout, payment, account-setting change or interactive qualification occurred. Managed Payments remains DEFERRED_FOUNDER_INTERACTION_REQUIRED; existing Standard Billing evidence is preserved.",
+      "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; PR #101 remains OPEN and Draft, with no merge, publication, tag, deployment, live billing or announcement."
     },
     "remaining": [
       "Nine n8n development dependency findings remain; compatible remediation would require upstream fixes without dropping lint coverage.",
