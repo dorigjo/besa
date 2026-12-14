@@ -75,6 +75,37 @@ test("subscription events preserve tenant entitlement while any independently tr
   assert.equal(received[4].status, "canceled", "canceled status cannot remain an active billing entitlement");
 });
 
+test("refund events do not change subscription entitlements without a subscription status transition", async () => {
+  const stripe = new Stripe(secretKey);
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const applied = [];
+  const billing = createStripeSandbox({ stripe, secretKey, webhookSecret,
+    store: { async applyEntitlementEvent(event) { applied.push(event); return "applied"; } },
+    clock: () => new Date(nowSeconds * 1000) });
+  const base = { object: "event", api_version: "2025-09-30.clover", created: nowSeconds,
+    livemode: false, pending_webhooks: 1, request: null };
+
+  for (const [id, amountRefunded] of [["evt_refundPartial", 400], ["evt_refundFull", 1_000]]) {
+    const refunded = signedEvent(stripe, { ...base, id, type: "charge.refunded",
+      data: { object: { object: "charge", id: "ch_refundTest", customer: "cus_refundTest",
+        payment_intent: "pi_refundTest", amount: 1_000, amount_refunded: amountRefunded,
+        currency: "eur", refunded: amountRefunded === 1_000 } } });
+    assert.deepEqual(await billing.handleWebhook(refunded.payload, refunded.signature),
+      { status: 200, reasonCode: "STRIPE_EVENT_IGNORED" });
+  }
+  assert.equal(applied.length, 0, "refund alone must not grant or revoke subscription access");
+
+  const canceled = signedEvent(stripe, { ...base, id: "evt_refundSubscriptionCanceled",
+    type: "customer.subscription.deleted",
+    data: { object: { object: "subscription", id: "sub_refundTest", customer: "cus_refundTest",
+      status: "canceled", metadata: { tenant_id: "tenant-a" } } } });
+  assert.deepEqual(await billing.handleWebhook(canceled.payload, canceled.signature),
+    { status: 200, reasonCode: "STRIPE_EVENT_APPLIED" });
+  assert.equal(applied.length, 1);
+  assert.equal(applied[0].status, "canceled");
+  assert.equal(applied[0].subscriptionId, "sub_refundTest");
+});
+
 test("sandbox constructor refuses a live Stripe API key", () => {
   assert.throws(() => createStripeSandbox({ stripe: new Stripe(secretKey),
     secretKey: "sk_live_reference_only_12345678", webhookSecret, store: {} }), /test-mode/);
