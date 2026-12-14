@@ -919,6 +919,18 @@
       "stripeBoundary": "No Stripe CLI/API request, Checkout, payment, account-setting change or interactive qualification occurred. Managed Payments remains DEFERRED_FOUNDER_INTERACTION_REQUIRED; existing Standard Billing evidence is preserved.",
       "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; PR #101 remains OPEN and Draft, with no merge, publication, tag, deployment, live billing or announcement."
     },
+    "sovereignFinalityRequalification2026-12-14": {
+      "head": "f5bd0e9ecdd2b0302971030997f905c4ca44aaa4",
+      "rootSuite": "npm test passed: 480 core tests and 16 supplementary tests; 0 failures, skips, cancellations or TODOs. Site check passed 28 routes, 23 generated solution pages, 23 catalog/pricing entries, and declared accessibility/privacy checks.",
+      "conformance": "npm run conformance passed: 58 Node conformance tests; independent Python suites passed 23 and 36 tests with one existing optional skip in each suite; all generated vectors reproduced.",
+      "officialSchemas": "scripts/test-commercial-official-schemas.mjs passed 161/161 Commercial Verifier tests and independent Python/XSD validation passed 29/29; 0 failures, skips, cancellations or TODOs. Existing source-pinned operator-provisioned schemas only; no downloads/copies. Arelle 2.48.1 and xmlschema 4.3.2. Licensed EMIR Article 9 XSD remains unavailable and fail-closed.",
+      "postgresReplay": "npm run test:replay:postgres passed with 16 concurrent executors, exactly one claim and protected handler, restart replay rejection, namespace isolation, and fail-closed unavailable-store, commit-failure and lost-response retry behavior.",
+      "commercialPostgres": "npm run test:commercial-verifier:postgres passed with 12 concurrent requests, tenant-scoped idempotency, transactional quota, cross-instance atomic HMAC-keyed rate limits, billing outbox, owner-bound identity, single-use OIDC state, API-key rotation, trust enrollment and audit constraints. Stripe provider calls are mocked; this is not authenticated Stripe qualification.",
+      "agentgateway": "npm run test:e2e:agentgateway passed with pinned Agentgateway 1.7.0. Direct backend bypass, missing admission, parameter mutation and replay were blocked; protected handler ran once; independent offline admission/evidence verification passed. Native gateway comparison is request-phase only and produces no portable BESA evidence.",
+      "packageAndDocs": "npm run test:package passed for the V2.0.0 tarball, SDK/CLI/types/executor installation, V1.0.1 upgrade and published V1.6.0 upgrade. npm run verify:package-surface passed (193 files, 78 required paths, no forbidden paths); npm run test:docs passed.",
+      "strictSchemaInvocation": "npm run test:commercial-verifier:official-schemas without required operator paths correctly stopped at usage validation; reran the documented node script with existing LOCALAPPDATA source-pinned schema roots and validators. No schema artifacts were changed or copied.",
+      "remoteAndLaunch": "This evidence was collected on the exact local branch head; PR #101 remains OPEN and Draft, V2_LAUNCH_STATUS remains FOUNDER_LOCKED. No Stripe activity, merge, publication, tag, deployment or billing activation occurred."
+    },
     "remaining": [
       "Nine n8n development dependency findings remain; compatible remediation would require upstream fixes without dropping lint coverage.",
       "GitHub CI does not provision operator-controlled official schema material or Arelle; its ordinary verifier run retains 15 explicit skips. The exact-head local strict gate passed using the existing source-pinned operator cache. EMIR Article 9 licensed material remains unavailable and fail-closed.",
