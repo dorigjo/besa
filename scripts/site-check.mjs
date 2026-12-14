@@ -107,8 +107,15 @@ assert.match(css, /prefers-reduced-motion/u);
 assert.match(css, /@media \(max-width: 600px\)/u);
 assert.match(css, /\.hero\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*\.9fr\)/u,
   "hero tracks can shrink without forcing horizontal overflow");
+assert.match(css, /\.hero\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\);/u,
+  "stacked hero track can shrink on narrow layouts");
 assert.match(css, /\.flow\s*\{\s*min-width:\s*0;/u, "execution diagram may shrink within its grid track");
 assert.match(css, /\.topbar nav, \.footer nav\s*\{\s*min-width:\s*0;/u, "navigation flex items can shrink within the viewport");
+assert.match(css, /\.topbar\s*\{\s*min-height:\s*64px;[^}]*flex-wrap:\s*wrap;/u,
+  "mobile navigation can move to a second row without horizontal overflow");
+assert.match(css, /\.topbar nav\s*\{\s*min-width:\s*0;\s*max-width:\s*100%;\s*flex:\s*1 1 100%;/u,
+  "mobile navigation uses the full available second row");
+assert.match(css, /h1\s*\{\s*font-size:\s*34px;/u, "mobile display heading fits compact widths");
 assert.doesNotMatch(css, /\.topbar nav a:nth-child\(4\)\s*\{\s*display:\s*none;/u,
   "all primary navigation links remain available at mobile widths");
 assert.doesNotMatch(css, /@import|url\(\s*https?:/iu, "no remote stylesheet or font imports");
