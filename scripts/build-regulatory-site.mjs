@@ -76,7 +76,8 @@ export async function assertOutputDirectory(repositoryRoot, siteRoot, outDir) {
 }
 
 export async function prepareOutputDirectory(repositoryRoot, siteRoot, outDir) {
-  await assertSiteRoot(repositoryRoot, siteRoot);
+  const actualSite = await assertSiteRoot(repositoryRoot, siteRoot);
+  if (!samePath(outDir, path.join(actualSite, "profiles"))) throw new Error("Regulatory page output path is not the expected site directory");
   await mkdir(outDir, { recursive: true });
   await assertOutputDirectory(repositoryRoot, siteRoot, outDir);
 }

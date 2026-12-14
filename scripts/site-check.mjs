@@ -64,8 +64,11 @@ try {
   const redirected = path.join(temporaryRoot, "redirected");
   const linkedOutput = path.join(siteRoot, "profiles");
   const linkedSite = path.join(temporaryRoot, "site-link");
+  const unexpectedOutput = path.join(temporaryRoot, "unexpected-output");
   await mkdir(siteRoot);
   await mkdir(redirected);
+  await assert.rejects(() => prepareOutputDirectory(temporaryRoot, siteRoot, unexpectedOutput), /expected site directory/u);
+  await assert.rejects(() => stat(unexpectedOutput), { code: "ENOENT" }, "unexpected output target is not created");
   await symlink(redirected, linkedSite, process.platform === "win32" ? "junction" : "dir");
   await assert.rejects(() => assertOutputDirectory(temporaryRoot, linkedSite, path.join(linkedSite, "profiles")), /Site root resolves/u);
   await assert.rejects(() => prepareOutputDirectory(temporaryRoot, linkedSite, path.join(linkedSite, "profiles")), /Site root resolves/u);
