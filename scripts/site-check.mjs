@@ -12,6 +12,24 @@ const htmlByPage = new Map(await Promise.all(pages.map(async (page) => [page, aw
 const idsByPage = new Map([...htmlByPage].map(([page, html]) => [page, new Set([...html.matchAll(/\bid="([^"]+)"/gu)].map((match) => match[1]))]));
 const staticCsp = "default-src 'none'; base-uri 'self'; connect-src 'none'; font-src 'self'; form-action 'self'; img-src 'self'; object-src 'none'; script-src 'none'; style-src 'self'; upgrade-insecure-requests";
 
+const publicSiteText = [
+  ...htmlByPage.values(),
+  await readFile(path.join(root, "profiles.json"), "utf8"),
+  await readFile(path.join(root, "styles.css"), "utf8"),
+  await readFile(path.join(root, "app.js"), "utf8"),
+].join("\n");
+for (const [pattern, description] of [
+  [/\bBESA\s+(?:is\s+)?(?:legally\s+)?mandated\b/iu, "BESA is not claimed to be legally mandated"],
+  [/\bBESA\s+(?:is\s+)?(?:government|regulator)[- ](?:approved|certified)\b/iu, "BESA has no government or regulator approval claim"],
+  [/\bBESA\s+guarantees?\s+(?:legal|regulatory)\s+compliance\b/iu, "BESA does not guarantee legal or regulatory compliance"],
+  [/\bguaranteed\s+protection\s+from\s+fines\b/iu, "BESA does not claim fine protection"],
+  [/\bcomplete\s+regulatory\s+coverage\b/iu, "BESA does not claim complete regulatory coverage"],
+]) assert.doesNotMatch(publicSiteText, pattern, description);
+assert.doesNotMatch(publicSiteText, /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/u,
+  "public site assets contain no PEM private key material");
+assert.doesNotMatch(publicSiteText, /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{12,}\b/u,
+  "public site assets contain no Stripe secret or restricted key");
+
 for (const [page, html] of htmlByPage) {
   const generatedProfile = profiles.find((profile) => `profiles/${profile.slug}.html` === page);
   if (generatedProfile) {
@@ -193,6 +211,20 @@ assert.doesNotMatch(docsScript, /(?:fetch\s*\(|XMLHttpRequest|sendBeacon|WebSock
   "documentation script does not transmit data or persist browser identifiers");
 assert.match(docsHtml, /Impressum und Datenschutzerklärung: noch nicht veröffentlicht|Legal notice and privacy policy: not yet published/iu,
   "documentation does not imply finalized legal notices are already available");
+const legalDraft = await readFile(path.join(docsRoot, "LEGAL_FORTRESS_READINESS_DRAFT.md"), "utf8");
+assert.match(legalDraft, /not legal advice; not approved for publication/iu,
+  "legal assessment remains an internal unapproved draft");
+assert.match(legalDraft, /\$26,625,000/iu, "California revenue threshold is qualified for 2025-2026");
+assert.match(legalDraft, /\$28,488,750/iu, "California indexed revenue threshold is qualified from 2027");
+assert.match(legalDraft, /effective 2026-01-01/iu, "conditional California 2026 rule effective date is recorded");
+assert.match(legalDraft, /California Attorney General, automatic-renewal guidance/iu,
+  "California subscription guidance is sourced to the state Attorney General");
+assert.match(legalDraft, /ProdHaftG\), effective 2026-12-09/iu,
+  "German software product-liability law and effective date are recorded");
+assert.match(legalDraft, /Article 14 manufacturer reporting obligations apply from 2026-09-11/iu,
+  "CRA phased reporting start date and conditional scope are recorded");
+assert.match(legalDraft, /\[Cyber Resilience Act, Regulation \(EU\) 2024\/2847, EUR-Lex\]/u,
+  "CRA analysis cites the official regulation");
 const docsCss = await readFile(path.join(docsRoot, "styles.css"), "utf8");
 assert.doesNotMatch(docsCss, /@import\s+(?:url\()?\s*["']?(?:https?:)?\/\/|url\(\s*["']?(?:https?:)?\/\//iu,
   "documentation stylesheet has no remote font or asset requests");
