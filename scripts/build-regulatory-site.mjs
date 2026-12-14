@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "site");
 export const profiles = JSON.parse(await readFile(path.join(root, "profiles.json"), "utf8"));
 
+export const normalizeGeneratedText = (value) => value.replace(/\r\n?/gu, "\n");
+
 const textFields = ["name", "jurisdiction", "buyer", "boundary", "controls", "schema", "alternatives", "evidence", "limitation", "price", "docs", "tests"];
 
 export function validateProfile(profile) {
@@ -110,7 +112,9 @@ export async function build({ check = false } = {}) {
       let actual;
       try { actual = await readFile(destination, "utf8"); }
       catch { throw new Error(`Missing generated regulatory page: ${profile.slug}`); }
-      if (actual !== expected) throw new Error(`Generated regulatory page is stale: ${profile.slug}`);
+      if (normalizeGeneratedText(actual) !== normalizeGeneratedText(expected)) {
+        throw new Error(`Generated regulatory page is stale: ${profile.slug}`);
+      }
     } else {
       await writeGeneratedPage(destination, expected);
     }

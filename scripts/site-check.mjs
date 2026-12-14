@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, stat, symlink } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { assertOutputDirectory, prepareOutputDirectory, profiles, renderProfilePage, validateProfile } from "./build-regulatory-site.mjs";
+import { assertOutputDirectory, normalizeGeneratedText, prepareOutputDirectory, profiles, renderProfilePage, validateProfile } from "./build-regulatory-site.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "site");
 const profilePages = profiles.map((profile) => `profiles/${profile.slug}.html`);
@@ -14,7 +14,12 @@ const staticCsp = "default-src 'none'; base-uri 'self'; connect-src 'none'; font
 
 for (const [page, html] of htmlByPage) {
   const generatedProfile = profiles.find((profile) => `profiles/${profile.slug}.html` === page);
-  if (generatedProfile) assert.equal(html, renderProfilePage(generatedProfile), `${page}: generated page is current`);
+  if (generatedProfile) {
+    assert.equal(normalizeGeneratedText(html), renderProfilePage(generatedProfile), `${page}: generated page is current`);
+    const crlfHtml = normalizeGeneratedText(html).replaceAll("\n", "\r\n");
+    assert.equal(normalizeGeneratedText(crlfHtml), renderProfilePage(generatedProfile),
+      `${page}: generated page check is line-ending independent`);
+  }
   assert.match(html, /<!doctype html>/iu, `${page}: doctype`);
   assert.match(html, /<html lang="en">/u, `${page}: language`);
   assert.match(html, /<meta name="viewport"/u, `${page}: viewport`);
@@ -100,6 +105,8 @@ const css = await readFile(path.join(root, "styles.css"), "utf8");
 for (const token of ["#1b3a2d", "#2e6b4f", "#a8d5b5", "#f5f8f3"]) assert.ok(css.includes(token), `brand token ${token}`);
 assert.match(css, /prefers-reduced-motion/u);
 assert.match(css, /@media \(max-width: 600px\)/u);
+assert.doesNotMatch(css, /\.topbar nav a:nth-child\(4\)\s*\{\s*display:\s*none;/u,
+  "all primary navigation links remain available at mobile widths");
 assert.doesNotMatch(css, /@import|url\(\s*https?:/iu, "no remote stylesheet or font imports");
 
 const luminance = (hex) => {
