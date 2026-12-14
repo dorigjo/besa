@@ -23,10 +23,11 @@ $validRunId = '00000000-0000-4000-8000-000000000001'
 $tests = @(
   @{ Name = 'old fully bound container with dead owner is recoverable'; Expected = 1; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId=$validRunId; Created=$old }); Processes=@() },
   @{ Name = 'active owner protects container'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId=$validRunId; Created=$old }); Processes=@([pscustomobject]@{ ProcessId=1234; CommandLine='node stripe-sandbox-e2e.mjs' }) },
-  @{ Name = 'reused process id does not protect an orphan'; Expected = 1; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId=$validRunId; Created=$old }); Processes=@([pscustomobject]@{ ProcessId=1234; CommandLine='unrelated.exe' }) },
+  @{ Name = 'reused process id conservatively protects an orphan'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId=$validRunId; Created=$old }); Processes=@([pscustomobject]@{ ProcessId=1234; CommandLine='unrelated.exe' }) },
+  @{ Name = 'owner process with unavailable command line is retained'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId=$validRunId; Created=$old }); Processes=@([pscustomobject]@{ ProcessId=1234; CommandLine=$null }) },
   @{ Name = 'unrelated container is never selected'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='postgres-other'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId=$validRunId; Created=$old }); Processes=@() },
   @{ Name = 'wrong purpose label is never selected'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='other'; OwnerPid='1234'; RunId=$validRunId; Created=$old }); Processes=@() },
-  @{ Name = 'recent container is retained'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId=$validRunId; Created=$now.AddMinutes(-2) }); Processes=@() },
+  @{ Name = 'recent orphan container is recoverable after complete process inventory'; Expected = 1; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId=$validRunId; Created=$now.AddMinutes(-2) }); Processes=@() },
   @{ Name = 'owner label mismatch is never selected'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='9999'; RunId=$validRunId; Created=$old }); Processes=@() },
   @{ Name = 'missing run id is never selected'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId=''; Created=$old }); Processes=@() },
   @{ Name = 'malformed run id is never selected'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId='not-a-run-id'; Created=$old }); Processes=@() }
@@ -38,8 +39,9 @@ foreach ($testCase in $tests) {
 $directoryTests = @(
   @{ Name = 'old harness temp directory with dead owner is recoverable'; Expected = 1; NameValue = 'besa-stripe-qualification-1234-rand01'; LastWrite = $old; Processes = @() },
   @{ Name = 'active harness owner protects temp directory'; Expected = 0; NameValue = 'besa-stripe-qualification-1234-rand01'; LastWrite = $old; Processes = @([pscustomobject]@{ ProcessId=1234; CommandLine='node stripe-sandbox-e2e.mjs' }) },
-  @{ Name = 'reused process id does not protect an orphan temp directory'; Expected = 1; NameValue = 'besa-stripe-qualification-1234-rand01'; LastWrite = $old; Processes = @([pscustomobject]@{ ProcessId=1234; CommandLine='unrelated.exe' }) },
-  @{ Name = 'recent harness temp directory is retained'; Expected = 0; NameValue = 'besa-stripe-qualification-1234-rand01'; LastWrite = $now.AddMinutes(-2); Processes = @() },
+  @{ Name = 'reused process id conservatively protects an orphan temp directory'; Expected = 0; NameValue = 'besa-stripe-qualification-1234-rand01'; LastWrite = $old; Processes = @([pscustomobject]@{ ProcessId=1234; CommandLine='unrelated.exe' }) },
+  @{ Name = 'owner process with unavailable command line retains temp directory'; Expected = 0; NameValue = 'besa-stripe-qualification-1234-rand01'; LastWrite = $old; Processes = @([pscustomobject]@{ ProcessId=1234; CommandLine=$null }) },
+  @{ Name = 'recent orphan temp directory is recoverable after complete process inventory'; Expected = 1; NameValue = 'besa-stripe-qualification-1234-rand01'; LastWrite = $now.AddMinutes(-2); Processes = @() },
   @{ Name = 'unrelated temp directory is never selected'; Expected = 0; NameValue = 'other-qualification-1234-random1'; LastWrite = $old; Processes = @() },
   @{ Name = 'empty temp directory run id is never selected'; Expected = 0; NameValue = 'besa-stripe-qualification-1234-'; LastWrite = $old; Processes = @() },
   @{ Name = 'overlong temp suffix is never selected'; Expected = 0; NameValue = 'besa-stripe-qualification-1234-random123'; LastWrite = $old; Processes = @() },
@@ -81,4 +83,4 @@ try {
   $readBack = $null
   [BesaStripeCredentialManager]::Delete($testTarget)
 }
-Write-Output 'PASS: 17 recovery policy cases; process-inventory fail-closed checks; Docker short-ID and owner/run-label binding; Windows Credential Manager synthetic write/read/delete round-trip passed.'
+Write-Output 'PASS: 19 recovery policy cases; process-inventory fail-closed checks; Docker short-ID and owner/run-label binding; Windows Credential Manager synthetic write/read/delete round-trip passed.'

@@ -5,14 +5,14 @@ function Get-StripeHarnessRecoveryPlan {
     [object[]]$Processes = @(),
     [switch]$ProcessInventoryComplete,
     [DateTimeOffset]$Now = [DateTimeOffset]::UtcNow,
-    [int]$MinimumAgeMinutes = 15
+    [int]$MinimumAgeMinutes = 0
   )
 
   if (-not $ProcessInventoryComplete) { throw 'Process inventory was not verified; resource recovery aborted' }
 
   $processIds = @{}
   foreach ($process in $Processes) {
-    if ($process.CommandLine -match 'stripe-sandbox-e2e\.mjs') { $processIds[[string]$process.ProcessId] = $true }
+    if ([string]$process.ProcessId -match '^\d+$') { $processIds[[string]$process.ProcessId] = $true }
   }
   $containerCleanup = @()
   foreach ($container in $Containers) {
@@ -80,7 +80,7 @@ function Invoke-StripeHarnessResourceRecovery {
     $ownerProcess = $processes | Where-Object { [string]$_.ProcessId -ceq $ownerMatch.Groups[1].Value } | Select-Object -First 1
     $containers += [pscustomobject]@{ Id = $fullId; Name = $name; Created = [DateTimeOffset]::Parse($parts[2]);
       Purpose = $parts[3]; OwnerPid = $parts[4]; RunId = $parts[5];
-      OwnerProcessPresent = ($ownerProcess -and $ownerProcess.CommandLine -match 'stripe-sandbox-e2e\.mjs') }
+      OwnerProcessPresent = ($null -ne $ownerProcess) }
   }
 
   $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
@@ -90,7 +90,7 @@ function Invoke-StripeHarnessResourceRecovery {
       $match = [regex]::Match($_.Name, '^besa-stripe-qualification-(\d+)-[A-Za-z0-9_-]+$')
       $ownerProcess = if ($match.Success) { $processes | Where-Object { [string]$_.ProcessId -ceq $match.Groups[1].Value } | Select-Object -First 1 }
       [pscustomobject]@{ Name = $_.Name; FullName = $_.FullName; LastWriteTimeUtc = $_.LastWriteTimeUtc;
-        OwnerProcessPresent = ($ownerProcess -and $ownerProcess.CommandLine -match 'stripe-sandbox-e2e\.mjs') }
+        OwnerProcessPresent = ($null -ne $ownerProcess) }
     })
 
   $plan = Get-StripeHarnessRecoveryPlan -Containers $containers -Directories $directories -Processes $processes -ProcessInventoryComplete
