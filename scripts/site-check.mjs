@@ -48,6 +48,17 @@ for (const [page, html] of htmlByPage) {
     assert.ok(!/^https?:/iu.test(src), `${page}: remote asset ${src}`);
     await stat(path.resolve(root, path.dirname(page), src));
   }
+
+  for (const [, rel, href] of html.matchAll(/<link\b([^>]*?)\bhref="([^"]+)"[^>]*>/giu)) {
+    assert.doesNotMatch(rel, /\b(?:preconnect|dns-prefetch|prefetch|preload|modulepreload)\b/iu,
+      `${page}: external resource hints are not allowed`);
+    if (/\bstylesheet\b/iu.test(rel)) {
+      assert.ok(!/^https?:/iu.test(href), `${page}: remote stylesheet ${href}`);
+      const stylesheet = await readFile(path.resolve(root, path.dirname(page), href), "utf8");
+      assert.doesNotMatch(stylesheet, /@import\s+(?:url\()?\s*["']?(?:https?:)?\/\/|url\(\s*["']?(?:https?:)?\/\//iu,
+        `${page}: stylesheet contains a remotely loaded resource`);
+    }
+  }
 }
 
 const solutions = htmlByPage.get("solutions.html");
@@ -167,7 +178,24 @@ assert.match(css, /\.topbar nav\s*\{\s*min-width:\s*0;\s*max-width:\s*100%;\s*fl
 assert.match(css, /h1\s*\{\s*font-size:\s*34px;/u, "mobile display heading fits compact widths");
 assert.doesNotMatch(css, /\.topbar nav a:nth-child\(4\)\s*\{\s*display:\s*none;/u,
   "all primary navigation links remain available at mobile widths");
-assert.doesNotMatch(css, /@import|url\(\s*https?:/iu, "no remote stylesheet or font imports");
+assert.doesNotMatch(css, /@import|url\(\s*(?:https?:)?\/\//iu, "no remote stylesheet or font imports");
+
+const docsRoot = path.resolve(root, "..", "docs");
+const docsHtml = await readFile(path.join(docsRoot, "index.html"), "utf8");
+assert.doesNotMatch(docsHtml, /<iframe\b|<form\b|<img\b[^>]*\bsrc="https?:|<script\b[^>]*\bsrc="https?:/iu,
+  "documentation has no embedded or remotely loaded active content");
+assert.doesNotMatch(docsHtml, /google-analytics|googletagmanager|segment\.com|hotjar|mixpanel|doubleclick|facebook\.net\/.*\/tr/iu,
+  "documentation has no known tracker references");
+assert.doesNotMatch(docsHtml, /<link\b[^>]*\brel="[^"]*\b(?:preconnect|dns-prefetch|prefetch|preload|modulepreload)\b[^"]*"/iu,
+  "documentation has no external resource hints");
+const docsScript = await readFile(path.join(docsRoot, "app.js"), "utf8");
+assert.doesNotMatch(docsScript, /(?:fetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket\s*\(|localStorage|sessionStorage|document\.cookie)/iu,
+  "documentation script does not transmit data or persist browser identifiers");
+assert.match(docsHtml, /Impressum und Datenschutzerklärung: noch nicht veröffentlicht|Legal notice and privacy policy: not yet published/iu,
+  "documentation does not imply finalized legal notices are already available");
+const docsCss = await readFile(path.join(docsRoot, "styles.css"), "utf8");
+assert.doesNotMatch(docsCss, /@import\s+(?:url\()?\s*["']?(?:https?:)?\/\/|url\(\s*["']?(?:https?:)?\/\//iu,
+  "documentation stylesheet has no remote font or asset requests");
 assert.match(css, /\.hero a:focus-visible[\s\S]*\.page-hero a:focus-visible\s*\{\s*outline-color:\s*var\(--sage\);/u,
   "dark surface keyboard focus uses the high-contrast sage token");
 assert.match(css, /\.brand-size-grid\s*\{[^}]*overflow-x:\s*auto;/u, "large logo specimens stay inside a horizontally scrollable preview area");
