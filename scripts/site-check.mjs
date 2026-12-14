@@ -225,6 +225,18 @@ assert.match(legalDraft, /Article 14 manufacturer reporting obligations apply fr
   "CRA phased reporting start date and conditional scope are recorded");
 assert.match(legalDraft, /\[Cyber Resilience Act, Regulation \(EU\) 2024\/2847, EUR-Lex\]/u,
   "CRA analysis cites the official regulation");
+assert.match(legalDraft, /United Kingdom — UK GDPR, Data Protection Act 2018, DUAA 2025 and PECR/u,
+  "legal risk screen covers the intended UK market");
+assert.match(legalDraft, /Switzerland — revised FADP and DPO/u,
+  "legal risk screen covers the intended Swiss market");
+assert.match(legalDraft, /Canada — PIPEDA, substantially similar provincial laws and CASL/u,
+  "legal risk screen covers the intended Canadian market");
+assert.match(legalDraft, /FTC Act section 5 and state privacy\/security laws/u,
+  "US commercial privacy/security claim risk is recorded");
+assert.match(legalDraft, /C-464\/01/u,
+  "mixed-purpose consumer status is not inferred solely from B2B contract labels");
+assert.match(legalDraft, /not approved for publication or use as customer terms/u,
+  "legal draft cannot be misrepresented as an approved notice or contract");
 const docsCss = await readFile(path.join(docsRoot, "styles.css"), "utf8");
 assert.doesNotMatch(docsCss, /@import\s+(?:url\()?\s*["']?(?:https?:)?\/\/|url\(\s*["']?(?:https?:)?\/\//iu,
   "documentation stylesheet has no remote font or asset requests");
