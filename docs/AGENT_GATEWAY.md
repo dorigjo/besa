@@ -17,8 +17,9 @@ The gateway remains responsible for transport authentication, TLS, routing,
 timeouts, tool discovery, request cancellation, and the real side effect.
 
 Gateway-native authorization can overlap with Besa enforcement. For example,
-agentgateway documents MCP authorization over tool name and target, and
-route-level HTTP authorization that can inspect MCP tool arguments. Besa does
+agentgateway 1.7 documents MCP authorization over tool name and target; its
+MCP authorization rules do not receive tool arguments, while route-level HTTP
+authorization can inspect MCP tool arguments. Besa does
 not claim that exact-argument allow/deny is unique to Besa. Its distinct
 contract is a signed admission bound to the action and trusted authority,
 policy, and executor context, which can be verified offline using pinned trust
@@ -106,8 +107,8 @@ authorization documentation are the authoritative sources for gateway
 behavior:
 
 - [agentgateway v1.7.0 release](https://github.com/agentgateway/agentgateway/releases/tag/v1.7.0)
-- [agentgateway MCP authorization](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/mcp-authz/)
-- [agentgateway HTTP authorization](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/http-authz/)
+- [agentgateway 1.7 MCP authorization](https://agentgateway.dev/docs/standalone/1.7.x/documentation/configuration/security/mcp-authz/)
+- [agentgateway 1.7 HTTP authorization](https://agentgateway.dev/docs/standalone/1.7.x/documentation/configuration/security/http-authz/)
 
 ### Trusted identity handoff
 
