@@ -28,6 +28,7 @@ test("PowerShell sandbox runner hides input, rejects live credentials and remove
   assert.match(script, /Local\\BesaStripeSandboxQualification/u);
   assert.match(script, /Invoke-StripeHarnessResourceRecovery/u);
   assert.match(script, /Windows PowerShell recovery tests/u);
+  assert.match(script, /PASS: 17 recovery policy cases; process-inventory fail-closed checks/u);
   assert.match(script, /if \(\$ManagedPayments\) \{ \$qualificationArgs \+= '--managed-payments' \}/u);
   assert.match(script, /--use-system-ca/u);
   assert.match(script, /NODE_OPTIONS/u);
@@ -43,6 +44,7 @@ test("resource recovery only considers old harness-named resources with a dead o
   assert.match(recovery, /com\.dorigjo\.besa\.purpose=stripe-sandbox-qualification/u);
   assert.match(recovery, /besa-stripe-qual-\(\\d\+\)-\[a-f0-9\]\{10\}/u);
   assert.match(recovery, /MinimumAgeMinutes = 15/u);
+  assert.match(recovery, /besa-stripe-qualification-\(\\d\+\)-\[A-Za-z0-9\]\{6\}/u);
   assert.match(recovery, /OwnerProcessPresent/u);
   assert.match(recovery, /stripe-sandbox-e2e\\\.mjs/u);
   assert.match(recovery, /ReparsePoint/u);

@@ -811,6 +811,18 @@
         "stripeBoundary": "No Stripe CLI/API request, Checkout, payment, account change, Credential Manager read/write, or interactive qualification occurred. Existing Standard Billing evidence is preserved; Managed Payments remains DEFERRED_FOUNDER_INTERACTION_REQUIRED.",
         "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; no merge, publication, tag, deployment, live billing or announcement occurred."
       },
+      "harnessRecoveryHardening20261214": {
+        "baseHead": "78edd7a213d73db9517690eab797ff4b124fd1bb",
+        "status": "LOCALLY_VERIFIED_NOT_PUSHED",
+        "rootCauseHistory": "Earlier stale-container reports were caused by Docker ps --quiet returning short IDs while recovery required full IDs; recovery now inspects and validates canonical IDs. The previously recorded local inventory also identified only explicitly labeled, aged BESA harness containers with dead owners; no unrelated process was terminated.",
+        "change": "Temp-directory recovery now accepts only the exact six-character alphanumeric suffix produced by Node mkdtemp, in addition to the BESA prefix, dead owner PID, minimum age, complete process inventory, non-reparse root and bounded temp-root path. Overlong and punctuated near-match directories are rejected.",
+        "windowsPowerShell": "Windows PowerShell 5.1.26100.10248 passed scripts/stripe-harness-recovery.test.ps1: 17 recovery-policy cases, process-inventory fail-closed checks, canonical Docker ID and owner/run-label binding, and synthetic Credential Manager write/read/delete. No actual Stripe credential was read or written.",
+        "nodeRegression": "node --test scripts/stripe-sandbox-qualification.test.mjs examples/commercial-verifier/test/stripe-sandbox-e2e.test.mjs passed 23/23, zero failures or skips.",
+        "rootRegression": "npm test passed 480 main and 16 supplementary tests, zero failures or skips; site-check passed 28 routes, 23 generated profile pages, 23 catalog and pricing entries and stated accessibility/privacy checks. npm run test:docs and git diff --check passed.",
+        "currentResourceInventory": "2026-12-14 read-only checks found zero processes matching Stripe, zero containers with the exact BESA qualification-purpose label and zero matching qualification temp directories. No cleanup deletion was necessary.",
+        "stripeBoundary": "No Stripe CLI/API request, Checkout, payment, account setting change or interactive qualification occurred. Managed Payments remains DEFERRED_FOUNDER_INTERACTION_REQUIRED; V2_LAUNCH_STATUS remains FOUNDER_LOCKED.",
+        "remote": "No commit or push was made because the PR branch remains checked out in concurrent worktrees. This local worktree is isolated on codex/sovereign-benchmark-refresh-20261214."
+      },
       "tenantTrustFocused": "26/26 OIDC account-route, tenant ownership and trust-enrollment tests passed.",
       "postgresReplay": "2026-12-14 on 032bef3: PASS, 16 concurrent executors, exactly 1 successful claim and protected handler call; restart replay, unavailable store, commit failure and lost-response retry rejected.",
       "commercialPostgres": "2026-12-14 on 032bef3: PASS, 12 concurrent requests; tenant-scoped idempotency, transactional quota, cross-instance PostgreSQL HMAC source limit, OIDC ownership, API-key lifecycle, proof-of-possession trust enrollment and billing outbox exercised with Stripe calls mocked.",

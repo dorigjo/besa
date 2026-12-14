@@ -29,7 +29,7 @@ function Get-StripeHarnessRecoveryPlan {
 
   $directoryCleanup = @()
   foreach ($directory in $Directories) {
-    $match = [regex]::Match([string]$directory.Name, '^besa-stripe-qualification-(\d+)-[A-Za-z0-9_-]+$')
+    $match = [regex]::Match([string]$directory.Name, '^besa-stripe-qualification-(\d+)-[A-Za-z0-9]{6}$')
     if (-not $match.Success) { continue }
     $age = ($Now.UtcDateTime - ([DateTime]$directory.LastWriteTimeUtc).ToUniversalTime()).TotalMinutes
     $ownerId = $match.Groups[1].Value
