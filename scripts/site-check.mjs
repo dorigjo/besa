@@ -237,6 +237,12 @@ assert.match(legalDraft, /C-464\/01/u,
   "mixed-purpose consumer status is not inferred solely from B2B contract labels");
 assert.match(legalDraft, /not approved for publication or use as customer terms/u,
   "legal draft cannot be misrepresented as an approved notice or contract");
+assert.match(legalDraft, /source hash rows older than one day are opportunistically deleted in bounded batches/u,
+  "legal data map records the exact source-rate-limit cleanup behavior");
+assert.match(legalDraft, /verification idempotency\/result rows, monthly usage totals, Stripe event\/subscription history, meter outbox\/error reports, or append-only control audit/u,
+  "legal data map identifies retained operational and billing classes without implying automatic erasure");
+assert.match(legalDraft, /not a hosted BESA service or a customer's configured deployment/u,
+  "customer-hosted reference behavior is not misrepresented as BESA-operated processing");
 const docsCss = await readFile(path.join(docsRoot, "styles.css"), "utf8");
 assert.doesNotMatch(docsCss, /@import\s+(?:url\()?\s*["']?(?:https?:)?\/\/|url\(\s*["']?(?:https?:)?\/\//iu,
   "documentation stylesheet has no remote font or asset requests");
