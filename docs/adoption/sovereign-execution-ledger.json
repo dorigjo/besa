@@ -1046,10 +1046,24 @@
         "Desktop/tablet/mobile screenshot qualification is not available in the authorized browser runtime; no security policy workaround attempted.",
         "EMIR Article 9 official licensed XSD and provenance remain unavailable; Article 9 XSD validation remains skipped and fail-closed.",
         "The 172-row knowledge matrix is entry-complete but rule-based, not a full manual review; 8 source entries remain RESEARCH_REQUIRED.",
-        "Complete official trademark clearance and a defensible 23-product commercial ranking require specialist/current record evidence; commercial willingness to pay and external adoption remain unvalidated.",
-        "Remote CI for this continuation cannot be claimed until the final reviewed commit is pushed and checks complete."
+        "Complete official trademark clearance and a defensible 23-product commercial ranking require specialist/current record evidence; commercial willingness to pay and external adoption remain unvalidated."
       ],
       "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; PR #101 must remain OPEN and Draft. No merge, publication, tag, deployment, live billing or public announcement authorized."
+    },
+    "codeqlSanitizationHotfix20261214": {
+      "commit": "acd2d1b1d3428302ce452be260a2512b9365c14d",
+      "branch": "codex/regulatory-v2",
+      "pr": "https://github.com/dorigjo/besa/pull/101",
+      "finding": "CodeQL alerts #7 and #8, js/incomplete-multi-character-sanitization, both in scripts/extract-carf-eu-schema.mjs.",
+      "rootCause": "Regex-based Formex markup stripping was used as XML parsing. The source archive was digest-pinned, but nested/malformed markup handling remained incorrect and the sanitizer pattern was flagged by CodeQL.",
+      "remediation": "Replaced markup stripping with bounded strict Saxes XML parsing; reject DTD/entity declarations, malformed XML, unrecognized processing instructions, invalid UTF-8, oversized input, excessive depth and node counts. Permit only bounded Formex PAGE instructions. Preserve CELLAR archive and each extracted XSD SHA-256 pin, namespaces, versions and import checks.",
+      "regressionTests": "scripts/extract-carf-eu-schema.test.mjs: 7 tests cover nested markup, escaped XSD text, single-pass entity decoding, malformed XML, DTD/external entities, unexpected processing instructions, and parser resource limits.",
+      "officialSourceQualification": "Using Node system CA trust without disabling TLS, fetched the pinned official CELLAR archive; archive SHA-256 matched aabb30cb564de81897b5d48e3b4c86da1c6e05fd9ecc19b14132d9388003b329 and all three extracted XSD hashes matched the existing pins. No files were written.",
+      "localGates": "npm test passed (480 core tests, 25 script tests, static site check); npm run conformance passed (58 Node tests; Python suites 23 and 36 with one existing optional skip each); strict operator-provisioned schemas passed 163/163 Node and 29/29 Python with zero skips; focused official-schema suite passed 25 with 13 documented external-artifact skips; offline npm audit reported zero advisories.",
+      "remoteGates": "On the exact PR head, CodeQL workflow 49290047866 passed; required PR checks passed. GitHub now classifies alerts #7 and #8 as fixed, not dismissed. Main-branch code-scanning alerts inspected were already fixed; no open CodeQL alerts were listed.",
+      "relatedPatternReview": "Repository search found no other equivalent regex-based markup stripping sanitizer; remaining entity-escaping replacements serve encoding rather than markup removal.",
+      "limitations": "The commercial official-schema suite retains 13 skips when licensed/operator-provisioned artifacts are absent. This hotfix does not change those qualifications.",
+      "launchLock": "PR #101 remains OPEN and Draft; no merge, publication, deployment or Stripe activity. V2_LAUNCH_STATUS: FOUNDER_LOCKED."
     },
     "remaining": [
       "Nine n8n development dependency findings remain; compatible remediation would require upstream fixes without dropping lint coverage.",
