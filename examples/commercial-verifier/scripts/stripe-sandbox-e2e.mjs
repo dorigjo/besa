@@ -937,7 +937,7 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
       await runStep("managed-metered-subscription-item-add", async () => {
         const item = await stripe.subscriptionItems.create({ subscription: subscription.id, price: managedUsagePrice.id },
           { idempotencyKey: `besa-managed-payments-metered-item-${runId}` });
-        if (item.livemode !== false || item.subscription !== subscription.id || item.price?.id !== managedUsagePrice.id) {
+        if (subscription.livemode !== false || managedUsagePrice.livemode !== false || item.price?.livemode !== false || item.object !== "subscription_item" || item.subscription !== subscription.id || item.price?.id !== managedUsagePrice.id) {
           throw Object.assign(new Error("MANAGED_METERED_SUBSCRIPTION_ITEM_INVALID"), { qualificationCode: "MANAGED_METERED_SUBSCRIPTION_ITEM_INVALID" });
         }
         return item;

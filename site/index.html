@@ -15,51 +15,58 @@
   <meta name="twitter:image" content="https://dorigjo.github.io/besa/brand/besa-open-graph.svg">
   <title>BESA — Authorization at the execution boundary</title>
   <link rel="canonical" href="https://dorigjo.github.io/besa/">
-  <link rel="icon" href="brand/besa-favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="brand/besa-favicon.svg" type="image/svg+xml" media="(prefers-color-scheme: light)"><link rel="icon" href="brand/besa-submark-on-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
-    <a class="brand brand-logo" href="index.html" aria-label="BESA home"><picture><source media="(max-width: 600px)" srcset="brand/besa-simplified.svg"><img src="brand/besa-primary.svg" alt="BESA" width="452" height="88"></picture></a>
+    <a class="brand brand-logo" href="index.html" aria-label="BESA home"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="brand/besa-simplified-on-dark.svg"><source media="(prefers-color-scheme: dark)" srcset="brand/besa-primary-on-dark.svg"><source media="(max-width: 600px)" srcset="brand/besa-simplified.svg"><img src="brand/besa-primary.svg" alt="BESA" width="452" height="88"></picture></a>
     <nav aria-label="Main navigation">
       <a href="solutions.html">Solutions</a>
       <a href="protocol.html">Protocol</a>
       <a href="pricing.html">Pricing</a>
       <a href="security.html">Security</a>
-      <a class="nav-source" href="https://github.com/dorigjo/besa">GitHub <span aria-hidden="true">↗</span></a>
+      <a class="nav-source" href="developers.html">Developers</a>
     </nav>
   </header>
 
   <main id="main">
     <section class="hero">
       <div class="hero-copy">
-        <img class="hero-brand-logo" src="brand/besa-primary-on-dark.svg" alt="BESA" width="452" height="88">
-        <p class="eyebrow">OPEN PROTOCOL · CUSTOMER-CONTROLLED EXECUTION</p>
+        <p class="eyebrow">OPEN PROTOCOL · AUTHORIZATION AT THE RECEIVER</p>
         <h1>Authority, bound to the action.</h1>
-        <p class="hero-lede">BESA lets a receiving system verify whether this actor may perform this exact operation, on this exact resource, with these exact parameters, right before the side effect.</p>
+        <p class="hero-lede">Authentication establishes who made a request. BESA lets the receiving system check the exact action, resource and parameters before its protected handler runs.</p>
         <div class="hero-actions">
-          <a class="button button-light" href="protocol.html">Read the protocol</a>
-          <a class="text-link light-link" href="solutions.html">Explore supported workflows <span aria-hidden="true">→</span></a>
+          <a class="button button-light" href="developers.html#quickstart">Evaluate locally</a>
+          <a class="text-link light-link" href="protocol.html">Inspect the protocol <span aria-hidden="true">→</span></a>
         </div>
-        <p class="release-note"><span class="status-dot" aria-hidden="true"></span> V2 release candidate · launch remains founder-locked</p>
+        <p class="release-note"><span class="status-dot" aria-hidden="true"></span> V2.0.0 candidate · founder-locked</p>
       </div>
-      <div class="flow" aria-label="Authorization flow diagram">
-        <div class="flow-head"><span>RECEIVER EXECUTION PATH</span><span>LOCAL CONTROL</span></div>
-        <div class="flow-row"><span class="flow-index">01</span><span class="flow-node">Authenticated request</span><span class="flow-detail">principal · agent · audience</span></div>
-        <div class="flow-arrow" aria-hidden="true">↓</div>
-        <div class="flow-row flow-gate"><span class="flow-index">02</span><span class="flow-node">BESA admission</span><span class="flow-detail">exact action · policy · evidence · replay</span></div>
-        <div class="flow-arrow" aria-hidden="true">↓ ALLOW ONLY</div>
-        <div class="flow-row"><span class="flow-index">03</span><span class="flow-node">Protected handler</span><span class="flow-detail">one bounded side effect</span></div>
-        <div class="flow-arrow" aria-hidden="true">↓</div>
-        <div class="flow-row"><span class="flow-index">04</span><span class="flow-node">Portable receipt</span><span class="flow-detail">signed linkage · offline verification</span></div>
-        <p class="flow-foot">The receiver owns policy, trusted issuers and replay state. BESA does not operate a mandatory authorization service.</p>
-      </div>
+      <figure class="flow" aria-label="Illustrative exact-action authorization boundary">
+        <div class="flow-head"><span>THE RECEIVER'S LAST CHECK</span><span>LOCAL TRUST</span></div>
+        <div class="request-contract">
+          <div class="contract-heading"><span>INBOUND ACTION</span><span class="synthetic-label">SYNTHETIC EXAMPLE</span></div>
+          <dl class="contract-fields">
+            <div><dt>Actor</dt><dd>agent:release-bot</dd></div>
+            <div><dt>Action</dt><dd>deploy.promote</dd></div>
+            <div><dt>Resource</dt><dd>payments-api / production</dd></div>
+            <div><dt>Audience</dt><dd>release-executor</dd></div>
+            <div class="contract-parameters"><dt>Parameters</dt><dd>bound to the signed request</dd></div>
+          </dl>
+        </div>
+        <div class="gate-rule"><span class="gate-mark" aria-hidden="true"><img src="brand/besa-submark.svg" alt="" width="34" height="34"></span><div><strong>Receiver-owned admission</strong><span>trust · policy · evidence · atomic replay state</span></div><b>EXACT MATCH</b></div>
+        <div class="outcome-grid">
+          <div class="outcome outcome-allow"><span>ALLOW</span><strong>Handler may run</strong><small>Only after the receiver claims the one-time admission.</small></div>
+          <div class="outcome outcome-deny"><span>DENY</span><strong>Handler stays uncalled</strong><small>Wrong action, authority or evidence stops here.</small></div>
+        </div>
+        <figcaption class="flow-foot">Illustrative sequence only; no live request runs here. A signed receipt can link a decision to supplied execution evidence, but cannot prove a remote authority accepted a submission.</figcaption>
+      </figure>
     </section>
 
     <section class="section intro-grid">
-      <div><p class="eyebrow eyebrow-dark">THE CONTROL GAP</p><h2>Identity is not permission for every action.</h2></div>
-      <div><p>Cloud IAM, OAuth and workload identity establish who is calling. They do not necessarily bind a delegated agent’s approval to the final payload that reaches a payment API, deployment system or regulatory receiver.</p><p>BESA adds a receiver-enforced check at that boundary. The executor must keep the actual side effect behind admission; software outside that trust boundary can bypass it.</p></div>
+      <div><p class="eyebrow eyebrow-dark">THE EXECUTION BOUNDARY</p><h2>Identity answers who. The receiver still decides what may happen.</h2></div>
+      <div><p>OAuth, workload identity and IAM remain responsible for authentication and broader access policy. BESA adds a portable contract for the exact delegated action that reaches a protected handler.</p><p>The receiver must enforce that contract and keep privileged credentials behind the handler. BESA cannot prevent an operator from creating another path around that boundary.</p></div>
     </section>
 
     <section class="section dark-band">
@@ -73,7 +80,7 @@
     </section>
 
     <section class="section solutions-preview">
-      <div class="section-heading"><p class="eyebrow eyebrow-dark">SUPPORTED WORKFLOWS</p><h2>Profiles are adapters, not separate products.</h2><p>Regulatory controls reuse the same authorization core. Each profile is labeled by what is actually implemented; schema validity, legal applicability and authority acceptance remain separate.</p></div>
+      <div class="section-heading"><p class="eyebrow eyebrow-dark">ONE CORE · 23 PROFILE BRIEFS</p><h2>One authorization boundary. Operation-specific evidence.</h2><p>Regulatory controls reuse the same protocol core. The 23 repository profiles describe bounded operations; they are not 23 filing products. Schema validity, legal applicability and authority acceptance remain separate.</p></div>
       <div class="solution-preview-grid">
         <a href="solutions.html#financial"><span>FINANCIAL OPERATIONS</span><strong>PSD2/SCA · EMIR · DORA</strong><b>View evidence <span aria-hidden="true">→</span></b></a>
         <a href="solutions.html#digital"><span>AI & DIGITAL SYSTEMS</span><strong>AI Act · GDPR · NIS2 · CRA · DSA</strong><b>View evidence <span aria-hidden="true">→</span></b></a>
@@ -83,23 +90,37 @@
       <a class="text-link" href="solutions.html">Browse all profile evidence <span aria-hidden="true">→</span></a>
     </section>
 
+    <section class="section economic-boundary" aria-labelledby="economic-boundary-title">
+      <div class="economic-heading">
+        <p class="eyebrow eyebrow-dark">WHERE THE CONTROL COMPOUNDS</p>
+        <h2 id="economic-boundary-title">A reusable decision, placed at the side effect.</h2>
+        <p>BESA does not replace identity, IAM or a regulatory reporting system. It gives the receiver a shared contract for deciding whether one exact operation may cross into execution.</p>
+      </div>
+      <div class="economic-principles">
+        <article><span>01 / REUSE</span><h3>One receiver-owned boundary</h3><p>Keep trust and policy at the system that owns the resource, instead of asking the sender to declare itself trusted.</p></article>
+        <article><span>02 / CONTROL</span><h3>Exact action before handler</h3><p>Bind the operation, audience, resource and parameters before protected code can produce its side effect.</p></article>
+        <article><span>03 / REVIEW</span><h3>Evidence that travels</h3><p>Export a signed record for independent verification without requiring the recipient to call a BESA-hosted verifier.</p></article>
+      </div>
+      <p class="economic-caveat">Architectural leverage, not a measured customer-savings claim. Outcomes depend on receiver integration and policy design.</p>
+    </section>
+
     <section class="section developer-band">
       <div><p class="eyebrow eyebrow-light">FIRST LOCAL RESULT</p><h2>Try a protected allow and deny path.</h2><p>Run the demo locally. No account, telemetry or hosted BESA service is required for protocol evaluation.</p></div>
-      <div class="code-panel"><pre><code>npm install @dorigjo/besa
-npx besa demo
-
-DENY ACTION_NOT_GRANTED
-executor called: no
-ALLOW ACTION_ALLOWED
-evidence verification: EVIDENCE_VALID</code></pre><a class="text-link light-link" href="https://github.com/dorigjo/besa#readme">Open the developer quickstart <span aria-hidden="true">↗</span></a></div>
+      <div class="code-panel"><p class="code-panel-label">FROM A V2 CANDIDATE CHECKOUT</p><pre><code>npm ci
+npm run demo</code></pre><a class="text-link light-link" href="developers.html#quickstart">Open the developer quickstart <span aria-hidden="true">→</span></a></div>
     </section>
 
     <section class="section status-grid">
       <div><p class="eyebrow eyebrow-dark">RELEASE STATUS</p><h2>V2 is a candidate, not a launch.</h2></div>
       <div><p>The public package metadata and repository describe a V2.0.0 candidate. Regulatory profiles vary from locally verified to externally blocked. There has been no independent third-party security audit, regulator certification, or verified external adoption claim.</p><a class="text-link" href="security.html">Read security boundaries <span aria-hidden="true">→</span></a></div>
     </section>
+
+    <section class="section final-product-cta">
+      <div><p class="eyebrow eyebrow-dark">START WITH THE RECEIVER</p><h2>Evaluate the contract before you adopt it.</h2><p>Run a local allow/deny demonstration, inspect the evidence, and decide whether the boundary fits your executor.</p></div>
+      <a class="button button-primary" href="developers.html#quickstart">Open the local quickstart</a>
+    </section>
   </main>
 
-  <footer class="footer"><a class="brand brand-logo footer-brand" href="index.html" aria-label="BESA home"><img src="brand/besa-simplified.svg" alt="BESA" width="240" height="64"></a><p>Open protocol · receiver-owned trust · no launch authorization implied</p><nav aria-label="Footer"><a href="protocol.html">Protocol</a><a href="solutions.html">Solutions</a><a href="pricing.html">Pricing proposal</a><a href="security.html">Security</a><a href="https://github.com/dorigjo/besa/blob/main/LICENSE">MIT license</a><a href="brand.html">Brand identity preview</a></nav></footer>
+  <footer class="footer"><a class="brand brand-logo footer-brand" href="index.html" aria-label="BESA home"><picture><source media="(prefers-color-scheme: dark)" srcset="brand/besa-simplified-on-dark.svg"><img src="brand/besa-simplified.svg" alt="BESA" width="240" height="64"></picture></a><p>Open protocol · receiver-owned trust · no launch authorization implied. Legal notice and privacy policy: not yet published.</p><nav aria-label="Footer"><a href="protocol.html">Protocol</a><a href="solutions.html">Solutions</a><a href="pricing.html">Pricing proposal</a><a href="security.html">Security</a><a href="developers.html">Developer resources</a><a href="license.html">MIT license</a></nav></footer>
 </body>
 </html>

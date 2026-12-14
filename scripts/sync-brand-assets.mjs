@@ -48,12 +48,6 @@ for (const destinationRoot of [path.join(root, "site", "brand"), path.join(root,
     validateSvg(file, content);
     await syncFile(destination, content);
   }
-  const guide = await readFile(path.join(root, "brand", "BRAND_GUIDE.md"), "utf8");
-  await syncFile(path.join(destinationRoot, "BRAND_GUIDE.md"), guide);
-  const tokenSource = path.join(root, "brand", "tokens.json");
-  const tokenText = await readFile(tokenSource, "utf8");
-  JSON.parse(tokenText);
-  await syncFile(path.join(destinationRoot, "tokens.json"), tokenText);
 }
 
-process.stdout.write(`Synced ${files.length} SVG assets and brand tokens to site/brand and docs/brand.\n`);
+process.stdout.write(`Synced ${files.length} production SVG assets to site/brand and docs/brand.\n`);

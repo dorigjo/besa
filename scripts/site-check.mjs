@@ -7,7 +7,7 @@ import { assertOutputDirectory, normalizeGeneratedText, prepareOutputDirectory, 
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "site");
 const profilePages = profiles.map((profile) => `profiles/${profile.slug}.html`);
-const pages = ["index.html", "solutions.html", "protocol.html", "pricing.html", "security.html", "brand.html", ...profilePages];
+const pages = ["index.html", "solutions.html", "protocol.html", "pricing.html", "security.html", "developers.html", "license.html", ...profilePages];
 const htmlByPage = new Map(await Promise.all(pages.map(async (page) => [page, await readFile(path.join(root, page), "utf8")])));
 const idsByPage = new Map([...htmlByPage].map(([page, html]) => [page, new Set([...html.matchAll(/\bid="([^"]+)"/gu)].map((match) => match[1]))]));
 const staticCsp = "default-src 'none'; base-uri 'self'; connect-src 'none'; font-src 'self'; form-action 'self'; img-src 'self'; object-src 'none'; script-src 'none'; style-src 'self'; upgrade-insecure-requests";
@@ -43,12 +43,16 @@ for (const [page, html] of htmlByPage) {
   assert.match(html, /<meta name="viewport"/u, `${page}: viewport`);
   assert.match(html, /<main\b/u, `${page}: main landmark`);
   assert.match(html, /class="skip-link"/u, `${page}: skip link`);
+  assert.match(html, /<source media="\(prefers-color-scheme: dark\)"/u, `${page}: dark brand asset`);
+  assert.match(html, /rel="icon"[^>]+media="\(prefers-color-scheme: dark\)"/u, `${page}: dark favicon`);
   assert.ok(html.includes(`http-equiv="Content-Security-Policy" content="${staticCsp}"`), `${page}: restrictive static CSP`);
   assert.doesNotMatch(html, /<script\b|\bon[a-z]+="|<form\b|<iframe\b/iu, `${page}: no script, inline handlers, form or frame`);
   assert.doesNotMatch(html, /google-analytics|googletagmanager|segment\.com|hotjar|mixpanel/iu, `${page}: no tracking code`);
   if (generatedProfile) assert.doesNotMatch(html, /<a href="\.\.\/solutions\.html" aria-current="page">/u,
     `${page}: parent category is not marked as the current page`);
   assert.doesNotMatch(html, /(?:src|href)="http:\/\//iu, `${page}: no insecure URL`);
+  if (page !== "developers.html") assert.doesNotMatch(html, /https:\/\/github\.com\/dorigjo\/besa/iu,
+    `${page}: repository discovery is kept on the developer resources route`);
 
   for (const [, href] of html.matchAll(/\bhref="([^"]+)"/giu)) {
     if (/^https:\/\//iu.test(href) || href.startsWith("mailto:")) continue;
@@ -80,7 +84,18 @@ for (const [page, html] of htmlByPage) {
 }
 
 const solutions = htmlByPage.get("solutions.html");
+const css = await readFile(path.join(root, "styles.css"), "utf8");
 assert.match(solutions, /href="profiles\.json"/u);
+assert.match(solutions, /class="category-index" aria-label="Profile categories"/u,
+  "solutions catalog has a dedicated domain-discovery index");
+for (const [anchor, label] of [["financial", "Financial infrastructure"], ["digital", "AI & digital systems"], ["trade", "Trade & customs"], ["specialized", "Specialized reporting"]]) {
+  assert.ok(solutions.includes(`<a href="#${anchor}">`) && solutions.toLowerCase().includes(label.toLowerCase()),
+    `${label} discovery route is present and labeled`);
+}
+assert.match(css, /\.category-index\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/u,
+  "domain discovery uses a balanced two-column desktop grid");
+assert.match(css, /@media\s*\(max-width:\s*600px\)[\s\S]*?\.category-index\s*\{\s*grid-template-columns:\s*1fr;/u,
+  "domain discovery becomes a single-column mobile list");
 for (const profile of profiles) {
   assert.ok(solutions.includes(`href="profiles/${profile.slug}.html"`),
     `solutions navigation must link to the ${profile.slug} detail page`);
@@ -138,14 +153,29 @@ const security = htmlByPage.get("security.html");
 assert.match(security, /founder-locked/iu);
 assert.match(security, /does not put its side effect behind BESA can bypass BESA/u);
 
-const brandShowcase = htmlByPage.get("brand.html");
+const developers = htmlByPage.get("developers.html");
+assert.match(developers, /CANDIDATE SOURCE · NOT AN NPM RELEASE/u);
+assert.match(developers, /git clone --depth 1 --branch codex\/regulatory-v2/u);
+assert.match(developers, /npm run demo/u);
+assert.doesNotMatch(developers, /npm install @dorigjo\/besa|npx besa demo/u,
+  "unpublished candidate is not presented as an installable npm release");
+assert.match(developers, /id="source"/u, "repository access lives on the developer resources route");
+assert.match(htmlByPage.get("license.html"), /href="LICENSE"/u, "site license page links to the repository license artifact");
+assert.match(css, /@media \(prefers-reduced-motion: no-preference\)/u, "execution diagram motion is opt-in by motion preference");
+assert.match(css, /@keyframes boundary-arrive/u, "execution sequence has one finite entrance motion");
+
+const brandShowcase = await readFile(path.join(root, "..", "internal", "brand", "brand-showcase.local.html"), "utf8");
 for (const variant of ["Primary", "Secondary", "Simplified", "Submark"]) {
   assert.match(brandShowcase, new RegExp(`<strong>${variant}<\\/strong>`, "u"), `${variant} logo is shown`);
 }
 for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) {
   assert.match(brandShowcase, new RegExp(`width="${size}" height="${size}"`, "u"), `${size}px submark specimen`);
 }
-assert.ok(brandShowcase.includes('href="brand/BRAND_GUIDE.md"'), "brand guide is served from the site root");
+assert.match(brandShowcase, /local identity preview/iu, "logo showcase remains available for local design review");
+assert.match(brandShowcase, /class="brand-size-grid" tabindex="0" aria-label="Logo size samples from 16 through 512 pixels"/u,
+  "actual-size logo samples are keyboard scrollable and described");
+assert.match(brandShowcase, /On narrow screens, scroll the rail to inspect the full-size mark\./u,
+  "mobile visitors are told that the true-size specimens scroll horizontally");
 const brandAssets = ["besa-primary.svg", "besa-primary-on-dark.svg", "besa-secondary.svg", "besa-secondary-on-dark.svg",
   "besa-simplified.svg", "besa-simplified-on-dark.svg", "besa-submark.svg", "besa-submark-on-dark.svg",
   "besa-submark-mono.svg", "besa-favicon.svg", "besa-open-graph.svg"];
@@ -175,11 +205,10 @@ for (const [asset, width, height] of pngExports) {
   assert.equal(png.readUInt32BE(20), height, `${asset} height`);
   assert.equal(png[25], 6, `${asset} preserves RGBA alpha`);
 }
-const brandGuide = await readFile(path.join(root, "brand", "BRAND_GUIDE.md"), "utf8");
+const brandGuide = await readFile(path.join(root, "..", "brand", "BRAND_GUIDE.md"), "utf8");
 assert.match(brandGuide, /minimum on-screen sizes/iu);
 assert.match(brandGuide, /retained unchanged pending founder approval/iu);
 
-const css = await readFile(path.join(root, "styles.css"), "utf8");
 for (const token of ["#1b3a2d", "#2e6b4f", "#a8d5b5", "#f5f8f3"]) assert.ok(css.includes(token), `brand token ${token}`);
 assert.match(css, /prefers-reduced-motion/u);
 assert.match(css, /@media \(max-width: 600px\)/u);
@@ -248,9 +277,19 @@ assert.doesNotMatch(docsCss, /@import\s+(?:url\()?\s*["']?(?:https?:)?\/\/|url\(
   "documentation stylesheet has no remote font or asset requests");
 assert.match(css, /\.hero a:focus-visible[\s\S]*\.page-hero a:focus-visible\s*\{\s*outline-color:\s*var\(--sage\);/u,
   "dark surface keyboard focus uses the high-contrast sage token");
-assert.match(css, /\.brand-size-grid\s*\{[^}]*overflow-x:\s*auto;/u, "large logo specimens stay inside a horizontally scrollable preview area");
-assert.match(css, /\.brand-size-grid img\s*\{\s*display:\s*block;\s*height:\s*auto;/u,
-  "logo size specimens use their explicit width/height attributes instead of SVG intrinsic dimensions");
+assert.match(css, /\.brand-size-grid\s*\{[^}]*display:\s*flex;[^}]*overflow-x:\s*auto;/u,
+  "actual-size logo specimens use a horizontally scrollable rail");
+assert.match(css, /\.brand-size-grid img\s*\{\s*display:\s*block;\s*height:\s*auto;\s*max-width:\s*none;/u,
+  "logo specimens are not constrained by cell width or scaled down");
+for (const [index, size] of [16, 24, 32, 48, 64, 128, 256, 512].entries()) {
+  assert.match(css, new RegExp(`\\.brand-size-grid figure:nth-child\\(${index + 1}\\) img\\s*\\{\\s*width:\\s*${size}px;\\s*\\}`, "u"),
+    `${size}px visual sample is rendered at its labeled width`);
+}
+assert.match(css, /\.brand-size-grid:focus-visible\s*\{\s*outline:\s*3px solid var\(--sage\);/u,
+  "logo size rail has a visible keyboard focus state");
+assert.match(css, /html\s*\{\s*color-scheme:\s*light dark;/u, "native controls follow the system appearance");
+assert.match(css, /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{/u,
+  "dark appearance uses shared brand tokens");
 
 const luminance = (hex) => {
   const channels = hex.slice(1).match(/.{2}/gu).map((channel) => parseInt(channel, 16) / 255)
@@ -281,5 +320,14 @@ for (const [foreground, background, label] of [
 assertContrast("#2e6b4f", "#f5f8f3", 3, "keyboard focus indicator");
 assertContrast("#a8d5b5", "#1b3a2d", 3, "keyboard focus on forest surfaces");
 assertContrast("#a8d5b5", "#202624", 3, "keyboard focus on charcoal surfaces");
+for (const [foreground, background, label] of [
+  ["#e7efe8", "#121914", "dark body copy"],
+  ["#bdcbc2", "#121914", "dark muted copy"],
+  ["#a8d5b5", "#121914", "dark links and focus"],
+  ["#ecc77d", "#19231d", "dark partial status"],
+  ["#d7b6e8", "#19231d", "dark experimental status"],
+  ["#e7efe8", "#26372b", "dark table headings"],
+  ["#e7efe8", "#1d2b22", "dark surface headings"],
+]) assertContrast(foreground, background, 4.5, label);
 
-process.stdout.write(`PASS: ${pages.length} static routes including ${profilePages.length} generated detail pages, local assets/anchors, ${23} catalog profiles, ${23} founder-locked pricing entries, 14 WCAG AA text contrasts, keyboard focus contrast, accessibility and privacy invariants.\n`);
+process.stdout.write(`PASS: ${pages.length} static routes including ${profilePages.length} generated detail pages, local light/dark assets and anchors, ${23} catalog profiles, ${23} founder-locked pricing entries, 14 light and 7 dark WCAG AA contrast pairs, keyboard focus contrast, accessibility and privacy invariants.\n`);
