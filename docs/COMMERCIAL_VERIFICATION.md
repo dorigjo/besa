@@ -146,20 +146,24 @@ transcript. The result remains a local clean-checkout run, not an external
 operator, customer, production integration, or third-party security review.
 
 The evaluation builds the local fixture producer, installs the commercial
-reference package's locked dependencies, then verifies a legacy V1-format
-admission and execution artifact using the SDK built from the current checkout
-(the JSON report reads its version from the root `package.json`). This is not a
-test of the published 1.6.0 package's V2 commercial-evidence APIs. It needs no
-Docker, database, Stripe account, or cloud credentials, and no network
-connection during evaluation beyond dependency installation. Record the
-checked-out commit, Node/npm versions, setup time, command exit codes, and JSON
-result. Expected checks include `validEvidence.valid: true`, two delegation hops,
+reference package's locked dependencies, and verifies a legacy V1-format
+admission/execution artifact plus a receiver-trusted V2 regulatory-evidence
+artifact using the SDK built from the current checkout (the JSON report reads
+its version from the root `package.json`). The V2 case uses a synthetic DORA
+policy and proves an allowed historical result, cross-tenant evidence rejection,
+and forged-signature rejection. Admission and execution remain the V1 fixture;
+this does not establish an authority submission, current execution authority,
+external effect, or published-package V2 behavior. It needs no Docker, database,
+Stripe account, or cloud credentials, and no network connection during
+evaluation beyond dependency installation. Record the checked-out commit,
+Node/npm versions, setup time, command exit codes, and JSON result. Expected
+checks include `validEvidence.valid: true`, two delegation hops,
 `modifiedRequest.valid: false`, `tenantIsolation.valid: false`, an idempotent
-duplicate request, `authorizedNow: false`, and
-`externalEffectVerified: false`. The receiver audit additionally uses the
-separate Python/OpenSSL implementation. This is a local clean-checkout result,
-not an external operator, customer, production integration, or third-party
-security review.
+duplicate request, `regulatoryEvidenceV2.valid: true`, V2 cross-tenant and
+signature rejection, `authorizedNow: false`, and `externalEffectVerified: false`.
+The receiver audit additionally uses the separate Python/OpenSSL implementation.
+This is a local clean-checkout result, not an external operator, customer,
+production integration, or third-party security review.
 
 When Node's test runner emits a summary, the final JSON records its counts in
 the corresponding `steps[].testSummary` object. Tests requiring operator-

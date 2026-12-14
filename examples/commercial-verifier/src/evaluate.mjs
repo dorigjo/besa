@@ -3,7 +3,16 @@ import { readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArtifactJson } from "@dorigjo/besa";
+import {
+  addTrustAnchor,
+  createRegulatoryEvidenceV2,
+  emptyTrustStore,
+  evaluateRegulatoryPolicyV2,
+  generateKeyPair,
+  hashPreExecutionRequest,
+  parseArtifactJson,
+  publicKeyId,
+} from "@dorigjo/besa";
 import { createVerificationEngine, tenantApiKeyHash } from "./engine.mjs";
 
 const exampleRoot = dirname(fileURLToPath(import.meta.url));
@@ -99,10 +108,64 @@ try {
     idempotencyKey: "evaluation-request-tenant-0003",
     rawBody: Buffer.from(JSON.stringify({ input: admissionBundle.input, receipt: admissionBundle.receipt })) });
 
+  const regulatoryIssuer = generateKeyPair();
+  const regulatoryIssuerId = "regulatory:evaluation-issuer";
+  const regulatoryIssuerKeyId = publicKeyId(regulatoryIssuer.publicKeyDer);
+  const regulatoryPolicy = {
+    version: 2,
+    policyId: "regulatory:evaluation-dora-v1",
+    effectiveFrom: "2026-01-01T00:00:00.000Z",
+    expiresAt: null,
+    profiles: [{ profileId: "dora", framework: "DORA", jurisdiction: "EU",
+      entityCategory: "synthetic-evaluation", controlIds: ["DORA-2022-2554-ART9-2"] }],
+    rules: [{ ruleId: "evaluate-release-control", controlId: "DORA-2022-2554-ART9-2",
+      tools: [admissionBundle.input.request.action.tool],
+      operations: [admissionBundle.input.request.action.operation],
+      resources: [admissionBundle.input.request.action.resource], outcome: "ALLOW", required: true,
+      approvalRoles: [], minApprovers: 0, separationFromAgent: false }],
+  };
+  const regulatoryEvaluation = evaluateRegulatoryPolicyV2(admissionBundle.input.request.action,
+    regulatoryPolicy, new Date(executionBundle.evidence.recordedAt));
+  const createRegulatoryEvidence = (tenantId) => createRegulatoryEvidenceV2({
+    requestDigest: hashPreExecutionRequest(admissionBundle.input.request),
+    evaluation: regulatoryEvaluation,
+    tenantId,
+    audience: trust.audience,
+    executorId: trust.executorId,
+    issuedAt: executionBundle.evidence.recordedAt,
+    validUntil: admissionBundle.input.request.action.expiresAt,
+    issuerId: regulatoryIssuerId,
+  }, regulatoryIssuer);
+  const regulatoryEvidence = createRegulatoryEvidence("evaluation-tenant");
+  const regulatoryTrust = addTrustAnchor(emptyTrustStore(), regulatoryIssuer.publicKeyDer,
+    new Date(Date.parse(executionBundle.evidence.recordedAt) - 60_000).toISOString());
+  const regulatoryVerification = { ...trust, regulatory: { policy: regulatoryPolicy,
+    issuerId: regulatoryIssuerId, issuerPublicKeyId: regulatoryIssuerKeyId,
+    executorId: trust.executorId, trustedApprovers: [], trustStore: regulatoryTrust } };
+  const regulatoryStore = new MemoryUsageStore();
+  const regulatoryEngine = createVerificationEngine({ tenants: [{ id: "evaluation-tenant",
+    apiKeySha256: tenantApiKeyHash(apiKey), monthlyLimit: 10, verification: regulatoryVerification }],
+  usageStore: regulatoryStore, clock: () => new Date(executionBundle.evidence.recordedAt) });
+  const verifyRegulatory = (idempotencyKey, evidence) => regulatoryEngine.verify({
+    authorization: `Bearer ${apiKey}`,
+    idempotencyKey,
+    rawBody: Buffer.from(JSON.stringify({
+      input: admissionBundle.input,
+      receipt: admissionBundle.receipt,
+      execution: { result: executionBundle.result, evidence: executionBundle.evidence },
+      regulatory: { evidence, approvals: [] },
+    })),
+  });
+  const regulatoryValid = await verifyRegulatory("evaluation-regulatory-v2-valid-0001", regulatoryEvidence);
+  const crossTenantEvidence = await verifyRegulatory("evaluation-regulatory-v2-tenant-0002",
+    createRegulatoryEvidence("different-tenant"));
+  const forgedSignature = { ...regulatoryEvidence, signature: Buffer.alloc(64).toString("base64") };
+  const forgedRegulatoryEvidence = await verifyRegulatory("evaluation-regulatory-v2-forged-0003", forgedSignature);
+
   const report = {
     format: "besa-commercial-evaluation-v1",
     sdk: `@dorigjo/besa@${repositoryPackage.version}`,
-    evidenceFormat: "legacy-v1-admission-and-execution",
+    evidenceFormat: "legacy-v1-admission-and-execution-plus-regulatory-v2-evidence",
     mode: "local-fixture-backed",
     externalServicesUsed: false,
     validEvidence: {
@@ -117,6 +180,17 @@ try {
     modifiedRequest: { valid: modified.body.valid, reasonCode: modified.body.reasonCode },
     tenantIsolation: { valid: isolated.body.valid, reasonCode: isolated.body.reasonCode },
     idempotency: { duplicate: duplicate.body.usage?.idempotent, reservations: usageStore.count("evaluation-tenant") },
+    regulatoryEvidenceV2: {
+      valid: regulatoryValid.body.valid,
+      verified: regulatoryValid.body.checks.regulatoryEvidence,
+      outcome: regulatoryValid.body.regulatoryEvidence?.outcome,
+      controlId: regulatoryValid.body.regulatoryEvidence?.controls?.[0]?.controlId,
+      authorizedNow: regulatoryValid.body.authorizedNow,
+      crossTenant: { valid: crossTenantEvidence.body.valid,
+        reasonCode: crossTenantEvidence.body.regulatoryEvidence?.reasonCode },
+      forgedSignature: { valid: forgedRegulatoryEvidence.body.valid,
+        reasonCode: forgedRegulatoryEvidence.body.regulatoryEvidence?.reasonCode },
+    },
   };
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
 
@@ -125,7 +199,15 @@ try {
       report.validEvidence.externalEffectVerified !== false || report.modifiedRequest.valid !== false ||
       report.modifiedRequest.reasonCode !== "ADMISSION_REQUEST_MISMATCH" ||
       report.tenantIsolation.valid !== false || report.tenantIsolation.reasonCode !== "TRUST_ADMISSION_ISSUER_UNTRUSTED" ||
-      report.idempotency.duplicate !== true || report.idempotency.reservations !== 2) {
+      report.idempotency.duplicate !== true || report.idempotency.reservations !== 2 ||
+      report.regulatoryEvidenceV2.valid !== true || report.regulatoryEvidenceV2.verified !== "verified" ||
+      report.regulatoryEvidenceV2.outcome !== "ALLOW" ||
+      report.regulatoryEvidenceV2.controlId !== "DORA-2022-2554-ART9-2" ||
+      report.regulatoryEvidenceV2.authorizedNow !== false ||
+      report.regulatoryEvidenceV2.crossTenant.valid !== false ||
+      report.regulatoryEvidenceV2.crossTenant.reasonCode !== "REGULATORY_EVIDENCE_BINDING_MISMATCH" ||
+      report.regulatoryEvidenceV2.forgedSignature.valid !== false ||
+      report.regulatoryEvidenceV2.forgedSignature.reasonCode !== "SIGNATURE_REGULATORY_EVIDENCE_INVALID") {
     process.exitCode = 1;
   }
 } finally {
