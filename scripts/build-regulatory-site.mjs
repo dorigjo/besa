@@ -57,7 +57,7 @@ export function renderProfilePage(profile) {
 const samePath = (left, right) => {
   const a = path.resolve(left);
   const b = path.resolve(right);
-  return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+  return a === b;
 };
 
 export async function assertOutputDirectory(repositoryRoot, siteRoot, outDir) {
