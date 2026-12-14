@@ -150,8 +150,9 @@ reference package's locked dependencies, and verifies a legacy V1-format
 admission/execution artifact plus a receiver-trusted V2 regulatory-evidence
 artifact using the SDK built from the current checkout (the JSON report reads
 its version from the root `package.json`). The V2 case uses a synthetic DORA
-policy and proves an allowed historical result, cross-tenant evidence rejection,
-and forged-signature rejection. Admission and execution remain the V1 fixture;
+policy requiring two distinct receiver-trusted approvers and proves a satisfied
+historical quorum, insufficient-quorum rejection, cross-tenant evidence
+rejection, and forged-signature rejection. Admission and execution remain the V1 fixture;
 this does not establish an authority submission, current execution authority,
 external effect, or published-package V2 behavior. It needs no Docker, database,
 Stripe account, or cloud credentials, and no network connection during
@@ -159,8 +160,9 @@ evaluation beyond dependency installation. Record the checked-out commit,
 Node/npm versions, setup time, command exit codes, and JSON result. Expected
 checks include `validEvidence.valid: true`, two delegation hops,
 `modifiedRequest.valid: false`, `tenantIsolation.valid: false`, an idempotent
-duplicate request, `regulatoryEvidenceV2.valid: true`, V2 cross-tenant and
-signature rejection, `authorizedNow: false`, and `externalEffectVerified: false`.
+duplicate request, `regulatoryEvidenceV2.valid: true`, a two-approver quorum,
+insufficient-quorum rejection, V2 cross-tenant and signature rejection,
+`authorizedNow: false`, and `externalEffectVerified: false`.
 The receiver audit additionally uses the separate Python/OpenSSL implementation.
 This is a local clean-checkout result, not an external operator, customer,
 production integration, or third-party security review.

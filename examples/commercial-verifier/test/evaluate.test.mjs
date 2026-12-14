@@ -29,9 +29,14 @@ test("one-command commercial evaluation is local, bounded, and reports only veri
   assert.equal(report.idempotency.duplicate, true);
   assert.equal(report.regulatoryEvidenceV2.valid, true);
   assert.equal(report.regulatoryEvidenceV2.verified, "verified");
-  assert.equal(report.regulatoryEvidenceV2.outcome, "ALLOW");
+  assert.equal(report.regulatoryEvidenceV2.outcome, "REQUIRE_APPROVAL");
   assert.equal(report.regulatoryEvidenceV2.controlId, "DORA-2022-2554-ART9-2");
   assert.equal(report.regulatoryEvidenceV2.authorizedNow, false);
+  assert.equal(report.regulatoryEvidenceV2.requiredApprovals, 2);
+  assert.equal(report.regulatoryEvidenceV2.distinctApprovalsVerified, true);
+  assert.deepEqual(report.regulatoryEvidenceV2.insufficientQuorum, {
+    valid: false, reasonCode: "REGULATORY_APPROVAL_QUORUM_UNSATISFIED",
+  });
   assert.deepEqual(report.regulatoryEvidenceV2.crossTenant, {
     valid: false, reasonCode: "REGULATORY_EVIDENCE_BINDING_MISMATCH",
   });

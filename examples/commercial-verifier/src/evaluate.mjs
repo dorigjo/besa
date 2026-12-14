@@ -5,10 +5,13 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path
 import { fileURLToPath } from "node:url";
 import {
   addTrustAnchor,
+  createHumanApprovalV2,
   createRegulatoryEvidenceV2,
   emptyTrustStore,
   evaluateRegulatoryPolicyV2,
   generateKeyPair,
+  hashActionEnvelope,
+  hashHumanApprovalV2,
   hashPreExecutionRequest,
   parseArtifactJson,
   publicKeyId,
@@ -121,14 +124,35 @@ try {
     rules: [{ ruleId: "evaluate-release-control", controlId: "DORA-2022-2554-ART9-2",
       tools: [admissionBundle.input.request.action.tool],
       operations: [admissionBundle.input.request.action.operation],
-      resources: [admissionBundle.input.request.action.resource], outcome: "ALLOW", required: true,
-      approvalRoles: [], minApprovers: 0, separationFromAgent: false }],
+      resources: [admissionBundle.input.request.action.resource], outcome: "REQUIRE_APPROVAL", required: true,
+      approvalRoles: ["change-approver"], minApprovers: 2, separationFromAgent: true }],
   };
   const regulatoryEvaluation = evaluateRegulatoryPolicyV2(admissionBundle.input.request.action,
     regulatoryPolicy, new Date(executionBundle.evidence.recordedAt));
-  const createRegulatoryEvidence = (tenantId) => createRegulatoryEvidenceV2({
+  const approvalKeys = [generateKeyPair(), generateKeyPair()];
+  const trustedApprovers = approvalKeys.map((key, index) => ({
+    publicKeyId: publicKeyId(key.publicKeyDer),
+    approverId: `evaluation-approver-${index + 1}`,
+    authorityReference: `evaluation-authority-${index + 1}`,
+    roles: ["change-approver"],
+  }));
+  const approvals = approvalKeys.map((key, index) => createHumanApprovalV2({
+    actionDigest: hashActionEnvelope(admissionBundle.input.request.action),
+    decision: "APPROVE",
+    approverId: trustedApprovers[index].approverId,
+    authorityReference: trustedApprovers[index].authorityReference,
+    role: "change-approver",
+    tenantId: "evaluation-tenant",
+    audience: trust.audience,
+    policyDigest: regulatoryEvaluation.policyDigest,
+    approvedAt: executionBundle.evidence.recordedAt,
+    expiresAt: admissionBundle.input.request.action.expiresAt,
+    nonce: `evaluation-approval-nonce-${index + 1}`,
+  }, key));
+  const createRegulatoryEvidence = (tenantId, approvalDigests = approvals.map(hashHumanApprovalV2)) => createRegulatoryEvidenceV2({
     requestDigest: hashPreExecutionRequest(admissionBundle.input.request),
     evaluation: regulatoryEvaluation,
+    approvalDigests,
     tenantId,
     audience: trust.audience,
     executorId: trust.executorId,
@@ -137,26 +161,30 @@ try {
     issuerId: regulatoryIssuerId,
   }, regulatoryIssuer);
   const regulatoryEvidence = createRegulatoryEvidence("evaluation-tenant");
-  const regulatoryTrust = addTrustAnchor(emptyTrustStore(), regulatoryIssuer.publicKeyDer,
-    new Date(Date.parse(executionBundle.evidence.recordedAt) - 60_000).toISOString());
+  const approvalTrustedAt = new Date(Date.parse(executionBundle.evidence.recordedAt) - 60_000).toISOString();
+  const regulatoryTrust = approvalKeys.reduce((store, key) => addTrustAnchor(store, key.publicKeyDer, approvalTrustedAt),
+    addTrustAnchor(emptyTrustStore(), regulatoryIssuer.publicKeyDer, approvalTrustedAt));
   const regulatoryVerification = { ...trust, regulatory: { policy: regulatoryPolicy,
     issuerId: regulatoryIssuerId, issuerPublicKeyId: regulatoryIssuerKeyId,
-    executorId: trust.executorId, trustedApprovers: [], trustStore: regulatoryTrust } };
+    executorId: trust.executorId, trustedApprovers, trustStore: regulatoryTrust } };
   const regulatoryStore = new MemoryUsageStore();
   const regulatoryEngine = createVerificationEngine({ tenants: [{ id: "evaluation-tenant",
     apiKeySha256: tenantApiKeyHash(apiKey), monthlyLimit: 10, verification: regulatoryVerification }],
   usageStore: regulatoryStore, clock: () => new Date(executionBundle.evidence.recordedAt) });
-  const verifyRegulatory = (idempotencyKey, evidence) => regulatoryEngine.verify({
+  const verifyRegulatory = (idempotencyKey, evidence, submittedApprovals = approvals) => regulatoryEngine.verify({
     authorization: `Bearer ${apiKey}`,
     idempotencyKey,
     rawBody: Buffer.from(JSON.stringify({
       input: admissionBundle.input,
       receipt: admissionBundle.receipt,
       execution: { result: executionBundle.result, evidence: executionBundle.evidence },
-      regulatory: { evidence, approvals: [] },
+      regulatory: { evidence, approvals: submittedApprovals },
     })),
   });
   const regulatoryValid = await verifyRegulatory("evaluation-regulatory-v2-valid-0001", regulatoryEvidence);
+  const insufficientApprovals = [approvals[0]];
+  const insufficientQuorum = await verifyRegulatory("evaluation-regulatory-v2-quorum-0004",
+    createRegulatoryEvidence("evaluation-tenant", insufficientApprovals.map(hashHumanApprovalV2)), insufficientApprovals);
   const crossTenantEvidence = await verifyRegulatory("evaluation-regulatory-v2-tenant-0002",
     createRegulatoryEvidence("different-tenant"));
   const forgedSignature = { ...regulatoryEvidence, signature: Buffer.alloc(64).toString("base64") };
@@ -186,6 +214,10 @@ try {
       outcome: regulatoryValid.body.regulatoryEvidence?.outcome,
       controlId: regulatoryValid.body.regulatoryEvidence?.controls?.[0]?.controlId,
       authorizedNow: regulatoryValid.body.authorizedNow,
+      requiredApprovals: regulatoryPolicy.rules[0].minApprovers,
+      distinctApprovalsVerified: regulatoryValid.body.valid,
+      insufficientQuorum: { valid: insufficientQuorum.body.valid,
+        reasonCode: insufficientQuorum.body.regulatoryEvidence?.reasonCode },
       crossTenant: { valid: crossTenantEvidence.body.valid,
         reasonCode: crossTenantEvidence.body.regulatoryEvidence?.reasonCode },
       forgedSignature: { valid: forgedRegulatoryEvidence.body.valid,
@@ -201,9 +233,13 @@ try {
       report.tenantIsolation.valid !== false || report.tenantIsolation.reasonCode !== "TRUST_ADMISSION_ISSUER_UNTRUSTED" ||
       report.idempotency.duplicate !== true || report.idempotency.reservations !== 2 ||
       report.regulatoryEvidenceV2.valid !== true || report.regulatoryEvidenceV2.verified !== "verified" ||
-      report.regulatoryEvidenceV2.outcome !== "ALLOW" ||
+      report.regulatoryEvidenceV2.outcome !== "REQUIRE_APPROVAL" ||
       report.regulatoryEvidenceV2.controlId !== "DORA-2022-2554-ART9-2" ||
       report.regulatoryEvidenceV2.authorizedNow !== false ||
+      report.regulatoryEvidenceV2.requiredApprovals !== 2 ||
+      report.regulatoryEvidenceV2.distinctApprovalsVerified !== true ||
+      report.regulatoryEvidenceV2.insufficientQuorum.valid !== false ||
+      report.regulatoryEvidenceV2.insufficientQuorum.reasonCode !== "REGULATORY_APPROVAL_QUORUM_UNSATISFIED" ||
       report.regulatoryEvidenceV2.crossTenant.valid !== false ||
       report.regulatoryEvidenceV2.crossTenant.reasonCode !== "REGULATORY_EVIDENCE_BINDING_MISMATCH" ||
       report.regulatoryEvidenceV2.forgedSignature.valid !== false ||
