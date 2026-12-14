@@ -200,3 +200,23 @@ High-concurrency same-tenant latency remains dominated by serialized quota
 work and finite pool capacity; this result does not justify changing production
 pool or quota settings. External services, TLS termination, hosted database
 costs, billing, backup, monitoring, abuse load, and support remain unmeasured.
+
+### Local action-core microbenchmark, PR candidate `87e2a8b5`, 2026-12-14
+
+`npm run benchmark` completed on Node.js v24.22.2, Windows 10.0.26300 x64,
+Intel Core i3-1005G1 @ 1.20 GHz. The harness used 100 warm-ups, 250 samples,
+and 10 operations per sample. Times are microseconds per operation:
+
+| Operation | Median | p95 | p99 |
+| --- | ---: | ---: | ---: |
+| Canonicalize | 9.66 | 16.89 | 51.75 |
+| Hash action | 33.88 | 65.43 | 92.95 |
+| Verify capability | 409.79 | 889.99 | 1,081.88 |
+| Admit action | 57.34 | 125.04 | 171.14 |
+| Full verification | 1,868.70 | 2,621.54 | 3,030.44 |
+
+The sequential aggregate was 2,000 full verifications in 4,151.977 ms
+(481.7 operations/s). This is a single local microbenchmark, not a capacity
+claim. It excludes HTTP, database access, durable replay, multi-approver
+coordination, regulatory schema validation, network latency, and protected
+external side effects. It is not representative production throughput.

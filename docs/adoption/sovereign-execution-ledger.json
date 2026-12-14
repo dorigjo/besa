@@ -744,11 +744,12 @@
     }
   },
   "currentContinuationQualification": {
-    "commit": "6bb86cb44d804c930a0df7ae1c48f411cf4262e5",
+    "commit": "87e2a8b5d5d83cbd0e260d012094a39d627c6047",
     "branch": "codex/regulatory-v2",
     "pr": "https://github.com/dorigjo/besa/pull/101",
     "prState": "OPEN_DRAFT",
     "localVerification": {
+      "actionCoreBenchmark": "2026-12-14 on 87e2a8b: npm run benchmark passed on Windows 10.0.26300 x64 / Node v24.22.2; 2,000 local full verifications in 4,151.977 ms (481.7/s). Single-host microbenchmark excludes HTTP, database, durable replay, multi-approver, schema and external side effects; not production capacity evidence.",
       "rootSuite": "2026-12-14 on 6bb86cb: npm test passed 480 main tests and 16 ancillary tests, 0 failures/skips; site-check passed 28 routes, 23 generated solution pages and 23 catalog/pricing entries.",
       "conformance": "2026-12-14 on 6bb86cb: npm run conformance passed 58 Node tests; Python suites passed 23 and 36 tests with one existing optional skip each; generated vectors reproducible.",
       "adoptionEvaluation": "2026-12-14 fresh local clone at 0335b7f: npm run adoption:evaluate completed all 5 steps in 84.274 seconds; Commercial Verifier 146 passed, 0 failed, 15 official-schema tests skipped; externalOperatorVerified=false; customerOrRevenueVerified=false; workingTreeClean=true.",
@@ -783,16 +784,24 @@
       "customerOrRevenueVerified": false
     },
     "remoteVerification": {
-      "exactHead": "0335b7f18c64683fc2bb02a01db2db1e162ff3c6",
+      "exactHead": "87e2a8b5d5d83cbd0e260d012094a39d627c6047",
       "ciRuns": [
-        "https://github.com/dorigjo/besa/actions/runs/49212085152",
-        "https://github.com/dorigjo/besa/actions/runs/49212089984"
+        "https://github.com/dorigjo/besa/actions/runs/49212657737",
+        "https://github.com/dorigjo/besa/actions/runs/49212662138"
       ],
-      "codeql": "https://github.com/dorigjo/besa/actions/runs/49212089828",
-      "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49212089822",
-      "n8n": "https://github.com/dorigjo/besa/actions/runs/49212089809",
-      "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49212089775",
-      "result": "Exact-head push CI 49212085152 and PR CI 49212089984, CodeQL 49212089828, Manifest Gate 49212089822, n8n integration 49212089809 and Pages build 49212089775 succeeded; Pages deploy job was skipped."
+      "codeql": "https://github.com/dorigjo/besa/actions/runs/49212662070",
+      "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49212662077",
+      "n8n": "https://github.com/dorigjo/besa/actions/runs/49212662136",
+      "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49212662075",
+      "result": "Exact-head push/PR CI, CodeQL, Manifest Gate, n8n CI and Pages build succeeded; Pages deployment was skipped. No merge, publication, tag, deployment or billing activation occurred.",
+      "historicalCleanClone": {
+        "commit": "0335b7f18c64683fc2bb02a01db2db1e162ff3c6",
+        "ciRuns": [
+          "https://github.com/dorigjo/besa/actions/runs/49212085152",
+          "https://github.com/dorigjo/besa/actions/runs/49212089984"
+        ],
+        "note": "Historical clean-clone adoption evaluation, not exact-head qualification for 87e2a8b."
+      }
     },
     "remaining": [
       "Nine n8n development dependency findings remain; compatible remediation would require upstream fixes without dropping lint coverage.",
