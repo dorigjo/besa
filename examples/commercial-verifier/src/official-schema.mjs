@@ -1006,7 +1006,7 @@ async function getIntrastatValidator(schema) {
   return validatorPromises.get(key);
 }
 
-const NCTS_VALIDATION_TIMEOUT_MS = 15_000;
+const NCTS_VALIDATION_TIMEOUT_MS = 30_000;
 const NCTS_MAX_VALIDATION_OUTPUT = 8_192;
 let nctsValidationInFlight = false;
 
@@ -1165,6 +1165,12 @@ export async function validateOfficialRegulatoryPayload(pin, payload, at = new D
   let root;
   try { root = parseBoundedXmlTree(payload); }
   catch { return { valid: false, reasonCode: "OFFICIAL_SCHEMA_PAYLOAD_REJECTED" }; }
+  if (nctsSchema) {
+    if (root.name !== nctsSchema.entry.slice(0, -4) || parseNctsPhaseId(payload) !== "NCTS6") {
+      return { valid: false, reasonCode: "NCTS_P6_MESSAGE_IDENTITY_MISMATCH" };
+    }
+    return validateNctsP6Payload(nctsSchema.schemaId, payload);
+  }
   try {
     const validator = eudrSchema ? await getEudrValidator(pin, eudrSchema)
       : ics2Schema ? await getIcs2Validator(ics2Schema)
@@ -1172,12 +1178,6 @@ export async function validateOfficialRegulatoryPayload(pin, payload, at = new D
         : upuSchema ? await getUpuValidator(upuSchema)
         : intrastatSchema ? await getIntrastatValidator(intrastatSchema)
       : emirSchema ? await getEmirValidator(emirSchema) : await getCarfValidator();
-    if (nctsSchema) {
-      if (root.name !== nctsSchema.entry.slice(0, -4) || parseNctsPhaseId(payload) !== "NCTS6") {
-        return { valid: false, reasonCode: "NCTS_P6_MESSAGE_IDENTITY_MISMATCH" };
-      }
-      return validateNctsP6Payload(nctsSchema.schemaId, payload);
-    }
     const result = await validator.validate(payload);
     if (!result.valid) return { valid: false, reasonCode: "OFFICIAL_SCHEMA_PAYLOAD_INVALID" };
     if (eudrSchema) {
