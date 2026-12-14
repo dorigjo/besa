@@ -25,12 +25,12 @@ a:focus-visible { outline: 3px solid var(--canopy); outline-offset: 3px; }
 .topbar { min-height: 76px; padding: 0 max(28px, calc((100% - 1160px) / 2)); display: flex; align-items: center; justify-content: space-between; gap: 2rem; background: var(--paper); }
 .brand { display: inline-flex; align-items: center; gap: .65rem; color: var(--forest); text-decoration: none; font-family: var(--serif); font-size: 1.25rem; font-weight: 700; }
 .brand img { display: block; }
-.topbar nav, .footer nav { display: flex; align-items: center; gap: clamp(14px, 2.4vw, 32px); }
+.topbar nav, .footer nav { min-width: 0; display: flex; align-items: center; gap: clamp(14px, 2.4vw, 32px); }
 .topbar nav a, .footer nav a { min-height: 44px; display: inline-flex; align-items: center; color: var(--muted); font-size: .9rem; text-decoration: none; }
 .topbar nav a:hover, .footer nav a:hover { color: var(--forest); text-decoration: underline; }
 .topbar nav .nav-source { color: var(--forest); font-weight: 650; }
 main { overflow: clip; }
-.hero { background: var(--forest); color: var(--white); padding: 76px max(28px, calc((100% - 1160px) / 2)) 68px; display: grid; grid-template-columns: minmax(0, .95fr) minmax(390px, .8fr); gap: clamp(40px, 8vw, 110px); align-items: center; }
+.hero { background: var(--forest); color: var(--white); padding: 76px max(28px, calc((100% - 1160px) / 2)) 68px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); gap: clamp(32px, 6vw, 76px); align-items: center; }
 .hero-copy { max-width: 610px; }
 .eyebrow { margin: 0 0 18px; font: 650 .72rem/1.35 var(--mono); letter-spacing: 0; }
 .eyebrow-light { color: var(--sage); }
@@ -48,8 +48,8 @@ h1 { max-width: 610px; font-size: 56px; line-height: 1.03; }
 .light-link { color: var(--white); }
 .release-note { margin: 26px 0 0; display: flex; align-items: center; gap: 9px; color: #e3ebe3; font: .78rem/1.5 var(--mono); }
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sage); flex: 0 0 auto; }
-.flow { padding: 22px 24px 16px; border: 1px solid #72887b; background: #223f32; }
-.flow-head { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 15px; border-bottom: 1px solid #607669; color: var(--sage); font: .65rem/1.5 var(--mono); }
+.flow { min-width: 0; padding: 22px 24px 16px; border: 1px solid #72887b; background: #223f32; }
+.flow-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding-bottom: 15px; border-bottom: 1px solid #607669; color: var(--sage); font: .65rem/1.5 var(--mono); }
 .flow-row { display: grid; grid-template-columns: 35px minmax(0, 1fr); gap: 2px 12px; padding: 12px 0; }
 .flow-index { grid-row: span 2; color: var(--sage); font: .7rem/1.6 var(--mono); }
 .flow-node { color: var(--white); font-weight: 650; }

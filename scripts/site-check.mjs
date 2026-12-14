@@ -105,6 +105,10 @@ const css = await readFile(path.join(root, "styles.css"), "utf8");
 for (const token of ["#1b3a2d", "#2e6b4f", "#a8d5b5", "#f5f8f3"]) assert.ok(css.includes(token), `brand token ${token}`);
 assert.match(css, /prefers-reduced-motion/u);
 assert.match(css, /@media \(max-width: 600px\)/u);
+assert.match(css, /\.hero\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*\.9fr\)/u,
+  "hero tracks can shrink without forcing horizontal overflow");
+assert.match(css, /\.flow\s*\{\s*min-width:\s*0;/u, "execution diagram may shrink within its grid track");
+assert.match(css, /\.topbar nav, \.footer nav\s*\{\s*min-width:\s*0;/u, "navigation flex items can shrink within the viewport");
 assert.doesNotMatch(css, /\.topbar nav a:nth-child\(4\)\s*\{\s*display:\s*none;/u,
   "all primary navigation links remain available at mobile widths");
 assert.doesNotMatch(css, /@import|url\(\s*https?:/iu, "no remote stylesheet or font imports");
