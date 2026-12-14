@@ -101,6 +101,30 @@ regulatory evidence verification at 404/s, and full admission at 55/s (p50
 separately rather than folded into the three-run table; the variation reinforces
 that these local figures are environment-sensitive and are not capacity claims.
 
+### Qualification refresh, exact PR head `30ecd349a45fd31b599a24335231aea2d66ea2d9`, 2026-12-14
+
+Single local runs used Node.js v24.22.2 on Windows 10.0.26300 x64 with an
+Intel Core i3-1005G1 CPU at 1.20 GHz. The core benchmark used 250 samples,
+100 warmups and ten operations per sample; full-action verification measured
+2,147.34 us p50, 3,275.12 us p95 and 3,559.87 us p99, with 364.4 sequential
+operations/s. The regulatory benchmark used 1,000 samples for each path and
+prepared fixtures in 6,251.9 ms outside the per-operation timings:
+
+| V2 operation | Throughput/s | p50 (us) | p95 (us) | p99 (us) |
+| --- | ---: | ---: | ---: | ---: |
+| Deterministic policy evaluation | 896 | 939.3 | 2,085.2 | 2,679.1 |
+| Approval signature and binding verification | 2,053 | 406.0 | 777.0 | 1,169.9 |
+| Offline regulatory evidence verification | 283 | 3,161.7 | 6,676.9 | 10,257.4 |
+| Offline admission-receipt verification | 203 | 4,487.1 | 8,191.5 | 18,250.6 |
+| Full admission and mock execution, in-memory replay | 34 | 27,335.4 | 47,216.2 | 70,120.9 |
+
+All 1,000 mock handler calls completed. The reported memory delta was 13.3 MB
+heap and 38.0 MB RSS. These are one-run, local synthetic measurements and are
+not directly comparable to the prior three-run aggregate. They exclude HTTP,
+database and durable replay costs, concurrency, external authorities, hosted
+capacity, and real side effects. No infrastructure cost, gross margin, SLA or
+production capacity is established.
+
 ### HTTP/PostgreSQL contention characterization, 2026-12-12
 
 `BESA_HTTP_BENCH_SAMPLES=100 BESA_HTTP_BENCH_REPEATS=3 npm run benchmark:http --prefix examples/commercial-verifier`

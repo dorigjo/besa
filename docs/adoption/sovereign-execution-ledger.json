@@ -578,19 +578,42 @@
     "externalOperatorReproduction": "PENDING",
     "latestObservedBenchmark": {
       "runtime": "Node.js 24.22.2",
-      "platform": "Windows x64; Intel Core i3-1005G1",
+      "commit": "30ecd349a45fd31b599a24335231aea2d66ea2d9",
+      "observedAt": "2026-12-14",
+      "platform": "Windows 10.0.26300 x64; Intel Core i3-1005G1 CPU at 1.20 GHz",
       "samples": 250,
       "warmupSamples": 100,
       "operationsPerSample": 10,
       "fullActionVerificationMicroseconds": {
-        "p50": 2211.52,
-        "p95": 3974.31,
-        "p99": 7085.83
+        "p50": 2147.34,
+        "p95": 3275.12,
+        "p99": 3559.87
       },
-      "sequentialSingleProcessOpsPerSecond": 383.89,
+      "sequentialSingleProcessOpsPerSecond": 364.4,
       "limitations": [
         "Core-operation benchmark only; not HTTP, PostgreSQL, concurrent hosted throughput, or service capacity",
         "Infrastructure cost and gross margin remain unmeasured"
+      ]
+    },
+    "latestObservedV2Benchmark": {
+      "commit": "30ecd349a45fd31b599a24335231aea2d66ea2d9",
+      "observedAt": "2026-12-14",
+      "runtime": "Node.js 24.22.2",
+      "platform": "Windows 10.0.26300 x64; Intel Core i3-1005G1 CPU at 1.20 GHz",
+      "samplesPerPath": 1000,
+      "fixtureSetupMs": 6251.8996,
+      "results": {
+        "deterministicPolicyEvaluation": { "throughputPerSecond": 896, "p50Microseconds": 939.3, "p95Microseconds": 2085.2, "p99Microseconds": 2679.1 },
+        "approvalSignatureAndBindingVerification": { "throughputPerSecond": 2053, "p50Microseconds": 406, "p95Microseconds": 777, "p99Microseconds": 1169.9 },
+        "offlineRegulatoryEvidenceVerification": { "throughputPerSecond": 283, "p50Microseconds": 3161.7, "p95Microseconds": 6676.9, "p99Microseconds": 10257.4 },
+        "offlineAdmissionReceiptVerification": { "throughputPerSecond": 203, "p50Microseconds": 4487.1, "p95Microseconds": 8191.5, "p99Microseconds": 18250.6 },
+        "fullAdmissionAndMockExecution": { "throughputPerSecond": 34, "p50Microseconds": 27335.4, "p95Microseconds": 47216.2, "p99Microseconds": 70120.9, "handlerCalls": 1000 }
+      },
+      "memoryDeltaBytes": { "heapUsed": 13270912, "rss": 37961728 },
+      "limitations": [
+        "Single local synthetic run; not an SLA, hosted capacity, or production performance claim",
+        "Excludes HTTP, database and durable replay costs, concurrent workers, external authority, and real side effects",
+        "Infrastructure costs, gross margin, and free cash flow remain unmeasured"
       ]
     },
     "latestHttpPostgresBenchmark": {
@@ -621,32 +644,39 @@
       "npmAuditTls": "npm audit required NODE_OPTIONS=--use-system-ca in this Windows environment; TLS verification was not disabled"
     },
     "currentPr101Qualification": {
-      "observedAt": "2026-12-13",
-      "head": "0419e343ab6d9ab9d1618ed5bef33fd0cb26cd96",
+      "observedAt": "2026-12-14T00:10:54Z",
+      "head": "30ecd349a45fd31b599a24335231aea2d66ea2d9",
       "branch": "codex/regulatory-v2",
       "state": "open_draft_unmerged",
       "exactHeadChecks": {
-        "observedThroughGhPrChecksAt": "2026-12-13; gh pr checks 101 reported all listed CI jobs passing; two workflow runs present",
+        "observedThroughGitHubWorkflowRunsAt": "2026-12-14; all five exact-head workflows completed successfully",
         "prUrl": "https://github.com/dorigjo/besa/pull/101",
-        "headState": "0419e343ab6d9ab9d1618ed5bef33fd0cb26cd96; PR open and Draft; deployment skipped",
-        "checks": "Node 20/22/24; Commercial Verifier Node 20/22/24; n8n Node 20/22/24; container smoke; build; CodeQL; manifest/policy; n8n package validation; JavaScript/TypeScript analysis all reported pass"
+        "headState": "30ecd349a45fd31b599a24335231aea2d66ea2d9; PR open and Draft; Pages deployment job skipped",
+        "runs": {
+          "ci": "https://github.com/dorigjo/besa/actions/runs/49183284697",
+          "codeql": "https://github.com/dorigjo/besa/actions/runs/49183284644",
+          "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49183284662",
+          "n8nIntegration": "https://github.com/dorigjo/besa/actions/runs/49183284655",
+          "pagesBuildDeployWorkflow": "https://github.com/dorigjo/besa/actions/runs/49183284720"
+        },
+        "checks": "CI, CodeQL, Manifest Gate, n8n integration and Pages workflow completed successfully on this exact head; Pages deploy job skipped"
       },
       "launchLock": "Founder-only launch authorization persisted in root AGENTS.md and docs/RELEASE_CHECKLIST.md. npm publish and Pages deploy jobs require dorigjo as both github.actor and github.triggering_actor; the account gate does not prove or replace the direct founder instruction. PR remains Draft; no merge, publication, tag, deployment, live billing, or launch announcement performed.",
       "localVerification": {
-        "headEvidenceBoundary": "Exact head 0419e343ab6d9ab9d1618ed5bef33fd0cb26cd96 was clean locally and was the remote PR head at observation. The root suite (480 main, 13 supplementary), docs proof, JSON ledger parse, and git diff check passed locally on this tree; exact-head remote checks listed above passed. Detailed component qualification below is historical unless explicitly tied to this head.",
+        "headEvidenceBoundary": "Remote PR head and exact workflow runs verified on 2026-12-14 at 30ecd349a45fd31b599a24335231aea2d66ea2d9. The root suite had most recently passed at 480 main plus 16 supplementary tests on the preceding code head ceeef70; this ledger-only head is covered by exact-head remote workflows and the independent adoption evaluator. Do not attribute predecessor-only local test runs to this exact commit. Detailed component qualification below is historical unless explicitly tied to a head.",
         "cleanClone": "Not rerun as a separate clone on 408b269; the local npm run adoption:evaluate reported workingTreeClean=true. Earlier clean-clone evidence remains historical and is not claimed for this head.",
-        "adoptionEvaluation": "On 408b26998905bc3dbd0ad28bbe3f138a28d8b199, 5 steps passed; commercial verifier 114/129 passed, 0 failed, 15 unprovisioned-schema skips; externalOperatorVerified=false; customerOrRevenueVerified=false",
+        "adoptionEvaluation": "On exact PR head 30ecd349a45fd31b599a24335231aea2d66ea2d9, all 5 steps passed; Commercial Verifier 146 passed, 0 failed, 15 operator-provisioned-schema tests skipped; receiver audit, credential-isolation demo and docs check passed; externalOperatorVerified=false; customerOrRevenueVerified=false; evaluator workingTreeClean=false only because founder-owned untracked docs/SOVEREIGN_REDDIT_EVIDENCE.md was preserved",
         "strictOfficialSchemas": "On 408b26998905bc3dbd0ad28bbe3f138a28d8b199, 129/129 Commercial Verifier tests passed with 0 failures/skips/todos using operator-provisioned, source-pinned material; independent Python XSD suite passed 29/29 with 0 skips; no restricted schemas added to the repository",
         "credentialIsolation": "PASS; no-network, read-only, no-capability Docker agent lacked privileged credential and could not reach resource; exact protected executor action ran once",
         "rootProductionAudit": "0 findings using NODE_OPTIONS=--use-system-ca; TLS verification remained enabled",
         "n8nProductionAudit": "0 findings",
         "n8nDevelopmentAudit": "9 affected package entries (4 high, 5 moderate) across 6 advisories; minimatch, css-what and Zod dependency paths; npm audit fix --dry-run offered only breaking/incompatible changes; no safe compatible remediation identified",
         "n8nRegistryRecheck": "2026-12-13: @n8n/eslint-plugin-community-nodes latest 1.6.1 still pins TypeScript-ESLint 8.70.0; n8n-workflow latest 3.5.3 resolves expression-runtime 1.5.3 and Zod 3.25.76; css-select 6 remains on css-what 7 while latest css-what is 8.1.0",
-        "internalReview": "Isolated read-only reviews found no substantiated release-critical issue in distributed rate limiting, CHED Article 1(1), Stripe checkout/webhook/meter integrity, or OIDC tenant ownership/API-key/trust enrollment. No GitHub review submissions or independent external review exist; these reviews are internal evidence only.",
+        "internalReview": "Read-only internal review on exact head 30ecd349a45fd31b599a24335231aea2d66ea2d9 found no reproduced critical/high issue in tenant trust enrollment, executor boundaries, replay, billing entitlement integrity or API-key lifecycle. Scoped core tests passed 38/38; commercial offline tests 59 passed with 1 schema-dependent skip in the reviewer's scoped run. Residual boundaries: OIDC and key possession do not establish corporate authority; unguarded alternate handlers remain outside the installed BESA boundary; replay is not exactly-once external execution; in-flight requests are not canceled by later key revocation. No GitHub approval or external independent audit is implied.",
         "stripeSandbox": "NOT RUN; local synthetic billing tests are not a real Stripe sandbox checkout or customer validation",
         "stripeReview": "Read-only independent review of checkout idempotency/recovery, tenant binding, webhook ordering, entitlements and meter outbox at 408b269 found no substantiated code-level issue; focused suite 114 pass/15 schema skips and PostgreSQL E2E passed. Real provider behavior remains untested.",
-        "rootSuite": "Exact local head 0419e343ab6d9ab9d1618ed5bef33fd0cb26cd96: npm test passed 480 main and 13 supplementary tests; 0 failed/skipped. scripts/launch-authorization.test.mjs was included.",
-        "docsProof": "Exact local head 0419e343ab6d9ab9d1618ed5bef33fd0cb26cd96: npm run test:docs passed; docs receipt consistency verified.",
+        "rootSuite": "480 main plus 16 supplementary tests passed on predecessor code head ceeef70; this exact ledger-only commit was not re-run locally as a full root suite. Exact-head GitHub CI passed.",
+        "docsProof": "Exact PR head 30ecd349a45fd31b599a24335231aea2d66ea2d9: npm run test:docs passed within the 5-step adoption evaluation; docs receipt consistency verified.",
         "conformance": "npm run conformance on 408b26998905bc3dbd0ad28bbe3f138a28d8b199: 58 Node tests passed; 23 Python tests passed with 1 optional skip; 36 independent profile tests passed with 1 optional skip",
         "packageSmoke": "Reproduced default Node TLS failure to registry.npmjs.org as UNABLE_TO_VERIFY_LEAF_SIGNATURE; NODE_OPTIONS=--use-system-ca made npm ping succeed with TLS verification enabled. scripts/package-smoke.mjs now adds --use-system-ca to child NODE_OPTIONS only when the running Node supports it, preserving inherited options. Final package smoke passed the 2.0.0 tarball install, V1.0.1 upgrade, and published V1.6.0 upgrade with an existing quoted NODE_OPTIONS value.",
         "packageSurface": "npm run verify:package-surface passed on 408b269; 193 files, 78 required paths, no forbidden paths",
