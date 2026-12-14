@@ -21,6 +21,8 @@ for (const [page, html] of htmlByPage) {
   assert.match(html, /class="skip-link"/u, `${page}: skip link`);
   assert.doesNotMatch(html, /<script\b|\bon[a-z]+="|<form\b|<iframe\b/iu, `${page}: no script, inline handlers, form or frame`);
   assert.doesNotMatch(html, /google-analytics|googletagmanager|segment\.com|hotjar|mixpanel/iu, `${page}: no tracking code`);
+  if (generatedProfile) assert.doesNotMatch(html, /<a href="\.\.\/solutions\.html" aria-current="page">/u,
+    `${page}: parent category is not marked as the current page`);
   assert.doesNotMatch(html, /(?:src|href)="http:\/\//iu, `${page}: no insecure URL`);
 
   for (const [, href] of html.matchAll(/\bhref="([^"]+)"/giu)) {
