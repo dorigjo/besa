@@ -653,7 +653,85 @@ export async function cleanupStaleQualificationCustomers(stripe) {
       throw Object.assign(new Error("STRIPE_CUSTOMER_SCAN_BOUND_REACHED"), { qualificationCode: "STRIPE_CUSTOMER_SCAN_BOUND_REACHED" });
     }
   }
-  return { inspected, deleted };
+
+  let clocksInspected = 0;
+  let clocksDeleted = 0;
+  startingAfter = undefined;
+  for (let pageIndex = 0; pageIndex < 10; pageIndex++) {
+    const page = await stripe.testHelpers.testClocks.list({ limit: 100, ...(startingAfter ? { starting_after: startingAfter } : {}) });
+    if (!Array.isArray(page?.data) || page.data.length > 100 || typeof page.has_more !== "boolean") {
+      throw Object.assign(new Error("STALE_TEST_CLOCK_LIST_INVALID"), { qualificationCode: "STALE_TEST_CLOCK_LIST_INVALID" });
+    }
+    for (const clock of page.data) {
+      clocksInspected++;
+      const match = /^BESA Managed Payments qualification ([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/iu.exec(clock?.name ?? "");
+      if (!match || clock?.livemode !== false || !Number.isSafeInteger(clock.created) || clock.created > cutoff) continue;
+      if (clock.status !== "ready") {
+        throw Object.assign(new Error("STALE_TEST_CLOCK_NOT_READY"), { qualificationCode: "STALE_TEST_CLOCK_NOT_READY" });
+      }
+      const attached = await stripe.customers.list({ test_clock: clock.id, limit: 100 });
+      if (!Array.isArray(attached?.data) || attached.data.length > 100 || typeof attached.has_more !== "boolean" || attached.has_more) {
+        throw Object.assign(new Error("STALE_TEST_CLOCK_CUSTOMER_SCAN_INCOMPLETE"), {
+          qualificationCode: "STALE_TEST_CLOCK_CUSTOMER_SCAN_INCOMPLETE",
+        });
+      }
+      const runId = match[1];
+      const tenantId = `besaSandbox${runId.replaceAll("-", "")}`;
+      if (attached.data.some((customer) => customer?.livemode !== false ||
+          customer?.name !== "BESA sandbox qualification (not a customer)" ||
+          customer?.metadata?.besa_sandbox_qualification !== runId || customer?.metadata?.not_for_sale !== "true" ||
+          stripeObjectId(customer?.test_clock) !== clock.id || !Number.isSafeInteger(customer.created) ||
+          customer.created > cutoff)) {
+        throw Object.assign(new Error("STALE_TEST_CLOCK_CUSTOMER_BINDING_MISMATCH"), {
+          qualificationCode: "STALE_TEST_CLOCK_CUSTOMER_BINDING_MISMATCH",
+        });
+      }
+      if (attached.data.length !== 0) {
+        const subscriptions = await stripe.subscriptions.list({ customer: attached.data[0].id, status: "all", limit: 100 });
+        if (!Array.isArray(subscriptions?.data) || subscriptions.data.length > 100 ||
+            typeof subscriptions.has_more !== "boolean" || subscriptions.has_more ||
+            subscriptions.data.some((subscription) => subscription?.metadata?.besa_sandbox_qualification !== runId ||
+              subscription?.metadata?.tenant_id !== tenantId)) {
+          throw Object.assign(new Error("STALE_TEST_CLOCK_SUBSCRIPTION_BINDING_MISMATCH"), {
+            qualificationCode: "STALE_TEST_CLOCK_SUBSCRIPTION_BINDING_MISMATCH",
+          });
+        }
+        for (const subscription of subscriptions.data) {
+          if (subscription.status !== "canceled" && subscription.status !== "incomplete_expired") {
+            const canceled = await stripe.subscriptions.cancel(subscription.id);
+            if (canceled?.livemode !== false || canceled?.status !== "canceled") {
+              throw Object.assign(new Error("STALE_TEST_CLOCK_SUBSCRIPTION_CLEANUP_UNCONFIRMED"), {
+                qualificationCode: "STALE_TEST_CLOCK_SUBSCRIPTION_CLEANUP_UNCONFIRMED",
+              });
+            }
+          }
+        }
+        const removed = await stripe.customers.del(attached.data[0].id);
+        if (removed?.deleted !== true) {
+          throw Object.assign(new Error("STALE_TEST_CLOCK_CUSTOMER_CLEANUP_UNCONFIRMED"), {
+            qualificationCode: "STALE_TEST_CLOCK_CUSTOMER_CLEANUP_UNCONFIRMED",
+          });
+        }
+      }
+      const removedClock = await stripe.testHelpers.testClocks.del(clock.id);
+      if (removedClock?.deleted !== true || removedClock.id !== clock.id) {
+        throw Object.assign(new Error("STALE_TEST_CLOCK_CLEANUP_UNCONFIRMED"), {
+          qualificationCode: "STALE_TEST_CLOCK_CLEANUP_UNCONFIRMED",
+        });
+      }
+      clocksDeleted++;
+    }
+    if (!page.has_more) break;
+    const next = page.data.at(-1)?.id;
+    if (typeof next !== "string" || next === startingAfter) {
+      throw Object.assign(new Error("STALE_TEST_CLOCK_CURSOR_INVALID"), { qualificationCode: "STALE_TEST_CLOCK_CURSOR_INVALID" });
+    }
+    startingAfter = next;
+    if (pageIndex === 9) {
+      throw Object.assign(new Error("STALE_TEST_CLOCK_SCAN_BOUND_REACHED"), { qualificationCode: "STALE_TEST_CLOCK_SCAN_BOUND_REACHED" });
+    }
+  }
+  return { inspected, deleted, clocksInspected, clocksDeleted };
 }
 
 export async function runStripeSandboxQualification({ stripeCliPath = process.env.BESA_STRIPE_CLI_EXE,

@@ -200,10 +200,88 @@ test("stale cleanup removes only aged harness-owned sandbox customers", async ()
     },
     subscriptions: { async list() { return { data: [] }; } },
     checkout: { sessions: { async list() { return { data: [] }; } } },
+    testHelpers: { testClocks: { async list() { return { data: [], has_more: false }; } } },
   };
   const result = await cleanupStaleQualificationCustomers(stripe);
-  assert.deepEqual(result, { inspected: 2, deleted: 1 });
+  assert.deepEqual(result, { inspected: 2, deleted: 1, clocksInspected: 0, clocksDeleted: 0 });
   assert.deepEqual(deleted, [oldCustomer.id]);
+});
+
+test("stale recovery removes an orphaned BESA test clock only after exact sandbox and age checks", async () => {
+  const runId = "12345678-1234-4234-9234-123456789abc";
+  const staleClock = { id: "clock_besa_stale", name: `BESA Managed Payments qualification ${runId}`,
+    livemode: false, status: "ready", created: Math.floor(Date.now() / 1000) - 7200 };
+  const recentClock = { ...staleClock, id: "clock_besa_recent", created: Math.floor(Date.now() / 1000) - 30 };
+  const liveClock = { ...staleClock, id: "clock_besa_live", livemode: true };
+  const lookalikeClock = { ...staleClock, id: "clock_lookalike", name: `BESA qualification ${runId}` };
+  const deletedClocks = [];
+  const stripe = {
+    customers: {
+      async list(params = {}) { return { data: [], has_more: false }; },
+      async del() { throw new Error("no customer should be deleted"); },
+    },
+    subscriptions: { async list() { return { data: [] }; } },
+    checkout: { sessions: { async list() { return { data: [] }; } } },
+    testHelpers: { testClocks: {
+      async list() { return { data: [staleClock, recentClock, liveClock, lookalikeClock], has_more: false }; },
+      async del(id) { deletedClocks.push(id); return { id, deleted: true }; },
+    } },
+  };
+  const result = await cleanupStaleQualificationCustomers(stripe);
+  assert.deepEqual(result, { inspected: 0, deleted: 0, clocksInspected: 4, clocksDeleted: 1 });
+  assert.deepEqual(deletedClocks, [staleClock.id]);
+});
+
+test("stale test-clock recovery fails closed for advancing clocks and unbound customers", async () => {
+  const runId = "12345678-1234-4234-9234-123456789abc";
+  const advancingClock = { id: "clock_besa_advancing", name: `BESA Managed Payments qualification ${runId}`,
+    livemode: false, status: "advancing", created: Math.floor(Date.now() / 1000) - 7200 };
+  const foreignCustomer = { id: "cus_other", livemode: false, name: "Customer",
+    metadata: {}, created: Math.floor(Date.now() / 1000) - 7200, test_clock: advancingClock.id };
+  const deleted = [];
+  const makeStripe = (clock, attached) => ({
+    customers: { async list(params = {}) { return { data: params.test_clock ? attached : [], has_more: false }; },
+      async del(id) { deleted.push(id); return { id, deleted: true }; } },
+    subscriptions: { async list() { return { data: [] }; } },
+    checkout: { sessions: { async list() { return { data: [] }; } } },
+    testHelpers: { testClocks: { async list() { return { data: [clock], has_more: false }; },
+      async del(id) { deleted.push(id); return { id, deleted: true }; } } },
+  });
+  await assert.rejects(() => cleanupStaleQualificationCustomers(makeStripe(advancingClock, [])),
+    (error) => error.qualificationCode === "STALE_TEST_CLOCK_NOT_READY");
+  const readyClock = { ...advancingClock, status: "ready" };
+  await assert.rejects(() => cleanupStaleQualificationCustomers(makeStripe(readyClock, [foreignCustomer])),
+    (error) => error.qualificationCode === "STALE_TEST_CLOCK_CUSTOMER_BINDING_MISMATCH");
+  assert.deepEqual(deleted, []);
+});
+
+test("stale recovery removes an abandoned clock's exact customer only after subscription reconciliation", async () => {
+  const runId = "12345678-1234-4234-9234-123456789abc";
+  const clock = { id: "clock_besa_customer", name: `BESA Managed Payments qualification ${runId}`,
+    livemode: false, status: "ready", created: Math.floor(Date.now() / 1000) - 7200 };
+  const customer = { id: "cus_besa_customer", livemode: false, name: "BESA sandbox qualification (not a customer)",
+    created: Math.floor(Date.now() / 1000) - 7200, test_clock: clock.id,
+    metadata: { besa_sandbox_qualification: runId, not_for_sale: "true" } };
+  const actions = [];
+  const stripe = {
+    customers: {
+      async list(params = {}) { return { data: params.test_clock === clock.id ? [customer] : [], has_more: false }; },
+      async del(id) { actions.push(`customer:${id}`); return { id, deleted: true }; },
+    },
+    subscriptions: { async list(params) {
+      assert.equal(params.customer, customer.id);
+      actions.push("subscriptions-inspected");
+      return { data: [], has_more: false };
+    } },
+    checkout: { sessions: { async list() { return { data: [], has_more: false }; } } },
+    testHelpers: { testClocks: {
+      async list() { return { data: [clock], has_more: false }; },
+      async del(id) { actions.push(`clock:${id}`); return { id, deleted: true }; },
+    } },
+  };
+  const result = await cleanupStaleQualificationCustomers(stripe);
+  assert.deepEqual(result, { inspected: 0, deleted: 0, clocksInspected: 1, clocksDeleted: 1 });
+  assert.deepEqual(actions, ["subscriptions-inspected", `customer:${customer.id}`, `clock:${clock.id}`]);
 });
 
 test("sandbox cleanup waits until a credential-bearing child process has exited", async () => {
