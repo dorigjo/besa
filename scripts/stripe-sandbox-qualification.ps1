@@ -147,7 +147,7 @@ try {
     Write-Step 'harness-recovery-tests' 'START' $null
     $recoveryTests = Invoke-CapturedNative (Join-Path $PSHOME 'powershell.exe') @('-NoProfile', '-File',
       (Join-Path $root 'scripts\stripe-harness-recovery.test.ps1')) 'Windows PowerShell recovery tests'
-    if ($recoveryTests.ExitCode -ne 0 -or (($recoveryTests.Output | ForEach-Object { [string]$_ }) -join "`n") -notmatch 'PASS: 6 recovery policy cases; Windows Credential Manager synthetic write/read/delete round-trip passed') {
+    if ($recoveryTests.ExitCode -ne 0 -or (($recoveryTests.Output | ForEach-Object { [string]$_ }) -join "`n") -notmatch 'PASS: 9 recovery policy cases; Windows Credential Manager synthetic write/read/delete round-trip passed') {
       throw 'Windows PowerShell resource recovery tests failed'
     }
     Write-Step 'harness-recovery-tests' 'PASS' $null

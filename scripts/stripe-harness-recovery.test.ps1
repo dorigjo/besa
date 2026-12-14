@@ -14,16 +14,22 @@ if (-not (Test-StripeHarnessContainerIdMatch -ListedId $shortContainerId -Inspec
 }
 $recoverySource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'stripe-harness-recovery.ps1') -Raw
 if (-not $recoverySource.Contains('{{.Id}}|') -or
+    -not $recoverySource.Contains('com.dorigjo.besa.owner-pid') -or
+    -not $recoverySource.Contains('com.dorigjo.besa.run-id') -or
     $recoverySource -notmatch 'Test-StripeHarnessContainerIdMatch') { throw 'Docker canonical-ID inspection regression' }
 $now = [DateTimeOffset]::UtcNow
 $old = $now.AddMinutes(-30)
+$validRunId = '00000000-0000-4000-8000-000000000001'
 $tests = @(
-  @{ Name = 'old owned container with dead owner is recoverable'; Expected = 1; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; Created=$old }); Processes=@() },
-  @{ Name = 'active owner protects container'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; Created=$old }); Processes=@([pscustomobject]@{ ProcessId=1234; CommandLine='node stripe-sandbox-e2e.mjs' }) },
-  @{ Name = 'reused process id does not protect an orphan'; Expected = 1; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; Created=$old }); Processes=@([pscustomobject]@{ ProcessId=1234; CommandLine='unrelated.exe' }) },
-  @{ Name = 'unrelated container is never selected'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='postgres-other'; Purpose='stripe-sandbox-qualification'; Created=$old }); Processes=@() },
-  @{ Name = 'wrong purpose label is never selected'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='other'; Created=$old }); Processes=@() },
-  @{ Name = 'recent container is retained'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; Created=$now.AddMinutes(-2) }); Processes=@() }
+  @{ Name = 'old fully bound container with dead owner is recoverable'; Expected = 1; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId=$validRunId; Created=$old }); Processes=@() },
+  @{ Name = 'active owner protects container'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId=$validRunId; Created=$old }); Processes=@([pscustomobject]@{ ProcessId=1234; CommandLine='node stripe-sandbox-e2e.mjs' }) },
+  @{ Name = 'reused process id does not protect an orphan'; Expected = 1; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId=$validRunId; Created=$old }); Processes=@([pscustomobject]@{ ProcessId=1234; CommandLine='unrelated.exe' }) },
+  @{ Name = 'unrelated container is never selected'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='postgres-other'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId=$validRunId; Created=$old }); Processes=@() },
+  @{ Name = 'wrong purpose label is never selected'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='other'; OwnerPid='1234'; RunId=$validRunId; Created=$old }); Processes=@() },
+  @{ Name = 'recent container is retained'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId=$validRunId; Created=$now.AddMinutes(-2) }); Processes=@() },
+  @{ Name = 'owner label mismatch is never selected'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='9999'; RunId=$validRunId; Created=$old }); Processes=@() },
+  @{ Name = 'missing run id is never selected'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId=''; Created=$old }); Processes=@() },
+  @{ Name = 'malformed run id is never selected'; Expected = 0; Containers = @([pscustomobject]@{ Id='a'; Name='besa-stripe-qual-1234-0123456789'; Purpose='stripe-sandbox-qualification'; OwnerPid='1234'; RunId='not-a-run-id'; Created=$old }); Processes=@() }
 )
 foreach ($testCase in $tests) {
   $plan = Get-StripeHarnessRecoveryPlan -Containers $testCase.Containers -Processes $testCase.Processes -ProcessInventoryComplete -Now $now
@@ -60,4 +66,4 @@ try {
   $readBack = $null
   [BesaStripeCredentialManager]::Delete($testTarget)
 }
-Write-Output 'PASS: 6 recovery policy cases; process-inventory fail-closed checks; Docker short-ID binding; Windows Credential Manager synthetic write/read/delete round-trip passed.'
+Write-Output 'PASS: 9 recovery policy cases; process-inventory fail-closed checks; Docker short-ID and owner/run-label binding; Windows Credential Manager synthetic write/read/delete round-trip passed.'

@@ -18,8 +18,10 @@ function Get-StripeHarnessRecoveryPlan {
   foreach ($container in $Containers) {
     $match = [regex]::Match([string]$container.Name, '^besa-stripe-qual-(\d+)-[a-f0-9]{10}$')
     if (-not $match.Success -or $container.Purpose -cne 'stripe-sandbox-qualification') { continue }
-    $age = ($Now - [DateTimeOffset]$container.Created).TotalMinutes
     $ownerId = $match.Groups[1].Value
+    if ([string]$container.OwnerPid -cne $ownerId -or
+        [string]$container.RunId -notmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') { continue }
+    $age = ($Now - [DateTimeOffset]$container.Created).TotalMinutes
     if ($age -ge $MinimumAgeMinutes -and -not $processIds.ContainsKey($ownerId)) {
       $containerCleanup += $container
     }
@@ -65,10 +67,10 @@ function Invoke-StripeHarnessResourceRecovery {
   foreach ($idValue in $containerIds) {
     $id = ([string]$idValue).Trim()
     if ($id -notmatch '^[a-f0-9]{12,64}$') { continue }
-    $details = @(& $DockerPath @('inspect', $id, '--format', '{{.Id}}|{{.Name}}|{{.Created}}|{{index .Config.Labels "com.dorigjo.besa.purpose"}}') 2>&1)
+    $details = @(& $DockerPath @('inspect', $id, '--format', '{{.Id}}|{{.Name}}|{{.Created}}|{{index .Config.Labels "com.dorigjo.besa.purpose"}}|{{index .Config.Labels "com.dorigjo.besa.owner-pid"}}|{{index .Config.Labels "com.dorigjo.besa.run-id"}}') 2>&1)
     if ($LASTEXITCODE -ne 0 -or $details.Count -ne 1) { throw 'Docker resource inspection failed' }
-    $parts = ([string]$details[0]) -split '\|', 4
-    if ($parts.Count -ne 4 -or -not (Test-StripeHarnessContainerIdMatch -ListedId $id -InspectedId $parts[0])) {
+    $parts = ([string]$details[0]) -split '\|', 6
+    if ($parts.Count -ne 6 -or -not (Test-StripeHarnessContainerIdMatch -ListedId $id -InspectedId $parts[0])) {
       throw 'Docker resource metadata invalid'
     }
     $fullId = $parts[0]
@@ -77,7 +79,8 @@ function Invoke-StripeHarnessResourceRecovery {
     if (-not $ownerMatch.Success) { continue }
     $ownerProcess = $processes | Where-Object { [string]$_.ProcessId -ceq $ownerMatch.Groups[1].Value } | Select-Object -First 1
     $containers += [pscustomobject]@{ Id = $fullId; Name = $name; Created = [DateTimeOffset]::Parse($parts[2]);
-      Purpose = $parts[3]; OwnerProcessPresent = ($ownerProcess -and $ownerProcess.CommandLine -match 'stripe-sandbox-e2e\.mjs') }
+      Purpose = $parts[3]; OwnerPid = $parts[4]; RunId = $parts[5];
+      OwnerProcessPresent = ($ownerProcess -and $ownerProcess.CommandLine -match 'stripe-sandbox-e2e\.mjs') }
   }
 
   $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
