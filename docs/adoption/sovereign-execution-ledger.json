@@ -439,15 +439,31 @@
         "Site generator validation rejects path-like slugs, unsafe URL schemes, credential-bearing URLs and traversal documentation paths; isolated junction tests reject site-root and profiles-directory redirection, reject an unexpected output path before mkdir, and verify no redirected folder was created",
         "Read-only review of exact c5f5821 found a static symlink write risk; fixes added canonical root/output checks and atomic page replacement. Review of 17abf0e found and triggered a fix for output-path validation ordering. Review of exact ceeef705 passed the requested delta and confirmed the tested static path-redirection cases; a concurrent same-user directory swap remains a local build-tool TOCTOU limitation",
         "Exact-head CI run 49182757197, CodeQL 49182757117, Manifest Gate 49182757176, n8n CI 49182757126 and Pages build 49182757100 all passed on ceeef705; Pages deploy job was skipped",
+        "2026-12-14 PR #101 head c326576f42540616c025cf8f854e4bbf7c70f33f: CDP browser QA covered 28 routes at 320, 390, 768 and 1440 CSS pixels (112 route/viewport combinations), with zero document overflow and expected styles loaded. Mobile and desktop screenshots were captured and visually inspected at %TEMP%/besa-site-final-mobile.png and %TEMP%/besa-site-final-desktop.png. This is local browser evidence only; no public deployment was performed.",
         "Production-only npm audits for root, commercial verifier and n8n package: 0 findings with strict TLS using NODE_OPTIONS=--use-system-ca; full n8n development audit: 9 findings (4 high, 5 moderate, 6 unique advisories); no compatible upstream remediation was verified",
         "Stripe process freeze check: no Stripe/sandbox harness process names, no BESA Stripe harness containers, and no STRIPE_SECRET_KEY in the current process. No Stripe API/CLI call, checkout, payment or account-setting change was made. Existing Standard Billing evidence retained; Managed Payments remains deferred."
       ],
       "limitations": [
         "15 commercial-verifier official-schema tests remain skipped when operator-provisioned schemas are absent; no skipped test is treated as passed",
         "The site generator's local workspace threat model assumes no concurrently hostile process with write access to the same checkout; Node's portable filesystem APIs do not pin a directory handle across a whole batch of Windows/POSIX writes",
-        "No browser session was available for screenshot/viewport QA; no WCAG certification, performance score, production readiness, customer demand, revenue, legal compliance or authority interoperability is claimed",
+        "Local route/viewport and screenshot QA does not establish a WCAG certification, measured performance score, hosted security headers, production readiness, customer demand, revenue, legal compliance or authority interoperability",
         "The n8n build/lint dependency tree still has upstream development-only advisories; production dependency trees audited clean",
         "STRIPE_MANAGED_PAYMENTS_QUALIFICATION remains DEFERRED_FOUNDER_INTERACTION_REQUIRED"
+      ]
+    },
+    {
+      "id": "github-security-posture",
+      "status": "IMPLEMENTED_PARTIAL",
+      "evidence": [
+        "Read-only GitHub repository API audit on 2026-12-14 at PR #101 head 7fa24b20e00f0982693b45ae60c3d01cad673c8b: repository is public; Dependabot security updates, Secret Scanning and Push Protection are enabled; non-provider-pattern scanning and secret validity checks are disabled; secret-scanning API returned 0 open alerts.",
+        "Read-only Dependabot alert query found two open moderate alerts, #69 GHSA-g3hv-75wg-m249 and #72 GHSA-c859-jr93-m5j4, both minimatch in n8n-nodes-besa/package-lock.json development scope.",
+        "The main branch requires strict status checks: Node 20/22/24, n8n community node Node 20/22/24, Container smoke test, Verify manifest and policy, and Analyze JavaScript and TypeScript. Force pushes and deletions are disabled.",
+        "Main branch protection reports enforce_admins=false, required_pull_request_reviews=null and unrestricted push restrictions. These settings were inspected only and not changed. PR #101 remains open and Draft; no merge or protection bypass occurred."
+      ],
+      "limitations": [
+        "Administrators are not covered by required checks, and GitHub does not require independent PR review; repository-owner approval is needed to change these governance settings.",
+        "Two moderate n8n development dependency alerts remain open; the broader locked n8n development tree has nine affected package entries across six advisories. Production-only audits remain zero for root, Commercial Verifier and n8n package.",
+        "Non-provider secret-pattern scanning and secret validity checks are disabled; no open secret-scanning alerts were observed. Settings were not altered during this audit."
       ]
     }
   ],
