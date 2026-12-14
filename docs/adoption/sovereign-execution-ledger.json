@@ -1017,14 +1017,17 @@
       },
       "trademarkResearch": {
         "status": "LEGAL_REVIEW_REQUIRED",
-        "finding": "BESA GmbH publicly identifies BESA as a registered trademark and offers software in an adjacent domain; prior evidence cites U.S. Reg. No. 3,417,551 and German registration 2051705. The current official mark record, scope, status, territorial rights and potential confusion were not fully verified across DPMA, EUIPO/TMview, WIPO and USPTO.",
-        "registerLimitations": "Official DPMA guidance states similarity searches are unavailable in DPMAregister and points to EUIPO/WIPO for complete/current protection status. EUIPO notes search results are not exhaustive. No definitive trademark clearance or logo similarity review is claimed.",
+        "finding": "Verified directly in DPMAregister on 2026-12-14: German mark 2051705 is an entered BESA word mark, status shown as Marke eingetragen, owner BESA GmbH, Nice Class 9, goods: data processing programs for electroencephalography and magnetoencephalography. This is a material same-name Class 9 software conflict; the listed goods are specifically EEG/MEG software, and likelihood of confusion for BESA's distinct authorization infrastructure is a legal question, not determined here. BESA GmbH's official product materials confirm actual commercial use of the mark in the medical/neurosoftware field. Secondary database information identifies U.S. Serial 77248795 / Registration 3417551, but current U.S. status was not confirmed from TSDR.",
+        "registerLimitations": "DPMAregister's direct record confirms the cited German mark and goods on the stated date, but DPMA says DPMAregister cannot perform similarity searches and directs users to EUIPO/WIPO for complete current protection status. EUIPO says its similarity report is not exhaustive. USPTO's TSDR page displayed technical-difficulties notice during this review; the TSDR status API requires an API key, which was not provisioned. Exact active/expired status and scope in the US therefore remain unverified. No complete EUIPO/TMview, WIPO, national-register, company-name, unregistered-rights, or logo similarity search has been completed. No definitive clearance is claimed.",
         "officialSources": [
+          "https://register.dpma.de/DPMAregister/marke/register/2051705/DE",
           "https://www.dpma.de/en/ip-search/search-for-ip-rights/search-for-trade-marks",
           "https://www.dpma.de/en/protect/trade-marks/questions-about-trade-marks",
           "https://www.euipo.europa.eu/search-ip",
           "https://www.euipo.europa.eu/the-office/help-centre/tm/faq-search-availability",
           "https://www.uspto.gov/trademarks/search/federal-trademark-searching",
+          "https://www.uspto.gov/trademarks/apply/check-status-view-documents/trademark-bulk-data",
+          "https://tsdr.uspto.gov/#caseNumber=77248795&caseSearchType=US_APPLICATION&caseType=DEFAULT&searchType=statusSearch",
           "https://www.besa.de/about/imprint/"
         ],
         "action": "Founder should obtain qualified trademark counsel before external brand adoption, filing or enforcement decisions. No rename, contact or application made."
