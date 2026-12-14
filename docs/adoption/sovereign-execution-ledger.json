@@ -823,6 +823,17 @@
         "stripeBoundary": "No Stripe CLI/API request, Checkout, payment, account setting change or interactive qualification occurred. Managed Payments remains DEFERRED_FOUNDER_INTERACTION_REQUIRED; V2_LAUNCH_STATUS remains FOUNDER_LOCKED.",
         "remote": "No commit or push was made because the PR branch remains checked out in concurrent worktrees. This local worktree is isolated on codex/sovereign-benchmark-refresh-20261214."
       },
+      "localFinalityQualification20261214": {
+        "head": "a5599f7f90bb289ea6f3e24fe3e662088e422162",
+        "root": "npm test passed 480 main tests and 16 supplementary tests, zero failed/skipped; site-check covered 28 routes, 23 profile pages and pricing/catalog checks.",
+        "conformance": "58 Node tests passed; Python suites passed 23 and 36 with one existing optional skip each; vectors reproduced; docs and package smoke passed, including local tarball, CLI/SDK/types and V1.0.1/V1.6.0 upgrade paths.",
+        "postgres": "Commercial Verifier PostgreSQL E2E passed with 12 concurrent requests, tenant-scoped idempotency, transactional quota, cross-instance atomic HMAC source rate limiting, API-key lifecycle and billing outbox exercised with Stripe provider calls mocked.",
+        "agentgateway": "Pinned Agentgateway 1.7.0 E2E passed: direct backend bypass, missing admission, parameter tamper and replay rejected; protected handler invoked exactly once; independent offline admission/evidence verification passed. Native gateway comparison is request-phase only and produced no BESA evidence.",
+        "dependencies": "Root full audit 0 findings; n8n production audit 0; n8n development audit 9 entries (4 high, 5 moderate) across 6 unique advisories. Audits used NODE_OPTIONS=--use-system-ca with TLS verification enabled. No compatible remediation was applied because candidates require major downgrade or lint/runtime compatibility loss.",
+        "browser": "Local homepage loaded in the in-app browser and its accessibility tree exposed the expected navigation, execution-boundary claim, profile categories, local demo and founder-locked release state. Viewport emulation/mobile screenshot tooling was unavailable; mobile visual QA is not claimed.",
+        "stripe": "No Stripe process, exact-purpose harness container or matching harness temp directory was present. No Stripe CLI/API, credential, Checkout or payment action occurred. Managed Payments remains DEFERRED_FOUNDER_INTERACTION_REQUIRED.",
+        "remote": "PR #101 remains OPEN and Draft at remote head 78edd7a213d73db9517690eab797ff4b124fd1bb. This local candidate is not pushed or remotely CI-qualified; target branch codex/regulatory-v2 is checked out in another active worktree and was left untouched."
+      },
       "tenantTrustFocused": "26/26 OIDC account-route, tenant ownership and trust-enrollment tests passed.",
       "postgresReplay": "2026-12-14 on 032bef3: PASS, 16 concurrent executors, exactly 1 successful claim and protected handler call; restart replay, unavailable store, commit failure and lost-response retry rejected.",
       "commercialPostgres": "2026-12-14 on 032bef3: PASS, 12 concurrent requests; tenant-scoped idempotency, transactional quota, cross-instance PostgreSQL HMAC source limit, OIDC ownership, API-key lifecycle, proof-of-possession trust enrollment and billing outbox exercised with Stripe calls mocked.",
