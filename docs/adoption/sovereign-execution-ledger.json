@@ -368,7 +368,9 @@
         "2026-12-13: Windows Credential Manager native interop was tested with an isolated synthetic test credential through actual OS Credential Manager write/read/delete. The first round-trip exposed a non-exported memory-zeroing entry point; this was replaced with explicit overwriting of the temporary native UTF-16 buffer, and the synthetic round-trip then passed. A post-test Credential Manager listing contained no BESA test entries. No actual Stripe key was read or written.",
         "2026-12-13: Founder directive froze all further Stripe activity for this session. No Stripe CLI/API request, Checkout, payment, account setting change or managed-payments test was performed. The reported STALE_HARNESS_RESOURCES_FOUND mismatch was reproduced locally: Docker `ps --quiet` returned 12-character IDs while recovery required 64 characters, so marked containers were skipped. Recovery now inspects the full canonical ID and validates the listed prefix against it. Three aged, exact-purpose/name BESA test containers with absent owner PIDs were removed; one matching stale temp directory had already been removed by the existing bounded recovery. Windows PowerShell 5.1 and PowerShell 7 regression tests pass. Managed Payments remains unqualified.",
         "2026-12-14 on PR candidate 6bb86cb44d804c930a0df7ae1c48f411cf4262e5: recovery was further hardened to require matching purpose, owner-PID label, owner PID embedded in the harness name, valid UUID run-id label, minimum age, and absent exact owner process before deleting a container. A mismatched/missing/malformed ownership label is retained. The process inventory and temp-root/reparse-point checks remain fail-closed. Windows PowerShell 5.1 and PowerShell 7 each passed all 9 recovery-policy cases and the synthetic Credential Manager round trip. A post-test read-only inventory found no Stripe harness process, labeled container, or matching temp directory. No Stripe CLI/API call, Checkout, payment, credential read/write, or account change occurred.",
-        "2026-12-14 on PR candidate 16ae1e05ec07e52afca0279161216027ed0aa3ea: inspected actual local state; no running qualification process, labeled container, or harness temp directory was present before testing. The stored Credential Manager target exists; its value was never displayed. PowerShell 5.1 recovery tests passed (19 policy cases plus fail-closed inventory and synthetic credential round-trip). Recovery now allows immediate deletion only after complete process inventory, exact BESA purpose/name/owner/run binding, and absence of any process at the owner PID; unknown command lines and reused PIDs are retained. A Managed Payments harness run then reached hosted Checkout but was interrupted before payment because completion requires browser interaction. Local orphan container/temp resources were subsequently absent. Initial scoped Stripe cleanup calls failed with StripeConnectionError because the one-off cleanup process lacked the system CA option; retry with `--use-system-ca` and certificate validation enabled found exactly one run-bound test customer, expired one open Checkout Session, found zero subscriptions, deleted the test customer and its bound test clock. No test payment was made or represented as successful."
+        "2026-12-14 on PR candidate 16ae1e05ec07e52afca0279161216027ed0aa3ea: inspected actual local state; no running qualification process, labeled container, or harness temp directory was present before testing. The stored Credential Manager target exists; its value was never displayed. PowerShell 5.1 recovery tests passed (19 policy cases plus fail-closed inventory and synthetic credential round-trip). Recovery now allows immediate deletion only after complete process inventory, exact BESA purpose/name/owner/run binding, and absence of any process at the owner PID; unknown command lines and reused PIDs are retained. A Managed Payments harness run then reached hosted Checkout but was interrupted before payment because completion requires browser interaction. Local orphan container/temp resources were subsequently absent. Initial scoped Stripe cleanup calls failed with StripeConnectionError because the one-off cleanup process lacked the system CA option; retry with `--use-system-ca` and certificate validation enabled found exactly one run-bound test customer, expired one open Checkout Session, found zero subscriptions, deleted the test customer and its bound test clock. No test payment was made or represented as successful.",
+        "2026-12-14 on PR candidate 2b757829c518c30786d94661d3d615fbe138cae2: rechecked harness recovery without invoking Stripe CLI/API. Windows PowerShell 5.1 recovery suite passed all 19 policy cases and the synthetic Credential Manager write/read/delete round-trip; Node harness suites passed 23/23. Read-only inventory found zero containers with the qualification label, zero matching temporary directories, and no active qualification entry point. The Windows Credential Manager target is present; its secret value was not read. No cleanup action was needed. Current PR #101 exact-head CI, CodeQL, Manifest Gate, n8n integration and Pages build all report success; Pages deployment remains skipped. The pre-existing uncommitted package.json metadata change was preserved.",
+        "Local follow-up based on 2b757829c518c30786d94661d3d615fbe138cae2 (not yet committed or pushed): found the Node E2E finalizer still accepted only 64-character Docker IDs although `docker ps -q` commonly returns 12-character IDs. Updated cleanup to inspect the canonical ID, validate its listed prefix, exact container name, qualification-purpose label, current owner PID and exact run UUID, then remove only that full canonical ID. Added mocked positive short-ID, wrong-prefix, wrong-name, wrong-purpose, wrong-run, malformed-ID, and empty-inventory regression cases. Node harness and PowerShell 5.1 recovery tests passed (25/25 Node; 19 recovery policy cases plus synthetic Credential Manager round-trip); full root test command passed (480 main + 16 ancillary); Commercial Verifier suite passed 148, failed 0, with 15 official-schema tests skipped because operator-provisioned material was unavailable. No real Stripe CLI/API call, Checkout, payment, credential read or account mutation occurred. `git diff --check` and ledger JSON parse passed."
       ],
       "blocker": "Managed Payments qualification remains deferred. The hosted Checkout requires completing a hosted test-mode payment; this session must not perform interactive browser actions or claim a simulated payment. For the interrupted run, scoped cleanup was verified: one open Checkout Session expired, zero subscriptions existed, and the run-bound test customer and test clock were deleted. No payment or refund was made. A future authorized hosted payment step is required before qualifying paid subscription, usage billing, renewals, cancellation, refunds and account-specific fees.",
       "officialSources": [
@@ -474,6 +476,27 @@
         "Two moderate n8n development dependency alerts remain open; the broader locked n8n development tree has nine affected package entries across six advisories. Production-only audits remain zero for root, Commercial Verifier and n8n package.",
         "Non-provider secret-pattern scanning and secret validity checks are disabled; no open secret-scanning alerts were observed. Settings were not altered during this audit."
       ]
+    },
+    {
+      "id": "operation-mint-pricing-architecture",
+      "status": "IMPLEMENTED_PARTIAL",
+      "evidence": [
+        "Added commercial/pricing-catalog.v1.json with one row per each of the 23 site/profiles.json entries; preserved existing numeric proposals only as unapproved test anchors, with no sale price recommendation.",
+        "Added commercial/operation-mint-assumptions.v1.json, 180-row 60-month three-case model, 12 price/conversion/usage/churn sensitivity cases, scale cases at 10/100/1,000/10,000, and generated CSVs.",
+        "Added docs/commercial/OPERATION_MINT.md with individual profile boundaries, buyer hypotheses, capability limits, evidence-maturity scoring, monetization layers, model methodology, competitor scope caveats and validation criteria.",
+        "Pricing page now generates all 23 profile rows from the catalog source and distinguishes six founder-locked monetization layers. No checkout or billing behavior was changed.",
+        "Public competitor pages checked 2026-12-14: EUDRplot, Clearlane, Vendorica, ReportAct, LSEG EMIR TR 2026, EMIRate; official Stripe Germany fee pages checked the same date.",
+        "Focused pricing tests passed: 2 tests, 0 failures; exact profile coverage, generated artifact parity, 60-month row count, zero-customer downside, cost categories and CSV output.",
+        "npm run build:site and npm run test:site passed: 23 profile rows, six pricing layers, 29 static routes, and existing site assertions."
+      ],
+      "limitations": [
+        "No BESA customer value, willingness-to-pay, conversion, CAC, churn, volume, cost-to-serve, cash-flow, or founder workload measurement exists. All scenario values are illustrative model inputs, not forecasts or guidance.",
+        "No broad direct competitor pricing set was verified for each of the 23 narrowly scoped authorization profiles. Published adjacent product prices have materially broader scope and are not like-for-like comparisons.",
+        "Model excludes tax, refunds, disputes, FX, working capital, legal and insurance costs, security incident cost, full founder compensation, and nonlinear support/regulatory maintenance; it cannot establish actual FCF or post-tax profit.",
+        "All current prices remain unapproved hypotheses. recommendedLaunchPriceEur is null for all profiles; no price change or live commercial configuration was made.",
+        "Managed Payments is not included in base modeled fees or qualified; its additional public 3.5% rate is a separate sensitivity only."
+      ],
+      "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; no Stripe requests, price activation, customer commitments, merge, publication, release tag, or deployment."
     }
   ],
   "validation": {
@@ -930,6 +953,93 @@
       "packageAndDocs": "npm run test:package passed for the V2.0.0 tarball, SDK/CLI/types/executor installation, V1.0.1 upgrade and published V1.6.0 upgrade. npm run verify:package-surface passed (193 files, 78 required paths, no forbidden paths); npm run test:docs passed.",
       "strictSchemaInvocation": "npm run test:commercial-verifier:official-schemas without required operator paths correctly stopped at usage validation; reran the documented node script with existing LOCALAPPDATA source-pinned schema roots and validators. No schema artifacts were changed or copied.",
       "remoteAndLaunch": "This evidence was collected on the exact local branch head; PR #101 remains OPEN and Draft, V2_LAUNCH_STATUS remains FOUNDER_LOCKED. No Stripe activity, merge, publication, tag, deployment or billing activation occurred."
+    },
+    "operationMintBrandAndHarness2026-12-14": {
+      "startingCommit": "2b757829c518c30786d94661d3d615fbe138cae2",
+      "branch": "codex/sovereign-benchmark-refresh-20261214",
+      "brand": {
+        "assets": "Added four coordinated SVG logo variations, light/dark and monochrome options, favicon and 1200x630 Open Graph SVG, shared color/type tokens, a brand guide and local showcase. Existing site/docs logo and favicon originals were not edited.",
+        "integration": "The main site, regulatory category/detail pages, docs index, favicons, footer marks and social metadata now use the candidate system. Website build synchronizes a fixed allowlist to site/brand and docs/brand and rejects unsafe brand output paths.",
+        "visualCheck": "Local browser screenshots reviewed the four logo forms and rendered submark specimens at 16, 24, 32, 48, 64, 128, 256 and 512 CSS pixels. Visual review found and fixed an initial CSS intrinsic-size error; the corrected showcase uses explicit HTML dimensions. Screenshots were inspected in-browser but not persisted as files.",
+        "rasterExports": "No PNG exports were produced: the local Edge headless screenshot attempt failed before emitting an image. SVG masters remain the verified assets; PNG social exports remain incomplete."
+      },
+      "staleHarnessCleanup": "Fixed Docker cleanup to accept short container IDs only after resolving and validating canonical full ID, exact BESA purpose, owner PID and current run UUID. Added fail-closed regression cases for short IDs and mismatched inventory. No containers or Stripe resources were created or deleted during tests.",
+      "localTests": {
+        "root": "npm test passed: 480 core and 16 supplementary tests, 0 failures/skips.",
+        "conformance": "npm run conformance passed: 58 Node conformance tests; independent Python suites passed 23 and 36 tests with one existing optional skip in each suite; generated vectors reproduced.",
+        "commercialVerifier": "npm test --prefix examples/commercial-verifier passed: 148 passed, 0 failed, 15 explicitly skipped because operator-provisioned official schemas or validators were unavailable.",
+        "packageAndDocs": "npm run test:docs, npm run test:package and npm run verify:package-surface passed; package smoke covered local V2.0.0 tarball install, V1.0.1 and published V1.6.0 upgrades; package surface clean (193 files, 78 required paths).",
+        "site": "npm run build:site and scripts/site-check.mjs passed: 29 static routes, 23 generated profile pages, all 11 SVG assets synchronized and checked for script/event/external-reference content, and existing privacy/accessibility assertions passed.",
+        "diff": "git diff --check passed."
+      },
+      "pricingReview": "Current 23 proposed profile prices remain unapproved and unvalidated; no increase recommended. EUDRplot publishes €39/€99/€199 plans that include filing and due-diligence workflows; LSEG publishes 2026 EMIR TR €4,300/year including 2,000 UTIs; EMIRate publishes €3,000 setup plus upload add-ons. These are scope-different comparators and adverse evidence against treating BESA's narrower current anchors as automatically premium-priced. Source links are on the local pricing page.",
+      "stripeBoundary": "No Stripe CLI/API request, Checkout, payment, account change or interactive qualification. Existing Standard Billing evidence is unchanged; Managed Payments remains DEFERRED_FOUNDER_INTERACTION_REQUIRED.",
+      "temporaryRenderProfile": "A temporary Edge crashpad directory at %TEMP%\\besa-brand-render was created during the failed headless raster attempt. Its path was verified to be under the user temp directory; deletion was blocked by the runtime safety policy, so it remains as a harmless temporary artifact. No custom Edge process remained running.",
+      "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; no merge, publication, release tag, deployment, live billing or announcement performed. Changes remain local and uncommitted."
+    },
+    "operationZeroLooseEndsContinuation2026-12-14": {
+      "startingCommit": "2b757829c518c30786d94661d3d615fbe138cae2",
+      "branch": "codex/sovereign-benchmark-refresh-20261214",
+      "knowledgeMatrix": {
+        "sourceArchiveSha256": "30C94AE727FD47CD742AFB78B528882FBC82C15F5E5E880220FFF207C430D2E1",
+        "entries": 172,
+        "sha256": "4AA31F84EA02AEA33FC8AEDF1B2A49F6B8F79337CB9AB0EAB74D0A7D9DE83E49",
+        "counts": {
+          "ALREADY_IMPLEMENTED": 8,
+          "APPLICABLE_WITH_ADAPTATION": 44,
+          "CONSUMER_ONLY": 68,
+          "IRRELEVANT": 23,
+          "REJECTED_COMMERCIAL_CONFLICT": 2,
+          "REJECTED_UNVERIFIED_CLAIM": 19,
+          "RESEARCH_REQUIRED": 8
+        },
+        "artifact": "Private local artifact outside the public repository: %USERPROFILE%/.codex/artifacts/besa-zero-loose-ends/tim-kater-applicability-matrix.json",
+        "limitation": "All source entry IDs are represented once, but applicability was rule-based from source title/topic/first proposition and is not a full manual fact-check of all secondary claims. All 8 RESEARCH_REQUIRED entries remain unresolved. Matrix hash must be recomputed from the local artifact if it is later transferred."
+      },
+      "brand": {
+        "pngExports": "31 RGBA PNG files rendered with temporary @resvg/resvg-js 2.6.2 in an isolated temp install; no project dependency or install script. All PNG signatures, dimensions and alpha channels validated; 16, 24, 32, 48, 64, 128, 256 and 512 px submark variants plus wordmark and Open Graph exports exist.",
+        "visualEvidence": "Representative primary, 16 px and 512 px submark, and 1200x630 Open Graph exports were visually inspected. Responsive desktop/tablet/mobile screenshots were not captured; the available browser runtime denied the authorized local visual route and disallowed localhost/alternate-browser/CDP workarounds. Static checks do not replace responsive visual qualification."
+      },
+      "packageSmoke": "npm run test:package passed in 64.885 seconds with bounded per-child timeouts and safe progress reporting. The previously reported stall did not reproduce; the longest measured child operation completed normally. No test was weakened.",
+      "tests": {
+        "root": "npm test passed: 480 core tests and 18 script/regression tests, 0 failures and 0 skips.",
+        "conformance": "npm run conformance passed: 58 Node conformance tests; independent Python suites passed 23 and 36 tests with one existing optional skip in each suite.",
+        "commercialVerifierDefault": "148 passed, 0 failed, 15 explicitly skipped when optional official schema paths are not configured.",
+        "commercialVerifierStrict": "163/163 Node tests passed with 0 skips using existing source-pinned operator-provisioned schemas; independent Python XSD gate 29/29 with 0 skips. No schema artifacts copied into the repository.",
+        "officialSchemaGap": "EMIR Article 9 licensed reporting XSD remains unprovisioned. Its absence check remains fail-closed; no authentic Article 9 XSD validation is claimed. ESMA Article 7b AAR CSV templates are a separate pinned test, not a substitute for Article 9 XML/XSD validation.",
+        "docsExamplesSite": "npm run test:docs, npm run test:examples, npm run test:site and npm run smoke passed; 29 static routes and 23 profile rows verified.",
+        "packageSurface": "npm run verify:package-surface passed (193 files, 78 required paths).",
+        "securityAudit": "Root production and full dependency audit, and Commercial Verifier production audit, passed with 0 advisories using Windows system CA trust. The n8n development-toolchain audit reports 9 findings (5 moderate, 4 high); no compatible upstream patch was available at audit time, and npm's suggested fixes were major-version downgrades. n8n package production dependency audit remains clean."
+      },
+      "commercialAssessment": {
+        "scope": "The catalog and dossier cover all 23 profiles individually and the 60-month model includes acquisition, churn, usage, payment fees, refunds, disputes, FX, infrastructure, support, legal/accounting, security/schema maintenance, capex and founder time assumptions.",
+        "limitations": "No customer value, willingness-to-pay, conversion, CAC, operational cost, or demand is measured. Competitor coverage is partial and not like-for-like across all 23 profiles. No defensible all-profile commercial ranking or validated price is established. Tax treatment and after-tax profit remain unsupported. All prices are founder-locked and not for sale."
+      },
+      "trademarkResearch": {
+        "status": "LEGAL_REVIEW_REQUIRED",
+        "finding": "BESA GmbH publicly identifies BESA as a registered trademark and offers software in an adjacent domain; prior evidence cites U.S. Reg. No. 3,417,551 and German registration 2051705. The current official mark record, scope, status, territorial rights and potential confusion were not fully verified across DPMA, EUIPO/TMview, WIPO and USPTO.",
+        "registerLimitations": "Official DPMA guidance states similarity searches are unavailable in DPMAregister and points to EUIPO/WIPO for complete/current protection status. EUIPO notes search results are not exhaustive. No definitive trademark clearance or logo similarity review is claimed.",
+        "officialSources": [
+          "https://www.dpma.de/en/ip-search/search-for-ip-rights/search-for-trade-marks",
+          "https://www.dpma.de/en/protect/trade-marks/questions-about-trade-marks",
+          "https://www.euipo.europa.eu/search-ip",
+          "https://www.euipo.europa.eu/the-office/help-centre/tm/faq-search-availability",
+          "https://www.uspto.gov/trademarks/search/federal-trademark-searching",
+          "https://www.besa.de/about/imprint/"
+        ],
+        "action": "Founder should obtain qualified trademark counsel before external brand adoption, filing or enforcement decisions. No rename, contact or application made."
+      },
+      "adoption": "Internal clean package smoke completed in 64.885 seconds; this is reproducibility evidence only, not unfamiliar-developer evaluation or external adoption. No customer contact or external integration was performed.",
+      "stripe": "No Stripe API/CLI, Checkout, payment, account change or interactive qualification. STRIPE_MANAGED_PAYMENTS_QUALIFICATION remains DEFERRED_FOUNDER_INTERACTION_REQUIRED.",
+      "unresolved": [
+        "n8n toolchain advisories require upstream compatible releases or a separately qualified dependency migration; the current suggested npm remediation is an incompatible major downgrade.",
+        "Desktop/tablet/mobile screenshot qualification is not available in the authorized browser runtime; no security policy workaround attempted.",
+        "EMIR Article 9 official licensed XSD and provenance remain unavailable; Article 9 XSD validation remains skipped and fail-closed.",
+        "The 172-row knowledge matrix is entry-complete but rule-based, not a full manual review; 8 source entries remain RESEARCH_REQUIRED.",
+        "Complete official trademark clearance and a defensible 23-product commercial ranking require specialist/current record evidence; commercial willingness to pay and external adoption remain unvalidated.",
+        "Remote CI for this continuation cannot be claimed until the final reviewed commit is pushed and checks complete."
+      ],
+      "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; PR #101 must remain OPEN and Draft. No merge, publication, tag, deployment, live billing or public announcement authorized."
     },
     "remaining": [
       "Nine n8n development dependency findings remain; compatible remediation would require upstream fixes without dropping lint coverage.",

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">BESA submark for dark backgrounds</title>
+  <desc id="desc">A sage hexagonal execution gate with a forest incoming action path.</desc>
+  <path d="M19 4h26l15 15v26L45 60H19L4 45V19L19 4Z" fill="#A8D5B5"/>
+  <path d="m17 22 10 10-10 10M43 18v28" fill="none" stroke="#1B3A2D" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"/>
+</svg>

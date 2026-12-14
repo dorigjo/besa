@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">BESA submark</title>
+  <desc id="desc">A solid hexagonal execution gate with an incoming action path.</desc>
+  <path d="M19 4h26l15 15v26L45 60H19L4 45V19L19 4Z" fill="#1B3A2D"/>
+  <path d="m17 22 10 10-10 10M43 18v28" fill="none" stroke="#A8D5B5" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"/>
+</svg>

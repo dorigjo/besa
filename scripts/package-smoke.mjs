@@ -49,8 +49,12 @@ if (!npmCli) {
 }
 
 function run(label, command, args, cwd, expectedCode = 0) {
-  return runBoundedProcess(label, command, args, cwd,
+  console.log(`PACKAGE_SMOKE_STEP_START ${label} timeoutMs=${commandTimeoutMs}`);
+  const startedAt = Date.now();
+  const result = runBoundedProcess(label, command, args, cwd,
     { expectedCode, timeoutMs: commandTimeoutMs, env: childEnv });
+  console.log(`PACKAGE_SMOKE_STEP_PASS ${label} durationMs=${Date.now() - startedAt}`);
+  return result;
 }
 
 function runNpm(label, args, cwd) {

@@ -569,12 +569,25 @@ async function startService(port, { databaseUrl, tenantsPath, webhookSecret, key
   }
 }
 
-function dockerCleanup(name) {
+export function dockerCleanup(name, runId, execute = runBounded) {
   try {
-    const ids = runBounded("docker", ["ps", "--all", "--quiet", "--filter", `name=^/${name}$`], { timeout: 10_000 });
-    const matches = ids.split(/\s+/u).filter((id) => /^[a-f0-9]{64}$/u.test(id));
-    if (matches.length === 0) return true;
-    runBounded("docker", ["rm", "--force", "--volumes", ...matches], { timeout: 20_000 });
+    const nameMatch = /^besa-stripe-qual-(\d+)-[a-f0-9]{10}$/u.exec(name);
+    if (!nameMatch || nameMatch[1] !== String(process.pid) ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(runId ?? "")) return false;
+    const ids = execute("docker", ["ps", "--all", "--quiet", "--filter", `name=^/${name}$`], { timeout: 10_000 });
+    if (!ids) return true;
+    const listedIds = ids.split(/\s+/u).filter(Boolean);
+    if (listedIds.some((id) => !/^[a-f0-9]{12,64}$/iu.test(id))) return false;
+    const format = '{{.Id}}|{{.Name}}|{{index .Config.Labels "com.dorigjo.besa.purpose"}}|' +
+      '{{index .Config.Labels "com.dorigjo.besa.owner-pid"}}|{{index .Config.Labels "com.dorigjo.besa.run-id"}}';
+    for (const listedId of listedIds) {
+      const details = execute("docker", ["inspect", listedId, "--format", format], { timeout: 10_000 });
+      const [canonicalId, inspectedName, purpose, ownerPid, inspectedRunId, ...extra] = details.split("|");
+      if (extra.length !== 0 || !/^[a-f0-9]{64}$/iu.test(canonicalId ?? "") ||
+          !canonicalId.startsWith(listedId) || inspectedName !== `/${name}` ||
+          purpose !== "stripe-sandbox-qualification" || ownerPid !== String(process.pid) || inspectedRunId !== runId) return false;
+      execute("docker", ["rm", "--force", "--volumes", canonicalId], { timeout: 20_000 });
+    }
     return true;
   }
   catch { return false; }
@@ -1094,7 +1107,7 @@ export async function runStripeSandboxQualification({ stripeCliPath = process.en
     cleanupOk = await cleanupStep("cleanup-webhook-forwarder", async () => stopWebhookForwarder(forwarder)) && cleanupOk;
     cleanupOk = await cleanupStep("cleanup-verifier-service", async () => stopChild(service)) && cleanupOk;
     cleanupOk = await cleanupStep("cleanup-postgres-client", async () => { if (pool) await pool.end(); }) && cleanupOk;
-    cleanupOk = await cleanupStep("cleanup-postgres-container", async () => !containerCreateAttempted || dockerCleanup(containerName)) && cleanupOk;
+    cleanupOk = await cleanupStep("cleanup-postgres-container", async () => !containerCreateAttempted || dockerCleanup(containerName, runId)) && cleanupOk;
     cleanupOk = await cleanupStep("cleanup-temporary-files", async () => { await rm(normalizedTemp, { recursive: true, force: true }); }) && cleanupOk;
     progress("sandbox-cleanup", cleanupOk ? "PASS" : "FAIL", cleanupOk ? {} : { reasonCode: "CLEANUP_INCOMPLETE" });
     if (qualificationError) qualificationError.cleanupOk = cleanupOk;

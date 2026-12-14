@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">BESA monochrome submark</title>
+  <desc id="desc">A one-color hexagonal execution gate with transparent cut-outs.</desc>
+  <path fill="#1B3A2D" fill-rule="evenodd" d="M19 4h26l15 15v26L45 60H19L4 45V19L19 4Zm-2 17.17a1.2 1.2 0 0 1 1.7 0l11 11a1.2 1.2 0 0 1 0 1.7l-11 11a1.2 1.2 0 1 1-1.7-1.7L27.15 33l-9.15-9.17a1.2 1.2 0 0 1 0-1.66ZM43 16a2 2 0 0 1 2 2v28a2 2 0 1 1-4 0V18a2 2 0 0 1 2-2Z"/>
+</svg>

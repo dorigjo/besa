@@ -7,7 +7,7 @@ import { assertOutputDirectory, normalizeGeneratedText, prepareOutputDirectory, 
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "site");
 const profilePages = profiles.map((profile) => `profiles/${profile.slug}.html`);
-const pages = ["index.html", "solutions.html", "protocol.html", "pricing.html", "security.html", ...profilePages];
+const pages = ["index.html", "solutions.html", "protocol.html", "pricing.html", "security.html", "brand.html", ...profilePages];
 const htmlByPage = new Map(await Promise.all(pages.map(async (page) => [page, await readFile(path.join(root, page), "utf8")])));
 const idsByPage = new Map([...htmlByPage].map(([page, html]) => [page, new Set([...html.matchAll(/\bid="([^"]+)"/gu)].map((match) => match[1]))]));
 const staticCsp = "default-src 'none'; base-uri 'self'; connect-src 'none'; font-src 'self'; form-action 'self'; img-src 'self'; object-src 'none'; script-src 'none'; style-src 'self'; upgrade-insecure-requests";
@@ -95,11 +95,60 @@ try {
 const pricing = htmlByPage.get("pricing.html");
 assert.match(pricing, /NOT APPROVED FOR SALE/u);
 assert.match(pricing, /not validated willingness to pay/u);
-assert.equal([...pricing.matchAll(/<tr><td>/gu)].length, 23, "23 proposed profile entries");
+assert.match(pricing, /Price challenge: premium needs proof/u);
+assert.match(pricing, /do not raise any profile price now/u);
+assert.match(pricing, /do not meter customer-run authorization/u);
+assert.match(pricing, /LSEG 2026 Trade Repository pricing/u);
+const profilePricingRows = pricing.match(/PRICING_ROWS_BEGIN([\s\S]*?)PRICING_ROWS_END/u)?.[1];
+assert.ok(profilePricingRows, "generated profile pricing table is present");
+assert.equal([...profilePricingRows.matchAll(/<tr><td>/gu)].length, 23, "23 proposed profile entries");
+assert.equal([...pricing.matchAll(/<tr><td>/gu)].length - 23, 6, "six separate commercial layers are presented");
+assert.doesNotMatch(pricing, /<td>undefined|NaN/u, "pricing render has no missing profile values");
 
 const security = htmlByPage.get("security.html");
 assert.match(security, /founder-locked/iu);
 assert.match(security, /does not put its side effect behind BESA can bypass BESA/u);
+
+const brandShowcase = htmlByPage.get("brand.html");
+for (const variant of ["Primary", "Secondary", "Simplified", "Submark"]) {
+  assert.match(brandShowcase, new RegExp(`<strong>${variant}<\\/strong>`, "u"), `${variant} logo is shown`);
+}
+for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) {
+  assert.match(brandShowcase, new RegExp(`width="${size}" height="${size}"`, "u"), `${size}px submark specimen`);
+}
+assert.ok(brandShowcase.includes('href="brand/BRAND_GUIDE.md"'), "brand guide is served from the site root");
+const brandAssets = ["besa-primary.svg", "besa-primary-on-dark.svg", "besa-secondary.svg", "besa-secondary-on-dark.svg",
+  "besa-simplified.svg", "besa-simplified-on-dark.svg", "besa-submark.svg", "besa-submark-on-dark.svg",
+  "besa-submark-mono.svg", "besa-favicon.svg", "besa-open-graph.svg"];
+for (const asset of brandAssets) {
+  const canonical = await readFile(path.join(root, "..", "brand", "assets", asset), "utf8");
+  const siteCopy = await readFile(path.join(root, "brand", asset), "utf8");
+  const docsCopy = await readFile(path.join(root, "..", "docs", "brand", asset), "utf8");
+  assert.equal(siteCopy, canonical, `${asset} is synced byte-for-byte`);
+  assert.equal(docsCopy, canonical, `${asset} docs copy is synced byte-for-byte`);
+  assert.match(canonical, /^<svg\b/u, `${asset} is SVG`);
+  assert.doesNotMatch(canonical, /<script\b|\bon[a-z]+\s*=|(?:href|src)\s*=\s*["']https?:/iu, `${asset} has no script, event handler, or remote reference`);
+}
+const pngExports = [
+  ["besa-primary-904x176.png", 904, 176], ["besa-primary-on-dark-904x176.png", 904, 176],
+  ["besa-secondary-480x416.png", 480, 416], ["besa-secondary-on-dark-480x416.png", 480, 416],
+  ["besa-simplified-904x241.png", 904, 241], ["besa-simplified-on-dark-904x241.png", 904, 241],
+  ["besa-open-graph-1200x630.png", 1200, 630],
+  ...[16, 24, 32, 48, 64, 128, 256, 512].flatMap((size) => [
+    [`besa-submark-${size}.png`, size, size], [`besa-submark-on-dark-${size}.png`, size, size],
+    [`besa-submark-mono-${size}.png`, size, size],
+  ]),
+];
+for (const [asset, width, height] of pngExports) {
+  const png = await readFile(path.join(root, "..", "brand", "exports", "png", asset));
+  assert.deepEqual(png.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), `${asset} PNG signature`);
+  assert.equal(png.readUInt32BE(16), width, `${asset} width`);
+  assert.equal(png.readUInt32BE(20), height, `${asset} height`);
+  assert.equal(png[25], 6, `${asset} preserves RGBA alpha`);
+}
+const brandGuide = await readFile(path.join(root, "brand", "BRAND_GUIDE.md"), "utf8");
+assert.match(brandGuide, /minimum on-screen sizes/iu);
+assert.match(brandGuide, /retained unchanged pending founder approval/iu);
 
 const css = await readFile(path.join(root, "styles.css"), "utf8");
 for (const token of ["#1b3a2d", "#2e6b4f", "#a8d5b5", "#f5f8f3"]) assert.ok(css.includes(token), `brand token ${token}`);
@@ -121,6 +170,9 @@ assert.doesNotMatch(css, /\.topbar nav a:nth-child\(4\)\s*\{\s*display:\s*none;/
 assert.doesNotMatch(css, /@import|url\(\s*https?:/iu, "no remote stylesheet or font imports");
 assert.match(css, /\.hero a:focus-visible[\s\S]*\.page-hero a:focus-visible\s*\{\s*outline-color:\s*var\(--sage\);/u,
   "dark surface keyboard focus uses the high-contrast sage token");
+assert.match(css, /\.brand-size-grid\s*\{[^}]*overflow-x:\s*auto;/u, "large logo specimens stay inside a horizontally scrollable preview area");
+assert.match(css, /\.brand-size-grid img\s*\{\s*display:\s*block;\s*height:\s*auto;/u,
+  "logo size specimens use their explicit width/height attributes instead of SVG intrinsic dimensions");
 
 const luminance = (hex) => {
   const channels = hex.slice(1).match(/.{2}/gu).map((channel) => parseInt(channel, 16) / 255)

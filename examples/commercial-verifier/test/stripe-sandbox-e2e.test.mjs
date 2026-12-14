@@ -7,12 +7,56 @@ import test from "node:test";
 import { isStripeSandboxKey, sanitizedStripeFailure, safeStripeProviderDetails, resolveQualificationOutcome, cleanupStaleQualificationCustomers, verifyPinnedSandboxObjects,
   cleanupManagedSetup, countQualificationCharges,
   stopChild, waitForReady, STRIPE_QUALIFICATION_FIXTURES, startWebhookForwarder, stopWebhookForwarder, summarizeWebhookCoverage } from "../scripts/stripe-sandbox-e2e.mjs";
-import { validateManagedCheckoutUrl, invoiceSubscriptionId } from "../scripts/stripe-sandbox-e2e.mjs";
+import { validateManagedCheckoutUrl, invoiceSubscriptionId, dockerCleanup } from "../scripts/stripe-sandbox-e2e.mjs";
 
 test("subscription invoice lookup supports legacy and current Stripe invoice API shapes", () => {
   assert.equal(invoiceSubscriptionId({ subscription: "sub_legacy" }), "sub_legacy");
   assert.equal(invoiceSubscriptionId({ parent: { subscription_details: { subscription: "sub_current" } } }), "sub_current");
   assert.equal(invoiceSubscriptionId({ parent: { type: "quote_details" } }), undefined);
+});
+
+test("Docker cleanup resolves short IDs and removes only the exact current qualification container", () => {
+  const canonicalId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+  const listedId = canonicalId.slice(0, 12);
+  const runId = "12345678-1234-4234-9234-123456789abc";
+  const name = `besa-stripe-qual-${process.pid}-0123456789`;
+  const calls = [];
+  const execute = (_command, args) => {
+    calls.push(args);
+    if (args[0] === "ps") return listedId;
+    if (args[0] === "inspect") return `${canonicalId}|/${name}|stripe-sandbox-qualification|${process.pid}|${runId}`;
+    if (args[0] === "rm") return canonicalId;
+    throw new Error("unexpected Docker command");
+  };
+
+  assert.equal(dockerCleanup(name, runId, execute), true);
+  assert.deepEqual(calls.map((args) => args[0]), ["ps", "inspect", "rm"]);
+  assert.equal(calls[2].at(-1), canonicalId);
+});
+
+test("Docker cleanup fails closed on ID or ownership mismatch", () => {
+  const canonicalId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+  const listedId = canonicalId.slice(0, 12);
+  const runId = "12345678-1234-4234-9234-123456789abc";
+  const name = `besa-stripe-qual-${process.pid}-0123456789`;
+  for (const inspected of [
+    `ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|/${name}|stripe-sandbox-qualification|${process.pid}|${runId}`,
+    `${canonicalId}|/other-container|stripe-sandbox-qualification|${process.pid}|${runId}`,
+    `${canonicalId}|/${name}|other|${process.pid}|${runId}`,
+    `${canonicalId}|/${name}|stripe-sandbox-qualification|${process.pid}|00000000-0000-4000-8000-000000000000`,
+  ]) {
+    const calls = [];
+    const execute = (_command, args) => {
+      calls.push(args);
+      if (args[0] === "ps") return listedId;
+      if (args[0] === "inspect") return inspected;
+      return canonicalId;
+    };
+    assert.equal(dockerCleanup(name, runId, execute), false);
+    assert.equal(calls.some((args) => args[0] === "rm"), false);
+  }
+  assert.equal(dockerCleanup(name, runId, () => "not-a-container-id"), false);
+  assert.equal(dockerCleanup(name, runId, () => ""), true);
 });
 
 test("sandbox harness accepts only secret and restricted test-key prefixes", () => {

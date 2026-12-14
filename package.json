@@ -16,7 +16,7 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node dist/tests/run.js && node --test scripts/agentgateway-e2e.test.mjs scripts/bounded-process.test.mjs scripts/credential-isolation.test.mjs scripts/external-evaluation.test.mjs scripts/regulatory-e2e.test.mjs scripts/operation-index-coverage.test.mjs scripts/launch-authorization.test.mjs scripts/stripe-sandbox-qualification.test.mjs && node scripts/site-check.mjs",
+    "test": "npm run build && node dist/tests/run.js && node --test scripts/agentgateway-e2e.test.mjs scripts/bounded-process.test.mjs scripts/credential-isolation.test.mjs scripts/external-evaluation.test.mjs scripts/regulatory-e2e.test.mjs scripts/operation-index-coverage.test.mjs scripts/launch-authorization.test.mjs scripts/stripe-sandbox-qualification.test.mjs scripts/commercial-pricing.test.mjs && node scripts/site-check.mjs",
     "conformance": "npm run build && node scripts/generate-regulatory-v2-vector.mjs --check && node scripts/generate-regulatory-v2-framework-vectors.mjs --check && node scripts/generate-regulatory-v2-privacy-vectors.mjs --check && node scripts/generate-operation-profile-v2-vector.mjs --check && node --test dist/tests/golden.test.js dist/tests/conformance-v11.test.js dist/tests/conformance-v12.test.js dist/tests/json-boundary.test.js && npm run test:regulatory:independent",
     "test:regulatory:independent": "python -B conformance/test_regulatory_v2.py && python -B -m unittest conformance.test_dora_roi_validator conformance.test_operation_profile conformance.test_ncts_transit conformance.test_dsa_statement_reasons conformance.test_ics2_maritime conformance.test_ffice_filed_plan conformance.test_eudravigilance_icsr conformance.test_top10_domain_profiles conformance.test_ncts_p6_official_xsd",
     "demo": "npm run build && node dist/demo.js",
@@ -31,11 +31,13 @@
     "adoption:evaluate": "node scripts/external-evaluation.mjs",
     "benchmark": "npm run build && node dist/benchmark.js",
     "commercial:economics": "node scripts/commercial-economics.mjs",
+    "commercial:pricing": "node scripts/commercial-pricing.mjs --write",
+    "commercial:pricing:check": "node scripts/commercial-pricing.mjs --check",
     "traction": "node scripts/traction-report.mjs",
     "test:examples": "tsc -p tsconfig.examples.json",
     "test:docs": "node scripts/docs-receipt-check.mjs",
-    "test:site": "node scripts/site-check.mjs",
-    "build:site": "node scripts/build-regulatory-site.mjs",
+    "test:site": "node scripts/commercial-pricing.mjs --check && node scripts/site-check.mjs",
+    "build:site": "node scripts/sync-brand-assets.mjs && node scripts/build-regulatory-site.mjs && node scripts/commercial-pricing.mjs --write",
     "regulatory:evaluate": "npm run build && node scripts/regulatory-evaluate.mjs examples/regulatory-v2/policy.json examples/regulatory-v2/action.json",
     "regulatory:demo": "npm run build && node examples/regulatory-v2/run.mjs",
     "regulatory:packs": "npm run build && node examples/regulatory-v2/run-packs.mjs",
@@ -168,5 +170,9 @@
   "bugs": {
     "url": "https://github.com/dorigjo/besa/issues"
   },
-  "homepage": "https://github.com/dorigjo/besa#readme"
+  "homepage": "https://github.com/dorigjo/besa#readme",
+  "directories": {
+    "doc": "docs",
+    "example": "examples"
+  }
 }
