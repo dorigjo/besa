@@ -60,14 +60,25 @@ const samePath = (left, right) => {
   return a === b;
 };
 
-export async function assertOutputDirectory(repositoryRoot, siteRoot, outDir) {
+export async function assertSiteRoot(repositoryRoot, siteRoot) {
   const expectedSite = path.join(await realpath(repositoryRoot), "site");
   const actualSite = await realpath(siteRoot);
   if (!samePath(actualSite, expectedSite)) throw new Error("Site root resolves outside the repository");
+  return actualSite;
+}
+
+export async function assertOutputDirectory(repositoryRoot, siteRoot, outDir) {
+  const actualSite = await assertSiteRoot(repositoryRoot, siteRoot);
   const expected = path.join(actualSite, "profiles");
   const entry = await lstat(outDir);
   if (!entry.isDirectory() || entry.isSymbolicLink()) throw new Error("Regulatory page output must be a real directory");
   if (!samePath(await realpath(outDir), expected)) throw new Error("Regulatory page output resolves outside the site root");
+}
+
+export async function prepareOutputDirectory(repositoryRoot, siteRoot, outDir) {
+  await assertSiteRoot(repositoryRoot, siteRoot);
+  await mkdir(outDir, { recursive: true });
+  await assertOutputDirectory(repositoryRoot, siteRoot, outDir);
 }
 
 async function writeGeneratedPage(destination, content) {
@@ -88,8 +99,8 @@ async function writeGeneratedPage(destination, content) {
 
 export async function build({ check = false } = {}) {
   const outDir = path.join(root, "profiles");
-  if (!check) await mkdir(outDir, { recursive: true });
-  await assertOutputDirectory(path.dirname(root), root, outDir);
+  if (check) await assertOutputDirectory(path.dirname(root), root, outDir);
+  else await prepareOutputDirectory(path.dirname(root), root, outDir);
   for (const profile of profiles) {
     validateProfile(profile);
     const destination = path.join(outDir, `${profile.slug}.html`);

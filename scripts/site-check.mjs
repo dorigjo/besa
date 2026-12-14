@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, stat, symlink } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { assertOutputDirectory, profiles, renderProfilePage, validateProfile } from "./build-regulatory-site.mjs";
+import { assertOutputDirectory, prepareOutputDirectory, profiles, renderProfilePage, validateProfile } from "./build-regulatory-site.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "site");
 const profilePages = profiles.map((profile) => `profiles/${profile.slug}.html`);
@@ -68,6 +68,8 @@ try {
   await mkdir(redirected);
   await symlink(redirected, linkedSite, process.platform === "win32" ? "junction" : "dir");
   await assert.rejects(() => assertOutputDirectory(temporaryRoot, linkedSite, path.join(linkedSite, "profiles")), /Site root resolves/u);
+  await assert.rejects(() => prepareOutputDirectory(temporaryRoot, linkedSite, path.join(linkedSite, "profiles")), /Site root resolves/u);
+  await assert.rejects(() => stat(path.join(redirected, "profiles")), { code: "ENOENT" }, "rejected site root is not created outside the repository");
   await symlink(redirected, linkedOutput, process.platform === "win32" ? "junction" : "dir");
   await assert.rejects(() => assertOutputDirectory(temporaryRoot, siteRoot, linkedOutput), /real directory|outside the site root/u);
 } finally {
