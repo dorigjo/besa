@@ -835,6 +835,16 @@
         "advisories": ["https://github.com/advisories/GHSA-g3hv-75wg-m249", "https://github.com/advisories/GHSA-c859-jr93-m5j4", "https://github.com/advisories/GHSA-4x64-245j-54h4", "https://github.com/advisories/GHSA-2xp8-p559-r942", "https://github.com/advisories/GHSA-9j36-46c5-8qff", "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5"],
         "classification": "EXTERNALLY_BLOCKED for the affected development-only lint/runtime dependency paths; root production audit remains separately zero. Recheck upstream package metadata before future dependency changes."
       },
+      "adoptionEvaluationExactHead": {
+        "head": "af1b198d36c923c9ac0a605ac410e64cf92fbb64",
+        "status": "passed",
+        "durationMs": 77629,
+        "steps": ["commercial:evaluate", "test:commercial-verifier (146 pass, 0 fail, 15 explicit schema skips)", "test:receiver-audit (two-hop chain accepted, six mutations rejected by Python/OpenSSL)", "demo:credential-isolation (synthetic local loopback; restricted credentials and BESA path demonstrated)", "test:docs"],
+        "workingTreeClean": true,
+        "externalServicesUsed": false,
+        "externalOperatorVerified": false,
+        "customerOrRevenueVerified": false
+      },
       "powershellRecovery": "Windows PowerShell 5.1 ran scripts/stripe-harness-recovery.test.ps1: 9 recovery-policy cases, process-inventory fail-closed checks, Docker ID/owner/run-label binding and synthetic Credential Manager write/read/delete passed. Only the dedicated synthetic test target was touched; no real credential was read or written.",
       "harnessInventory": "Read-only local inventory found zero matching qualification processes, zero containers with the exact BESA qualification-purpose label and zero harness temp directories. No cleanup deletion was performed.",
       "stripeBoundary": "No Stripe CLI/API request, Checkout, payment, account-setting change or interactive qualification occurred. Managed Payments remains DEFERRED_FOUNDER_INTERACTION_REQUIRED; existing Standard Billing evidence is preserved.",
