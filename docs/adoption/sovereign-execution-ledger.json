@@ -1065,6 +1065,51 @@
       "limitations": "The commercial official-schema suite retains 13 skips when licensed/operator-provisioned artifacts are absent. This hotfix does not change those qualifications.",
       "launchLock": "PR #101 remains OPEN and Draft; no merge, publication, deployment or Stripe activity. V2_LAUNCH_STATUS: FOUNDER_LOCKED."
     },
+    "legalFortressAndCleanEvaluation20261214": {
+      "commit": "0bfe663a64f610ed1926d48674482e262b2c6fc8",
+      "changes": [
+        "docs/LEGAL_FORTRESS_READINESS_DRAFT.md: added conditional applicability analysis for the German ProdHaftG, CRA, DSA and AI Act; updated California CCPA/CPRA thresholds, 2026 regulations and automatic-renewal guidance; recorded founder/counsel actions. The document remains an unapproved internal draft and makes no legal-clearance claim.",
+        "scripts/site-check.mjs: added static assertions for selected unsupported regulatory marketing claims, secret-shaped public assets, and required legal-source/date evidence."
+      ],
+      "localVerification": {
+        "npmTest": "Passed on this source after the legal draft and static checks were updated; root suite reported 480 tests passed, zero failures, and site-check passed.",
+        "site": "npm run test:site passed; 29 static routes and generated pages checked.",
+        "adoptionEvaluation": {
+          "command": "npm run adoption:evaluate",
+          "status": "passed",
+          "testedCommit": "0bfe663a64f610ed1926d48674482e262b2c6fc8",
+          "durationMs": 70442,
+          "stages": [
+            "commercial:evaluate: passed; local fixture-backed two-hop evidence verified, modified request and cross-tenant trust rejected, duplicate verification idempotent; no external service used",
+            "test:commercial-verifier: 148 passed, 0 failed, 15 explicitly skipped because optional authority/operator schemas were not configured",
+            "test:receiver-audit: passed; Python/OpenSSL independently verified the synthetic multi-hop artifact and rejected six mutations",
+            "demo:credential-isolation: passed with synthetic loopback fixture; restricted credential direct write denied, conditional BESA operation admitted once, mutation and replay rejected",
+            "test:docs: passed"
+          ],
+          "externalOperatorVerified": false,
+          "customerOrRevenueVerified": false,
+          "workingTreeCleanAtEvaluation": true
+        }
+      },
+      "exactHeadRemote": {
+        "branch": "codex/regulatory-v2",
+        "head": "0bfe663a64f610ed1926d48674482e262b2c6fc8",
+        "pr": 101,
+        "state": "OPEN_DRAFT",
+        "ci": "PASS; 10/10 jobs succeeded",
+        "codeql": "PASS",
+        "manifestGate": "PASS",
+        "n8nIntegrationCi": "PASS",
+        "pagesBuild": "PASS; deploy job SKIPPED"
+      },
+      "limitations": [
+        "The evaluation is internal clean-checkout reproducibility, not independent external reproduction, customer adoption, willingness to pay or revenue.",
+        "The default Commercial Verifier test invocation skips 15 external-schema-dependent tests; those skips are not counted as passes. EMIR Article 9 licensed XSD remains unavailable and fail-closed.",
+        "Legal operator facts, publication-ready provider identity/privacy terms, ProdHaftG/CRA scope, trademark clearance and counsel review remain unresolved; the legal draft is not approved for publication.",
+        "No Stripe API/CLI, checkout, payment, account change, merge, npm publication, release tag or public deployment occurred."
+      ],
+      "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; STRIPE_MANAGED_PAYMENTS_QUALIFICATION: DEFERRED_FOUNDER_INTERACTION_REQUIRED; PR #101 remains OPEN and Draft."
+    },
     "remaining": [
       "Nine n8n development dependency findings remain; compatible remediation would require upstream fixes without dropping lint coverage.",
       "GitHub CI does not provision operator-controlled official schema material or Arelle; its ordinary verifier run retains 15 explicit skips. The exact-head local strict gate passed using the existing source-pinned operator cache. EMIR Article 9 licensed material remains unavailable and fail-closed.",
