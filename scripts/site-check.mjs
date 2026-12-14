@@ -43,6 +43,10 @@ for (const [page, html] of htmlByPage) {
 
 const solutions = htmlByPage.get("solutions.html");
 assert.match(solutions, /href="profiles\.json"/u);
+for (const profile of profiles) {
+  assert.ok(solutions.includes(`href="profiles/${profile.slug}.html"`),
+    `solutions navigation must link to the ${profile.slug} detail page`);
+}
 for (const profile of ["PSD2 / SCA", "EMIR Article 9", "DORA", "EU AI Act", "GDPR", "NIS2 / BSIG",
   "Cyber Resilience Act", "DSA Article 17", "EUDR", "ICS2 Air", "ICS2 Maritime", "NCTS Phase 6",
   "CHED Part I", "German Intrastat", "Postal ITMATT", "DIWASS receipt", "CARF / DAC8", "DAC7",
