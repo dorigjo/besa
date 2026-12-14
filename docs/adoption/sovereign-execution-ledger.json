@@ -1115,7 +1115,8 @@
         "limitations": [
           "This is internal reproducibility only, not external operator reproduction, adoption, willingness to pay or revenue.",
           "No Stripe API/CLI, Checkout, payment, account change, merge, npm publication, release tag or deployment occurred.",
-          "Two moderate default-branch dependency alerts and other documented n8n development dependency findings remain; compatible upstream remediation is required without reducing lint coverage."
+          "Two moderate default-branch dependency alerts and other documented n8n development dependency findings remain; compatible upstream remediation is required without reducing lint coverage.",
+          "The latest recorded container-surveillance run (48892257696, source a99c3bf0dbff4bdb52f78fa524ff2460adda63ee) concluded failure, but GitHub currently exposes zero jobs and no logs, so its root cause cannot be established. The candidate surveillance workflow passes its local contract test but is absent from main; a real run of the candidate requires founder-authorized integration, which remains locked."
         ],
         "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; STRIPE_MANAGED_PAYMENTS_QUALIFICATION: DEFERRED_FOUNDER_INTERACTION_REQUIRED."
       },
