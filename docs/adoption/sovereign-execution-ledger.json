@@ -736,6 +736,43 @@
       "observedAt": "2026-12-12"
     }
   },
+  "currentContinuationQualification": {
+    "commit": "e0be8f9547ba24a41d806d1926bf450ce9fcb989",
+    "branch": "codex/regulatory-v2",
+    "pr": "https://github.com/dorigjo/besa/pull/101",
+    "prState": "OPEN_DRAFT",
+    "localVerification": {
+      "rootSuite": "npm test: 480 root tests and 16 supplementary tests passed; 0 failed or skipped; site-check passed for 28 static routes, 23 generated solution pages and 23 catalog/pricing entries.",
+      "conformance": "npm run conformance: 58 Node tests passed; 23 Python regulatory tests passed with 1 optional skip; 36 independent profile tests passed with 1 optional skip; generated vectors reproducible.",
+      "adoptionEvaluation": "npm run adoption:evaluate completed all 5 steps; Commercial Verifier 146 passed, 0 failed, 15 operator-schema tests skipped; externalOperatorVerified=false; customerOrRevenueVerified=false; workingTreeClean=false only because founder-owned untracked docs/SOVEREIGN_REDDIT_EVIDENCE.md was preserved.",
+      "strictOfficialSchemas": "Using only existing operator-provisioned source-pinned local material: Commercial Verifier 161/161 passed with 0 failures/skips; independent Python XSD tests 29/29 passed with 0 skips. No downloads or schema copies. EMIR Article 9 remained an explicit fail-closed absence check because licensed material was unavailable.",
+      "tenantTrustFocused": "26/26 OIDC account-route, tenant ownership and trust-enrollment tests passed.",
+      "postgresReplay": "PASS: 16 concurrent executors, exactly 1 successful claim and protected handler call; restart replay, unavailable store, commit failure and lost-response retry rejected.",
+      "commercialPostgres": "PASS: 12 concurrent requests; tenant-scoped idempotency, transactional quota, cross-instance PostgreSQL HMAC source limit, OIDC ownership, API-key lifecycle, proof-of-possession trust enrollment and billing outbox exercised with Stripe calls mocked.",
+      "agentgateway": "PASS against pinned Agentgateway 1.7.0: direct backend bypass, missing admission, argument mutation and replay blocked; exactly 1 protected handler call; offline evidence verified in a separate process.",
+      "dependencyAudits": "With NODE_OPTIONS=--use-system-ca and TLS verification enabled: root production, n8n production and Commercial Verifier production each had 0 findings; n8n full development tree had 9 package findings (4 high, 5 moderate) across minimatch, css-what and Zod dependency paths.",
+      "documentation": "npm run test:docs and git diff --check passed; Stripe Standard Billing scope documentation reconciled to the existing redacted sandbox baseline without Stripe API/CLI interaction."
+    },
+    "remoteVerification": {
+      "exactHead": "e0be8f9547ba24a41d806d1926bf450ce9fcb989",
+      "ciRuns": [
+        "https://github.com/dorigjo/besa/actions/runs/49199822862",
+        "https://github.com/dorigjo/besa/actions/runs/49199818347"
+      ],
+      "codeql": "https://github.com/dorigjo/besa/actions/runs/49199822709",
+      "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49199822763",
+      "n8n": "https://github.com/dorigjo/besa/actions/runs/49199822771",
+      "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49199822668",
+      "result": "All workflows succeeded on exact head; Pages deploy job skipped by founder lock."
+    },
+    "remaining": [
+      "Clean-clone adoption evaluation was not completed: the execution policy rejected the composite temporary-clone command before creating a clone; no policy bypass was attempted.",
+      "Nine n8n development dependency findings remain; compatible remediation would require upstream fixes without dropping lint coverage.",
+      "Managed Payments qualification remains DEFERRED_FOUNDER_INTERACTION_REQUIRED; no Stripe interaction was performed in this continuation.",
+      "External operator reproduction, customer adoption, revenue, authority acceptance, production interoperability, real OIDC deployment and legal review remain unverified."
+    ],
+    "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; no merge, publication, release tag, deployment, live billing or announcement performed."
+  },
   "latestReconciliation": {
     "mainCommit": "d449d4ad0a1b67ec201b61123cb22454b3296926",
     "pullRequest95": {
