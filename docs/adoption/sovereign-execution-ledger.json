@@ -983,18 +983,20 @@
       "knowledgeMatrix": {
         "sourceArchiveSha256": "30C94AE727FD47CD742AFB78B528882FBC82C15F5E5E880220FFF207C430D2E1",
         "entries": 172,
-        "sha256": "4AA31F84EA02AEA33FC8AEDF1B2A49F6B8F79337CB9AB0EAB74D0A7D9DE83E49",
+        "sha256": "B87B47605FE13D58661D0E7CD2D74C636E1D7DC27AE58B9A1955A49BA4C713E5",
         "counts": {
-          "ALREADY_IMPLEMENTED": 8,
-          "APPLICABLE_WITH_ADAPTATION": 44,
-          "CONSUMER_ONLY": 68,
-          "IRRELEVANT": 23,
-          "REJECTED_COMMERCIAL_CONFLICT": 2,
-          "REJECTED_UNVERIFIED_CLAIM": 19,
-          "RESEARCH_REQUIRED": 8
+          "ALREADY_IMPLEMENTED": 7,
+          "APPLICABLE_WITH_ADAPTATION": 43,
+          "CONSUMER_ONLY": 66,
+          "IRRELEVANT": 22,
+          "REJECTED_COMMERCIAL_CONFLICT": 4,
+          "REJECTED_SECURITY_CONFLICT": 3,
+          "REJECTED_UNVERIFIED_CLAIM": 20,
+          "RESEARCH_REQUIRED": 7
         },
         "artifact": "Private local artifact outside the public repository: %USERPROFILE%/.codex/artifacts/besa-zero-loose-ends/tim-kater-applicability-matrix.json",
-        "limitation": "All source entry IDs are represented once, but applicability was rule-based from source title/topic/first proposition and is not a full manual fact-check of all secondary claims. All 8 RESEARCH_REQUIRED entries remain unresolved. Matrix hash must be recomputed from the local artifact if it is later transferred."
+        "researchUpdate2026-12-14": "Revalidated archive and matrix SHA-256. Entry 29 was checked against official Apple App Review Guidelines, App Store Connect privacy guidance, Apple EU DSA trader requirements, DDG and GDPR. Apple App Store requirements are conditional on App Store distribution and trader status; they do not apply to current BESA npm/static-web distribution. Its general privacy/terms lesson is adapted to BESA's separately applicable web/API duties. Seven entries (164, 165, 168-172) are explicitly source-unavailable in the archive and contain no proposition; no content was inferred.",
+        "limitation": "All 172 IDs are represented exactly once and every proposition available in the archive is captured, but applicability for the full set remains rule-assisted rather than a full manual fact-check of every secondary claim. Seven entries have no source content and remain RESEARCH_REQUIRED. The artifact is private and is not copied into public repository surfaces."
       },
       "brand": {
         "pngExports": "31 RGBA PNG files rendered with temporary @resvg/resvg-js 2.6.2 in an isolated temp install; no project dependency or install script. All PNG signatures, dimensions and alpha channels validated; 16, 24, 32, 48, 64, 128, 256 and 512 px submark variants plus wordmark and Open Graph exports exist.",
@@ -1045,7 +1047,7 @@
         "n8n toolchain advisories require upstream compatible releases or a separately qualified dependency migration; the current suggested npm remediation is an incompatible major downgrade.",
         "Desktop/tablet/mobile screenshot qualification is not available in the authorized browser runtime; no security policy workaround attempted.",
         "EMIR Article 9 official licensed XSD and provenance remain unavailable; Article 9 XSD validation remains skipped and fail-closed.",
-        "The 172-row knowledge matrix is entry-complete but rule-based, not a full manual review; 8 source entries remain RESEARCH_REQUIRED.",
+        "The private 172-row knowledge matrix is entry-complete; entry 29 now has primary-source research. Seven source-unavailable entries (164, 165, 168-172) remain RESEARCH_REQUIRED because the archive contains no evaluable proposition, and other secondary claims are not fully manually fact-checked.",
         "Complete official trademark clearance and a defensible 23-product commercial ranking require specialist/current record evidence; commercial willingness to pay and external adoption remain unvalidated."
       ],
       "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; PR #101 must remain OPEN and Draft. No merge, publication, tag, deployment, live billing or public announcement authorized."
