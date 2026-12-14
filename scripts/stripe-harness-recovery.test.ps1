@@ -35,6 +35,19 @@ foreach ($testCase in $tests) {
   $plan = Get-StripeHarnessRecoveryPlan -Containers $testCase.Containers -Processes $testCase.Processes -ProcessInventoryComplete -Now $now
   if ($plan.Containers.Count -ne $testCase.Expected) { throw "Recovery regression failed: $($testCase.Name)" }
 }
+$directoryTests = @(
+  @{ Name = 'old harness temp directory with dead owner is recoverable'; Expected = 1; NameValue = 'besa-stripe-qualification-1234-random1'; LastWrite = $old; Processes = @() },
+  @{ Name = 'active harness owner protects temp directory'; Expected = 0; NameValue = 'besa-stripe-qualification-1234-random1'; LastWrite = $old; Processes = @([pscustomobject]@{ ProcessId=1234; CommandLine='node stripe-sandbox-e2e.mjs' }) },
+  @{ Name = 'reused process id does not protect an orphan temp directory'; Expected = 1; NameValue = 'besa-stripe-qualification-1234-random1'; LastWrite = $old; Processes = @([pscustomobject]@{ ProcessId=1234; CommandLine='unrelated.exe' }) },
+  @{ Name = 'recent harness temp directory is retained'; Expected = 0; NameValue = 'besa-stripe-qualification-1234-random1'; LastWrite = $now.AddMinutes(-2); Processes = @() },
+  @{ Name = 'unrelated temp directory is never selected'; Expected = 0; NameValue = 'other-qualification-1234-random1'; LastWrite = $old; Processes = @() },
+  @{ Name = 'empty temp directory run id is never selected'; Expected = 0; NameValue = 'besa-stripe-qualification-1234-'; LastWrite = $old; Processes = @() }
+)
+foreach ($testCase in $directoryTests) {
+  $directory = [pscustomobject]@{ Name=$testCase.NameValue; FullName=(Join-Path ([IO.Path]::GetTempPath()) $testCase.NameValue); LastWriteTimeUtc=$testCase.LastWrite.UtcDateTime }
+  $plan = Get-StripeHarnessRecoveryPlan -Directories @($directory) -Processes $testCase.Processes -ProcessInventoryComplete -Now $now
+  if ($plan.Directories.Count -ne $testCase.Expected) { throw "Directory recovery regression failed: $($testCase.Name)" }
+}
 try {
   Get-StripeHarnessRecoveryPlan -Containers $tests[0].Containers -Now $now | Out-Null
   throw 'Recovery accepted an unverified process inventory'
@@ -66,4 +79,4 @@ try {
   $readBack = $null
   [BesaStripeCredentialManager]::Delete($testTarget)
 }
-Write-Output 'PASS: 9 recovery policy cases; process-inventory fail-closed checks; Docker short-ID and owner/run-label binding; Windows Credential Manager synthetic write/read/delete round-trip passed.'
+Write-Output 'PASS: 15 recovery policy cases; process-inventory fail-closed checks; Docker short-ID and owner/run-label binding; Windows Credential Manager synthetic write/read/delete round-trip passed.'

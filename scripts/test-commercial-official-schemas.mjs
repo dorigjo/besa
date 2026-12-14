@@ -82,7 +82,7 @@ delete env.BESA_EMIR_SCHEMA_ROOT;
 
 console.log("Running the private commercial verifier with operator-provisioned, source-pinned schema inputs.");
 console.log("No schema files are downloaded or copied by this gate; operator-provisioned schemas are source-pinned and EMIR Article 9 remains an explicit fail-closed absence check.");
-const result = spawnSync(process.execPath, ["--test", "--test-reporter=spec", "test/*.test.mjs"], {
+const result = spawnSync(process.execPath, ["--test", "--test-reporter=spec", "--test-concurrency=1", "test/*.test.mjs"], {
   cwd: verifier, env, encoding: "utf8", timeout: 300_000, maxBuffer: 8 * 1024 * 1024,
 });
 if (result.stdout) process.stdout.write(result.stdout);
