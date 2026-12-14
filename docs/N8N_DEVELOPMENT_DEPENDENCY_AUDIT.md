@@ -196,3 +196,35 @@ using an npm override, or removing the lint preset would not be an acceptable
 remediation. The advisories are therefore externally blocked on upstream
 compatible releases. Recheck after upstream dependency metadata changes; keep
 the findings visible and do not weaken lint, TLS, or audit gates.
+
+## Registry Recheck: 2026-12-14
+
+On PR #101 candidate `888f757efe495b7a4a65ef43b0111bfee506b599`,
+`npm audit --json --prefix n8n-nodes-besa` returned 9 aggregate vulnerable
+package nodes (4 high, 5 moderate, 0 critical) across the same six advisory
+identities. `npm ls --all --prefix n8n-nodes-besa` confirmed the installed
+paths: community lint plugin 1.6.1 -> TypeScript-ESTree 8.70.0 -> minimatch
+10.2.6; community lint plugin 1.6.1 -> css-select 6.0.0 -> css-what 7.0.0;
+and n8n-workflow 2.50.9 -> expression-runtime 0.41.8 -> Zod 3.25.76.
+The directly declared TypeScript-ESLint 8.74.0/minimatch 11.0.10 copy does not
+replace the plugin's exact nested 8.70.0/minimatch 10.2.6 path.
+
+`npm audit --omit=dev --json --prefix n8n-nodes-besa` and the root
+`npm audit --omit=dev --json` both returned zero findings. Registry metadata
+under Node system CA trust still reports community lint plugin 1.6.1 as
+`latest`; it pins TypeScript-ESLint 8.70.0 and requires css-select `^6.0.0`.
+The current stable n8n-workflow is 3.5.3 and the `release-v2` tag is 2.50.9;
+their expression-runtime 1.5.3/0.41.8 metadata both pins Zod 3.25.76. No
+compatible upstream release was available in this recheck.
+
+The official advisory records list minimatch fixes at 11.0.1 and 11.0.8,
+css-what at 8.1.0, and Zod at 4.6.6: [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249),
+[GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4),
+[GHSA-4x64-245j-54h4](https://github.com/advisories/GHSA-4x64-245j-54h4),
+[GHSA-2xp8-p559-r942](https://github.com/advisories/GHSA-2xp8-p559-r942),
+[GHSA-9j36-46c5-8qff](https://github.com/advisories/GHSA-9j36-46c5-8qff), and
+[GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5).
+Those fixed lines remain outside the actual parent ranges or replace a pinned
+Zod major. Do not force them through overrides, remove lint rules, or reduce
+coverage. Classification remains upstream-blocked development/CI risk, not
+zero risk and not production dependency exposure.
