@@ -390,6 +390,8 @@
       "evidence": [
         "npm run benchmark; scripts/commercial-economics.mjs",
         "HTTP/PostgreSQL benchmark on PR candidate c531cd188e0b7ce7b97d79abd5229ddce236b7b6: 56 full-profile trials, 5,600 measured requests, 1,120 warm-ups, zero errors",
+        "2026-12-14 PR candidate 2b9280e6d43cd4b5d683989748a764821b5a04a9: 56 full-profile HTTP/PostgreSQL trials (100 measured requests plus 20 warm-ups each), 5,600 measured requests and 1,120 warm-ups, zero errors. Local Node 24.22.2/Windows 10.0.26300, Intel Core i3-1005G1, four logical CPUs, loopback HTTP and digest-pinned ephemeral PostgreSQL; representative results and limitations are in docs/BENCHMARKS.md. Synthetic local measurement, not production capacity or SLA evidence.",
+        "The first requalification attempt exceeded its own source-IP rate budget because boundary probe and warm-ups consumed the same bucket as measurement. The harness now truncates the source limiter table only in its fresh disposable benchmark database before each trial; production rate-limit policy is unchanged. The corrected full matrix passed, and the commercial verifier suite passed 146 tests, failed 0, skipped 15 operator-provisioned-schema cases.",
         "Pool-size comparison at 10 and 32 connections: 12 trials per setting; results in docs/COMMERCIAL_VERIFICATION.md"
       ],
       "limitations": [

@@ -168,3 +168,35 @@ No pool default was changed. Do not infer a production tuning recommendation
 from this single-host experiment; further optimization requires a representative
 deployment profile and must preserve atomic quotas, tenant isolation, and
 idempotent billing.
+
+### HTTP/PostgreSQL requalification, PR head `2b9280e6d43cd4b5d683989748a764821b5a04a9`, 2026-12-14
+
+The full profile ran 56 trials (four tenant/metering scenarios x seven worker
+counts x two repeats), with 100 measured requests and 20 warm-ups per trial.
+All 5,600 measured requests and 1,120 warm-ups completed without errors. The
+run used Node.js v24.22.2, Windows 10.0.26300 x64, an Intel Core i3-1005G1,
+four logical CPUs, loopback HTTP, disposable tenants, and the same digest-pinned
+ephemeral PostgreSQL image. It is not production capacity or service-level
+evidence.
+
+Representative median results from the 10-connection pool run:
+
+| Workload | Workers | Throughput | p95 latency |
+| --- | ---: | ---: | ---: |
+| Same tenant, unmetered | 1 | 22.21 req/s | 75.12 ms |
+| Same tenant, unmetered | 64 | 29.75 req/s | 2,243.33 ms |
+| Independent tenants, unmetered | 1 | 21.34 req/s | 83.36 ms |
+| Same tenant, metered | 64 | 26.27 req/s | 2,627.41 ms |
+| Independent tenants, metered | 1 | 18.46 req/s | 84.60 ms |
+| Independent tenants, metered | 64 | 33.67 req/s | 2,218.71 ms |
+
+The initial attempt exposed a benchmark-fixture issue: its boundary probe and
+warm-ups shared the same source-IP quota bucket as measured requests, so the
+first trial exceeded the configured 120-request test budget. The benchmark now
+resets the source bucket only in its own fresh, disposable PostgreSQL database
+before each independent trial. The production rate-limit policy and code are
+unchanged. The corrected full run completed all scenarios with zero HTTP errors.
+High-concurrency same-tenant latency remains dominated by serialized quota
+work and finite pool capacity; this result does not justify changing production
+pool or quota settings. External services, TLS termination, hosted database
+costs, billing, backup, monitoring, abuse load, and support remain unmeasured.
