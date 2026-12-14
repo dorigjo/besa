@@ -824,9 +824,10 @@
         "remote": "No commit or push was made because the PR branch remains checked out in concurrent worktrees. This local worktree is isolated on codex/sovereign-benchmark-refresh-20261214."
       },
       "localFinalityQualification20261214": {
-        "head": "a5599f7f90bb289ea6f3e24fe3e662088e422162",
+        "head": "dd2378d60420bf330a2521b65e7dac6d14a96552",
         "root": "npm test passed 480 main tests and 16 supplementary tests, zero failed/skipped; site-check covered 28 routes, 23 profile pages and pricing/catalog checks.",
         "conformance": "58 Node tests passed; Python suites passed 23 and 36 with one existing optional skip each; vectors reproduced; docs and package smoke passed, including local tarball, CLI/SDK/types and V1.0.1/V1.6.0 upgrade paths.",
+        "officialSchemasExactCurrentCandidate": "On 2026-12-14 at candidate dd2378d60420bf330a2521b65e7dac6d14a96552, scripts/test-commercial-official-schemas.mjs passed 161/161 Commercial Verifier tests and the independent Python/XSD gate passed 29/29; zero failures, skips, cancellations or TODOs. Used existing locally operator-provisioned, source-pinned artifacts and Arelle 2.48.1/xmlschema 4.3.2; no schema download/copy. EMIR Article 9 licensed XSD remains unavailable and fail-closed. No authority sandbox, legal or production acceptance is implied.",
         "postgres": "Commercial Verifier PostgreSQL E2E passed with 12 concurrent requests, tenant-scoped idempotency, transactional quota, cross-instance atomic HMAC source rate limiting, API-key lifecycle and billing outbox exercised with Stripe provider calls mocked.",
         "agentgateway": "Pinned Agentgateway 1.7.0 E2E passed: direct backend bypass, missing admission, parameter tamper and replay rejected; protected handler invoked exactly once; independent offline admission/evidence verification passed. Native gateway comparison is request-phase only and produced no BESA evidence.",
         "dependencies": "Root full audit 0 findings; n8n production audit 0; n8n development audit 9 entries (4 high, 5 moderate) across 6 unique advisories. Audits used NODE_OPTIONS=--use-system-ca with TLS verification enabled. No compatible remediation was applied because candidates require major downgrade or lint/runtime compatibility loss.",
