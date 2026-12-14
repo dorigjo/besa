@@ -337,6 +337,22 @@ For each module, the first discovery call should establish: named budget owner; 
 
 Suggested decision rule for later founder-approved testing: raise only when at least three independent qualified buyers accept the same documented paid scope at the tested level and contribution remains positive under a 2x direct-cost stress case; lower or redesign if multiple qualified evaluators confirm price—not product/scope gaps—as the primary barrier and a lower price still covers measured support/security burden. Stop pursuing a module if no receiver can enforce it, no buyer owns the budget, or recurring maintenance exceeds expected contribution. These are proposed validation thresholds, not observed results.
 
+## Standardized paid-pilot specification (internal; not available)
+
+Status: NOT QUOTEABLE. This is a founder-review specification, not an offer, customer commitment, or approved price. No pilot has been sold or run.
+
+Buyer hypothesis: a B2B platform or regulated software provider that owns a protected execution boundary, has a named security/platform budget owner, and can install a receiver-controlled BESA gateway. Validate an existing manual or internal control and its attributable operating cost before proposing a pilot.
+
+Scope hypothesis: one customer-owned, non-production environment; one named integration and operation family; synthetic or customer-authorized test data; a fixed evaluation window and request ceiling to be agreed in writing. Prove an allowed exact action, rejection of a tampered or unauthorized action, replay rejection, and independent receipt verification. No authority filing, production traffic, legal-compliance determination, or third-party acceptance is included.
+
+Acceptance evidence: customer-observable test commands and results; exact configuration and software versions; positive and negative outcomes; an independently verifiable evidence artifact; measured setup effort and operating cost; and a jointly reviewed list of limitations. A test passes only if rejected actions do not invoke the protected handler. External regulatory acceptance is out of scope unless separately provisioned and proven.
+
+Commercial hypothesis: fixed-fee paid evaluation, with amount, currency, taxes, payment terms, cancellation/refund terms, data handling, support boundary, and any production conversion specified only after founder approval and customer validation. No automatic renewal, usage overage, or production entitlement. Do not select or advertise a numeric pilot price from this document.
+
+Operating boundary: standardized self-service instructions and bounded technical support; no bespoke code fork, unlimited integration work, unsupported SLA, customer data retention beyond the agreed evaluation, or live billing activation. Any material support or security obligation must be costed before quoting.
+
+Conversion evidence: record buyer role, existing budget/workflow, measurable time or cost change, technical fit, procurement requirements, explicit willingness-to-pay range, support consumed, and a production decision. Internal tests and expressions of interest are not paid-pilot or adoption evidence. Founder approval is required before external outreach, quotation, contracting, or payment collection.
+
 ## Risks and decision
 
 - No launch price is recommended today; founder approval and willingness-to-pay research are missing.
