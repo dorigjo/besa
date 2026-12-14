@@ -1030,6 +1030,13 @@
         "action": "Founder should obtain qualified trademark counsel before external brand adoption, filing or enforcement decisions. No rename, contact or application made."
       },
       "adoption": "Internal clean package smoke completed in 64.885 seconds; this is reproducibility evidence only, not unfamiliar-developer evaluation or external adoption. No customer contact or external integration was performed.",
+      "credentialIsolation": {
+        "localCommand": "npm run demo:credential-isolation",
+        "containerCommand": "npm run demo:credential-isolation:container",
+        "result": "Both passed using synthetic loopback resources. Broad agent credential wrote directly (200); restricted credential read (200) but direct write was denied (403, zero writes); isolated agent with no resource credential and Docker network=none had no route to the resource; exact BESA-mediated action was admitted once, while changed parameters and replay were rejected. No external service or real payment was used.",
+        "cleanup": "Read-only Docker inventory after execution found no containers carrying the credential-proof run label.",
+        "limitation": "This demonstrates the configured local Docker boundary only; it is not a general OS sandbox, production isolation proof, or protection against alternate paths outside the operator-configured boundary."
+      },
       "stripe": "No Stripe API/CLI, Checkout, payment, account change or interactive qualification. STRIPE_MANAGED_PAYMENTS_QUALIFICATION remains DEFERRED_FOUNDER_INTERACTION_REQUIRED.",
       "unresolved": [
         "n8n toolchain advisories require upstream compatible releases or a separately qualified dependency migration; the current suggested npm remediation is an incompatible major downgrade.",
