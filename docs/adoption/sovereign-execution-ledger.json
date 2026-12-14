@@ -1128,6 +1128,34 @@
       ],
       "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; STRIPE_MANAGED_PAYMENTS_QUALIFICATION: DEFERRED_FOUNDER_INTERACTION_REQUIRED; PR #101 remains OPEN and Draft."
     },
+    "approvalQuorumAndOfficialSchemas20261214": {
+      "codeCommit": "32746f6ff74631680e4049c67c7c1f142bc792f1",
+      "change": "The local Commercial Verifier evaluation now exercises a receiver-pinned regulatory policy requiring two distinct trusted approvers, rejects a one-approval quorum, and retains cross-tenant and forged-signature negative cases. No production verifier code changed.",
+      "localVerification": {
+        "focusedEvaluation": "node --test examples/commercial-verifier/test/evaluate.test.mjs passed 1/1.",
+        "defaultCommercialVerifier": "163 tests: 148 passed, 0 failed, 15 skipped because optional operator-provisioned schemas were not configured in the default invocation.",
+        "strictOfficialSchemas": "scripts/test-commercial-official-schemas.mjs passed 163/163 Commercial Verifier tests and independent Python XSD validation passed 29/29; zero failures, skips, cancellations or TODOs. Used existing source-pinned operator artifacts and isolated Arelle 2.48.1/xmlschema 4.3.2; no schemas were downloaded, copied or modified.",
+        "adoptionEvaluation": "All five local steps passed. The fixture proves synthetic historical evidence only; externalOperatorVerified=false and customerOrRevenueVerified=false. Working tree was not clean because the founder-owned Stripe harness change was preserved.",
+        "docs": "npm run test:docs and git diff --check passed."
+      },
+      "exactHeadRemote": {
+        "branch": "codex/regulatory-v2",
+        "head": "32746f6ff74631680e4049c67c7c1f142bc792f1",
+        "pr": 101,
+        "state": "OPEN_DRAFT",
+        "ci": "Node 20/22/24, Commercial Verifier Node 20/22/24, n8n Node 20/22/24, container smoke, build, and n8n package validation passed.",
+        "codeql": "PASS",
+        "manifestGate": "PASS",
+        "pagesBuild": "PASS; deployment skipped"
+      },
+      "limitations": [
+        "The ordinary local Commercial Verifier command still reports 15 schema skips unless the strict local operator-provisioned gate is invoked.",
+        "Licensed EMIR Article 9 XSD is not provisioned; its absence remains fail-closed and no Article 9 schema validation is claimed.",
+        "No authority acceptance, external operator, customer, revenue, legal compliance or production interoperability is established.",
+        "No Stripe API/CLI, checkout, payment, account change, merge, npm publication, release tag or deployment occurred."
+      ],
+      "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; STRIPE_MANAGED_PAYMENTS_QUALIFICATION: DEFERRED_FOUNDER_INTERACTION_REQUIRED."
+    },
     "remaining": [
       "Nine n8n development dependency findings remain; compatible remediation would require upstream fixes without dropping lint coverage.",
       "GitHub CI does not provision operator-controlled official schema material or Arelle; its ordinary verifier run retains 15 explicit skips. The exact-head local strict gate passed using the existing source-pinned operator cache. EMIR Article 9 licensed material remains unavailable and fail-closed.",
