@@ -744,8 +744,11 @@
     }
   },
   "currentContinuationQualification": {
-    "commit": "24bc3c1d83cd6d37a37373eb5f5edcfaa967bad1",
+    "commit": "78edd7a213d73db9517690eab797ff4b124fd1bb",
     "branch": "codex/regulatory-v2",
+    "localEvidenceBranch": "codex/sovereign-benchmark-refresh-20261214",
+    "localBenchmarkCommit": "f354f48ddd11841b679413fd1720c6e619a1f0fb",
+    "remoteTargetBranch": "codex/regulatory-v2",
     "pr": "https://github.com/dorigjo/besa/pull/101",
     "prState": "OPEN_DRAFT",
     "localVerification": {
@@ -772,6 +775,26 @@
         "baseline": "On the 8ffdf1bb788330a14e6d8b230198c3b4cb6ac518 worktree, the strict official-schema runner's default parallel execution produced 160 passes and one DORA RoI timeout at the unchanged 90-second fail-closed validator bound. A direct run of the same synthetic package passed Arelle 2.48.1 in 58 seconds; the full serial test suite passed the DORA case in 82.4 seconds.",
         "change": "scripts/test-commercial-official-schemas.mjs now runs Node's full official-schema suite with --test-concurrency=1. The validator timeout, input bounds, schema pins, and fail-closed behavior are unchanged.",
         "verification": "The strict runner passed 161/161 Commercial Verifier tests and the independent Python/XSD gate passed 29/29, with zero failures, skips, cancellations, or TODOs. Provisioned schema material was read in place; nothing was downloaded or copied. EMIR Article 9 remains fail-closed without the licensed XSD."
+      },
+      "sovereignFinalityQualificationOn78edd7a": {
+        "observedAt": "2026-12-14",
+        "sourceHead": "78edd7a213d73db9517690eab797ff4b124fd1bb",
+        "localEvidenceCommit": "f354f48ddd11841b679413fd1720c6e619a1f0fb",
+        "rootSuite": "On a clean checkout of sourceHead, npm test passed 480 main tests and 16 supplementary tests, 0 failures/skips; site check passed 28 routes, 23 generated solution pages, 23 catalog/pricing entries, and declared accessibility/privacy assertions.",
+        "conformance": "On sourceHead, npm run conformance passed 58 Node tests with 0 skips; independent Python suites passed 23 and 36 tests with one existing optional skip each; generated vectors reproduced.",
+        "adoptionEvaluation": "On a clean checkout of sourceHead, npm run adoption:evaluate completed in 75.650 seconds with all five steps passed. It reported Commercial Verifier 146 passed, 0 failed, 15 explicit operator-schema skips; two-hop Python/OpenSSL verification accepted valid evidence and rejected six mutations; local credential-isolation and docs checks passed. externalOperatorVerified=false; customerOrRevenueVerified=false; externalServicesUsed=false.",
+        "credentialIsolationContainer": "npm run demo:credential-isolation:container passed on the local Docker engine with a synthetic resource: the agent had no privileged credential, direct network access was blocked by the no-network/read-only/no-capability profile, the exact authorized handler ran once, and mutation/replay were rejected. No OS sandbox, external resource, or real payment is claimed.",
+        "agentgateway": "npm run test:e2e:agentgateway passed against digest-pinned Agentgateway 1.7.0. Direct backend bypass, missing admission, parameter mutation and replay were blocked; protected handler count was one; admission and execution evidence passed independent-process verification. Native gateway comparison allowed the exact fixture and rejected amount/payee changes but did not produce portable BESA evidence.",
+        "postgresReplay": "npm run test:replay:postgres passed with 16 concurrent executors, exactly one claim and handler, restart replay rejection, namespace isolation, unavailable-store and commit-failure rejection, and lost-response retry rejection.",
+        "commercialPostgres": "npm run test:commercial-verifier:postgres passed with 12 concurrent requests, two reservations, fail-closed quota, cross-instance atomic source limits, tenant-scoped idempotency, billing outbox, owner-bound identity, single-use OIDC state, API-key rotation, trust enrollment and audit constraints. Stripe provider calls were mocked.",
+        "officialSchemas": "The strict gate used only existing source-pinned operator-provisioned material and passed 161/161 Commercial Verifier tests plus 29/29 independent Python XSD tests with zero failures/skips/cancellations/TODOs. No schemas were downloaded or copied. DORA Arelle 2.48.1 full-taxonomy test passed; NCTS, ICS2, FIXM, Intrastat, UPU, DAC7 and ICH inputs were validated. Licensed EMIR Article 9 XSD remains unavailable and fail-closed.",
+        "package": "npm run test:package passed for the local V2.0.0 tarball, SDK/CLI/types/executor install, V1.0.1 upgrade and published V1.6.0 upgrade. npm run verify:package-surface passed (193 files, 78 required paths, no forbidden paths); npm run test:docs passed.",
+        "dependencyAudit": "Root and Commercial Verifier production npm audits each reported 0 findings with strict TLS and system CA enabled. Current n8n full audit reports 9 development package findings (4 high, 5 moderate, 6 unique advisories); n8n production audit reports 0. Available automatic fixes are major downgrades; no override, suppression, lint reduction or TLS weakening was applied.",
+        "benchmarks": "On Node v24.22.2, Windows 10.0.26300 x64, Intel Core i3-1005G1: action benchmark full verification p50/p95/p99 2,948.52/4,299.56/7,703.04 us and 370.62 sequential ops/s. Regulatory benchmark used 1,000 samples per path; full synthetic admission/mock execution p50/p95/p99 25,999.7/38,062.1/52,310.5 us at 37 ops/s. Local CPU-only results, not capacity, hosted cost, SLA or margin evidence.",
+        "reddit": "The actual public thread rendering exposed five substantive technical comments and one unrelated benchmarking comment. Existing objection matrix covers those five concerns. No Reddit reply was posted and no adoption/customer signal is inferred.",
+        "remote": "At verification time origin/codex/regulatory-v2 and PR #101 both pointed to sourceHead; PR remained OPEN and Draft. Exact-head CI, CodeQL, Manifest Gate, n8n CI and Pages build succeeded; Pages deployment was skipped. No merge, publication, tag, deployment or billing activation occurred.",
+        "stripeBoundary": "No Stripe CLI/API request, credential access, Checkout, payment, account-setting change or interactive qualification occurred. Existing Standard Billing evidence remains; Managed Payments stays DEFERRED_FOUNDER_INTERACTION_REQUIRED.",
+        "limitations": ["External operator reproduction, adoption, revenue, authority acceptance, production interoperability, legal review and production OIDC remain unverified.", "The 15 ordinary Commercial Verifier schema cases remain skipped when no operator schema pins are supplied; the separate strict local schema gate passed.", "Independent external security review was not obtained; available subagent slots were exhausted.", "PR #101 remains founder-locked OPEN_DRAFT; no merge or public release action is authorized."]
       },
       "latestLocalFollowupFrom8ffdf1b": {
         "baseCommit": "8ffdf1bb788330a14e6d8b230198c3b4cb6ac518",
@@ -818,15 +841,15 @@
       "customerOrRevenueVerified": false
     },
     "remoteVerification": {
-      "exactHead": "24bc3c1d83cd6d37a37373eb5f5edcfaa967bad1",
+      "exactHead": "78edd7a213d73db9517690eab797ff4b124fd1bb",
       "ciRuns": [
-        "https://github.com/dorigjo/besa/actions/runs/49216284559",
-        "https://github.com/dorigjo/besa/actions/runs/49216291258"
+        "https://github.com/dorigjo/besa/actions/runs/49225322898",
+        "https://github.com/dorigjo/besa/actions/runs/49225316699"
       ],
-      "codeql": "https://github.com/dorigjo/besa/actions/runs/49216291359",
-      "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49216291444",
-      "n8n": "https://github.com/dorigjo/besa/actions/runs/49216291251",
-      "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49216291579",
+      "codeql": "https://github.com/dorigjo/besa/actions/runs/49225322908",
+      "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49225322846",
+      "n8n": "https://github.com/dorigjo/besa/actions/runs/49225322843",
+      "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49225322852",
       "result": "On 2026-12-14, exact-head PR and push CI, Node 20/22/24 matrices, Commercial Verifier matrices, container smoke, CodeQL, Manifest Gate, n8n CI, and Pages build passed. Pages deployment was skipped. No merge, publication, tag, deployment or billing activation occurred.",
       "historicalCleanClone": {
         "commit": "0335b7f18c64683fc2bb02a01db2db1e162ff3c6",
