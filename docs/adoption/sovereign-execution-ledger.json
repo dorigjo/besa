@@ -751,7 +751,7 @@
     "localVerification": {
       "rootSuite": "2026-12-14 on 6bb86cb: npm test passed 480 main tests and 16 ancillary tests, 0 failures/skips; site-check passed 28 routes, 23 generated solution pages and 23 catalog/pricing entries.",
       "conformance": "2026-12-14 on 6bb86cb: npm run conformance passed 58 Node tests; Python suites passed 23 and 36 tests with one existing optional skip each; generated vectors reproducible.",
-      "adoptionEvaluation": "npm run adoption:evaluate completed all 5 steps; Commercial Verifier 146 passed, 0 failed, 15 operator-schema tests skipped; externalOperatorVerified=false; customerOrRevenueVerified=false; workingTreeClean=false only because founder-owned untracked docs/SOVEREIGN_REDDIT_EVIDENCE.md was preserved.",
+      "adoptionEvaluation": "2026-12-14 fresh local clone at 0335b7f: npm run adoption:evaluate completed all 5 steps in 84.274 seconds; Commercial Verifier 146 passed, 0 failed, 15 official-schema tests skipped; externalOperatorVerified=false; customerOrRevenueVerified=false; workingTreeClean=true.",
       "strictOfficialSchemas": "Using only existing operator-provisioned source-pinned local material: Commercial Verifier 161/161 passed with 0 failures/skips; independent Python XSD tests 29/29 passed with 0 skips. No downloads or schema copies. EMIR Article 9 remained an explicit fail-closed absence check because licensed material was unavailable.",
       "tenantTrustFocused": "26/26 OIDC account-route, tenant ownership and trust-enrollment tests passed.",
       "postgresReplay": "2026-12-14 on 032bef3: PASS, 16 concurrent executors, exactly 1 successful claim and protected handler call; restart replay, unavailable store, commit failure and lost-response retry rejected.",
@@ -765,20 +765,36 @@
       "schemaQualification": "The ordinary verifier remains unprovisioned for 15 schema-dependent cases; these are not counted as passes. Historical strict operator-provisioned qualification exists on earlier candidate e0be8f9, but was not rerun on 6bb86cb in this continuation.",
       "stripeBoundary": "No Stripe CLI/API call, Checkout, payment, account setting change or Managed Payments qualification was run. Existing Standard Billing evidence is preserved; Managed Payments remains deferred."
     },
-    "remoteVerification": {
-      "exactHead": "6bb86cb44d804c930a0df7ae1c48f411cf4262e5",
-      "ciRuns": [
-        "https://github.com/dorigjo/besa/actions/runs/49211486554",
-        "https://github.com/dorigjo/besa/actions/runs/49211492884"
+    "cleanCheckoutEvaluation": {
+      "commit": "0335b7f18c64683fc2bb02a01db2db1e162ff3c6",
+      "method": "fresh local git clone from the repository object store; clean detached checkout; npm ci with TLS verification and Windows system CA enabled",
+      "command": "npm run adoption:evaluate",
+      "status": "passed",
+      "durationMs": 84274,
+      "steps": [
+        "commercial:evaluate: passed; local fixture-backed legacy V1-format evidence; no external services",
+        "test:commercial-verifier: 146 passed, 0 failed, 15 operator-provisioned official schema tests skipped",
+        "test:receiver-audit: passed; two-hop evidence accepted and six mutations rejected by independent Python/OpenSSL verifier",
+        "demo:credential-isolation: passed with synthetic local resource; no external service or real payment",
+        "test:docs: passed"
       ],
-      "codeql": "https://github.com/dorigjo/besa/actions/runs/49211492842",
-      "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49211492843",
-      "n8n": "https://github.com/dorigjo/besa/actions/runs/49211492897",
-      "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49211492848",
-      "result": "Exact-head push CI 49211486554 and PR CI 49211492884, CodeQL 49211492842, Manifest Gate 49211492843, n8n integration 49211492897 and Pages build 49211492848 succeeded; Pages deploy job was skipped."
+      "workingTreeClean": true,
+      "externalOperatorVerified": false,
+      "customerOrRevenueVerified": false
+    },
+    "remoteVerification": {
+      "exactHead": "0335b7f18c64683fc2bb02a01db2db1e162ff3c6",
+      "ciRuns": [
+        "https://github.com/dorigjo/besa/actions/runs/49212085152",
+        "https://github.com/dorigjo/besa/actions/runs/49212089984"
+      ],
+      "codeql": "https://github.com/dorigjo/besa/actions/runs/49212089828",
+      "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49212089822",
+      "n8n": "https://github.com/dorigjo/besa/actions/runs/49212089809",
+      "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49212089775",
+      "result": "Exact-head push CI 49212085152 and PR CI 49212089984, CodeQL 49212089828, Manifest Gate 49212089822, n8n integration 49212089809 and Pages build 49212089775 succeeded; Pages deploy job was skipped."
     },
     "remaining": [
-      "A clean-clone adoption evaluation was not repeated on this head.",
       "Nine n8n development dependency findings remain; compatible remediation would require upstream fixes without dropping lint coverage.",
       "Fifteen regular Commercial Verifier schema-dependent checks are not locally provisioned in this execution; historical strict schema qualification on e0be8f9 was not repeated for 6bb86cb.",
       "Managed Payments qualification remains DEFERRED_FOUNDER_INTERACTION_REQUIRED; no Stripe interaction was performed in this continuation.",
