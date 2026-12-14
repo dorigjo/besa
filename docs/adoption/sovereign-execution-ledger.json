@@ -743,36 +743,38 @@
     }
   },
   "currentContinuationQualification": {
-    "commit": "e0be8f9547ba24a41d806d1926bf450ce9fcb989",
+    "commit": "032bef3a3bb7c369925b5e589b8477cb3e3e35b2",
     "branch": "codex/regulatory-v2",
     "pr": "https://github.com/dorigjo/besa/pull/101",
     "prState": "OPEN_DRAFT",
     "localVerification": {
-      "rootSuite": "npm test: 480 root tests and 16 supplementary tests passed; 0 failed or skipped; site-check passed for 28 static routes, 23 generated solution pages and 23 catalog/pricing entries.",
-      "conformance": "npm run conformance: 58 Node tests passed; 23 Python regulatory tests passed with 1 optional skip; 36 independent profile tests passed with 1 optional skip; generated vectors reproducible.",
+      "rootSuite": "2026-12-14 on 032bef3: npm test passed 480 main tests and 16 ancillary tests, 0 failures/skips; site-check passed 28 routes, 23 generated solution pages and 23 catalog/pricing entries.",
+      "conformance": "2026-12-14 on 032bef3: npm run conformance passed 58 Node tests; Python suites passed 23 and 36 tests with one existing optional skip each; generated vectors reproducible.",
       "adoptionEvaluation": "npm run adoption:evaluate completed all 5 steps; Commercial Verifier 146 passed, 0 failed, 15 operator-schema tests skipped; externalOperatorVerified=false; customerOrRevenueVerified=false; workingTreeClean=false only because founder-owned untracked docs/SOVEREIGN_REDDIT_EVIDENCE.md was preserved.",
       "strictOfficialSchemas": "Using only existing operator-provisioned source-pinned local material: Commercial Verifier 161/161 passed with 0 failures/skips; independent Python XSD tests 29/29 passed with 0 skips. No downloads or schema copies. EMIR Article 9 remained an explicit fail-closed absence check because licensed material was unavailable.",
       "tenantTrustFocused": "26/26 OIDC account-route, tenant ownership and trust-enrollment tests passed.",
-      "postgresReplay": "PASS: 16 concurrent executors, exactly 1 successful claim and protected handler call; restart replay, unavailable store, commit failure and lost-response retry rejected.",
-      "commercialPostgres": "PASS: 12 concurrent requests; tenant-scoped idempotency, transactional quota, cross-instance PostgreSQL HMAC source limit, OIDC ownership, API-key lifecycle, proof-of-possession trust enrollment and billing outbox exercised with Stripe calls mocked.",
-      "agentgateway": "PASS against pinned Agentgateway 1.7.0: direct backend bypass, missing admission, argument mutation and replay blocked; exactly 1 protected handler call; offline evidence verified in a separate process.",
-      "dependencyAudits": "With NODE_OPTIONS=--use-system-ca and TLS verification enabled: root production, n8n production and Commercial Verifier production each had 0 findings; n8n full development tree had 9 package findings (4 high, 5 moderate) across minimatch, css-what and Zod dependency paths.",
-      "documentation": "npm run test:docs and git diff --check passed; Stripe Standard Billing scope documentation reconciled to the existing redacted sandbox baseline without Stripe API/CLI interaction."
+      "postgresReplay": "2026-12-14 on 032bef3: PASS, 16 concurrent executors, exactly 1 successful claim and protected handler call; restart replay, unavailable store, commit failure and lost-response retry rejected.",
+      "commercialPostgres": "2026-12-14 on 032bef3: PASS, 12 concurrent requests; tenant-scoped idempotency, transactional quota, cross-instance PostgreSQL HMAC source limit, OIDC ownership, API-key lifecycle, proof-of-possession trust enrollment and billing outbox exercised with Stripe calls mocked.",
+      "agentgateway": "2026-12-14 on 032bef3: PASS against pinned Agentgateway 1.7.0; direct backend bypass, missing admission, argument mutation and replay blocked; exactly 1 protected handler call; offline evidence verified in a separate process. Native request-phase CEL comparison allowed the exact fixture and rejected changed amount/payee; no BESA evidence was produced by the native path.",
+      "dependencyAudits": "2026-12-14 with NODE_OPTIONS=--use-system-ca and TLS verification enabled: root production and n8n production audits each had 0 findings; n8n full development audit had 9 package findings (4 high, 5 moderate) across minimatch, css-what and Zod paths. A direct audit without the system CA failed TLS certificate validation and was rerun successfully with system CA; TLS was not disabled.",
+      "documentation": "2026-12-14 on 032bef3: npm run test:docs, npm run test:site, npm run build:site -- --check, git diff --check and JSON parsing passed. Site assertions: 28 routes, 23 generated detail pages, 23 catalog profiles, 23 founder-locked pricing entries and WCAG contrast/focus/privacy checks.",
+      "powershellRecovery": "2026-12-14: Windows PowerShell 5.1.26100.10248 ran scripts/stripe-harness-recovery.test.ps1 successfully: 6 recovery-policy cases, process-inventory fail-closed checks, Docker short-ID binding and synthetic Windows Credential Manager write/read/delete. No actual Stripe credential was read or written.",
+      "schemaQualification": "The current ordinary verifier run remains schema-unprovisioned; 15 schema-dependent checks are not counted as passes. Historical strict operator-provisioned qualification exists on earlier candidate e0be8f9, but was not rerun on 032bef3 in this continuation.",
+      "stripeBoundary": "No Stripe CLI/API call, Checkout, payment, account setting change or managed-payments qualification was run. Existing Standard Billing evidence is preserved; Managed Payments remains deferred."
     },
     "remoteVerification": {
-      "exactHead": "e0be8f9547ba24a41d806d1926bf450ce9fcb989",
+      "exactHead": "032bef3a3bb7c369925b5e589b8477cb3e3e35b2",
       "ciRuns": [
-        "https://github.com/dorigjo/besa/actions/runs/49199822862",
-        "https://github.com/dorigjo/besa/actions/runs/49199818347"
+        "https://github.com/dorigjo/besa/actions/runs/49209831635"
       ],
-      "codeql": "https://github.com/dorigjo/besa/actions/runs/49199822709",
-      "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49199822763",
-      "n8n": "https://github.com/dorigjo/besa/actions/runs/49199822771",
-      "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49199822668",
-      "result": "All workflows succeeded on exact head; Pages deploy job skipped by founder lock."
+      "codeql": "https://github.com/dorigjo/besa/actions/runs/49209831675",
+      "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49209831588",
+      "n8n": "https://github.com/dorigjo/besa/actions/runs/49209831660",
+      "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49209831801",
+      "result": "Exact-head CI run 49209831635, CodeQL 49209831675, Manifest Gate 49209831588, n8n integration 49209831660 and Pages build 49209831801 succeeded; Pages deploy job was skipped."
     },
     "remaining": [
-      "Clean-clone adoption evaluation was not completed: the execution policy rejected the composite temporary-clone command before creating a clone; no policy bypass was attempted.",
+      "A clean-clone adoption evaluation was not repeated on this head.",
       "Nine n8n development dependency findings remain; compatible remediation would require upstream fixes without dropping lint coverage.",
       "Managed Payments qualification remains DEFERRED_FOUNDER_INTERACTION_REQUIRED; no Stripe interaction was performed in this continuation.",
       "External operator reproduction, customer adoption, revenue, authority acceptance, production interoperability, real OIDC deployment and legal review remain unverified."
