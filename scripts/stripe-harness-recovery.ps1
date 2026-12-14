@@ -47,6 +47,20 @@ function Get-StripeHarnessProcessSnapshot {
   catch { throw 'Windows process inventory failed; resource recovery aborted' }
 }
 
+function Get-StripeHarnessRecoveryReasonCode {
+  param([string]$Message)
+  switch -CaseSensitive ($Message) {
+    'An active Stripe qualification process was detected; recovery will not touch its resources' { return 'ACTIVE_QUALIFICATION_PROCESS' }
+    'Windows process inventory failed; resource recovery aborted' { return 'PROCESS_INVENTORY_FAILED' }
+    'Docker resource inventory failed' { return 'DOCKER_INVENTORY_FAILED' }
+    'Docker resource inspection failed' { return 'DOCKER_INSPECTION_FAILED' }
+    'Docker resource metadata invalid' { return 'DOCKER_METADATA_INVALID' }
+    'Orphaned qualification container cleanup failed' { return 'CONTAINER_CLEANUP_FAILED' }
+    'Qualification temp path escaped the system temp directory' { return 'TEMP_PATH_BOUNDARY_REJECTED' }
+    default { return 'RESOURCE_RECOVERY_FAILED' }
+  }
+}
+
 function Test-StripeHarnessContainerIdMatch {
   param([string]$ListedId, [string]$InspectedId)
   return $ListedId -match '^[a-f0-9]{12,64}$' -and

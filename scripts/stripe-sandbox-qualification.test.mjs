@@ -32,7 +32,7 @@ test("PowerShell sandbox runner hides input, rejects live credentials and remove
   assert.match(script, /Local\\BesaStripeSandboxQualification/u);
   assert.match(script, /Invoke-StripeHarnessResourceRecovery/u);
   assert.match(script, /Windows PowerShell recovery tests/u);
-  assert.match(script, /PASS: 19 recovery policy cases; process-inventory fail-closed checks/u);
+  assert.match(script, /PASS: 19 recovery policy cases; eight redacted recovery diagnostic classifications; process-inventory fail-closed checks/u);
   assert.match(script, /if \(\$ManagedPayments\) \{ \$qualificationArgs \+= '--managed-payments' \}/u);
   assert.match(script, /--use-system-ca/u);
   assert.match(script, /NODE_OPTIONS/u);

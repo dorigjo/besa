@@ -147,7 +147,7 @@ try {
     Write-Step 'harness-recovery-tests' 'START' $null
     $recoveryTests = Invoke-CapturedNative (Join-Path $PSHOME 'powershell.exe') @('-NoProfile', '-File',
       (Join-Path $root 'scripts\stripe-harness-recovery.test.ps1')) 'Windows PowerShell recovery tests'
-    if ($recoveryTests.ExitCode -ne 0 -or (($recoveryTests.Output | ForEach-Object { [string]$_ }) -join "`n") -notmatch 'PASS: 19 recovery policy cases; process-inventory fail-closed checks; Docker short-ID and owner/run-label binding; Windows Credential Manager synthetic write/read/delete round-trip passed') {
+    if ($recoveryTests.ExitCode -ne 0 -or (($recoveryTests.Output | ForEach-Object { [string]$_ }) -join "`n") -notmatch 'PASS: 19 recovery policy cases; eight redacted recovery diagnostic classifications; process-inventory fail-closed checks; Docker short-ID and owner/run-label binding; Windows Credential Manager synthetic write/read/delete round-trip passed') {
       throw 'Windows PowerShell resource recovery tests failed'
     }
     Write-Step 'harness-recovery-tests' 'PASS' $null
@@ -228,7 +228,13 @@ try {
     $failureReasonCode = 'STALE_HARNESS_RESOURCE_RECOVERY_FAILED'
     Write-Step 'prior-run-cleanup-check' 'START' $null
     . (Join-Path $root 'scripts\stripe-harness-recovery.ps1')
-    $recovery = Invoke-StripeHarnessResourceRecovery -DockerPath $docker
+    try { $recovery = Invoke-StripeHarnessResourceRecovery -DockerPath $docker }
+    catch {
+      $failureReasonCode = Get-StripeHarnessRecoveryReasonCode -Message $_.Exception.Message
+      ([ordered]@{ step = 'prior-run-cleanup-diagnostic'; status = 'FAIL'; reasonCode = $failureReasonCode }) |
+        ConvertTo-Json -Compress | Write-Output
+      throw 'Prior-run resource recovery failed; inspect the redacted reason code'
+    }
     ([ordered]@{ step = 'prior-run-cleanup'; status = 'PASS'; removedContainers = $recovery.RemovedContainers;
       removedDirectories = $recovery.RemovedDirectories }) | ConvertTo-Json -Compress | Write-Output
     Write-Step 'prior-run-cleanup-check' 'PASS' $null

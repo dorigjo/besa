@@ -5,6 +5,21 @@ foreach ($file in @('stripe-sandbox-qualification.ps1', 'stripe-harness-recovery
   if ($parseErrors.Count -gt 0) { throw "Windows PowerShell 5.1 parse failed: $file" }
 }
 . (Join-Path $PSScriptRoot 'stripe-harness-recovery.ps1')
+$recoveryDiagnostics = @(
+  @{ Message = 'An active Stripe qualification process was detected; recovery will not touch its resources'; Expected = 'ACTIVE_QUALIFICATION_PROCESS' },
+  @{ Message = 'Windows process inventory failed; resource recovery aborted'; Expected = 'PROCESS_INVENTORY_FAILED' },
+  @{ Message = 'Docker resource inventory failed'; Expected = 'DOCKER_INVENTORY_FAILED' },
+  @{ Message = 'Docker resource inspection failed'; Expected = 'DOCKER_INSPECTION_FAILED' },
+  @{ Message = 'Docker resource metadata invalid'; Expected = 'DOCKER_METADATA_INVALID' },
+  @{ Message = 'Orphaned qualification container cleanup failed'; Expected = 'CONTAINER_CLEANUP_FAILED' },
+  @{ Message = 'Qualification temp path escaped the system temp directory'; Expected = 'TEMP_PATH_BOUNDARY_REJECTED' },
+  @{ Message = 'unexpected value that may contain sensitive details'; Expected = 'RESOURCE_RECOVERY_FAILED' }
+)
+foreach ($diagnostic in $recoveryDiagnostics) {
+  if ((Get-StripeHarnessRecoveryReasonCode -Message $diagnostic.Message) -cne $diagnostic.Expected) {
+    throw "Recovery diagnostic classification mismatch: $($diagnostic.Expected)"
+  }
+}
 $shortContainerId = '0123456789ab'
 $fullContainerId = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 if (-not (Test-StripeHarnessContainerIdMatch -ListedId $shortContainerId -InspectedId $fullContainerId) -or
@@ -83,4 +98,4 @@ try {
   $readBack = $null
   [BesaStripeCredentialManager]::Delete($testTarget)
 }
-Write-Output 'PASS: 19 recovery policy cases; process-inventory fail-closed checks; Docker short-ID and owner/run-label binding; Windows Credential Manager synthetic write/read/delete round-trip passed.'
+Write-Output 'PASS: 19 recovery policy cases; eight redacted recovery diagnostic classifications; process-inventory fail-closed checks; Docker short-ID and owner/run-label binding; Windows Credential Manager synthetic write/read/delete round-trip passed.'
