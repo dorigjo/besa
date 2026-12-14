@@ -102,4 +102,32 @@ assert.match(css, /prefers-reduced-motion/u);
 assert.match(css, /@media \(max-width: 600px\)/u);
 assert.doesNotMatch(css, /@import|url\(\s*https?:/iu, "no remote stylesheet or font imports");
 
-process.stdout.write(`PASS: ${pages.length} static routes including ${profilePages.length} generated detail pages, local assets/anchors, ${23} catalog profiles, ${23} founder-locked pricing entries, accessibility and privacy invariants.\n`);
+const luminance = (hex) => {
+  const channels = hex.slice(1).match(/.{2}/gu).map((channel) => parseInt(channel, 16) / 255)
+    .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+};
+const assertContrast = (foreground, background, minimum, label) => {
+  const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  const ratio = (values[0] + 0.05) / (values[1] + 0.05);
+  assert.ok(ratio >= minimum, `${label}: ${foreground} on ${background} is ${ratio.toFixed(2)}:1`);
+};
+for (const [foreground, background, label] of [
+  ["#17281f", "#f5f8f3", "body copy"],
+  ["#4a6155", "#f5f8f3", "muted copy"],
+  ["#2e6b4f", "#f5f8f3", "brand links"],
+  ["#2e6b4f", "#fbfcfa", "profile links"],
+  ["#684715", "#fbfcfa", "partial status"],
+  ["#533e61", "#fbfcfa", "experimental status"],
+  ["#1b3a2d", "#ffffff", "light text on forest"],
+  ["#a8d5b5", "#1b3a2d", "light eyebrow on forest"],
+  ["#e7efe8", "#1b3a2d", "hero lede"],
+  ["#e3ebe3", "#1b3a2d", "release note"],
+  ["#d3ded5", "#223f32", "flow detail"],
+  ["#d8e0da", "#202624", "dark band copy"],
+  ["#e2ebe3", "#1b3a2d", "page hero copy"],
+  ["#1b3a2d", "#a8d5b5", "primary button"],
+]) assertContrast(foreground, background, 4.5, label);
+assertContrast("#2e6b4f", "#f5f8f3", 3, "keyboard focus indicator");
+
+process.stdout.write(`PASS: ${pages.length} static routes including ${profilePages.length} generated detail pages, local assets/anchors, ${23} catalog profiles, ${23} founder-locked pricing entries, 14 WCAG AA text contrasts, keyboard focus contrast, accessibility and privacy invariants.\n`);
