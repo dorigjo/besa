@@ -423,16 +423,16 @@
       "id": "operation-finality-site-catalog-and-generator-security",
       "status": "IMPLEMENTED_PARTIAL",
       "evidence": [
-        "PR #101 commits e91544e99d6b41b6c8a54090b0976cac5253616b, 4f0249f4ae986e63ca44a187cd2b45687d3072dd, 6c130ecd681f4372f59c293e9214e3c0ab04424b, 5ea0fcaabd4849d5ca80e4b9429e221bce98b29c, and c5f5821caa8f24228d96c4393bf5d3e1410cc585; remote branch codex/regulatory-v2 confirmed at c5f5821caa8f24228d96c4393bf5d3e1410cc585",
+        "PR #101 site/recovery commits e91544e99d6b41b6c8a54090b0976cac5253616b, 4f0249f4ae986e63ca44a187cd2b45687d3072dd, 6c130ecd681f4372f59c293e9214e3c0ab04424b, 5ea0fcaabd4849d5ca80e4b9429e221bce98b29c, c5f5821caa8f24228d96c4393bf5d3e1410cc585, 1476de394712d04dc1bf93a7508eb0347493b4b5, 17abf0e75d2a8be0d98b691c08380d64021ed324, and ceeef70520e84f5c54f6966d22d348ab31b469b1; remote branch verified at ceeef70520e84f5c54f6966d22d348ab31b469b1",
         "Static website now includes 10 individual Top-10 regulatory implementation briefs and a machine-readable site/profiles.json registry; all claims are labeled PARTIAL, proposed prices founder-locked/unvalidated, and external acceptance/legal compliance are not claimed",
         "Three requested Apple/Swift-oriented skill repositories were inspected read-only at pinned commits; no third-party install scripts or global skill installation were run. Relevant typography/accessibility principles were applied using the existing static web stack; no native iOS dependencies were added.",
         "npm test on c5f5821: 480 core tests and 16 supplementary tests passed; npm run conformance: 58 Node pass, 23 Python regulatory tests (22 pass, 1 optional skip), 36 profile tests (35 pass, 1 optional skip); examples, package smoke/upgrade and 193-file package-surface checks passed",
         "PostgreSQL replay E2E on c5f5821: 16 concurrent executors, one claim and one protected handler; restart replay, lost commit response, unavailable store and commit failure cases fail closed",
         "Commercial PostgreSQL E2E on c5f5821 passed tenant-scoped quota/idempotency, cross-instance atomic source rate limits, API-key ownership/rotation, single-use OIDC state, proof-of-possession trust enrollment and billing outbox/reconciliation checks",
         "Agentgateway 1.7.0 E2E on c5f5821 passed: direct backend bypass denied, missing admission, tampered arguments and replay rejected; exactly one protected handler call; evidence verified in an independent process",
-        "Site generator validation rejects path-like slugs, unsafe URL schemes, credential-bearing URLs and traversal documentation paths; site-check regression creates a Windows junction in an isolated temp tree and confirms output directory redirection is rejected",
-        "Independent read-only review of exact c5f5821 confirmed static junction/symlink redirection checks and no profile-JSON XSS/path traversal vector; reviewer identified residual same-user concurrent filesystem TOCTOU outside attacker-controlled profile data",
-        "Exact-head CI run 49180498551, CodeQL 49180498519, Manifest Gate 49180498563, n8n CI 49180498621 and Pages build 49180498539 all passed on c5f5821; Pages deploy job was skipped",
+        "Site generator validation rejects path-like slugs, unsafe URL schemes, credential-bearing URLs and traversal documentation paths; isolated junction tests reject site-root and profiles-directory redirection, reject an unexpected output path before mkdir, and verify no redirected folder was created",
+        "Read-only review of exact c5f5821 found a static symlink write risk; fixes added canonical root/output checks and atomic page replacement. Review of 17abf0e found and triggered a fix for output-path validation ordering. Review of exact ceeef705 passed the requested delta and confirmed the tested static path-redirection cases; a concurrent same-user directory swap remains a local build-tool TOCTOU limitation",
+        "Exact-head CI run 49182757197, CodeQL 49182757117, Manifest Gate 49182757176, n8n CI 49182757126 and Pages build 49182757100 all passed on ceeef705; Pages deploy job was skipped",
         "Production-only npm audits for root, commercial verifier and n8n package: 0 findings with strict TLS using NODE_OPTIONS=--use-system-ca; full n8n development audit: 9 findings (4 high, 5 moderate, 6 unique advisories); no compatible upstream remediation was verified",
         "Stripe process freeze check: no Stripe/sandbox harness process names, no BESA Stripe harness containers, and no STRIPE_SECRET_KEY in the current process. No Stripe API/CLI call, checkout, payment or account-setting change was made. Existing Standard Billing evidence retained; Managed Payments remains deferred."
       ],
@@ -447,9 +447,9 @@
   ],
   "validation": {
     "latestSovereignQualification": {
-      "candidateCommit": "c5f5821caa8f24228d96c4393bf5d3e1410cc585",
+      "candidateCommit": "ceeef70520e84f5c54f6966d22d348ab31b469b1",
       "local": {
-        "rootTests": "npm test passed on exact candidate: 480 root tests and 16 supplementary tests; 0 failures or skips; static site checks included",
+        "rootTests": "npm test passed: 480 root tests and 16 supplementary tests; 0 failures or skips. Re-run after site path-safety changes on ceeef705; site generator/site checks also passed",
         "conformance": "58 Node tests passed; Python regulatory suite ran 23 tests (22 passed, 1 optional skip); independent profile suite ran 36 tests (35 passed, 1 optional skip)",
         "commercialVerifier": "Not rerun on this finality refresh; prior local run on 4f0249f reported 146 passed, 0 failed, and 15 operator-schema-dependent skips",
         "commercialPostgres": "PASS on exact candidate; 12 concurrent requests, 2 reservations, fail-closed monthly limit, cross-instance Postgres atomic HMAC rate limit, tenant ownership, key rotation, trust enrollment, billing outbox and subscription recovery",
@@ -458,18 +458,18 @@
         "packageAndSmoke": "npm run test:examples, npm run test:package (2.0.0 tarball, V1.0.1 and public V1.6.0 upgrades), and verify:package-surface (193 files/78 required paths) passed",
         "productionAudits": "Root, commercial verifier, and n8n package --omit=dev each report zero findings using OS trust store; TLS remains verified",
         "n8nDevelopmentAudit": "9 findings (4 high, 5 moderate; 6 unique advisories) remain in development/build tree; compatible fix not verified",
-        "siteGeneratorSecurity": "Profile URL/path validation, static symlink/junction rejection and atomic replacement tests pass; residual same-user concurrent directory swap is outside the local trusted-checkout threat model",
+        "siteGeneratorSecurity": "URL/path validation; site-root and output-directory junction rejection; unexpected outDir rejected before mkdir; generator tests prove rejected redirection creates no external directory; residual same-user concurrent directory swap remains",
         "officialSchemaSkips": "15 commercial tests skipped because operator-provisioned/restricted schemas were unavailable; no skipped test is reported as passed"
       },
       "remote": {
         "pr": "https://github.com/dorigjo/besa/pull/101",
         "state": "OPEN_DRAFT",
-        "exactHead": "c5f5821caa8f24228d96c4393bf5d3e1410cc585",
-        "ci": "https://github.com/dorigjo/besa/actions/runs/49180498551",
-        "codeql": "https://github.com/dorigjo/besa/actions/runs/49180498519",
-        "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49180498563",
-        "n8n": "https://github.com/dorigjo/besa/actions/runs/49180498621",
-        "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49180498539",
+        "exactHead": "ceeef70520e84f5c54f6966d22d348ab31b469b1",
+        "ci": "https://github.com/dorigjo/besa/actions/runs/49182757197",
+        "codeql": "https://github.com/dorigjo/besa/actions/runs/49182757117",
+        "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49182757176",
+        "n8n": "https://github.com/dorigjo/besa/actions/runs/49182757126",
+        "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49182757100",
         "pagesDeploy": "SKIPPED_BY_WORKFLOW_GUARD"
       },
       "externalLimits": [
