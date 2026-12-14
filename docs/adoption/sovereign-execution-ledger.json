@@ -762,6 +762,7 @@
         "change": "Keyboard focus rings use the existing sage brand token on dark forest/charcoal surfaces; light-surface focus styling and palette are preserved.",
         "browserAudit": "Isolated headless desktop/tablet/mobile captures plus Chromium layout inspection at 320, 390, 768, and 1440 CSS pixels. documentElement.scrollWidth matched clientWidth at each tested width; primary navigation wraps on narrow layouts. Screenshots were stored outside the repository. Visual review is limited to the captured home-page viewports, not a WCAG certification."
       },
+      "officialSchemaQualificationCurrentHead": "2026-12-14 on exact PR #101 head 75c57347fbfeaaf787adcfbce27c18a4d3349c3c: scripts/test-commercial-official-schemas.mjs passed 161/161 Commercial Verifier tests and 29/29 independent Python XSD tests, with 0 failures/skips/cancellations/TODOs. Used existing source-pinned operator-provisioned materials from LOCALAPPDATA Besa cache, Arelle 2.48.1 and xmlschema 4.3.2; the gate downloaded/copied no schemas. DORA RoI full-taxonomy synthetic acceptance passed. EMIR Article 9 licensed XSD remains unavailable and fail-closed; no authority acceptance or production interoperability is implied.",
       "actionCoreBenchmark": "2026-12-14 on 87e2a8b: npm run benchmark passed on Windows 10.0.26300 x64 / Node v24.22.2; 2,000 local full verifications in 4,151.977 ms (481.7/s). Single-host microbenchmark excludes HTTP, database, durable replay, multi-approver, schema and external side effects; not production capacity evidence.",
       "rootSuite": "2026-12-14 on 6bb86cb: npm test passed 480 main tests and 16 ancillary tests, 0 failures/skips; site-check passed 28 routes, 23 generated solution pages and 23 catalog/pricing entries.",
       "conformance": "2026-12-14 on 6bb86cb: npm run conformance passed 58 Node tests; Python suites passed 23 and 36 tests with one existing optional skip each; generated vectors reproducible.",
@@ -776,7 +777,7 @@
       "packageSmoke": "2026-12-14 on 6bb86cb: npm run test:package passed for the V2.0.0 tarball, SDK/CLI/types/executor install, V1.0.1 upgrade and published V1.6.0 upgrade; no package was published.",
       "powershellRecovery": "2026-12-14 on 6bb86cb: Windows PowerShell 5.1.26100.10248 and PowerShell 7 each ran scripts/stripe-harness-recovery.test.ps1 successfully: 9 recovery-policy cases, process-inventory fail-closed checks, canonical Docker ID plus owner/run-label binding, and synthetic Windows Credential Manager write/read/delete. No actual Stripe credential was read or written.",
       "staleResourceInventory": "2026-12-14 after local E2E tests: no Stripe harness process, no container with the Stripe qualification-purpose label, and no matching harness temp directory; no cleanup deletion was necessary.",
-      "schemaQualification": "The ordinary verifier remains unprovisioned for 15 schema-dependent cases; these are not counted as passes. Historical strict operator-provisioned qualification exists on earlier candidate e0be8f9, but was not rerun on 6bb86cb in this continuation.",
+      "schemaQualification": "The ordinary unprovisioned verifier reports 15 schema-dependent skips; they are not counted as passes. The separate strict operator-provisioned gate passed 161/161 plus 29/29 Python/XSD tests on exact PR head 75c57347fbfeaaf787adcfbce27c18a4d3349c3c, with no skips.",
       "stripeBoundary": "No Stripe CLI/API call, Checkout, payment, account setting change or Managed Payments qualification was run. Existing Standard Billing evidence is preserved; Managed Payments remains deferred."
     },
     "cleanCheckoutEvaluation": {
@@ -818,7 +819,7 @@
     },
     "remaining": [
       "Nine n8n development dependency findings remain; compatible remediation would require upstream fixes without dropping lint coverage.",
-      "Fifteen regular Commercial Verifier schema-dependent checks are not locally provisioned in this execution; historical strict schema qualification on e0be8f9 was not repeated for 6bb86cb.",
+      "GitHub CI does not provision operator-controlled official schema material or Arelle; its ordinary verifier run retains 15 explicit skips. The exact-head local strict gate passed using the existing source-pinned operator cache. EMIR Article 9 licensed material remains unavailable and fail-closed.",
       "Managed Payments qualification remains DEFERRED_FOUNDER_INTERACTION_REQUIRED; no Stripe interaction was performed in this continuation.",
       "External operator reproduction, customer adoption, revenue, authority acceptance, production interoperability, real OIDC deployment and legal review remain unverified."
     ],
