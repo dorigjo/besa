@@ -365,7 +365,8 @@
         "2026-12-13: The managed-payment retry initially stopped at STALE_HARNESS_RESOURCES_FOUND. Local Docker inspection found one 49-minute-old Postgres container carrying BESA's qualification-purpose label and exact harness naming pattern; its encoded owner PID no longer existed. That single orphaned container was removed. Windows PowerShell 5.1 recovery now requires exact purpose label, harness resource naming, age >=15 minutes, dead exact harness owner, bounded temp-root path and no active qualification process; it never terminates processes. New containers carry owner PID and run ID. Six PS 5.1 recovery-policy cases passed, including live-owner, unrelated-ID, wrong-label and fresh-resource preservation.",
         "2026-12-13: Full secret-free Windows PowerShell 5.1 -ManagedPayments -PreflightOnly passed: tool checks, pinned Postgres image, Node syntax, harness and recovery tests, Commercial Verifier (145 passed, 0 failed, 15 external-schema skips), PostgreSQL E2E, Stripe CLI listener preflight, DNS/TLS with certificate verification enabled, and stale-resource recovery (0 containers, 0 directories removed). No Stripe API request or hosted payment was made. Windows Credential Manager lookup returned no valid sandbox test credential.",
         "2026-12-13: Windows Credential Manager native interop was tested with an isolated synthetic test credential through actual OS Credential Manager write/read/delete. The first round-trip exposed a non-exported memory-zeroing entry point; this was replaced with explicit overwriting of the temporary native UTF-16 buffer, and the synthetic round-trip then passed. A post-test Credential Manager listing contained no BESA test entries. No actual Stripe key was read or written.",
-        "2026-12-13: Founder directive froze all further Stripe activity for this session. No Stripe CLI/API request, Checkout, payment, account setting change or managed-payments test was performed. The reported STALE_HARNESS_RESOURCES_FOUND mismatch was reproduced locally: Docker `ps --quiet` returned 12-character IDs while recovery required 64 characters, so marked containers were skipped. Recovery now inspects the full canonical ID and validates the listed prefix against it. Three aged, exact-purpose/name BESA test containers with absent owner PIDs were removed; one matching stale temp directory had already been removed by the existing bounded recovery. Windows PowerShell 5.1 and PowerShell 7 regression tests pass. Managed Payments remains unqualified."
+        "2026-12-13: Founder directive froze all further Stripe activity for this session. No Stripe CLI/API request, Checkout, payment, account setting change or managed-payments test was performed. The reported STALE_HARNESS_RESOURCES_FOUND mismatch was reproduced locally: Docker `ps --quiet` returned 12-character IDs while recovery required 64 characters, so marked containers were skipped. Recovery now inspects the full canonical ID and validates the listed prefix against it. Three aged, exact-purpose/name BESA test containers with absent owner PIDs were removed; one matching stale temp directory had already been removed by the existing bounded recovery. Windows PowerShell 5.1 and PowerShell 7 regression tests pass. Managed Payments remains unqualified.",
+        "2026-12-14 on PR candidate 6bb86cb44d804c930a0df7ae1c48f411cf4262e5: recovery was further hardened to require matching purpose, owner-PID label, owner PID embedded in the harness name, valid UUID run-id label, minimum age, and absent exact owner process before deleting a container. A mismatched/missing/malformed ownership label is retained. The process inventory and temp-root/reparse-point checks remain fail-closed. Windows PowerShell 5.1 and PowerShell 7 each passed all 9 recovery-policy cases and the synthetic Credential Manager round trip. A post-test read-only inventory found no Stripe harness process, labeled container, or matching temp directory. No Stripe CLI/API call, Checkout, payment, credential read/write, or account change occurred."
       ],
       "blocker": "Deferred by the founder's explicit no-interaction instruction. Future qualification requires a founder-approved secure sandbox credential context and human completion of hosted test-mode Checkout if required. Product/account Managed Payments eligibility, paid subscription and usage-billing compatibility, renewals, cancellations, refunds and account-specific fees remain unverified.",
       "officialSources": [
@@ -743,13 +744,13 @@
     }
   },
   "currentContinuationQualification": {
-    "commit": "032bef3a3bb7c369925b5e589b8477cb3e3e35b2",
+    "commit": "6bb86cb44d804c930a0df7ae1c48f411cf4262e5",
     "branch": "codex/regulatory-v2",
     "pr": "https://github.com/dorigjo/besa/pull/101",
     "prState": "OPEN_DRAFT",
     "localVerification": {
-      "rootSuite": "2026-12-14 on 032bef3: npm test passed 480 main tests and 16 ancillary tests, 0 failures/skips; site-check passed 28 routes, 23 generated solution pages and 23 catalog/pricing entries.",
-      "conformance": "2026-12-14 on 032bef3: npm run conformance passed 58 Node tests; Python suites passed 23 and 36 tests with one existing optional skip each; generated vectors reproducible.",
+      "rootSuite": "2026-12-14 on 6bb86cb: npm test passed 480 main tests and 16 ancillary tests, 0 failures/skips; site-check passed 28 routes, 23 generated solution pages and 23 catalog/pricing entries.",
+      "conformance": "2026-12-14 on 6bb86cb: npm run conformance passed 58 Node tests; Python suites passed 23 and 36 tests with one existing optional skip each; generated vectors reproducible.",
       "adoptionEvaluation": "npm run adoption:evaluate completed all 5 steps; Commercial Verifier 146 passed, 0 failed, 15 operator-schema tests skipped; externalOperatorVerified=false; customerOrRevenueVerified=false; workingTreeClean=false only because founder-owned untracked docs/SOVEREIGN_REDDIT_EVIDENCE.md was preserved.",
       "strictOfficialSchemas": "Using only existing operator-provisioned source-pinned local material: Commercial Verifier 161/161 passed with 0 failures/skips; independent Python XSD tests 29/29 passed with 0 skips. No downloads or schema copies. EMIR Article 9 remained an explicit fail-closed absence check because licensed material was unavailable.",
       "tenantTrustFocused": "26/26 OIDC account-route, tenant ownership and trust-enrollment tests passed.",
@@ -757,25 +758,29 @@
       "commercialPostgres": "2026-12-14 on 032bef3: PASS, 12 concurrent requests; tenant-scoped idempotency, transactional quota, cross-instance PostgreSQL HMAC source limit, OIDC ownership, API-key lifecycle, proof-of-possession trust enrollment and billing outbox exercised with Stripe calls mocked.",
       "agentgateway": "2026-12-14 on 032bef3: PASS against pinned Agentgateway 1.7.0; direct backend bypass, missing admission, argument mutation and replay blocked; exactly 1 protected handler call; offline evidence verified in a separate process. Native request-phase CEL comparison allowed the exact fixture and rejected changed amount/payee; no BESA evidence was produced by the native path.",
       "dependencyAudits": "2026-12-14 with NODE_OPTIONS=--use-system-ca and TLS verification enabled: root production and n8n production audits each had 0 findings; n8n full development audit had 9 package findings (4 high, 5 moderate) across minimatch, css-what and Zod paths. A direct audit without the system CA failed TLS certificate validation and was rerun successfully with system CA; TLS was not disabled.",
-      "documentation": "2026-12-14 on 032bef3: npm run test:docs, npm run test:site, npm run build:site -- --check, git diff --check and JSON parsing passed. Site assertions: 28 routes, 23 generated detail pages, 23 catalog profiles, 23 founder-locked pricing entries and WCAG contrast/focus/privacy checks.",
-      "powershellRecovery": "2026-12-14: Windows PowerShell 5.1.26100.10248 ran scripts/stripe-harness-recovery.test.ps1 successfully: 6 recovery-policy cases, process-inventory fail-closed checks, Docker short-ID binding and synthetic Windows Credential Manager write/read/delete. No actual Stripe credential was read or written.",
-      "schemaQualification": "The current ordinary verifier run remains schema-unprovisioned; 15 schema-dependent checks are not counted as passes. Historical strict operator-provisioned qualification exists on earlier candidate e0be8f9, but was not rerun on 032bef3 in this continuation.",
-      "stripeBoundary": "No Stripe CLI/API call, Checkout, payment, account setting change or managed-payments qualification was run. Existing Standard Billing evidence is preserved; Managed Payments remains deferred."
+      "documentation": "2026-12-14: npm run test:docs, npm run test:site, npm run build:site -- --check, git diff --check and JSON parsing passed on 032bef3; npm test on 6bb86cb also passed the site-check. Site assertions: 28 routes, 23 generated detail pages, 23 catalog profiles, 23 founder-locked pricing entries and WCAG contrast/focus/privacy checks.",
+      "packageSmoke": "2026-12-14 on 6bb86cb: npm run test:package passed for the V2.0.0 tarball, SDK/CLI/types/executor install, V1.0.1 upgrade and published V1.6.0 upgrade; no package was published.",
+      "powershellRecovery": "2026-12-14 on 6bb86cb: Windows PowerShell 5.1.26100.10248 and PowerShell 7 each ran scripts/stripe-harness-recovery.test.ps1 successfully: 9 recovery-policy cases, process-inventory fail-closed checks, canonical Docker ID plus owner/run-label binding, and synthetic Windows Credential Manager write/read/delete. No actual Stripe credential was read or written.",
+      "staleResourceInventory": "2026-12-14 after local E2E tests: no Stripe harness process, no container with the Stripe qualification-purpose label, and no matching harness temp directory; no cleanup deletion was necessary.",
+      "schemaQualification": "The ordinary verifier remains unprovisioned for 15 schema-dependent cases; these are not counted as passes. Historical strict operator-provisioned qualification exists on earlier candidate e0be8f9, but was not rerun on 6bb86cb in this continuation.",
+      "stripeBoundary": "No Stripe CLI/API call, Checkout, payment, account setting change or Managed Payments qualification was run. Existing Standard Billing evidence is preserved; Managed Payments remains deferred."
     },
     "remoteVerification": {
-      "exactHead": "032bef3a3bb7c369925b5e589b8477cb3e3e35b2",
+      "exactHead": "6bb86cb44d804c930a0df7ae1c48f411cf4262e5",
       "ciRuns": [
-        "https://github.com/dorigjo/besa/actions/runs/49209831635"
+        "https://github.com/dorigjo/besa/actions/runs/49211486554",
+        "https://github.com/dorigjo/besa/actions/runs/49211492884"
       ],
-      "codeql": "https://github.com/dorigjo/besa/actions/runs/49209831675",
-      "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49209831588",
-      "n8n": "https://github.com/dorigjo/besa/actions/runs/49209831660",
-      "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49209831801",
-      "result": "Exact-head CI run 49209831635, CodeQL 49209831675, Manifest Gate 49209831588, n8n integration 49209831660 and Pages build 49209831801 succeeded; Pages deploy job was skipped."
+      "codeql": "https://github.com/dorigjo/besa/actions/runs/49211492842",
+      "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49211492843",
+      "n8n": "https://github.com/dorigjo/besa/actions/runs/49211492897",
+      "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49211492848",
+      "result": "Exact-head push CI 49211486554 and PR CI 49211492884, CodeQL 49211492842, Manifest Gate 49211492843, n8n integration 49211492897 and Pages build 49211492848 succeeded; Pages deploy job was skipped."
     },
     "remaining": [
       "A clean-clone adoption evaluation was not repeated on this head.",
       "Nine n8n development dependency findings remain; compatible remediation would require upstream fixes without dropping lint coverage.",
+      "Fifteen regular Commercial Verifier schema-dependent checks are not locally provisioned in this execution; historical strict schema qualification on e0be8f9 was not repeated for 6bb86cb.",
       "Managed Payments qualification remains DEFERRED_FOUNDER_INTERACTION_REQUIRED; no Stripe interaction was performed in this continuation.",
       "External operator reproduction, customer adoption, revenue, authority acceptance, production interoperability, real OIDC deployment and legal review remain unverified."
     ],
