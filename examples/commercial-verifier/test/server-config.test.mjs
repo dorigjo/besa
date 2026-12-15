@@ -11,6 +11,17 @@ const account = {
   BESA_PUBLIC_ORIGIN: "https://verifier.example.test",
 };
 
+test("Render requires unambiguous certificate-verified PostgreSQL transport", () => {
+  const env = { ...account, BESA_RENDER_MODE: "1" };
+  for (const DATABASE_URL of ["postgres://db/besa", "postgres://db/besa?sslmode=require",
+    "postgres://db/besa?sslmode=verify-full&sslmode=disable",
+    "postgres://db/besa?sslmode=verify-full&uselibpqcompat=true"]) {
+    assert.throws(() => loadCommercialVerifierConfig({ ...env, DATABASE_URL }), /sslmode=verify-full/);
+  }
+  assert.equal(loadCommercialVerifierConfig({ ...env,
+    DATABASE_URL: "postgres://db/besa?sslmode=verify-full" }).accountMode, true);
+});
+
 test("OIDC account mode starts without billing credentials and leaves billing disabled", () => {
   const config = loadCommercialVerifierConfig(account);
   assert.equal(config.accountMode, true);
@@ -43,7 +54,7 @@ test("ephemeral listener ports are restricted to explicit static-tenant benchmar
   const benchmark = {
     NODE_ENV: "test",
     PORT: "0", BESA_BENCHMARK_MODE: "1", DATABASE_URL: "postgres://besa:test@127.0.0.1:54321/besa_benchmark",
-    BESA_TENANTS_PATH: "tenants.json", STRIPE_SECRET_KEY: "sk_test_only",
+    BESA_TENANTS_PATH: "tenants.json", STRIPE_SECRET_KEY: "sk_test_synthetic_only",
     STRIPE_WEBHOOK_SECRET: "whsec_test_only", BESA_BILLING_RETURN_ORIGIN: "https://billing.example.test",
   };
   assert.equal(loadCommercialVerifierConfig(benchmark).benchmarkMode, true);

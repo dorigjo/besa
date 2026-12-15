@@ -156,6 +156,20 @@ try {
   assert.equal(await secondStore.recordStripeCheckoutSession({ tenantId: checkoutRequest.tenantId, providerKey: checkoutWinner.providerKey, sessionId: "cs_test_other" }), false);
   assert.equal(await store.finishStripeCheckout({ tenantId: checkoutRequest.tenantId, providerKey: checkoutWinner.providerKey, sessionId: "cs_test_race", state: "completed" }), true);
   assert.equal((await secondStore.reserveStripeCheckout({ ...checkoutRequest, idempotencyKey: "checkout-new-request" })).status, "blocked");
+  // Old requests omitted managed_payments. Never reuse their provider key for
+  // the new explicit request, or recreate a terminal attempt with the same key.
+  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id,entitlement_status,monthly_limit) VALUES ('tenant:legacy-checkout','canceled',10)");
+  const legacyRequest = { ...checkoutRequest, tenantId: "tenant:legacy-checkout", idempotencyKey: "legacy-checkout-0001" };
+  const legacyAttempt = await store.reserveStripeCheckout(legacyRequest);
+  const legacyHash = createHash("sha256").update(JSON.stringify([
+    legacyRequest.idempotencyKey, legacyRequest.priceId, legacyRequest.successUrl, legacyRequest.cancelUrl,
+  ])).digest("hex");
+  await pool.query("UPDATE public.besa_stripe_checkout_attempts SET request_hash=$2 WHERE tenant_id=$1",
+    [legacyRequest.tenantId, legacyHash]);
+  assert.equal((await secondStore.reserveStripeCheckout(legacyRequest)).status, "pending");
+  await pool.query("UPDATE public.besa_stripe_checkout_attempts SET state='expired' WHERE tenant_id=$1",
+    [legacyRequest.tenantId]);
+  assert.equal((await secondStore.reserveStripeCheckout(legacyRequest)).status, "terminal");
   await assert.rejects(store.consumeTenantRequestLimit({ tenantId: "tenant:integration", limit: 121 }),
     /valid tenant rate-limit claim required/);
   await pool.query(

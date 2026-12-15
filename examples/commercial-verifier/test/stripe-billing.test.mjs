@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import Stripe from "stripe";
 import { test } from "node:test";
-import { createStripeSandbox } from "../src/stripe-billing.mjs";
+import { createStripeBilling, createStripeSandbox, stripeBillingMode } from "../src/stripe-billing.mjs";
 
 const secretKey = "sk_test_reference_only_12345678";
 const webhookSecret = "whsec_reference_only_test_secret";
@@ -156,6 +156,59 @@ test("sandbox constructor refuses a live Stripe API key", () => {
     secretKey: "sk_live_reference_only_12345678", webhookSecret, store: {} }), /test-mode/);
 });
 
+test("billing mode requires explicit live authorization and rejects mixed credentials", () => {
+  const live = "sk_live_reference_only_12345678";
+  assert.equal(stripeBillingMode(secretKey), "test");
+  assert.throws(() => stripeBillingMode(live));
+  assert.throws(() => stripeBillingMode(live, { mode: "live" }));
+  assert.throws(() => stripeBillingMode(secretKey, { mode: "live", liveAuthorized: true }));
+  assert.throws(() => stripeBillingMode(live, { mode: "unknown", liveAuthorized: true }));
+  assert.equal(stripeBillingMode(live, { mode: "live", liveAuthorized: true }), "live");
+});
+
+test("explicit live adapter accepts only live signed events, using a local stub", async () => {
+  let applied = 0;
+  const stripe = { webhooks: { constructEvent: () => ({ livemode: false, type: "ignored" }) } };
+  const billing = createStripeBilling({ stripe, secretKey: "sk_live_reference_only_12345678",
+    mode: "live", liveAuthorized: true, webhookSecret: "synthetic", store: {
+      async applyEntitlementEvent() { applied++; return "applied"; },
+    } });
+  assert.equal((await billing.handleWebhook("fixture", "signature")).reasonCode, "STRIPE_MODE_MISMATCH");
+  stripe.webhooks.constructEvent = () => ({ livemode: true, type: "ignored" });
+  assert.equal((await billing.handleWebhook("fixture", "signature")).reasonCode, "STRIPE_EVENT_IGNORED");
+  assert.equal(applied, 0);
+});
+
+test("live checkout remains tenant-bound and rejects test-mode provider responses", async () => {
+  let sessionId = "cs_test_wrong";
+  let recorded = 0;
+  const stripe = { webhooks: { constructEvent() {} }, checkout: { sessions: {
+    async create(body, options) {
+      assert.deepEqual(body.managed_payments, { enabled: false });
+      assert.equal(options.idempotencyKey, "besa_checkout_00000000-0000-4000-8000-000000000001");
+      return { id: sessionId, url: "https://checkout.example.test/session" };
+    },
+  } } };
+  const billing = createStripeBilling({ stripe, secretKey: "sk_live_reference_only_12345678",
+    mode: "live", liveAuthorized: true, webhookSecret, store: {
+      async applyEntitlementEvent() { return "applied"; },
+      async reserveStripeCheckout({ tenantId }) {
+        assert.equal(tenantId, "tenant-a");
+        return { status: "reserved", providerKey: "besa_checkout_00000000-0000-4000-8000-000000000001",
+          expiresAt: new Date(Date.now() + 3600000) };
+      },
+      async recordStripeCheckoutSession() { recorded++; return true; },
+    } });
+  const request = { tenantId: "tenant-a", plan: "production", idempotencyKey: "checkout-request-0001",
+    priceIds: { production: "price_ServerConfigured" }, successUrl: "https://app.example/success",
+    cancelUrl: "https://app.example/cancel" };
+  assert.equal((await billing.createCheckout(request)).reasonCode, "CHECKOUT_PROVIDER_RESPONSE_INVALID");
+  assert.equal(recorded, 0);
+  sessionId = "cs_live_valid";
+  assert.equal((await billing.createCheckout(request)).reasonCode, "CHECKOUT_CREATED");
+  assert.equal(recorded, 1);
+});
+
 test("failed invoice requires a bound subscription and fails closed on store errors", async () => {
   const stripe = new Stripe(secretKey);
   const nowSeconds = Math.floor(Date.now() / 1000);
@@ -200,6 +253,7 @@ test("thin asynchronous meter error notifications are verified, deduplicated and
         return {
           id: "evt_meter_error1",
           object: "v2.core.event",
+          livemode: false,
           type: "v1.billing.meter.error_report_triggered",
           data: {
             validation_start: "2026-12-06T11:00:00.000Z",
@@ -258,7 +312,7 @@ test("thin meter reports accept SDK-verified test events and reject malformed se
   let stored = 0;
   const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, meterWebhookSecret: "whsec_meter_test_only",
     store: { async applyEntitlementEvent() { return "applied"; }, async recordStripeMeterErrorReport() { stored++; return "recorded"; } } });
-  event = { id: "evt_meter_live1", object: "v2.core.event", type: "v1.billing.meter.no_meter_found",
+  event = { id: "evt_meter_live1", object: "v2.core.event", livemode: false, type: "v1.billing.meter.no_meter_found",
     data: { validation_start: "2026-12-06T11:00:00Z", validation_end: "2026-12-06T11:01:00Z",
       reason: { error_count: 1, error_types: [] } } };
   assert.equal((await billing.handleMeterErrorWebhook(Buffer.from("fixture"), "sig")).reasonCode,

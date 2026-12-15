@@ -1,4 +1,4 @@
-const STRIPE_TEST_KEY = /^sk_test_[A-Za-z0-9_]{8,}$/;
+import { stripeBillingMode } from "./stripe-billing.mjs";
 const MAX_BATCH = 20;
 
 function safeErrorCode(error) {
@@ -12,8 +12,8 @@ function retryDelay(attempt) {
   return Math.min(15 * 60_000, 5_000 * (2 ** Math.min(attempt - 1, 8)));
 }
 
-export async function flushStripeMeterOutbox({ store, stripe, secretKey, limit = 20 }) {
-  if (!STRIPE_TEST_KEY.test(secretKey ?? "")) throw new TypeError("Stripe test-mode secret key required");
+export async function flushStripeMeterOutbox({ store, stripe, secretKey, limit = 20, mode = "test", liveAuthorized = false }) {
+  stripeBillingMode(secretKey, { mode, liveAuthorized });
   if (typeof stripe?.billing?.meterEvents?.create !== "function" ||
       typeof store?.claimStripeMeterEvents !== "function" ||
       typeof store?.completeStripeMeterEvent !== "function" ||

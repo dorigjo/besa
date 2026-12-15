@@ -393,7 +393,36 @@ try {
     if (previous?.version !== PREVIOUS_PUBLIC_VERSION || previous.integrity !== PREVIOUS_PUBLIC_INTEGRITY) {
       throw new Error("previous public SDK does not match the reviewed registry artifact");
     }
+    const exportNames = () => JSON.parse(runBoundedProcess("compare SDK exports", process.execPath,
+      ["--input-type=module", "--eval", "import * as sdk from '@dorigjo/besa'; console.log(JSON.stringify(Object.keys(sdk).sort()));"],
+      previousRoot, { timeoutMs: commandTimeoutMs, env: childEnv }).stdout);
+    const previousExports = exportNames();
+    const consumer = join(previousRoot, "consumer.mts");
+    writeFileSync(consumer, `import { parseArtifactJson, classifyAction, withPreExecutionAdmission,
+      PostgresReplayStore, type ActionPolicyV1, type PreExecutionRequestV1,
+      type PreExecutionRuntimeConfig, type PreExecutionAdmissionInput,
+      type ReplaySqlPool, type ActionClassificationResult } from '@dorigjo/besa';
+      export type Consumer = [ActionPolicyV1, PreExecutionRequestV1];
+      export function classify(value: unknown, policy: unknown): ActionClassificationResult {
+        return classifyAction(value, policy, new Date());
+      }
+      export function replay(pool: ReplaySqlPool): PostgresReplayStore {
+        return new PostgresReplayStore(pool, { namespace: 'consumer' });
+      }
+      export async function execute(config: PreExecutionRuntimeConfig, input: PreExecutionAdmissionInput) {
+        return (await withPreExecutionAdmission(config, () => 42)(input)).result.toFixed();
+      }
+      export const parse = (input: string): unknown => parseArtifactJson(input);\n`);
+    const checkConsumer = (label) => run(label, process.execPath,
+      [join(repositoryRoot, "node_modules/typescript/bin/tsc"), "--noEmit", "--strict", "--skipLibCheck",
+        "--target", "ES2022", "--module", "NodeNext", "--moduleResolution", "NodeNext",
+        "--typeRoots", join(repositoryRoot, "node_modules/@types"), consumer], previousRoot);
+    checkConsumer("compile previous SDK consumer");
     runNpm("upgrade previous published SDK", ["install", "--ignore-scripts", "--no-audit", "--no-fund", packageSource], previousRoot);
+    checkConsumer("compile unchanged upgraded SDK consumer");
+    const upgradedExports = new Set(exportNames());
+    const removed = previousExports.filter(name => !upgradedExports.has(name));
+    if (removed.length) throw new Error(`SDK upgrade removed exports: ${removed.join(", ")}`);
     run("verify previous public SDK upgrade", process.execPath, ["--input-type=module", "--eval",
       `import { readFileSync } from 'node:fs'; import * as b from '@dorigjo/besa';
        const p = JSON.parse(readFileSync('./node_modules/@dorigjo/besa/package.json', 'utf8'));

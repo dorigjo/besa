@@ -2,6 +2,40 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-07",
   "repository": "dorigjo/besa",
+  "latestIndependentQualification": {
+    "date": "2026-12-15",
+    "commit": "ed7ef2690f330e14af4e34f9b95cbd84400d0823",
+    "cleanClone": {
+      "command": "npm ci --ignore-scripts --no-audit --no-fund && npm run adoption:evaluate",
+      "status": "passed",
+      "durationMs": 68289,
+      "workingTreeClean": true,
+      "steps": ["commercial:evaluate", "test:commercial-verifier", "test:receiver-audit", "demo:credential-isolation", "test:docs"],
+      "scope": "Local detached clone, Windows Node 24, synthetic fixtures; 81 commercial tests and 5002 canonical vectors",
+      "externalOperatorVerified": false,
+      "customerOrRevenueVerified": false
+    },
+    "package": {
+      "status": "passed",
+      "commands": ["npm run test:package", "npm run verify:package-surface"],
+      "scope": "Local 1.7.0 tarball, installed SDK/CLI/types and upgrade; 147 package paths, 69 required paths"
+    },
+    "httpBenchmark": {
+      "command": "BESA_HTTP_BENCH_PROFILE=pool-tuning BESA_HTTP_BENCH_REPEATS=2 BESA_HTTP_BENCH_SAMPLES=50 npm run benchmark:http --prefix examples/commercial-verifier",
+      "status": "passed",
+      "scope": "12 local synthetic runs with ephemeral PostgreSQL; zero errors. No hosted capacity or production cost claim."
+    },
+    "n8nAudit": {
+      "productionFindings": 0,
+      "developmentAggregate": { "moderate": 6, "high": 3 },
+      "status": "IMPLEMENTED_PARTIAL",
+      "limitation": "Upstream compatibility constraints remain; no forced upgrade or disabled lint."
+    },
+    "release": {
+      "status": "FOUNDER_LOCKED",
+      "scope": "Draft PR 105; no merge, publication, deployment or live billing"
+    }
+  },
   "httpPoolQualification": {
     "commit": "19f99a54b524d2a917403ddea8b22cefe44e1cb4",
     "date": "2026-12-15",
@@ -48,7 +82,23 @@
   "cloudflarePreparation": {
     "recordedAt": "2026-12-15",
     "status": "PARTIALLY_PREPARED",
-    "authentication": "UNVERIFIED",
+    "authentication": "VERIFIED",
+    "authenticatedReadOnlyQualification": {
+      "date": "2026-12-15",
+      "method": "Current-user DPAPI decryption and Cloudflare REST GET requests; no credentials recorded",
+      "zone": "withbesa.com",
+      "zoneStatus": "active",
+      "accountIdPresent": true,
+      "dns": { "status": "VERIFIED", "recordsOnPage": 7, "types": { "MX": 3, "TXT": 4 }, "mailChecks": { "zohoMx": true, "spf": true, "dkim": true, "dmarc": true } },
+      "dnssec": { "status": "VERIFIED", "zoneStatus": "pending" },
+      "workers": { "status": "REQUEST_FAILED", "httpStatus": 403 },
+      "pages": { "status": "REQUEST_FAILED", "httpStatus": 403 },
+      "d1": { "status": "REQUEST_FAILED", "httpStatus": 401 },
+      "hyperdrive": { "status": "REQUEST_FAILED", "httpStatus": 403 },
+      "resourceInventory": "UNVERIFIED: account resource reads denied; no zero-resource claim",
+      "changesMadeToCloudflare": false,
+      "probe": "infra/render/verify-cloudflare-readonly.ps1"
+    },
     "edgeSecurity": "PARTIALLY_VERIFIED",
     "stripeQualification": "INCOMPLETE",
     "launchStatus": "FOUNDER_LOCKED",
@@ -67,13 +117,25 @@
       "npm run test:replay:postgres"
     ],
     "limitations": [
-      "Public DNS confirmed NS, Zoho MX, SPF, DKIM and DMARC; dashboard DNSSEC state not verified",
-      "No authenticated Cloudflare tooling or account verification available",
+      "Authenticated zone and DNSSEC reads succeeded; resource inventory permissions remain unavailable",
+      "DNS record types were summarized without recording values; DNSSEC reports pending",
       "No edge deployment, production DNS, Stripe activity or paid provisioning",
       "Origin hosting, verified database TLS, tunnel forwarding and edge rules require separate qualification"
     ]
   },
-  "mainCommit": "d449d4ad0a1b67ec201b61123cb22454b3296926",
+  "mainCommit": "53b5f9b91f3a5d7ec03eb24fc8424de80708302e",
+  "currentMainVerification": {
+    "observedAt": "2026-12-15",
+    "commit": "53b5f9b91f3a5d7ec03eb24fc8424de80708302e",
+    "ci": "https://github.com/dorigjo/besa/actions/runs/48064578085",
+    "codeql": "https://github.com/dorigjo/besa/actions/runs/49481054116",
+    "manifest": "https://github.com/dorigjo/besa/actions/runs/48064578220",
+    "pr100": "Tenant action classification enforced during commercial verification",
+    "publishedVersion": "1.6.0",
+    "candidate": "https://github.com/dorigjo/besa/pull/105",
+    "candidateState": "Open draft; includes current main, not merged or published",
+    "limitations": "Main checks do not qualify hosted deployment, external adoption or live billing."
+  },
   "package": {
     "sourceVersion": "1.6.0",
     "publishedVersion": "1.6.0",
@@ -563,6 +625,15 @@
       },
       "omegaStatus": "INCOMPLETE; upstream-compatible n8n lint-plugin and Zod dependency releases are required for clean remediation without violating package lint policy or compatibility.",
       "recheck20261215": {
+        "developmentAlert76": {
+          "advisory": "GHSA-4x64-245j-54h4",
+          "package": "css-what@7.0.0",
+          "path": "@n8n/eslint-plugin-community-nodes@1.5.0 -> css-select@6.0.0 -> css-what@7.0.0",
+          "impact": "Untrusted selectors re-emitted into CSS can escape their scope. No production runtime path established; development lint dependency only.",
+          "fixCondition": "Upstream lint plugin must accept css-select 7 with css-what >=8.1.0, or a supported equivalent. Registry plugin 1.7.0 still pins css-select ^6.0.0; css-select 6.0.0 pins css-what ^7.0.0.",
+          "source": "https://github.com/advisories/GHSA-4x64-245j-54h4",
+          "disposition": "Open; no forced override or lint suppression."
+        },
         "latestRegistryCheck": "2026-12-15: registry now reports lint plugin 1.7.0 and workflow 3.6.1. Plugin 1.7.0 still pins typescript-estree 8.70.0; workflow 3.6.1 pins expression-runtime 1.6.1, which still pins zod 3.25.76. These versions do not remove the identified vulnerable paths. No manifest change was made.",
         "productionAudit": "Root, n8n and commercial verifier npm audit --omit=dev each reported 0 findings with system CA. Full n8n audit reported 9 aggregate findings (6 moderate, 3 high); suggested fixes are incompatible major changes.",
         "baseline": "ef25aeefceb81bd6f7368182422f27a50e44013e; npm audit with system CA: 9 aggregate development findings (5 moderate, 4 high), production audit 0",

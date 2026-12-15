@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { verifyStaticPrivacy } from "./cloudflare-privacy-check.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const out = resolve(root, "dist/cloudflare-site");
@@ -17,6 +18,9 @@ for (const name of expected) {
 }
 const html = await readFile(resolve(out, "index.html"), "utf8");
 assert.ok(html.includes('rel="canonical" href="https://withbesa.com/"'));
+const app = await readFile(resolve(out, "app.js"), "utf8");
+const styles = await readFile(resolve(out, "styles.css"), "utf8");
+verifyStaticPrivacy({ html, app, styles });
 const headers = await readFile(resolve(out, "_headers"), "utf8");
 for (const header of ["Content-Security-Policy:", "X-Content-Type-Options:", "Strict-Transport-Security:"]) {
   assert.ok(headers.includes(header), `missing ${header}`);

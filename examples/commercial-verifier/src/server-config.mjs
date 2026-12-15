@@ -1,3 +1,5 @@
+import { stripeBillingMode } from "./stripe-billing.mjs";
+
 function configured(value) {
   return typeof value === "string" && value.length > 0;
 }
@@ -15,6 +17,16 @@ function httpsOrigin(value, label) {
   if (url.protocol !== "https:" || url.pathname !== "/" || url.search || url.hash ||
       url.username || url.password) throw new TypeError(`${label} must be an HTTPS origin`);
   return url;
+}
+
+export function verifiedDatabaseUrl(value) {
+  try {
+    const url = new URL(value);
+    return ["postgres:", "postgresql:"].includes(url.protocol) && !!url.hostname &&
+      !url.hash && [...url.searchParams.keys()].every(key => ["sslmode", "sslrootcert"].includes(key)) &&
+      url.searchParams.getAll("sslmode").length === 1 &&
+      url.searchParams.get("sslmode") === "verify-full" && url.searchParams.getAll("sslrootcert").length <= 1;
+  } catch { return false; }
 }
 
 export function loadCommercialVerifierConfig(env = process.env) {
@@ -35,9 +47,19 @@ export function loadCommercialVerifierConfig(env = process.env) {
     throw new TypeError("meter webhook requires the complete Stripe sandbox configuration");
   }
   const billingConfigured = billingSettings.every(configured);
+  const billingMode = env.BESA_STRIPE_MODE ?? "test";
+  const liveBillingAuthorized = env.BESA_LIVE_BILLING_AUTHORIZED === "1";
+  if (!["test", "live"].includes(billingMode) ||
+      (billingMode === "live" && (!billingConfigured || !liveBillingAuthorized)) ||
+      (billingConfigured && stripeBillingMode(env.STRIPE_SECRET_KEY, {
+        mode: billingMode, liveAuthorized: liveBillingAuthorized,
+      }) !== billingMode)) throw new TypeError("invalid Stripe billing configuration");
   const tenantsPath = env.BESA_TENANTS_PATH;
   const port = Number(env.PORT ?? 8788);
   const databaseUrl = env.DATABASE_URL;
+  if (env.BESA_RENDER_MODE === "1" && !verifiedDatabaseUrl(databaseUrl)) {
+    throw new TypeError("Render database connection requires sslmode=verify-full");
+  }
   const benchmarkMode = env.BESA_BENCHMARK_MODE === "1";
   const benchmarkPoolMax = Number(env.BESA_BENCHMARK_POOL_MAX ?? 10);
   if ((configured(env.BESA_BENCHMARK_MODE) && !benchmarkMode) ||
@@ -63,7 +85,7 @@ export function loadCommercialVerifierConfig(env = process.env) {
   }
 
   return Object.freeze({ port, tenantsPath, accountMode, databaseUrl, oidc: Object.freeze(oidc),
-    billingConfigured, billingOrigin, meterWebhookConfigured: configured(meterWebhookSecret),
+    billingConfigured, billingOrigin, billingMode, liveBillingAuthorized, meterWebhookConfigured: configured(meterWebhookSecret),
     meterWebhookSecret, benchmarkMode, benchmarkPoolMax,
     priceIds: Object.freeze({ production: env.STRIPE_PRICE_PRODUCTION,
       business: env.STRIPE_PRICE_BUSINESS, infrastructure: env.STRIPE_PRICE_INFRASTRUCTURE }) });

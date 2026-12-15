@@ -815,7 +815,10 @@ export class PostgresCommercialStore {
   }
 
   async reserveStripeCheckout({ tenantId, idempotencyKey, priceId, successUrl, cancelUrl, expiresAt }) {
-    const requestHash = createHash("sha256").update(JSON.stringify([idempotencyKey, priceId, successUrl, cancelUrl])).digest("hex");
+    // Version the request shape: pre-existing pending Stripe keys must not be
+    // reused with the newly explicit Managed Payments parameter.
+    const requestHash = createHash("sha256").update(JSON.stringify(["checkout-v2-standard", idempotencyKey, priceId, successUrl, cancelUrl])).digest("hex");
+    const legacyHash = createHash("sha256").update(JSON.stringify([idempotencyKey, priceId, successUrl, cancelUrl])).digest("hex");
     const client = await this.#pool.connect();
     let open = false;
     let releaseError;
@@ -832,7 +835,7 @@ export class PostgresCommercialStore {
       } else if (existing?.state === "completed") result = { status: "blocked" };
       else if (tenant.entitlement_status !== "canceled" && tenant.stripe_customer_id ||
           tenant.entitlement_status === "indeterminate") result = { status: "blocked" };
-      else if (existing?.request_hash === requestHash) result = { status: "terminal" };
+      else if ([requestHash, legacyHash].includes(existing?.request_hash)) result = { status: "terminal" };
       else {
         const providerKey = `besa_checkout_${randomUUID()}`;
         await client.query(`INSERT INTO public.besa_stripe_checkout_attempts
