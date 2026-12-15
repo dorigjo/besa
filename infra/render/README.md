@@ -88,6 +88,81 @@ approval before changing the connection. PITR creates a billable instance;
 authorize its cost and cleanup separately. Escalate unresolved data loss or
 billing discrepancies to the founder. No automatic production rollback is enabled.
 
+## Hosted qualification decision
+
+Standard Billing is the implemented default: Checkout explicitly sends
+`managed_payments.enabled=false`. BESA remains merchant of record. Managed
+Payments is the preferred future option only after separate authorization and
+qualification; it is not enabled by changing a Stripe account default.
+Germany is an eligible business location, not an account approval. Hosted,
+automated B2B SaaS may fit `txcd_10103001`; confirm the actual offering and
+Stripe approval before assigning it. Consulting and customized human services
+are not covered by that classification. Managed Payments does not cover
+Connect, third-party tax integrations, off-cycle invoices or subscriptions
+created outside Checkout/Payment Links. Existing subscriptions cannot be
+converted in place. Verify meter events, renewal invoices, refunds, webhook
+entitlements and cancellation in three consecutive authenticated sandbox runs
+before considering a separate managed adapter. Do not reuse standard Checkout
+idempotency keys for changed parameters.
+
+Stripe lists a 3.5% Managed Payments surcharge in addition to processing,
+Billing and applicable international/FX fees. German standard EEA cards start
+at 1.5% + EUR 0.25; Billing pay-as-you-go is 0.7% of billing volume. These are
+published rates, not a quote. Stripe handles applicable indirect tax, fraud,
+disputes and transaction support as merchant of record; BESA retains product
+support, privacy, security, contractual and corporate tax duties.
+Sources: https://support.stripe.com/questions/stripe-managed-payments-pricing-and-payment-methods
+https://docs.stripe.com/payments/managed-payments/eligibility
+https://docs.stripe.com/payments/managed-payments/update-checkout
+https://stripe.com/de/pricing and https://stripe.com/de/billing/subscriptions/pricing .
+
+Recommend Auth0 for the first hosted OIDC qualification, not as an approved
+purchase. Configure a confidential Regular Web Application with authorization
+code, PKCE S256, RS256, a same-origin issuer discovery/JWKS endpoint and
+client_secret_basic. Use separate EU tenants/clients for staging and production
+and exact callback URLs; check issuer, auth_time, max_age and nonce in staging.
+Auth0 Free lists 5 organizations and community support; production features,
+separate environments, enterprise connections and MFA may require paid plans.
+Do not assume the free quota meets the production requirements. BESA owns
+tenant enrollment and authorization; an Auth0 login alone grants no tenant role.
+Source: https://auth0.com/pricing and https://auth0.com/docs/get-started/applications .
+
+Founder sequence (no action is authorized by this document):
+
+1. Approve an exact SHA and budget, including Auth0, tax, egress and monitoring.
+   Render pricing: https://render.com/pricing . Review Hobby limits; Pro is
+   USD 25/month if workspace OIDC or isolated environments are required.
+   Application OIDC is separate from Render workspace SSO.
+2. Auth0 Dashboard > Applications > Applications > Create Application >
+   Regular Web Applications. Set the exact callback
+   `https://<staging-origin>/v1/account/callback` and allowed logout origin;
+   enter issuer/client ID/secret only in Render secret fields. Allow 15-30 min;
+   verify discovery and a signed login without granting tenant access by default.
+3. Render Dashboard > New > Blueprint; select the reviewed SHA and
+   `infra/render/staging.yaml`. Review billable resources before approving.
+   Frankfurt web 0.5c-512mb USD 7, PostgreSQL 0.5c-1g USD 19 plus 5 GB
+   at USD 0.30/GB. Allow 10-20 min. Set application-role DATABASE_URL,
+   OIDC values, public origin and a unique ingress secret. Run the separate
+   approved migration with the migration role as described above.
+4. Cloudflare Dashboard > Workers & Pages > Create > Worker, only after
+   approval. Configure the staging Worker and its two secrets as above.
+   Add a staging route only with separate DNS approval. Allow 10-20 min;
+   verify edge /ready and direct-origin denial. Free quotas are not unlimited.
+5. Render > service > Metrics/Settings: configure failure and saturation alerts,
+   test receipt and PITR restore to a separately approved instance. Allow
+   20-40 min. Hobby paid Postgres retains 3 days; Pro or higher 7 days.
+   https://render.com/docs/postgresql-backups
+6. Qualify login, isolation, replay and recovery at the exact SHA. Only after
+   separate Stripe sandbox authorization configure the billing worker and
+   perform three authenticated runs. Do not enable live billing. Production
+   is a separate procurement and launch decision.
+
+Staging alone is estimated USD 27.50/month; production alone the same.
+Together USD 55, or USD 69 with two USD 7 workers. The remaining USD 6 is
+not proof that OIDC, monitoring, bandwidth, tax, extra backups or Stripe
+fit the ceiling. Request quotes/limits before procurement. PITR is included
+for paid Postgres; a restore creates another billable instance.
+
 ## Budget and limits
 
 `budget.json` models $27.50 production and $27.50 staging, $55 fixed total,
@@ -104,10 +179,8 @@ claim is made from local tests. Separate staging doubles fixed resources.
 
 ## Evidence and integration
 
-PR #104 is the base. PR #101 diverges substantially; a direct merge produced
-conflicts in protocol, SQL, package locks and documentation. No automatic
-resolution or merge was performed. Reconcile those contracts in a reviewed
-integration before deploying PR #101 regulatory capabilities.
+The integrated candidate is Draft PR #105. Experimental regulatory authority
+integrations from PR #101 are not part of the hosted commercial scope.
 Run `node scripts/render-qualify.mjs`, the edge tests and
 `docker build -f infra/render/Dockerfile -t besa-render-local:qualification .`.
 The image includes Node, Python and OpenSSL; official schema artifacts and
