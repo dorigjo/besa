@@ -45,6 +45,7 @@ export function postgresE2EDiagnostic({ phase, error }) {
   else if (/no space left on device|not enough disk space|out of memory/iu.test(detail)) reasonCode = "RESOURCE_EXHAUSTED";
   else if (phase === "postgres-container-cleanup") reasonCode = "DOCKER_CLEANUP_FAILED";
   else if (phase === "postgres-readiness") reasonCode = "POSTGRES_READINESS_TIMEOUT";
+  else if (phase === "commercial-postgres-assertions") reasonCode = "POSTGRES_E2E_FAILED";
   else if (phase.startsWith("postgres-") || phase === "schema-migration") reasonCode = "POSTGRES_E2E_FAILED";
   else reasonCode = "DOCKER_COMMAND_FAILED";
 
@@ -61,7 +62,7 @@ export function postgresE2EDiagnostic({ phase, error }) {
   if (typeof error?.cause?.code === "string" && /^[A-Z0-9_]{2,16}$/u.test(error.cause.code)) {
     diagnostic.causeCode = error.cause.code;
   }
-  if (error?.name === "AssertionError" && typeof error.stack === "string") {
+  if ((error?.name === "AssertionError" || phase === "commercial-postgres-assertions") && typeof error?.stack === "string") {
     const sourceFrame = error.stack.split("\n").find((line) => /postgres-e2e\.mjs:\d+:\d+/u.test(line));
     const lineNumber = sourceFrame?.match(/postgres-e2e\.mjs:(\d+):\d+/u)?.[1];
     if (lineNumber && Number.isSafeInteger(Number(lineNumber))) diagnostic.sourceLine = Number(lineNumber);

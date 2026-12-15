@@ -479,7 +479,6 @@ try {
   await assert.rejects(unavailableRateStore.consumeSourceRequestLimit({ sourceHash, limit: 10 }), /offline/,
     "database failure is surfaced to the HTTP layer for fail-closed handling");
 
-  const claimAt = new Date(Date.now() + 1_000);
   const concurrentClaims = await Promise.all([
     store.claimStripeMeterEvents({ limit: 10 }),
     secondStore.claimStripeMeterEvents({ limit: 10 }),
@@ -493,9 +492,16 @@ try {
   assert.notEqual(secondClaim.events[0].event_identifier, firstClaim[0].event_identifier);
   assert.equal(await secondStore.failStripeMeterEvent({
     eventIdentifier: secondClaim.events[0].event_identifier, leaseToken: secondClaim.events[0].lease_token,
-    retryDelayMs: 1_000, errorCode: "STRIPE_RATE_LIMIT", disposition: "retry",
+    retryDelayMs: 900_000, errorCode: "STRIPE_RATE_LIMIT", disposition: "retry",
   }), "pending");
-  await new Promise((resolve) => setTimeout(resolve, 1_200));
+  const retrySchedule = (await pool.query(
+    "SELECT next_attempt_at > clock_timestamp() AS scheduled FROM public.besa_stripe_meter_outbox WHERE event_identifier=$1",
+    [secondClaim.events[0].event_identifier])).rows[0];
+  assert.equal(retrySchedule?.scheduled, true, "provider failure schedules a future retry using database time");
+  assert.equal((await store.claimStripeMeterEvents({ limit: 10 })).events.length, 0,
+    "a scheduled retry cannot be claimed before it is due");
+  await pool.query("UPDATE public.besa_stripe_meter_outbox SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE event_identifier=$1 AND status='pending'",
+    [secondClaim.events[0].event_identifier]);
   const retryClaim = await store.claimStripeMeterEvents({ limit: 10 });
   assert.equal(retryClaim.events.length, 1);
   assert.equal(retryClaim.events[0].event_identifier, secondClaim.events[0].event_identifier,
@@ -503,6 +509,7 @@ try {
   assert.equal(await store.completeStripeMeterEvent({ eventIdentifier: retryClaim.events[0].event_identifier,
     leaseToken: retryClaim.events[0].lease_token }), true);
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_stripe_meter_outbox WHERE tenant_id=$1 AND status='sent'", ["tenant:integration"])).rows[0].count, 2);
+  const claimAt = (await pool.query("SELECT clock_timestamp() - interval '1 second' AS now")).rows[0].now;
   const sampledIdentifier = String(firstReserved + 1).padStart(64, "0");
   const meterReport = { eventId: "evt_meter_report_e2e1", eventType: "v1.billing.meter.error_report_triggered",
     validationStart: new Date(at.getTime() - 60_000), validationEnd: at, errorCount: 1,

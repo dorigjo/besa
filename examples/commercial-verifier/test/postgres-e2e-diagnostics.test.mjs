@@ -44,3 +44,11 @@ test("PostgreSQL E2E diagnostic phases are allowlisted", () => {
   assert.throws(() => postgresE2EDiagnostic({ phase: "arbitrary-input", error: new Error("x") }),
     /not allowlisted/u);
 });
+
+test("non-assertion errors in the exercise phase retain only the source line", () => {
+  const error = { message: "secret detail", stack: "Error: secret detail\n at file:///repo/test/postgres-e2e.mjs:553:9" };
+  const diagnostic = postgresE2EDiagnostic({ phase: "commercial-postgres-assertions", error });
+  assert.equal(diagnostic.reasonCode, "POSTGRES_E2E_FAILED");
+  assert.equal(diagnostic.sourceLine, 553);
+  assert.equal(JSON.stringify(diagnostic).includes("secret detail"), false);
+});
