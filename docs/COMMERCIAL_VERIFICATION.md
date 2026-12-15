@@ -195,6 +195,20 @@ because the reference code has unit or PostgreSQL tests.
 
 ## Unit-economics model
 
+For an illustrative total-cost scenario, run `npm run commercial:total-cost`.
+It reports monthly USD scenarios at 1K, 100K, 1M and 100M billable
+verifications, with explicit abuse load, fixed infrastructure, payment,
+support, security, regulatory maintenance, acquisition, legal and capex inputs.
+The default $100 per million is an assumption, not a quoted BESA price.
+Gross margin subtracts direct infrastructure; contribution also subtracts
+payments, refunds/disputes and support. Pre-tax free cash flow additionally
+subtracts modeled operating expenses and capex. Tax, working capital,
+incidents and nonlinear capacity limits are excluded. Inputs are illustrative
+and are not measurements of hosted cost, customer demand or capacity.
+Edit the exported assumptions or pass overrides to `modelTotalCost` to
+evaluate a different scenario. The compute-only calculator below remains
+separate.
+
 Run the measured SDK benchmark and calculation:
 
 ```sh
