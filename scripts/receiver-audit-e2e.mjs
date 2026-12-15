@@ -65,6 +65,12 @@ try {
   const proof = JSON.parse(readFileSync(sourceProof, "utf8"));
   assert.equal(proof.admission.input.delegationChain.length, 2);
   const boundedTrust = JSON.parse(readFileSync(sourceTrust, "utf8"));
+  const changedClassification = structuredClone(boundedTrust);
+  changedClassification.classificationPolicy.rules[0].outcome = "DENY";
+  const changedClassificationPath = join(temporary, "changed-classification.json");
+  writeFileSync(changedClassificationPath, `${JSON.stringify(changedClassification)}\n`, { flag: "wx" });
+  assertRejected(sourceProof, changedClassificationPath, "CLASSIFICATION_POLICY_BINDING_MISMATCH",
+    "substituted classification policy");
   boundedTrust.maxAdmissionTtlMs = 300_000;
   const boundedTrustPath = join(temporary, "bounded-trust.json");
   writeFileSync(boundedTrustPath, `${JSON.stringify(boundedTrust)}\n`, { flag: "wx" });

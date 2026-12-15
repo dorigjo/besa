@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   addTrustAnchor, admitPreExecution, createDelegation, emptyTrustStore, generateKeyPair,
-  hashActionPolicy, hashDelegation, hashPreExecutionReceipt, hashRequest, InMemoryReplayStore,
+  hashActionClassificationPolicy, hashActionPolicy, hashDelegation, hashPreExecutionReceipt, hashRequest, InMemoryReplayStore,
   normalizeDelegationAuthority, parseArtifactJson, publicKeyId, verifyActionEvidence,
   verifyPreExecutionAdmission, withBesaExecutor,
 } from "@dorigjo/besa";
@@ -29,6 +29,12 @@ const policy = {
     tools: ["artifact.publish"], operations: ["publish"], resources: ["artifact:staging"],
     allowedScopes: ["artifact:write"], maxRisk: "medium", constraints,
   }],
+};
+const classificationPolicy = {
+  version: 1, policyId: "artifact-classification-v1", defaultOutcome: "DENY",
+  rules: [{ ruleId: "staging-publish", tools: ["artifact.publish"], operations: ["publish"],
+    resources: ["artifact:staging"], allowedScopes: ["artifact:write"], maxRisk: "medium",
+    exactConstraints: constraints.exact, maximumConstraints: {}, outcome: "ALLOW" }],
 };
 
 function readJson(path) {
@@ -59,7 +65,10 @@ function issuer(root, { trust, issuerKey, normalizerKey, principalKey, brokerKey
   const issuedAt = now.toISOString();
   const expiresAt = new Date(now.getTime() + 300_000).toISOString();
   const parameters = { content: "BESA protected artifact", environment: "staging" };
-  const context = { executorId, route: "artifact-store/staging" };
+  const context = { executorId, route: "artifact-store/staging", besaClassificationPolicy: {
+    version: 1, policyId: classificationPolicy.policyId,
+    policyHash: hashActionClassificationPolicy(classificationPolicy),
+  } };
   const request = {
     requestVersion: 1, parameters, context, audience, requestedAt: issuedAt,
     policy: { id: policy.policyId, version: 1, hash: hashActionPolicy(policy) },
@@ -209,7 +218,7 @@ function demo(keep) {
     const at = new Date().toISOString();
     const pin = (key) => addTrustAnchor(emptyTrustStore(), key.publicKeyDer, at);
     const trust = {
-      policy, audience, trustStore: pin(issuerKey), authorityTrustStore: pin(normalizerKey),
+      policy, classificationPolicy, audience, trustStore: pin(issuerKey), authorityTrustStore: pin(normalizerKey),
       delegationTrustStore: pin(principalKey),
     };
     const trustPath = join(workspace, "verifier-trust.json");

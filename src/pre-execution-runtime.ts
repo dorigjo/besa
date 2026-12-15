@@ -1,3 +1,4 @@
+import { checkActionEnvelope } from "./action.js";
 import {
   hashActionPolicy, hashPreExecutionReceipt, validatePreExecutionRequest,
   verifyPreExecutionAdmission, type PreExecutionAdmissionInput,
@@ -88,6 +89,8 @@ export function withPreExecutionAdmission<TResult>(
       const check = validatePreExecutionRequest(input.request);
       if (!check.ok) throw new TypeError(check.reasonCode);
       if (classificationPolicy) {
+        const actionCheck = checkActionEnvelope(input.request.action, time(clock));
+        if (!actionCheck.valid) throw new BesaAdmissionError(actionCheck.reasonCode);
         if (!classificationPolicyBound(input, classificationPolicy)) {
           throw new BesaAdmissionError("CLASSIFICATION_POLICY_BINDING_MISMATCH");
         }

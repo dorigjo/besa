@@ -1,0 +1,40 @@
+import copy
+import unittest
+
+from verify_receiver_audit import check_classification
+from check_pre_execution_v1 import digest
+
+
+class ClassificationTests(unittest.TestCase):
+    def setUp(self):
+        self.action = {"tool": "publish", "operation": "write", "resource": "staging",
+                       "riskClass": "medium", "scopes": ["write"], "constraints": {"env": "staging"}}
+        self.policy = {"version": 1, "policyId": "classification:v1", "defaultOutcome": "DENY",
+                       "rules": [{"ruleId": "staging", "tools": ["publish"], "operations": ["write"],
+                                  "resources": ["staging"], "allowedScopes": ["write"], "maxRisk": "medium",
+                                  "exactConstraints": {"env": "staging"}, "maximumConstraints": {},
+                                  "outcome": "ALLOW"}]}
+
+    def context(self, policy):
+        return {"besaClassificationPolicy": {"version": 1, "policyId": policy["policyId"],
+                "policyHash": digest("besa:action-classification-policy:v1", policy)}}
+
+    def test_allowed_and_substituted(self):
+        context = self.context(self.policy)
+        check_classification(self.policy, context, self.action)
+        changed = copy.deepcopy(self.policy)
+        changed["rules"][0]["outcome"] = "DENY"
+        with self.assertRaisesRegex(ValueError, "CLASSIFICATION_POLICY_BINDING_MISMATCH"):
+            check_classification(changed, context, self.action)
+
+    def test_denial_approval_and_unmatched_fail_closed(self):
+        for outcome in ("DENY", "REQUIRE_APPROVAL", "ALLOW"):
+            policy = copy.deepcopy(self.policy)
+            policy["rules"][0]["outcome"] = outcome
+            action = dict(self.action, resource="production") if outcome == "ALLOW" else self.action
+            with self.assertRaisesRegex(ValueError, "CLASSIFICATION_DENIED"):
+                check_classification(policy, self.context(policy), action)
+
+
+if __name__ == "__main__":
+    unittest.main()

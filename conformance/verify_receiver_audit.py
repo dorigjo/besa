@@ -83,6 +83,48 @@ def grant(action, parameters, constraints):
     matches(parameters, action["constraints"], "ARGUMENT_MISMATCH")
 
 
+def check_classification(policy, context, action):
+    fields(policy, "version policyId defaultOutcome rules")
+    matches(policy, {"version": 1, "defaultOutcome": "DENY"}, "CLASSIFICATION_POLICY_INVALID")
+    require(isinstance(policy["policyId"], str) and 0 < len(policy["policyId"]) <= 512,
+            "CLASSIFICATION_POLICY_INVALID")
+    matches(context.get("besaClassificationPolicy", {}), {
+        "version": 1, "policyId": policy["policyId"],
+        "policyHash": digest("besa:action-classification-policy:v1", policy),
+    }, "CLASSIFICATION_POLICY_BINDING_MISMATCH")
+    fields(context["besaClassificationPolicy"], "version policyId policyHash")
+    rules = policy["rules"]
+    require(isinstance(rules, list) and 0 < len(rules) <= 256, "CLASSIFICATION_POLICY_INVALID")
+    ids, outcomes = [], []
+    risks = ["low", "medium", "high"]
+    for rule in rules:
+        fields(rule, "ruleId tools operations resources allowedScopes maxRisk exactConstraints maximumConstraints outcome")
+        require(isinstance(rule["ruleId"], str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}", rule["ruleId"])
+                and rule["outcome"] in ("ALLOW", "DENY", "REQUIRE_APPROVAL")
+                and rule["maxRisk"] in risks, "CLASSIFICATION_POLICY_INVALID")
+        ids.append(rule["ruleId"])
+        for field in ("tools", "operations", "resources"):
+            identifiers(rule[field])
+            require(rule[field] == sorted(rule[field]), "CLASSIFICATION_POLICY_INVALID")
+        scopes = rule["allowedScopes"]
+        require(isinstance(scopes, list) and len(scopes) <= 256 and
+                all(isinstance(s, str) and 0 < len(s) <= 2048 and s == s.strip() for s in scopes) and
+                scopes == sorted(set(scopes)), "CLASSIFICATION_POLICY_INVALID")
+        exact, maximums = rule["exactConstraints"], rule["maximumConstraints"]
+        require(isinstance(exact, dict) and isinstance(maximums, dict) and
+                all(type(v) is int and 0 <= v <= 2**53 - 1 for v in maximums.values()),
+                "CLASSIFICATION_POLICY_INVALID")
+        constraints = action["constraints"]
+        if (action["tool"] in rule["tools"] and action["operation"] in rule["operations"] and
+                action["resource"] in rule["resources"] and risks.index(action["riskClass"]) <= risks.index(rule["maxRisk"]) and
+                set(action["scopes"]) <= set(scopes) and
+                all(k in constraints and canonical_ascii(constraints[k]) == canonical_ascii(v) for k, v in exact.items()) and
+                all(k in constraints and type(constraints[k]) is int and constraints[k] <= v for k, v in maximums.items())):
+            outcomes.append(rule["outcome"])
+    require(ids == sorted(set(ids)), "CLASSIFICATION_POLICY_INVALID")
+    require(bool(outcomes) and all(outcome == "ALLOW" for outcome in outcomes), "CLASSIFICATION_DENIED")
+
+
 def delegation_constraints_narrow(parent, child):
     parent_constraints, child_constraints = parent["constraints"], child["constraints"]
     fields(parent_constraints, "exact maximums")
@@ -200,7 +242,8 @@ def verify_bundle(openssl, bundle, trust, at):
     fields(bundle, "format admission execution")
     matches(bundle, {"format": "besa-cross-operator-proof-bundle-v2"}, "UNSUPPORTED_BUNDLE")
     trust_fields = "policy audience executorId trustStore authorityTrustStore delegationTrustStore recorderPublicKeyId executionTrustStore"
-    fields(trust, trust_fields + (" maxAdmissionTtlMs" if "maxAdmissionTtlMs" in trust else ""))
+    fields(trust, trust_fields + (" maxAdmissionTtlMs" if "maxAdmissionTtlMs" in trust else "") +
+           (" classificationPolicy" if "classificationPolicy" in trust else ""))
     fields(bundle["admission"], "input receipt")
     input_, receipt = bundle["admission"]["input"], bundle["admission"]["receipt"]
     fields(input_, "request authority delegationChain")
@@ -214,6 +257,8 @@ def verify_bundle(openssl, bundle, trust, at):
             and re.fullmatch(r"[A-Za-z0-9_-]{16,128}", action["nonce"]), "INVALID_ACTION")
     require(request["audience"] == trust["audience"] == authority["audience"] == receipt["audience"], "AUDIENCE_MISMATCH")
     require(request["context"]["executorId"] == trust["executorId"], "EXECUTOR_MISMATCH")
+    if "classificationPolicy" in trust:
+        check_classification(trust["classificationPolicy"], request["context"], action)
     policy = trust["policy"]
     fields(policy, "version policyId delegationRequired rules")
     matches(policy, {"version": 1, "delegationRequired": True}, "UNSUPPORTED_POLICY")

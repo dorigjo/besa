@@ -148,3 +148,10 @@ Admission and verification reject missing or substituted bindings and issue no
 allow capability for DENY or REQUIRE_APPROVAL. Approval is not implicitly
 granted. Without this optional configuration the existing action policy still
 applies; do not assume classification is enforced by an unconfigured issuer.
+
+The independent historical Python receiver accepts an optional
+`classificationPolicy` in its separately provisioned trust file and checks
+the bound policy and matching rules. Its documented ASCII/integer canonical
+subset still applies. Without that field it verifies the legacy policy only.
+Run `npm run test:receiver-audit` for the cross-runtime positive and rejection
+cases. This historical check does not authorize execution.
