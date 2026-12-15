@@ -2,6 +2,19 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-07",
   "repository": "dorigjo/besa",
+  "httpPoolQualification": {
+    "commit": "19f99a54b524d2a917403ddea8b22cefe44e1cb4",
+    "date": "2026-12-15",
+    "command": "BESA_HTTP_BENCH_PROFILE=pool-tuning BESA_HTTP_BENCH_REPEATS=2 npm run benchmark:http --prefix examples/commercial-verifier",
+    "scope": "Local synthetic loopback HTTP and ephemeral PostgreSQL; Node 24, pool size 10, independent tenants, 100 requests per run",
+    "runs": 12,
+    "errors": 0,
+    "unmetered16Workers": { "medianRequestsPerSecond": 31.38, "p50Ms": 556.411, "p95Ms": 1300.638, "p99Ms": 1359.661 },
+    "metered64Workers": { "medianRequestsPerSecond": 28.79, "p50Ms": 1853.296, "p95Ms": 2486.001, "p99Ms": 2618.382, "pendingOutboxGrowth": 200 },
+    "malformedJson": { "rejected": 50, "billableReservations": 0 },
+    "invalidSignedEvidence": { "rejected": 20, "billableReservations": 20 },
+    "limitations": "No delivery worker, Stripe, hosted network or production capacity measurement. Well-formed attempts reserve usage before cryptographic verification."
+  },
   "cleanCheckoutQualification": {
     "commit": "aa58858f72335f6063f26405e08959e7a104afbb",
     "date": "2026-12-15",
