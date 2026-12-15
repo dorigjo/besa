@@ -400,6 +400,12 @@
     }
   },
   "sovereignQualification20261215": {
+    "trustEnrollmentBoundaryFollowup": {
+      "baseCommit": "53ba2870e801e82b2c609a6f1df9a42731afe09c",
+      "finding": "TypeScript trust checks accepted signatures predating anchor enrollment, unlike the independent Python verifier.",
+      "resolution": "Reject artifact timestamps earlier than addedAt for both verify and admit; historical fixtures explicitly pin their enrollment time.",
+      "evidence": ["npm test: 409 core and 16 script tests passed", "npm run conformance: 58 passed", "npm run test:receiver-audit: 5002 canonical vectors, 8 Python classification tests and multi-hop checks passed", "PostgreSQL replay and outage drills passed on base before the trust-only change"]
+    },
     "baseline": "53b5f9b91f3a5d7ec03eb24fc8424de80708302e",
     "candidate": "fe74a32ffb46ea9044f9c89ff17551a29a2f8b64",
     "pullRequest": 104,

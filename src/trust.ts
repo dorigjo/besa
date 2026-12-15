@@ -634,6 +634,14 @@ export function checkTrustedKey(
     };
   }
 
+  if (Date.parse(artifactTimestamp) < Date.parse(anchor.addedAt)) {
+    return {
+      valid: false,
+      reasonCode: "E_KEY_NOT_YET_TRUSTED",
+      detail: `artifact predates enrollment of public key ${id}`,
+    };
+  }
+
   if (anchor.status === "retired") {
     if (purpose === "admit") {
       return {

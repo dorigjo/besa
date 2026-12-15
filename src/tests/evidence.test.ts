@@ -7,7 +7,7 @@ import { GOLDEN_RECEIPT, GOLDEN_SIGNED_MANIFEST } from "./fixtures/golden-v1.js"
 const FIXED_NOW = (): string => "2024-01-01T00:00:00.000Z";
 
 function trustedGoldenKeyStore() {
-  return addTrustAnchor(emptyTrustStore(), GOLDEN_SIGNED_MANIFEST.publicKey);
+  return addTrustAnchor(emptyTrustStore(), GOLDEN_SIGNED_MANIFEST.publicKey, "2024-01-01T00:00:00.000Z");
 }
 
 test("createEvidenceEnvelope reports valid verification for a trusted, matching pair", () => {

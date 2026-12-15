@@ -492,7 +492,7 @@ test("a signed manifest must chain to an explicit trust anchor", () => {
   const keypair = generateKeyPair();
   const signed = signManifest(sampleManifest(), keypair);
   const untrusted = verifyTrustedSignedManifest(signed, emptyTrustStore());
-  const store = addTrustAnchor(emptyTrustStore(), keypair.publicKeyDer);
+  const store = addTrustAnchor(emptyTrustStore(), keypair.publicKeyDer, "2020-01-01T00:00:00.000Z");
   const trusted = verifyTrustedSignedManifest(signed, store);
 
   assert.equal(untrusted.valid, false);
@@ -504,9 +504,9 @@ test("a signed key rotation retires the previous key without breaking history", 
   const previous = generateKeyPair();
   const next = generateKeyPair();
   const signedBeforeRotation = signManifest(sampleManifest(), previous);
-  const rotatedAt = new Date(Date.now() + 1_000).toISOString();
+  const rotatedAt = new Date().toISOString();
   const rotation = createKeyRotation(previous, next, rotatedAt);
-  const initial = addTrustAnchor(emptyTrustStore(), previous.publicKeyDer);
+  const initial = addTrustAnchor(emptyTrustStore(), previous.publicKeyDer, "2020-01-01T00:00:00.000Z");
   const rotated = applyKeyRotation(initial, rotation);
 
   assert.equal(verifyKeyRotation(rotation).valid, true);
@@ -545,6 +545,20 @@ test("tampered rotations and revoked keys are rejected", () => {
 
   assert.equal(result.valid, false);
   assert.equal(result.reasonCode, "E_KEY_REVOKED");
+});
+
+test("trust rejects artifacts signed before enrollment for both verification purposes", () => {
+  const keypair = generateKeyPair();
+  const addedAt = "2026-01-02T00:00:00.000Z";
+  const store = addTrustAnchor(emptyTrustStore(), keypair.publicKeyDer, addedAt);
+  const before = "2026-01-01T23:59:59.999Z";
+  const now = new Date("2026-01-03T00:00:00.000Z");
+  for (const purpose of ["verify", "admit"] as const) {
+    const result = checkTrustedKey(store, keypair.publicKeyDer, before, purpose, now);
+    assert.equal(result.valid, false);
+    assert.equal(result.reasonCode, "E_KEY_NOT_YET_TRUSTED");
+    assert.equal(checkTrustedKey(store, keypair.publicKeyDer, addedAt, purpose, now).valid, true);
+  }
 });
 
 test("trust store validation rejects duplicate key ids", () => {
