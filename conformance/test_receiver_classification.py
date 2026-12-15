@@ -2,11 +2,26 @@ import copy
 import unittest
 
 from verify_receiver_audit import (bounded_text, check_classification, delegation_constraints_narrow,
-                                   grant, identifiers, js_order, validate_receiver_policy)
+                                   grant, identifiers, js_order, validate_action_shape, validate_receiver_policy)
 from check_pre_execution_v1 import digest
 
 
 class ClassificationTests(unittest.TestCase):
+    def test_action_shape_rejects_malformed_signed_fields(self):
+        action = {"artifactVersion": 1, "principalId": "principal", "agentId": "agent", "authority": "issuer",
+                  "tool": "publish", "operation": "write", "resource": "staging", "requestHash": "a" * 64,
+                  "contextHash": "b" * 64, "scopes": ["write"], "constraints": {"env": "staging"},
+                  "expiresAt": "2026-12-15T12:00:00.000Z", "nonce": "n" * 16, "riskClass": "medium"}
+        validate_action_shape(action)
+        for field, value in (("principalId", " principal"), ("agentId", "e\u0301"), ("authority", "x" * 513),
+                             ("tool", "bad name"), ("operation", "!write"), ("resource", "a\x00b"),
+                             ("requestHash", "A" * 64), ("contextHash", "short"), ("nonce", "short"),
+                             ("scopes", ["write", "write"]), ("constraints", {"x": " bad"}),
+                             ("expiresAt", "2026-02-30T12:00:00.000Z"), ("riskClass", "unknown"),
+                             ("artifactVersion", True)):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                validate_action_shape(dict(action, **{field: value}))
+
     def setUp(self):
         self.action = {"tool": "publish", "operation": "write", "resource": "staging",
                        "riskClass": "medium", "scopes": ["write"], "constraints": {"env": "staging"}}

@@ -201,6 +201,24 @@ def validate_constraint_json(value, depth=0):
         require(value is None or type(value) is bool, "INVALID_DELEGATION_CONSTRAINTS")
 
 
+def validate_action_shape(action):
+    # The bounded receiver profile requires contextHash even though the base API permits omission.
+    fields(action, "artifactVersion principalId agentId authority tool operation resource requestHash scopes constraints expiresAt nonce riskClass contextHash")
+    require(len(canonical_ascii(action)) <= 65_536 and type(action["artifactVersion"]) is int and
+            action["artifactVersion"] == 1, "INVALID_ACTION")
+    require(all(bounded_text(action[k], 512) for k in ("principalId", "agentId", "authority")) and
+            bounded_text(action["resource"], 2048), "INVALID_ACTION")
+    require(all(isinstance(action[k], str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}", action[k])
+                for k in ("tool", "operation")), "INVALID_ACTION")
+    require(all(isinstance(action[k], str) and re.fullmatch(r"[a-f0-9]{64}", action[k])
+                for k in ("requestHash", "contextHash")) and \
+            isinstance(action["nonce"], str) and re.fullmatch(r"[A-Za-z0-9_-]{16,128}", action["nonce"]) and
+            action["riskClass"] in ("low", "medium", "high") and isinstance(action["constraints"], dict), "INVALID_ACTION")
+    identifiers(action["scopes"], 64, 256, allow_empty=True)
+    validate_constraint_json(action["constraints"])
+    utc(action["expiresAt"])
+
+
 def validate_delegation_shape(delegation):
     require(delegation["artifactVersion"] == 1 and
             isinstance(delegation["delegationId"], str) and
@@ -292,7 +310,7 @@ def verify_bundle(openssl, bundle, trust, at):
     request, authority = input_["request"], input_["authority"]
     fields(request, "requestVersion action parameters context audience policy requestedAt")
     action, parameters = request["action"], request["parameters"]
-    fields(action, "artifactVersion principalId agentId authority tool operation resource requestHash scopes constraints expiresAt nonce riskClass contextHash")
+    validate_action_shape(action)
     matches(action, {"artifactVersion": 1, "requestHash": digest("besa:request:v1", parameters),
                      "contextHash": digest("besa:request:v1", request["context"])}, "ARGUMENT_OR_CONTEXT_MISMATCH")
     require(isinstance(parameters, dict) and isinstance(action["constraints"], dict)
