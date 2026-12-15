@@ -1,6 +1,6 @@
 {
   "name": "@dorigjo/besa",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Cryptographic admission and evidence for consequential AI-agent actions.",
   "type": "module",
   "main": "./dist/sdk.js",
@@ -116,6 +116,7 @@
     "docs/EVIDENCE_ENVELOPE.md",
     "docs/HOSTED_VERIFIER.md",
     "docs/RUNTIME_ADMISSION.md",
+    "docs/MIGRATION_1_7.md",
     "docs/SECURITY_CREDIBILITY.md",
     "docs/THREAT_MODEL.md",
     "docs/TRUST_CONTRACT.md",

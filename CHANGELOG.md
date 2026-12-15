@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.7.0] - Release candidate
+
+### Added
+
+* Support receiver-owned classification policy binding in pre-execution admission
+  and a configurable maximum admission lifetime. Existing callers retain their
+  behavior when these optional controls are not configured.
+* Add independent cross-runtime canonicalization and receiver-boundary examples,
+  commercial cost modeling, and isolated OIDC qualification tooling.
+
+### Compatibility
+
+* Existing signed artifact formats and signature domains are unchanged. To enable
+  classification enforcement, bind the configured policy digest in the request
+  context as described in `docs/RUNTIME_ADMISSION.md` and `docs/TRUST_CONTRACT.md`.
+  See `docs/MIGRATION_1_7.md` before enabling optional receiver controls.
+
 ## [1.6.0] - 2026-12-07
 
 ### Added
