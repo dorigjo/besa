@@ -1,7 +1,8 @@
 import copy
 import unittest
 
-from verify_receiver_audit import bounded_text, check_classification, delegation_constraints_narrow, grant, js_order
+from verify_receiver_audit import (bounded_text, check_classification, delegation_constraints_narrow,
+                                   grant, js_order, validate_receiver_policy)
 from check_pre_execution_v1 import digest
 
 
@@ -70,6 +71,21 @@ class ClassificationTests(unittest.TestCase):
         policy["rules"][0]["resources"] = sorted(resources)
         with self.assertRaisesRegex(ValueError, "CLASSIFICATION_POLICY_INVALID"):
             check_classification(policy, self.context(policy), action)
+
+    def test_receiver_authorization_policy_rejects_malformed_but_matching_rules(self):
+        policy = {"version": 1, "policyId": "policy:v1", "delegationRequired": True,
+                  "rules": [{"ruleId": "publish", "principals": ["principal"], "agents": ["agent"],
+                             "tools": ["publish"], "operations": ["write"], "resources": ["staging"],
+                             "allowedScopes": ["write"], "maxRisk": "medium",
+                             "constraints": {"exact": {"env": "staging"}, "maximums": {}}}]}
+        validate_receiver_policy(policy)
+        for field, value in (("ruleId", "invalid name"), ("tools", ["publish", "publish"]),
+                             ("resources", ["staging", "production"]), ("maxRisk", "unknown"),
+                             ("constraints", {"exact": {}, "maximums": {"amount": -1}})):
+            changed = copy.deepcopy(policy)
+            changed["rules"][0][field] = value
+            with self.assertRaises(ValueError):
+                validate_receiver_policy(changed)
 
 
 if __name__ == "__main__":

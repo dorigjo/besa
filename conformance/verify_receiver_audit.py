@@ -93,6 +93,34 @@ def grant(action, parameters, constraints):
             "CONSTRAINT_MISMATCH")
 
 
+def validate_receiver_policy(policy):
+    # This independent verifier supports the single-rule delegated profile only.
+    fields(policy, "version policyId delegationRequired rules")
+    matches(policy, {"version": 1, "delegationRequired": True}, "UNSUPPORTED_POLICY")
+    require(len(canonical_ascii(policy)) <= 262_144 and bounded_text(policy["policyId"], 512)
+            and isinstance(policy["rules"], list) and len(policy["rules"]) == 1, "UNSUPPORTED_POLICY")
+    rule = policy["rules"][0]
+    fields(rule, "ruleId principals agents tools operations resources allowedScopes maxRisk constraints")
+    name = r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}"
+    require(isinstance(rule["ruleId"], str) and re.fullmatch(name, rule["ruleId"]) and
+            rule["maxRisk"] in ("low", "medium", "high"), "UNSUPPORTED_POLICY")
+    for field in ("principals", "agents", "tools", "operations", "resources", "allowedScopes"):
+        values = rule[field]
+        require(isinstance(values, list) and 0 < len(values) <= 256 and
+                all(bounded_text(v, 2048) for v in values) and
+                (field not in ("tools", "operations") or all(re.fullmatch(name, v) for v in values)) and
+                values == sorted(set(values), key=js_order), "UNSUPPORTED_POLICY")
+    fields(rule["constraints"], "exact maximums")
+    exact, maximums = rule["constraints"]["exact"], rule["constraints"]["maximums"]
+    require(isinstance(exact, dict) and isinstance(maximums, dict) and
+            all(bounded_text(k, 256) for k in exact) and
+            all(bounded_text(k, 256) and type(v) in (int, float) and v >= 0
+                for k, v in maximums.items()), "UNSUPPORTED_POLICY")
+    for value in exact.values():
+        validate_constraint_json(value)
+    return rule
+
+
 def check_classification(policy, context, action):
     fields(policy, "version policyId defaultOutcome rules")
     matches(policy, {"version": 1, "defaultOutcome": "DENY"}, "CLASSIFICATION_POLICY_INVALID")
@@ -274,11 +302,7 @@ def verify_bundle(openssl, bundle, trust, at):
     if "classificationPolicy" in trust:
         check_classification(trust["classificationPolicy"], request["context"], action)
     policy = trust["policy"]
-    fields(policy, "version policyId delegationRequired rules")
-    matches(policy, {"version": 1, "delegationRequired": True}, "UNSUPPORTED_POLICY")
-    require(len(policy["rules"]) == 1, "UNSUPPORTED_POLICY")
-    rule = policy["rules"][0]
-    fields(rule, "ruleId principals agents tools operations resources allowedScopes maxRisk constraints")
+    rule = validate_receiver_policy(policy)
     risks = ["low", "medium", "high"]
     require(risks.index(action["riskClass"]) <= risks.index(rule["maxRisk"]), "POLICY_RISK_DENIED")
     for field, permitted in (("principalId", "principals"), ("agentId", "agents"), ("tool", "tools"),
