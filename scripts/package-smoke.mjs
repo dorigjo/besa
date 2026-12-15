@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { runBoundedProcess, withWindowsSystemCa } from "./bounded-process.mjs";
 import { pathToFileURL } from "node:url";
 
@@ -94,6 +94,12 @@ try {
       .map((entry) => join(workspace, entry))
       .at(0);
     if (!packageSource) throw new Error("npm pack did not create a tarball");
+    const repeatDirectory = join(workspace, "repeat-pack");
+    mkdirSync(repeatDirectory);
+    runNpm("repeat pack", ["pack", "--silent", "--pack-destination", repeatDirectory], repositoryRoot);
+    const repeated = join(repeatDirectory, basename(packageSource));
+    const digest = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
+    if (digest(packageSource) !== digest(repeated)) throw new Error("Repeated npm pack produced different bytes");
   }
 
   runNpm(
