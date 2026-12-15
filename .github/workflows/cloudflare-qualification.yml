@@ -22,5 +22,6 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/cloudflare-prepare.mjs
+      - run: node --test scripts/cloudflare-privacy-check.test.mjs
       - run: node scripts/cloudflare-verify.mjs
       - run: git diff --check
