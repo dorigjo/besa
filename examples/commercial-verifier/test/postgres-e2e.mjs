@@ -95,7 +95,7 @@ try {
     "billable reservations enqueue one metering event in the same transaction");
   await pool.query(COMMERCIAL_SCHEMA_SQL);
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
-    ["tenant:integration", "2026-12-01"])).rows[0].count, 2, "reapplying schema does not double-count");
+    ["tenant:integration", currentMonth])).rows[0].count, 2, "reapplying schema does not double-count");
   const firstReserved = results.findIndex((result) => result === "recorded");
   const reservedKey = `integration-request-${String(firstReserved).padStart(4, "0")}`;
   const reservedDigest = String(firstReserved).padStart(64, "0");
