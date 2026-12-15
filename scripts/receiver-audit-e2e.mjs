@@ -64,6 +64,15 @@ try {
 
   const proof = JSON.parse(readFileSync(sourceProof, "utf8"));
   assert.equal(proof.admission.input.delegationChain.length, 2);
+  const boundedTrust = JSON.parse(readFileSync(sourceTrust, "utf8"));
+  boundedTrust.maxAdmissionTtlMs = 300_000;
+  const boundedTrustPath = join(temporary, "bounded-trust.json");
+  writeFileSync(boundedTrustPath, `${JSON.stringify(boundedTrust)}\n`, { flag: "wx" });
+  assert.equal(JSON.parse(runPython(sourceProof, boundedTrustPath)).valid, true);
+  boundedTrust.maxAdmissionTtlMs = 299_999;
+  const shortTrustPath = join(temporary, "short-trust.json");
+  writeFileSync(shortTrustPath, `${JSON.stringify(boundedTrust)}\n`, { flag: "wx" });
+  assertRejected(sourceProof, shortTrustPath, "ADMISSION_TTL_EXCEEDED", "overlong admission lifetime");
   const revokedTrust = JSON.parse(readFileSync(sourceTrust, "utf8"));
   const rootDelegation = proof.admission.input.delegationChain[0];
   revokedTrust.delegationTrustStore.keys.push({

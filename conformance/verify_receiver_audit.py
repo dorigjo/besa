@@ -199,7 +199,8 @@ def verify_delegation_chain(openssl, chain, trust_store, verification_time, auth
 def verify_bundle(openssl, bundle, trust, at):
     fields(bundle, "format admission execution")
     matches(bundle, {"format": "besa-cross-operator-proof-bundle-v2"}, "UNSUPPORTED_BUNDLE")
-    fields(trust, "policy audience executorId trustStore authorityTrustStore delegationTrustStore recorderPublicKeyId executionTrustStore")
+    trust_fields = "policy audience executorId trustStore authorityTrustStore delegationTrustStore recorderPublicKeyId executionTrustStore"
+    fields(trust, trust_fields + (" maxAdmissionTtlMs" if "maxAdmissionTtlMs" in trust else ""))
     fields(bundle["admission"], "input receipt")
     input_, receipt = bundle["admission"]["input"], bundle["admission"]["receipt"]
     fields(input_, "request authority delegationChain")
@@ -252,6 +253,10 @@ def verify_bundle(openssl, bundle, trust, at):
     fields(receipt, "artifactVersion receiptId requestDigest actionHash principalId agentId audience authorityHash assertionDigest delegationChainHash policyId policyVersion policyHash decision reasonCode issuedAt expiresAt nonce issuerId issuerPublicKey issuerPublicKeyId algorithm capability signature")
     signed(openssl, receipt, "pre-execution-admission", "issuerPublicKey", trust["trustStore"], "issuedAt", at)
     issued, expiry = utc(receipt["issuedAt"]), utc(action["expiresAt"])
+    if "maxAdmissionTtlMs" in trust:
+        limit = trust["maxAdmissionTtlMs"]
+        require(type(limit) is int and 0 < limit <= 9007199254740991, "SCHEMA_ADMISSION_TTL_INVALID")
+        require((expiry - utc(request["requestedAt"])).total_seconds() * 1000 <= limit, "ADMISSION_TTL_EXCEEDED")
     require(utc(input_["delegationChain"][0]["issuedAt"]) <= utc(authority["issuedAt"]) <= issued
             and utc(leaf["issuedAt"]) <= utc(authority["issuedAt"])
             and utc(leaf["notBefore"]) <= utc(authority["issuedAt"])
