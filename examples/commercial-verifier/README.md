@@ -295,6 +295,14 @@ The local mock and PostgreSQL tests do not contact Stripe. No Stripe sandbox
 account has been exercised, and this outbox does not make the example a
 financial ledger, production billing system, or verified invoice pipeline.
 
+`reconcileMeterInvoice` in `src/stripe-invoice-reconciliation.mjs` compares a
+normalized paid invoice line with a complete set of local sent events for one
+tenant, customer, meter and half-open time window (epoch seconds). Inputs must
+be independently authenticated and fully paginated by the operator. A match
+checks quantities only, not price amounts, taxes, credits, payment settlement,
+or the authenticity of supplied data. This offline helper does not fetch or
+automatically reconcile invoices; incomplete or ambiguous inputs cannot match.
+
 ## Security boundary
 
 API-key authentication is distinct from transport authentication. Put a
