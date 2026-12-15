@@ -114,6 +114,15 @@ This reference flow supports `GET /v1/account/login`, the fixed callback,
 `GET /v1/account/session`, and same-origin CSRF-protected tenant management.
 Tenant workspaces are owned by the verified OIDC `(issuer, subject)` pair;
 OIDC subject control does not prove legal company ownership or employment.
+
+For a real local provider qualification, build the SDK and install the
+Commercial Verifier dependencies, then run `npm run test:oidc:keycloak`.
+This requires Docker and OpenSSL (set `BESA_OPENSSL` if not on PATH).
+The test starts digest-pinned Keycloak and Node containers in an isolated
+network namespace, validates a TLS certificate generated for the test, performs
+an authorization-code/PKCE login and rejects callback reuse. It removes its
+containers and temporary files afterward. Test identities are synthetic;
+this is not qualification of a hosted provider or organizational authority.
 Unsafe management operations require a login no older than five minutes.
 Login state is one-time, short-lived, and bound to a Secure/HttpOnly browser
 cookie. Sessions and API-key secrets are stored only as SHA-256 digests; an API
