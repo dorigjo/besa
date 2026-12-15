@@ -38,6 +38,7 @@
     "test:e2e:agentgateway": "npm run build && node scripts/agentgateway-e2e.mjs",
     "test:replay:postgres": "npm run build && node scripts/postgres-replay-e2e.mjs",
     "test:package": "node scripts/package-smoke.mjs",
+    "evaluate:public-package": "node scripts/public-package-evaluation.mjs",
     "sbom": "npm sbom --sbom-format=cyclonedx",
     "verify:package-surface": "node scripts/verify-package-surface.mjs",
     "prepack": "npm run build"

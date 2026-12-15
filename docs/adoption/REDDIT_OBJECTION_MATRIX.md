@@ -16,6 +16,12 @@ security requirement.
 
 ## Independent Evaluation
 
+To check the published package separately, run
+`npm run evaluate:public-package -- 1.6.0`. This installs from the public
+registry in a temporary directory and checks the CLI's allow/deny demo.
+It does not qualify candidate-only APIs or examples. Registry access is
+required; this is an internal check, not an external operator's adoption.
+
 From a clean checkout, run `npm ci && npm run adoption:evaluate`. The report
 must keep `externalOperatorVerified` and `customerOrRevenueVerified` false
 unless those facts are independently supplied. The evaluator is a local
