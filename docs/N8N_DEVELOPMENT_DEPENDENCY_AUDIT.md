@@ -1,5 +1,27 @@
 # n8n Development Dependency Audit
 
+## 2026-12-15 recheck
+
+The current full n8n audit reports 9 aggregate entries (3 high, 6 moderate)
+covering 6 advisory identities. Production-only audit reports zero. GitHub
+reports open development alerts #69, #72 (minimatch) and #76 (css-what).
+
+Additional path: `@n8n/eslint-plugin-community-nodes@1.5.0` ->
+`css-select@6.0.0` -> `css-what@7.0.0`. The plugin's icon contrast rule
+uses css-select on SVG selectors. Advisories
+[GHSA-4x64-245j-54h4](https://github.com/advisories/GHSA-4x64-245j-54h4),
+[GHSA-2xp8-p559-r942](https://github.com/advisories/GHSA-2xp8-p559-r942)
+and [GHSA-9j36-46c5-8qff](https://github.com/advisories/GHSA-9j36-46c5-8qff)
+cover structural delimiters and deeply nested selectors. Treat untrusted SVG
+lint input as a potential CI denial-of-service surface. No runtime exposure
+through the published BESA package was found in the production dependency audit.
+
+The latest plugin 1.7.0 still requests css-select ^6; css-select 6 requests
+css-what ^7. The patched css-what 8.1.0 is outside that range. Do not silently
+force the major override or remove the icon contrast rule. Requalify when a
+compatible upstream graph is available. The previously documented minimatch
+and Zod findings remain open.
+
 Snapshot: 2026-12-06, from `npm ci --include=dev` and `npm audit --json` in
 `n8n-nodes-besa/`. The package lock resolved `n8n-workflow@2.50.5`,
 `@n8n/eslint-plugin-community-nodes@1.5.0`,

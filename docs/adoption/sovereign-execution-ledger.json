@@ -2,6 +2,15 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-07",
   "repository": "dorigjo/besa",
+  "securityAuditRecheck": {
+    "date": "2026-12-15",
+    "productionAuditFindings": { "root": 0, "commercialVerifier": 0, "n8n": 0 },
+    "n8nDevelopmentAggregate": { "high": 3, "moderate": 6, "underlyingAdvisories": 6 },
+    "openDependabot": [69, 72, 76],
+    "evidence": "docs/N8N_DEVELOPMENT_DEPENDENCY_AUDIT.md",
+    "n8nQualification": "33 tests passed; lint 0 errors, 2 warnings; pack check passed",
+    "remaining": "Compatible upstream dependency graph required; development scope does not eliminate CI risk"
+  },
   "benchmarkStatisticsCorrection": {
     "date": "2026-12-15",
     "scope": "Local synthetic HTTP/PostgreSQL benchmark, not hosted capacity",
