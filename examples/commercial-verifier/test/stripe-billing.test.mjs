@@ -6,6 +6,26 @@ import { createStripeSandbox } from "../src/stripe-billing.mjs";
 const secretKey = "sk_test_reference_only_12345678";
 const webhookSecret = "whsec_reference_only_test_secret";
 
+test("portal creation independently checks the tenant's current customer binding", async () => {
+  const calls = [];
+  const stripe = { webhooks: { constructEvent() {} }, billingPortal: { sessions: { async create(body) {
+    calls.push(body);
+    return { url: "https://billing.example.test/session" };
+  } } } };
+  const store = { async applyEntitlementEvent() {}, async stripeCustomerForTenant(tenant) {
+    if (tenant === "offline") throw new Error("offline");
+    return tenant === "tenant-a" ? "cus_ownerA" : undefined;
+  } };
+  const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, store });
+  const input = { tenantId: "tenant-a", customerId: "cus_ownerA", returnUrl: "https://app.example/billing" };
+  assert.equal((await billing.createCustomerPortal({ ...input, customerId: "cus_other" })).reasonCode, "PORTAL_TENANT_MISMATCH");
+  assert.equal((await billing.createCustomerPortal({ ...input, tenantId: "tenant-b" })).status, 403);
+  assert.equal((await billing.createCustomerPortal({ ...input, tenantId: "offline" })).status, 503);
+  assert.equal(calls.length, 0);
+  assert.equal((await billing.createCustomerPortal(input)).status, 200);
+  assert.deepEqual(calls, [{ customer: "cus_ownerA", return_url: input.returnUrl }]);
+});
+
 test("checkout webhooks require the reserved session and retry safely after entitlement failure", async () => {
   const stripe = new Stripe(secretKey);
   const providerKey = "besa_checkout_00000000-0000-4000-8000-000000000001";

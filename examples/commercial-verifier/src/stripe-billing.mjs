@@ -104,6 +104,14 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
           !/^https:\/\//.test(returnUrl)) {
         return { status: 400, reasonCode: "PORTAL_CONFIGURATION_INVALID" };
       }
+      if (typeof store.stripeCustomerForTenant !== "function") {
+        return { status: 503, reasonCode: "PORTAL_STORE_UNAVAILABLE" };
+      }
+      try {
+        if (await store.stripeCustomerForTenant(tenantId) !== customerId) {
+          return { status: 403, reasonCode: "PORTAL_TENANT_MISMATCH" };
+        }
+      } catch { return { status: 503, reasonCode: "PORTAL_STORE_UNAVAILABLE" }; }
       try {
         const session = await stripe.billingPortal.sessions.create({ customer: customerId, return_url: returnUrl });
         return { status: 200, reasonCode: "PORTAL_CREATED", url: session.url };
