@@ -65,6 +65,8 @@ export function withPreExecutionAdmission<TResult>(
   hashActionPolicy(config.policy);
   const classificationPolicy = config.classificationPolicy === undefined
     ? undefined : snapshotJson(config.classificationPolicy);
+  const verificationConfig = classificationPolicy === undefined ? config :
+    Object.assign(Object.create(config) as PreExecutionVerificationConfig, { classificationPolicy });
   if (classificationPolicy !== undefined &&
       !validateActionClassificationPolicy(classificationPolicy)) {
     throw new TypeError("classification policy is invalid");
@@ -103,7 +105,7 @@ export function withPreExecutionAdmission<TResult>(
     } catch {
       throw new BesaAdmissionError("ADMISSION_VERIFIER_UNAVAILABLE");
     }
-    const verified = verifyPreExecutionAdmission(candidate, input, config, time(clock));
+    const verified = verifyPreExecutionAdmission(candidate, input, verificationConfig, time(clock));
     if (!verified.valid || !verified.receipt) throw new BesaAdmissionError(verified.reasonCode);
     const receipt = snapshotJson(verified.receipt);
     try {
@@ -133,7 +135,7 @@ export function withPreExecutionAdmission<TResult>(
           throw new BesaAdmissionError(classification.reasonCode, receipt);
         }
       }
-      const final = verifyPreExecutionAdmission(receipt, input, config, finalAt);
+      const final = verifyPreExecutionAdmission(receipt, input, verificationConfig, finalAt);
       if (!final.valid || !final.authorized) {
         throw new BesaAdmissionError(final.reasonCode, receipt);
       }

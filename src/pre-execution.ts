@@ -13,6 +13,8 @@ import { hashExternalAuthority, validateExternalAuthority, verifyExternalAuthori
 import { hashRequest } from "./signing.js";
 import { snapshotJson } from "./snapshot.js";
 import { checkTrustedKey } from "./trust.js";
+import { classifyAction, hashActionClassificationPolicy, validateActionClassificationPolicy,
+  type ActionClassificationPolicyV1 } from "./action-classification.js";
 import type { Decision, TrustStore } from "./types.js";
 
 export interface PreExecutionRequestV1 {
@@ -59,6 +61,7 @@ export interface PreExecutionAdmissionReceiptV1 {
 }
 
 export interface PreExecutionVerificationConfig {
+  classificationPolicy?: ActionClassificationPolicyV1;
   policy: ActionPolicyV1;
   audience: string;
   trustStore: TrustStore;
@@ -92,6 +95,14 @@ function isTime(value: unknown): value is string {
 
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function classificationPolicyBound(input: PreExecutionAdmissionInput, policy: ActionClassificationPolicyV1): boolean {
+  const binding = input.request.context.besaClassificationPolicy;
+  return object(binding) && Object.keys(binding).length === 3 &&
+    Object.keys(binding).every((key) => key === "version" || key === "policyId" || key === "policyHash") &&
+    binding.version === 1 && binding.policyId === policy.policyId &&
+    binding.policyHash === hashActionClassificationPolicy(policy);
 }
 
 export function validatePreExecutionRequest(value: unknown): {
@@ -174,6 +185,12 @@ function evaluate(
       chainHash === null) return deny("DELEGATION_REQUIRED");
   if (authority.authority.delegationChainHash !== null &&
       authority.authority.delegationChainHash !== chainHash) return deny("DELEGATION_PARENT_MISMATCH");
+  if (config.classificationPolicy !== undefined) {
+    if (!validateActionClassificationPolicy(config.classificationPolicy)) return deny("SCHEMA_CLASSIFICATION_POLICY_INVALID");
+    if (!classificationPolicyBound(input, config.classificationPolicy)) return deny("CLASSIFICATION_POLICY_BINDING_MISMATCH");
+    const classification = classifyAction(action, config.classificationPolicy, at);
+    if (classification.classification !== "ALLOW") return deny(classification.reasonCode);
+  }
   const policy = admitAction(action, config.policy, at);
   return { decision: policy.decision, reasonCode: policy.reasonCode, chainHash };
 }

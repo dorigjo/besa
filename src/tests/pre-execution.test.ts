@@ -111,6 +111,33 @@ function bindClassification(
   return bound;
 }
 
+test("admission issuer and independent verifier enforce configured classification", () => {
+  const f = fixture();
+  for (const outcome of ["ALLOW", "DENY", "REQUIRE_APPROVAL"] as const) {
+    const policy = classificationPolicy(outcome);
+    const input = bindClassification(f.input, policy);
+    const config = { ...f.admissionConfig, classificationPolicy: policy };
+    const receipt = admitPreExecution(input, config, NOW);
+    assert.equal(receipt.decision, outcome === "ALLOW" ? "allow" : "deny");
+    assert.equal(receipt.capability !== null, outcome === "ALLOW");
+    assert.equal(verifyPreExecutionAdmission(receipt, input, config, NOW).authorized, outcome === "ALLOW");
+  }
+  const config = { ...f.admissionConfig, classificationPolicy: classificationPolicy("ALLOW") };
+  const missing = admitPreExecution(f.input, config, NOW);
+  assert.equal(missing.reasonCode, "CLASSIFICATION_POLICY_BINDING_MISMATCH");
+  assert.equal(missing.capability, null);
+  const allowed = classificationPolicy("ALLOW");
+  const input = bindClassification(f.input, allowed);
+  const receipt = admitPreExecution(input, f.admissionConfig, NOW);
+  const stricter = { ...f.admissionConfig, classificationPolicy: classificationPolicy("DENY") };
+  assert.equal(verifyPreExecutionAdmission(receipt, input, stricter, NOW).authorized, false,
+    "a valid signature cannot override receiver-owned classification");
+  const deniedInput = bindClassification(f.input, stricter.classificationPolicy);
+  const uncheckedReceipt = admitPreExecution(deniedInput, f.admissionConfig, NOW);
+  assert.equal(verifyPreExecutionAdmission(uncheckedReceipt, deniedInput, stricter, NOW).reasonCode,
+    "ACTION_CLASSIFIED_DENY");
+});
+
 test("admission is signed and persisted before execution; independent evidence verifies", async () => {
   const f = fixture();
   let calls = 0;
