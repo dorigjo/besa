@@ -17,6 +17,9 @@ function command(exe, args, timeout = 30_000) {
 if (process.argv[2] === "--client") {
   const { createOidcAccountAuth } = await import("../examples/commercial-verifier/src/oidc-account-auth.mjs");
   const config = JSON.parse(readFileSync(0, "utf8"));
+  if (config.issuer !== "https://127.0.0.1:8443/realms/besa-test") {
+    throw new Error("LOCAL_ISSUER_INVALID");
+  }
   const deadline = Date.now() + 180_000;
   while (true) {
     try {
