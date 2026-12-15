@@ -16,7 +16,7 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node dist/tests/run.js && node --test scripts/bounded-process.test.mjs scripts/credential-isolation.test.mjs scripts/external-evaluation.test.mjs scripts/commercial-total-cost.test.mjs",
+    "test": "npm run build && node dist/tests/run.js && node --test scripts/bounded-process.test.mjs scripts/credential-isolation.test.mjs scripts/external-evaluation.test.mjs scripts/commercial-total-cost.test.mjs scripts/founder-absence.test.mjs",
     "conformance": "npm run build && node --test dist/tests/golden.test.js dist/tests/conformance-v11.test.js dist/tests/conformance-v12.test.js dist/tests/json-boundary.test.js",
     "demo": "npm run build && node dist/demo.js",
     "demo:receiver": "npm run build && node examples/cross-operator-proof.mjs",
@@ -31,6 +31,7 @@
     "benchmark": "npm run build && node dist/benchmark.js",
     "commercial:economics": "node scripts/commercial-economics.mjs",
     "commercial:total-cost": "node scripts/commercial-total-cost.mjs",
+    "commercial:absence": "node scripts/founder-absence.mjs",
     "traction": "node scripts/traction-report.mjs",
     "test:examples": "tsc -p tsconfig.examples.json",
     "test:docs": "node scripts/docs-receipt-check.mjs",

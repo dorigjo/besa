@@ -267,3 +267,10 @@ usage reservation. It checks cleanup of the owned container and process.
 This is a local failure drill, not an uptime guarantee or a measurement of
 weekly founder workload. Production operators still need alerting, backups,
 credential rotation and an incident owner.
+
+Run `npm run commercial:absence` for an assumption-driven weekly workload
+simulation at 10, 100, 1,000 and 10,000 customers. The output separates fixed
+maintenance, support, incidents and request escalations. The five-hour target
+is evaluated against these assumptions only; actual ticket rates, incident
+tails, staffing and request volumes require production measurement. The local
+outage drill does not establish those rates.
