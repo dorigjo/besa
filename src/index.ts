@@ -322,9 +322,9 @@ function saveTrustStore(store: TrustStore, path = selectedTrustPath()): void {
   writeJson(path, store, 0o600);
 }
 
-function trustSignedManifestKey(signed: SignedManifest): void {
+function trustSignedManifestKey(signed: SignedManifest, enrolledAt: string): void {
   const path = selectedTrustPath();
-  const store = addTrustAnchor(loadOrCreateTrustStore(path), signed.publicKey);
+  const store = addTrustAnchor(loadOrCreateTrustStore(path), signed.publicKey, enrolledAt);
   saveTrustStore(store, path);
 }
 
@@ -615,13 +615,14 @@ function cmdLoad(file: string): void {
 function cmdSign(file: string): void {
   const manifest = loadManifest(file);
   const keypair = loadOrCreateKeyPair();
+  const enrolledAt = new Date().toISOString();
   const signed = signManifest(manifest, keypair);
   const out = signedOutPath(file);
 
   writeJson(out, signed);
   ensureBesaDir();
   writeJson(ACTIVE_MANIFEST_PATH, signed);
-  trustSignedManifestKey(signed);
+  trustSignedManifestKey(signed, enrolledAt);
 
   printJson("signedManifest", signed);
   console.log("");
