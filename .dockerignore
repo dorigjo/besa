@@ -22,5 +22,7 @@ conformance
 !conformance
 conformance/*
 !conformance/verify_receiver_audit.py
+!conformance/canonical_v1.py
+!conformance/check_pre_execution_v1.py
 *.log
 *.tgz

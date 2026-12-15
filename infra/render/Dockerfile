@@ -19,7 +19,7 @@ COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/examples/commercial-verifier/node_modules ./examples/commercial-verifier/node_modules
 COPY --chown=node:node examples/commercial-verifier/package.json examples/commercial-verifier/schema.sql ./examples/commercial-verifier/
 COPY --chown=node:node examples/commercial-verifier/src ./examples/commercial-verifier/src
-COPY --chown=node:node conformance/verify_receiver_audit.py ./conformance/
+COPY --chown=node:node conformance/verify_receiver_audit.py conformance/canonical_v1.py conformance/check_pre_execution_v1.py ./conformance/
 COPY --chown=node:node infra/render ./infra/render
 USER node
 EXPOSE 8788

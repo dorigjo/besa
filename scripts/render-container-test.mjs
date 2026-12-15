@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 const suffix = randomBytes(8).toString("hex");
 const network = "besa-render-net-" + suffix;
@@ -8,9 +9,13 @@ const db = "besa-render-db-" + suffix;
 const api = "besa-render-api-" + suffix;
 const password = randomBytes(24).toString("hex");
 const edgeSecret = randomBytes(32).toString("base64url");
-function docker(args, optional = false) {
-  const result = spawnSync("docker", args, { encoding: "utf8", timeout: 90000 });
-  if (result.status !== 0 && !optional) throw new Error("DOCKER_QUALIFICATION_FAILED");
+function docker(args, optional = false, input) {
+  const result = spawnSync("docker", args, { encoding: "utf8", timeout: 90000, input });
+  if (result.status !== 0 && !optional) {
+    const category = ["ModuleNotFoundError", "AssertionError", "ValueError", "SyntaxError", "Traceback"]
+      .find(code => result.stderr?.includes(code)) ?? "PROCESS_FAILED";
+    throw new Error("DOCKER_QUALIFICATION_FAILED_" + category);
+  }
   return result.status === 0 ? result.stdout.trim() : undefined;
 }
 try {
@@ -55,9 +60,17 @@ try {
     "if(bad.status!==403)process.exit(1);" +
     "const ok=await fetch(u+'/unknown',{headers:{'x-besa-edge-auth':process.env.BESA_EDGE_INGRESS_SECRET," +
     "'x-besa-edge-client':'2001:db8::1'}});if(ok.status!==404)process.exit(1);"]);
+  const fixture = {
+    bundle: JSON.parse(readFileSync(new URL("../conformance/receiver-audit-v1.proof.json", import.meta.url))),
+    trust: JSON.parse(readFileSync(new URL("../conformance/receiver-audit-v1.trust.json", import.meta.url)))
+  };
+  const python = "import sys,json; sys.path.insert(0,'/app/conformance'); " +
+    "from verify_receiver_audit import verify_bundle,datetime,timezone; d=json.load(sys.stdin); " +
+    "assert verify_bundle('openssl',d['bundle'],d['trust'],datetime.now(timezone.utc))['valid']";
+  docker(["exec", "-i", api, "python3", "-B", "-c", python], false, JSON.stringify(fixture));
   const stats = docker(["stats", "--no-stream", "--format", "{{.CPUPerc}} {{.MemUsage}}", api]);
   process.stdout.write(JSON.stringify({ status: "PASS", readiness: true, directDenied: true,
-    authenticatedIpv6: true, idleContainerStats: stats, productionCapacityVerified: false }) + "\n");
+    authenticatedIpv6: true, independentPythonOpenSsl: true, idleContainerStats: stats, productionCapacityVerified: false }) + "\n");
 } finally {
   docker(["rm", "-f", api], true);
   docker(["rm", "-f", db], true);
