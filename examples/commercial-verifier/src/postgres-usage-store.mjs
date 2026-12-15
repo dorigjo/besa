@@ -92,7 +92,7 @@ export class PostgresCommercialStore {
         return undefined;
       }
       await client.query(
-        "INSERT INTO public.besa_commercial_tenants (tenant_id, tenant_name, owner_issuer, owner_subject, verification_config, entitlement_status, monthly_limit) VALUES ($1,$2,$3,$4,$5::jsonb,'active',$6)",
+        "INSERT INTO public.besa_commercial_tenants (tenant_id, tenant_name, owner_issuer, owner_subject, verification_config, entitlement_status, monthly_limit) VALUES ($1,$2,$3,$4,$5::jsonb,'canceled',$6)",
         [tenantId, name, issuer, subject, JSON.stringify(verification), monthlyLimit],
       );
       await client.query(

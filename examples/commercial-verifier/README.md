@@ -139,7 +139,9 @@ an independent channel before enrollment. Revocation is owner-controlled and
 takes effect on subsequent database-backed verification requests.
 
 Stripe settings are optional in account mode. If omitted, billing endpoints
-return `BILLING_NOT_CONFIGURED`; onboarding does not grant paid entitlement.
+return `BILLING_NOT_CONFIGURED`. New self-service tenants start canceled and
+cannot verify until a trusted billing event grants access. Operators may
+separately provision evaluation tenants under their own policy.
 Enable sandbox billing only when all of `STRIPE_SECRET_KEY` (test-mode only),
 `STRIPE_WEBHOOK_SECRET`, and `BESA_BILLING_RETURN_ORIGIN` are configured. The
 server rejects live-mode keys. Plan prices are selected by server-side

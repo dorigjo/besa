@@ -279,6 +279,10 @@ try {
   const owned = await store.createOwnedTenant({ name: "Owner workspace", ...account,
     verification: verificationConfig, at });
   assert.ok(owned?.id);
+  assert.equal((await store.listOwnedTenants(account)).find((tenant) => tenant.id === owned.id).entitlement, "canceled",
+    "self-service account creation must not grant commercial execution access");
+  assert.equal(await store.reserve({ tenantId: owned.id, idempotencyKey: "unpaid-onboarding-01",
+    requestDigest: "a".repeat(64), monthlyLimit: 1000, at }), "inactive");
   assert.equal((await store.listOwnedTenants(account)).some((tenant) => tenant.id === owned.id), true);
   assert.equal((await store.listOwnedTenants(otherAccount)).some((tenant) => tenant.id === owned.id), false,
     "tenant ownership is bound to the OIDC issuer and subject");
