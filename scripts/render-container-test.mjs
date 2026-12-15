@@ -12,7 +12,8 @@ const edgeSecret = randomBytes(32).toString("base64url");
 function docker(args, optional = false, input) {
   const result = spawnSync("docker", args, { encoding: "utf8", timeout: 90000, input });
   if (result.status !== 0 && !optional) {
-    const category = ["ModuleNotFoundError", "AssertionError", "ValueError", "SyntaxError", "Traceback"]
+    const category = ["ModuleNotFoundError", "AssertionError", "ValueError", "SyntaxError", "Traceback",
+      "connection refused", "does not exist", "FATAL:", "No such container"]
       .find(code => result.stderr?.includes(code)) ?? "PROCESS_FAILED";
     throw new Error("DOCKER_QUALIFICATION_FAILED_" + category);
   }
@@ -25,11 +26,12 @@ try {
     "postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73"]);
   let ready = false;
   for (let i = 0; i < 60 && !ready; i++) {
-    ready = docker(["exec", db, "pg_isready", "-U", "postgres"], true) !== undefined;
+    // The image's initialization server accepts Unix sockets before final TCP startup.
+    ready = docker(["exec", db, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], true) !== undefined;
     if (!ready) await new Promise(resolve => setTimeout(resolve, 500));
   }
   assert.ok(ready);
-  docker(["exec", db, "psql", "-U", "postgres", "-c",
+  docker(["exec", db, "psql", "-h", "127.0.0.1", "-U", "postgres", "-c",
     "CREATE TABLE public.besa_commercial_tenants (tenant_id text)"]);
   docker(["run", "-d", "--name", api, "--network", network,
     "-e", "BESA_RENDER_MODE=1", "-e", "BESA_EDGE_INGRESS_SECRET=" + edgeSecret,
