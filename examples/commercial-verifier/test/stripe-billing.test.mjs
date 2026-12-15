@@ -34,6 +34,15 @@ test("plan changes bind the customer, item, price and immutable provider idempot
     return price;
   };
   assert.equal((await billing.changePlan(input)).reasonCode, "PLAN_CHANGE_PRICE_INCOMPATIBLE");
+  stripe.prices.retrieve = retrievePrice;
+  const retrieveSubscription = stripe.subscriptions.retrieve;
+  stripe.subscriptions.retrieve = async () => {
+    const subscription = await retrieveSubscription();
+    subscription.items.data[0].price.id = "price_new";
+    return subscription;
+  };
+  assert.equal((await billing.changePlan(input)).status, 202);
+  assert.equal(calls.length, 2, "a lost response must not trigger another provider update");
   stripe.prices.retrieve = async id => ({ ...await retrievePrice(id), currency: id === "price_new" ? "usd" : "eur" });
   assert.equal((await billing.changePlan(input)).reasonCode, "PLAN_CHANGE_PRICE_INCOMPATIBLE");
   stripe.subscriptions.retrieve = async () => ({ livemode: false, status: "active", customer: "cus_other" });

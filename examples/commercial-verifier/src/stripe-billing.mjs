@@ -88,6 +88,9 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
             ![fromPrice, toPrice].includes(item.price?.id ?? item.price)) {
           return { status: 409, reasonCode: "PLAN_CHANGE_PROVIDER_MISMATCH" };
         }
+        if ((item.price?.id ?? item.price) === toPrice) {
+          return { status: 202, reasonCode: "PLAN_CHANGE_AWAITING_WEBHOOK" };
+        }
         // The same provider key is always paired with the same immutable parameters.
         await stripe.subscriptions.update(subscriptionId, { items: [{ id: itemId, price: toPrice, quantity: 1 }],
           payment_behavior: "error_if_incomplete", proration_behavior: "none" }, { idempotencyKey: reservation.providerKey });
