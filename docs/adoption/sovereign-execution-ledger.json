@@ -481,7 +481,13 @@
         "result": "Clean npm ci honored the override and resolved minimatch 11.0.10, but npm run lint failed because the n8n community-node lint rule explicitly forbids overrides/resolutions in this package.",
         "disposition": "Rejected; no lint rule was weakened and no override was committed."
       },
-      "omegaStatus": "INCOMPLETE; upstream-compatible n8n lint-plugin and Zod dependency releases are required for clean remediation without violating package lint policy or compatibility."
+      "omegaStatus": "INCOMPLETE; upstream-compatible n8n lint-plugin and Zod dependency releases are required for clean remediation without violating package lint policy or compatibility.",
+      "recheck20261215": {
+        "baseline": "ef25aeefceb81bd6f7368182422f27a50e44013e; npm audit with system CA: 9 aggregate development findings (5 moderate, 4 high), production audit 0",
+        "candidate": "@n8n/eslint-plugin-community-nodes@1.6.1 and n8n-workflow@3.5.3 installed without lifecycle scripts in the local evaluation; lint 0 errors / 7 warnings, tests 33/33 and pack dry-run passed",
+        "result": "Rejected: audit still 9 findings (5 moderate, 4 high). Plugin 1.6.1 pins typescript-estree 8.70.0 with minimatch 10.2.6; workflow 3.5.3 pins expression-runtime 1.5.3 with zod 3.25.76. Restored original manifests and ran npm ci.",
+        "limits": "Development dependency findings are not production runtime findings. No forced overrides or disabled lint rules were used."
+      }
     },
     "remediationAssessment": "Fresh 2026-12-08 evidence: the n8n package has two open moderate Dependabot minimatch alerts and seven aggregate npm audit entries representing three advisories; its production audit has zero findings. An isolated TypeScript-ESLint 8.74.0 override did update the parser and patched minimatch to 11.0.10, but the package's mandatory n8n linter rejected the forbidden overrides/resolutions field. Zod remains pinned at 3.25.76 in the locked n8n workflow/expression-runtime dependency path, while the advisory is patched only at 4.6.6+. No safe, compatible in-repository remediation was found; do not mark OMEGA complete."
   }
