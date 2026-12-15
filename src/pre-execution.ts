@@ -189,6 +189,11 @@ function evaluate(
     const verified = verifyActionDelegation(chain, action,
       config.delegationTrustStore ?? config.authorityTrustStore, at);
     if (!verified.valid || !verified.chainHash) return deny(verified.reasonCode);
+    if (!verified.leaf || Date.parse(verified.leaf.issuedAt) > Date.parse(authority.authority.issuedAt) ||
+        Date.parse(verified.leaf.notBefore) > Date.parse(authority.authority.issuedAt) ||
+        Date.parse(authority.authority.issuedAt) >= Date.parse(verified.leaf.expiresAt)) {
+      return deny("DELEGATION_TIME_INVALID");
+    }
     chainHash = verified.chainHash;
   }
   if ((config.policy.delegationRequired || authority.authority.delegationChainHash !== null) &&

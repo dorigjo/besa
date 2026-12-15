@@ -771,3 +771,24 @@ test("known revoked intermediate and leaf keys cannot retain delegated authority
       "TRUST_DELEGATION_KEY_REVOKED");
   }
 });
+
+test("authority cannot attest a delegation issued after the authority itself", () => {
+  const f = fixture();
+  const principal = generateKeyPair();
+  const agent = generateKeyPair();
+  const grant = createDelegation({
+    issuerId: f.claims.principalId, subjectId: f.claims.agentId, subjectPublicKey: agent.publicKeyDer,
+    allowedOperations: ["deploy"], allowedResources: ["environment:staging"], scopes: f.claims.scopes,
+    constraints: { exact: {}, maximums: {} }, issuedAt: NOW.toISOString(), notBefore: BEFORE,
+    expiresAt: EXPIRY, parentDelegationHash: null,
+  }, principal);
+  const trust = addTrustAnchor(emptyTrustStore(), principal.publicKeyDer, BEFORE);
+  const chainHash = verifyActionDelegation([grant], f.input.request.action, trust, NOW).chainHash!;
+  const authority = f.signAuthority({ mechanism: "besa-delegation", delegationChainHash: chainHash });
+  const input = { ...f.input, authority, delegationChain: [grant] };
+  const config = { ...f.admissionConfig, delegationTrustStore: trust };
+  assert.equal(admitPreExecution(input, config, NOW).reasonCode, "DELEGATION_TIME_INVALID");
+  const freshAuthority = createExternalAuthority({ ...f.claims, mechanism: "besa-delegation",
+    delegationChainHash: chainHash }, { id: "normalizer:enterprise", keyPair: f.normalizer, issuedAt: NOW.toISOString() });
+  assert.equal(admitPreExecution({ ...input, authority: freshAuthority }, config, NOW).decision, "allow");
+});
