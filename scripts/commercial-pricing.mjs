@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { normalizeGeneratedText } from "./generated-text.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const profilePath = path.join(root, "site", "profiles.json");
@@ -335,7 +336,9 @@ async function writeOrCheck(file, expected, checkOnly) {
   }
   let actual;
   try { actual = await readFile(file, "utf8"); } catch { throw new Error(`Missing generated pricing artifact: ${path.relative(root, file)}`); }
-  if (actual !== expected) throw new Error(`Generated pricing artifact is stale: ${path.relative(root, file)}`);
+  if (normalizeGeneratedText(actual) !== normalizeGeneratedText(expected)) {
+    throw new Error(`Generated pricing artifact is stale: ${path.relative(root, file)}`);
+  }
 }
 
 const checkOnly = process.argv.includes("--check");
@@ -389,7 +392,7 @@ if (page.includes(beginMarker) && page.includes(endMarker)) {
   const end = page.indexOf(endMarker, start);
   if (end < 0) throw new Error("Malformed generated pricing table markers");
   const between = page.slice(start, end);
-  if (checkOnly && between !== `\n${rendered}\n`) throw new Error("Generated pricing rows are stale");
+  if (checkOnly && normalizeGeneratedText(between) !== `\n${rendered}\n`) throw new Error("Generated pricing rows are stale");
   if (!checkOnly) page = `${page.slice(0, start)}\n${rendered}\n${page.slice(end)}`;
 } else {
   const start = page.indexOf(tableToken);

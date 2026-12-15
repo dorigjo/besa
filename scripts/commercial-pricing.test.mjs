@@ -3,10 +3,17 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { normalizeGeneratedText } from "./generated-text.mjs";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const json = async (relative) => JSON.parse(await readFile(path.join(root, relative), "utf8"));
+
+test("generated artifact comparisons tolerate CRLF without hiding content changes", () => {
+  assert.equal(normalizeGeneratedText("a\r\nb\r\n"), normalizeGeneratedText("a\nb\n"));
+  assert.notEqual(normalizeGeneratedText("a\r\nc\r\n"), normalizeGeneratedText("a\nb\n"));
+  assert.notEqual(normalizeGeneratedText("a\rb"), normalizeGeneratedText("a\nb"));
+});
 
 test("pricing catalog is reproducible and exactly covers the 23 supported profiles", async () => {
   execFileSync(process.execPath, ["scripts/commercial-pricing.mjs", "--check"], { cwd: root, stdio: "pipe" });
