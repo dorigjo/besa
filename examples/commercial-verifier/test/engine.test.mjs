@@ -29,6 +29,7 @@ function proofFixture() {
     execution: bundle.execution,
     verification: {
       policy: trust.policy,
+      classificationPolicy: trust.classificationPolicy,
       audience: trust.audience,
       trustStore: trust.trustStore,
       authorityTrustStore: trust.authorityTrustStore,
@@ -186,8 +187,7 @@ test("tenant API verifies real multi-hop evidence and meters idempotently", asyn
   assert.equal(allowed.body.authorizedNow, false);
   assert.equal(allowed.body.checks.policyAndDelegation, "verified");
   assert.equal(allowed.body.checks.executionEvidence, "verified");
-  assert.equal(Object.hasOwn(allowed.body.checks, "classification"), false,
-    "unconfigured tenants preserve the existing verification response shape");
+  assert.equal(allowed.body.checks.classification, "allow");
   assert.equal(allowed.body.externalEffectVerified, false);
   assert.match(usageStore.reservations[0].meterIdentifier, /^[a-f0-9]{64}$/);
 
@@ -323,6 +323,7 @@ test("database-backed tenant resolution selects only the authenticated tenant an
   const store = new MemoryUsageStore();
   const tenant = { id: "tenant-db", monthlyLimit: 2, verification: fixture.verification };
   const engine = createVerificationEngine({ tenants: [], usageStore: store,
+    clock: () => new Date(fixture.execution.evidence.recordedAt),
     resolveTenant: async (authorization) => authorization === `Bearer ${apiKey}` ? tenant : undefined });
   const accepted = await engine.verify({ authorization: `Bearer ${apiKey}`,
     idempotencyKey: "db-resolve-request-01", rawBody: Buffer.from(JSON.stringify(fixture.body)) });
