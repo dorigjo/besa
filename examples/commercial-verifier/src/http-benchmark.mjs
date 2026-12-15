@@ -211,10 +211,10 @@ try {
     values.push(tenant.id, tenant.monthlyLimit,
       tenant.metered ? `cus_bench${index}` : null,
       tenant.metered ? "besa_benchmark_verification" : null);
-    return `($${offset + 1},'active',$${offset + 2},$${offset + 3},$${offset + 4})`;
+    return `($${offset + 1},'active',$${offset + 2},$${offset + 3},$${offset + 4},clock_timestamp())`;
   });
   await pool.query(`INSERT INTO public.besa_commercial_tenants
-    (tenant_id,entitlement_status,monthly_limit,stripe_customer_id,stripe_meter_event_name)
+    (tenant_id,entitlement_status,monthly_limit,stripe_customer_id,stripe_meter_event_name,stripe_usage_consent_at)
     VALUES ${rows.join(",")}`, values);
 
   async function startVerifierServer({ verifyHttpBoundary = false } = {}) {

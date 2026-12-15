@@ -237,7 +237,10 @@ triggers; it is not cryptographic or externally immutable evidence.
 
 The PostgreSQL usage reservation can also write one Stripe meter event to a
 transactional outbox when an operator explicitly sets both
-`stripe_customer_id` and `stripe_meter_event_name` on that tenant row. The
+`stripe_customer_id` and `stripe_meter_event_name` on that tenant row and
+records `stripe_usage_consent_at` after obtaining the customer's spending
+consent. Missing or future consent blocks reservation. The timestamp is an
+operator assertion, not independent proof of contractual acceptance. The
 configured Stripe subscription Price must already be linked to that meter in
 the Stripe sandbox. The verifier request cannot choose the customer, meter,
 event name, or quantity. Each accepted usage reservation produces quantity

@@ -57,6 +57,9 @@ try {
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
     ["tenant:integration", previousMonth])).rows[0].count, 1, "schema migration backfills existing usage");
   const store = new PostgresCommercialStore(pool);
+  await assert.rejects(store.reserve({ tenantId: "tenant:integration", idempotencyKey: "consent-required-0001",
+    requestDigest: "a".repeat(64), meterIdentifier: "b".repeat(64), monthlyLimit: 2, at }), /incomplete billing configuration/);
+  await pool.query("UPDATE public.besa_commercial_tenants SET stripe_usage_consent_at=clock_timestamp() WHERE tenant_id=$1", ["tenant:integration"]);
   await assert.rejects(() => store.reserve({ tenantId: "tenant:bad-meter", idempotencyKey: "bad-meter-request-01",
     requestDigest: "c".repeat(64), meterIdentifier: "d".repeat(64), monthlyLimit: 5, at }), /incomplete billing configuration/);
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE tenant_id=$1", ["tenant:bad-meter"])).rows[0].count, 0,

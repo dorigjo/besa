@@ -426,7 +426,7 @@ export class PostgresCommercialStore {
       await this.#reserveQuery(client, "begin", "BEGIN");
       open = true;
       const tenantResult = await this.#reserveQuery(client, "tenant_lock",
-        "SELECT entitlement_status, monthly_limit, stripe_customer_id, stripe_meter_event_name FROM public.besa_commercial_tenants WHERE tenant_id = $1 FOR UPDATE",
+        "SELECT entitlement_status, monthly_limit, stripe_customer_id, stripe_meter_event_name, stripe_usage_consent_at <= clock_timestamp() AS usage_consented FROM public.besa_commercial_tenants WHERE tenant_id = $1 FOR UPDATE",
         [tenantId],
       );
       const tenant = tenantResult.rows?.[0];
@@ -452,7 +452,7 @@ export class PostgresCommercialStore {
       }
 
       if (tenant.stripe_meter_event_name &&
-          (!tenant.stripe_customer_id || !/^[a-f0-9]{64}$/.test(meterIdentifier ?? ""))) {
+          (!tenant.stripe_customer_id || tenant.usage_consented !== true || !/^[a-f0-9]{64}$/.test(meterIdentifier ?? ""))) {
         throw new Error("metered tenant has incomplete billing configuration");
       }
 
