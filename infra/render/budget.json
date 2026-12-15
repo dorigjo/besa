@@ -1,0 +1,10 @@
+{
+  "currency": "USD",
+  "planningCeiling": 75,
+  "production": { "web": 7, "databaseCompute": 19, "storage": 1.5 },
+  "staging": { "web": 7, "databaseCompute": 19, "storage": 1.5 },
+  "shared": { "cloudflareFree": 0, "renderHobby": 0 },
+  "unpriced": ["OIDC provider", "bandwidth overage", "external backup retention", "monitoring overage", "tax", "Stripe fees"],
+  "source": "https://render.com/pricing",
+  "status": "PLANNING_ONLY"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "besa-api-edge",
+  "main": "edge-worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [],
+  "vars": { "BESA_RENDER_ORIGIN": "https://replace-with-service.onrender.com" }
+}

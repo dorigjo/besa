@@ -5,7 +5,7 @@ export function sourceRateLimitHash(databaseUrl, address) {
   return createHmac("sha256", databaseUrl).update(`besa-source-rate-limit-v1\0${address}`).digest("hex");
 }
 
-function normalizedIp(value) {
+export function normalizedIp(value) {
   if (typeof value !== "string") return undefined;
   if (value.includes("%")) return undefined;
   const version = isIP(value);

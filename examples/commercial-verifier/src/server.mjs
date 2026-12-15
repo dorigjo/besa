@@ -14,9 +14,13 @@ import { createAccountRoutes } from "./account-routes.mjs";
 import { loadCommercialVerifierConfig } from "./server-config.mjs";
 import { createBenchmarkMetrics } from "./benchmark-metrics.mjs";
 import { admitSourceRequest, createClientAddressResolver, sourceRateLimitHash } from "./source-admission.mjs";
+import { createEdgeIngress } from "./edge-ingress.mjs";
 
 const MAX_BODY_BYTES = 1_048_576;
 const config = loadCommercialVerifierConfig();
+const edgeIngress = process.env.BESA_RENDER_MODE === "1"
+  ? createEdgeIngress(process.env.BESA_EDGE_INGRESS_SECRET) : undefined;
+if (process.env.BESA_RENDER_MODE && !edgeIngress) throw new Error("invalid Render mode");
 const { port, tenantsPath, accountMode, databaseUrl, oidc, billingConfigured, billingOrigin,
   meterWebhookConfigured, meterWebhookSecret, priceIds } = config;
 const benchmarkMetrics = config.benchmarkMode ? createBenchmarkMetrics() : undefined;
@@ -84,7 +88,11 @@ const billing = stripe ? createStripeSandbox({ stripe, secretKey: stripeKey, web
   meterWebhookSecret: meterWebhookConfigured ? meterWebhookSecret : undefined, store }) : undefined;
 const accountRoutes = accountMode ? createAccountRoutes({ oidc: oidcAuth,
   control: createTenantControlPlane({ store }), store, publicOrigin: oidc.publicOrigin, billing, priceIds }) : undefined;
-const resolveClientAddress = createClientAddressResolver(process.env.BESA_TRUSTED_PROXY_ADDRESSES
+const resolveClientAddress = edgeIngress ? request => {
+  const address = edgeIngress(request);
+  if (!address) throw new Error("EDGE_AUTH_INVALID");
+  return address;
+} : createClientAddressResolver(process.env.BESA_TRUSTED_PROXY_ADDRESSES
   ? process.env.BESA_TRUSTED_PROXY_ADDRESSES.split(",") : []);
 const consumeSourceRateLimit = address => store.consumeSourceRequestLimit({
   sourceHash: sourceRateLimitHash(databaseUrl, address), limit: 120 });
@@ -127,6 +135,10 @@ const server = http.createServer(async (req, res) => {
     benchmarkMetrics.observe("http.response", performance.now() - requestStarted);
   });
   const pathname = (req.url ?? "").split("?", 1)[0];
+  if (edgeIngress && !(req.method === "GET" && ["/health", "/ready"].includes(req.url)) && !edgeIngress(req)) {
+    send(res, 403, { reasonCode: "EDGE_AUTH_REQUIRED" });
+    return;
+  }
   if (req.method === "GET" && req.url === "/health") {
     send(res, 200, { status: "alive" });
     return;
@@ -234,7 +246,7 @@ const server = http.createServer(async (req, res) => {
 server.requestTimeout = 10_000;
 server.headersTimeout = 5_000;
 server.keepAliveTimeout = 5_000;
-server.listen(port, "127.0.0.1", () => {
+server.listen(port, process.env.BESA_RENDER_MODE === "1" ? "0.0.0.0" : "127.0.0.1", () => {
   const address = server.address();
   process.stdout.write(`commercial verifier listening on 127.0.0.1:${address.port}\n`);
 });

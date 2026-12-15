@@ -1,0 +1,40 @@
+# Separate optional Blueprint; each sync can create billable resources.
+previews:
+  generation: off
+services:
+  - type: web
+    name: besa-v2-staging-api
+    runtime: docker
+    dockerfilePath: ./infra/render/Dockerfile
+    dockerContext: .
+    region: frankfurt
+    plan: 0.5c-512mb
+    autoDeployTrigger: off
+    healthCheckPath: /ready
+    envVars:
+      - key: BESA_RENDER_MODE
+        value: "1"
+      - key: PORT
+        value: "8788"
+      - key: DATABASE_URL
+        sync: false
+      - key: BESA_EDGE_INGRESS_SECRET
+        sync: false
+      - key: BESA_OIDC_ISSUER
+        sync: false
+      - key: BESA_OIDC_CLIENT_ID
+        sync: false
+      - key: BESA_OIDC_CLIENT_SECRET
+        sync: false
+      - key: BESA_OIDC_REDIRECT_URI
+        sync: false
+      - key: BESA_PUBLIC_ORIGIN
+        sync: false
+databases:
+  - name: besa-v2-staging-db
+    region: frankfurt
+    plan: 0.5c-1g
+    postgresMajorVersion: "17"
+    diskSizeGB: 5
+    storageAutoscalingEnabled: false
+    ipAllowList: []
