@@ -251,7 +251,7 @@ def validate_delegation_shape(delegation):
             re.fullmatch(r"[a-f0-9]{64}", parent_hash)), "INVALID_DELEGATION_PARENT")
 
 
-def verify_delegation_chain(openssl, chain, trust_store, verification_time, authority_time):
+def verify_delegation_chain(openssl, chain, trust_store, verification_time, authority_time, admission_time):
     require(isinstance(chain, list) and 0 < len(chain) <= 64, "INVALID_DELEGATION_CHAIN")
     fields(trust_store, "version keys")
     matches(trust_store, {"version": 1}, "UNSUPPORTED_TRUST_STORE")
@@ -274,7 +274,8 @@ def verify_delegation_chain(openssl, chain, trust_store, verification_time, auth
         require(delegation["issuerPublicKeyId"] not in revoked and
                 delegation["subjectPublicKeyId"] not in revoked, "DELEGATION_KEY_REVOKED")
         issued, not_before, expiry = (utc(delegation[name]) for name in ("issuedAt", "notBefore", "expiresAt"))
-        require(issued <= expiry and not_before < expiry and not_before <= authority_time < expiry,
+        require(issued <= admission_time and issued <= expiry and not_before < expiry and
+                not_before <= authority_time < expiry,
                 "DELEGATION_TIME_INVALID")
         if index == 0:
             matches(delegation, {"parentDelegationHash": None}, "DELEGATION_ROOT_INVALID")
@@ -344,7 +345,7 @@ def verify_bundle(openssl, bundle, trust, at):
 
     leaf, chain_hash = verify_delegation_chain(
         openssl, input_["delegationChain"], trust["delegationTrustStore"], at,
-        utc(authority["issuedAt"]))
+        utc(authority["issuedAt"]), utc(receipt["issuedAt"]))
     root = input_["delegationChain"][0]
     matches(root, {"issuerId": action["principalId"]}, "DELEGATION_IDENTITY_MISMATCH")
     matches(leaf, {"subjectId": action["agentId"]}, "DELEGATION_IDENTITY_MISMATCH")

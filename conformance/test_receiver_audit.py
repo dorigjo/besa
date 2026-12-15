@@ -5,8 +5,9 @@ from copy import deepcopy
 from datetime import timedelta
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
-from verify_receiver_audit import check_authority_window, load, utc, verify_bundle
+from verify_receiver_audit import check_authority_window, load, utc, verify_bundle, verify_delegation_chain
 
 
 ROOT = Path(__file__).parent
@@ -17,6 +18,20 @@ OPENSSL = "openssl"
 
 
 class ReceiverProfile(unittest.TestCase):
+    def test_delegation_cannot_be_issued_after_admission(self):
+        chain = deepcopy(BUNDLE["admission"]["input"]["delegationChain"])
+        authority_time = utc(BUNDLE["admission"]["input"]["authority"]["issuedAt"])
+        admitted = utc(BUNDLE["admission"]["receipt"]["issuedAt"])
+        # Isolate temporal checks; signature verification is exercised by the bundle tests.
+        with patch("verify_receiver_audit.signed"):
+            verify_delegation_chain(OPENSSL, chain, TRUST["delegationTrustStore"], RECORDED,
+                                    authority_time, admitted)
+            chain[-1]["issuedAt"] = (admitted + timedelta(milliseconds=1)).isoformat(
+                timespec="milliseconds").replace("+00:00", "Z")
+            with self.assertRaisesRegex(ValueError, "DELEGATION_TIME_INVALID"):
+                verify_delegation_chain(OPENSSL, chain, TRUST["delegationTrustStore"], RECORDED,
+                                        authority_time, admitted)
+
     def test_authority_and_delegation_window_boundaries(self):
         admission = BUNDLE["admission"]
         action = deepcopy(admission["input"]["request"]["action"])
