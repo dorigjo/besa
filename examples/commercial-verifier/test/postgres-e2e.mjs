@@ -357,7 +357,7 @@ try {
     "billable reservations enqueue one metering event in the same transaction");
   await pool.query(COMMERCIAL_SCHEMA_SQL);
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
-    ["tenant:integration", "2026-12-01"])).rows[0].count, 2, "reapplying schema does not double-count");
+    ["tenant:integration", currentMonth])).rows[0].count, 2, "reapplying schema does not double-count");
   const firstReserved = results.findIndex((result) => result === "recorded");
   const reservedKey = `integration-request-${String(firstReserved).padStart(4, "0")}`;
   const reservedDigest = String(firstReserved).padStart(64, "0");
@@ -448,9 +448,12 @@ try {
     ["tenant:other"])).rows[0].request_count, 1);
 
   const sourceHash = createHash("sha256").update("synthetic-source-a").digest("hex");
+  // Pin the bucket ahead of the clock to prevent a minute rollover during claims.
+  await pool.query(`INSERT INTO public.besa_source_api_rate_limits (source_hash,window_start,request_count)
+    VALUES ($1,date_trunc('minute',clock_timestamp()) + interval '1 day',1)`, [sourceHash]);
   const sourceClaims = await Promise.all(Array.from({ length: 100 }, (_, index) =>
     (index % 2 ? store : secondStore).consumeSourceRequestLimit({ sourceHash, limit: 38 })));
-  assert.equal(sourceClaims.filter(Boolean).length, 38,
+  assert.equal(sourceClaims.filter(Boolean).length, 37,
     "independent application instances share one atomic source request limit");
   assert.equal((await pool.query("SELECT request_count FROM public.besa_source_api_rate_limits WHERE source_hash=$1",
     [sourceHash])).rows[0].request_count, 39,
@@ -458,6 +461,8 @@ try {
   const otherSourceHash = createHash("sha256").update("synthetic-source-b").digest("hex");
   assert.equal(await secondStore.consumeSourceRequestLimit({ sourceHash: otherSourceHash, limit: 1 }), true,
     "source buckets are isolated");
+  await pool.query(`UPDATE public.besa_source_api_rate_limits
+    SET window_start=date_trunc('minute',clock_timestamp()) + interval '1 day' WHERE source_hash=$1`, [otherSourceHash]);
   assert.equal(await store.consumeSourceRequestLimit({ sourceHash: otherSourceHash, limit: 1 }), false,
     "the shared source bucket rejects the next concurrent-instance claim");
   await pool.query(`INSERT INTO public.besa_source_api_rate_limits (source_hash,window_start,request_count)
