@@ -1,4 +1,5 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
+import { runBoundedProcess, withWindowsSystemCa } from "./bounded-process.mjs";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, resolve } from "node:path";
@@ -77,15 +78,18 @@ function report({ root, steps, started, status, write }) {
 }
 
 function runNpmScript(npmCli, script, cwd) {
-  return new Promise((resolveExit) => {
-    const child = spawn(process.execPath, [npmCli, "run", script], {
-      cwd,
-      env: evaluationEnvironment(process.env),
-      stdio: "inherit",
+  try {
+    const result = runBoundedProcess(script, process.execPath, [npmCli, "run", script], cwd, {
+      env: withWindowsSystemCa(evaluationEnvironment(process.env)),
+      timeoutMs: 180_000,
     });
-    child.once("error", () => resolveExit(1));
-    child.once("close", (code) => resolveExit(code ?? 1));
-  });
+    process.stdout.write(result.stdout ?? "");
+    process.stderr.write(result.stderr ?? "");
+    return 0;
+  } catch {
+    process.stderr.write(`[adoption:evaluate] ${script} failed or exceeded its time limit.\n`);
+    return 1;
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
