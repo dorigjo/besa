@@ -174,6 +174,29 @@ try {
   const crossOperatorExample = join(installedExamples, "cross-operator-proof.mjs");
   if (!existsSync(crossOperatorExample)) throw new Error("installed package lacks cross-operator proof");
   run("installed cross-operator proof", process.execPath, [crossOperatorExample], installRoot);
+  const proofOutput = runBoundedProcess("retain installed cross-operator proof", process.execPath,
+    [crossOperatorExample, "--keep"], installRoot, { timeoutMs: commandTimeoutMs, env: childEnv });
+  const proof = JSON.parse(proofOutput.stdout);
+  const proofRoot = resolve(proof.proofBundle, "..");
+  if (!proofRoot.startsWith(resolve(tmpdir())) || !basename(proofRoot).startsWith("besa-cross-operator-")) {
+    throw new Error("installed proof is outside its expected temporary directory");
+  }
+  try {
+    const python = process.env.BESA_PYTHON || (process.platform === "win32" ? "py" : "python3");
+    const prefix = process.platform === "win32" && python === "py" ? ["-3"] : [];
+    const gitOpenSsl = join(process.env.ProgramFiles || "C:\\Program Files", "Git", "usr", "bin", "openssl.exe");
+    const openssl = process.env.BESA_OPENSSL || (process.platform === "win32" && existsSync(gitOpenSsl) ? gitOpenSsl : "openssl");
+    const verifier = join(installedPackage, "conformance", "verify_receiver_audit.py");
+    const result = runBoundedProcess("installed independent Python verification", python,
+      [...prefix, "-B", verifier, proof.proofBundle, proof.verifierTrust, "--openssl", openssl], installRoot,
+      { timeoutMs: commandTimeoutMs, env: childEnv });
+    const report = JSON.parse(result.stdout);
+    if (report.valid !== true || report.authorizedNow !== false || report.externalEffectVerified !== false) {
+      throw new Error("installed independent verifier did not confirm historical evidence");
+    }
+  } finally {
+    rmSync(proofRoot, { recursive: true, force: true });
+  }
   const agentgatewayExample = join(installedExamples, "agentgateway-v1-7-mcp.ts");
   if (!existsSync(agentgatewayExample)) throw new Error("installed package lacks agentgateway v1.7 example");
   run("installed agentgateway integration types", process.execPath,

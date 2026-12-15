@@ -84,6 +84,9 @@ const REQUIRED_PATHS = [
   "conformance/consequential-action-negative-v1.json",
   "conformance/pre-execution-v1.json",
   "conformance/json-boundary-v1.json",
+  "conformance/canonical_v1.py",
+  "conformance/check_pre_execution_v1.py",
+  "conformance/verify_receiver_audit.py",
 ];
 
 // Windows needs cmd.exe for the npm.cmd shim. Invoke it explicitly rather than
