@@ -625,6 +625,15 @@
       },
       "omegaStatus": "INCOMPLETE; upstream-compatible n8n lint-plugin and Zod dependency releases are required for clean remediation without violating package lint policy or compatibility.",
       "recheck20261215": {
+        "developmentAlert76": {
+          "advisory": "GHSA-4x64-245j-54h4",
+          "package": "css-what@7.0.0",
+          "path": "@n8n/eslint-plugin-community-nodes@1.5.0 -> css-select@6.0.0 -> css-what@7.0.0",
+          "impact": "Untrusted selectors re-emitted into CSS can escape their scope. No production runtime path established; development lint dependency only.",
+          "fixCondition": "Upstream lint plugin must accept css-select 7 with css-what >=8.1.0, or a supported equivalent. Registry plugin 1.7.0 still pins css-select ^6.0.0; css-select 6.0.0 pins css-what ^7.0.0.",
+          "source": "https://github.com/advisories/GHSA-4x64-245j-54h4",
+          "disposition": "Open; no forced override or lint suppression."
+        },
         "latestRegistryCheck": "2026-12-15: registry now reports lint plugin 1.7.0 and workflow 3.6.1. Plugin 1.7.0 still pins typescript-estree 8.70.0; workflow 3.6.1 pins expression-runtime 1.6.1, which still pins zod 3.25.76. These versions do not remove the identified vulnerable paths. No manifest change was made.",
         "productionAudit": "Root, n8n and commercial verifier npm audit --omit=dev each reported 0 findings with system CA. Full n8n audit reported 9 aggregate findings (6 moderate, 3 high); suggested fixes are incompatible major changes.",
         "baseline": "ef25aeefceb81bd6f7368182422f27a50e44013e; npm audit with system CA: 9 aggregate development findings (5 moderate, 4 high), production audit 0",
