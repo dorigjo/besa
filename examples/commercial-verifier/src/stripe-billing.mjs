@@ -163,7 +163,11 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
         priceId = typeof itemPrice === "string" ? itemPrice : itemPrice?.id;
         if (items?.has_more !== false || !Array.isArray(items.data) || items.data.length !== 1 ||
             !/^price_[A-Za-z0-9]+$/.test(priceId ?? "")) {
-          return { status: 400, reasonCode: "STRIPE_SUBSCRIPTION_PRICE_INVALID" };
+          if (event.type === "customer.subscription.created") {
+            return { status: 400, reasonCode: "STRIPE_SUBSCRIPTION_PRICE_INVALID" };
+          } else {
+            priceId = event.type === "customer.subscription.deleted" ? undefined : null;
+          }
         }
         const boundCustomer = typeof object?.customer === "string" ? object.customer : object?.customer?.id;
         if (!/^sub_[A-Za-z0-9]+$/.test(object?.id ?? "") || !/^cus_[A-Za-z0-9]+$/.test(boundCustomer ?? "") ||

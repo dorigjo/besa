@@ -60,12 +60,17 @@ test("sandbox webhooks verify signatures, enforce test mode, and provision/revok
   assert.equal(events[0].priceId, "price_testA");
   const missingPrice = signedEvent(stripe, { ...base, id: "evt_missingprice", type: "customer.subscription.updated",
     data: { object: { ...base.data.object, items: { has_more: true, data: [] } } } });
-  assert.equal((await billing.handleWebhook(missingPrice.payload, missingPrice.signature)).reasonCode, "STRIPE_SUBSCRIPTION_PRICE_INVALID");
+  assert.equal((await billing.handleWebhook(missingPrice.payload, missingPrice.signature)).status, 200);
+  assert.equal(events[1].priceId, null, "an incomplete update cannot preserve a trusted price");
 
   const canceled = signedEvent(stripe, { ...base, id: "evt_subscription2", type: "customer.subscription.deleted" });
   await billing.handleWebhook(canceled.payload, canceled.signature);
-  assert.equal(events[1].status, "canceled");
-  assert.equal(events.length, 2);
+  assert.equal(events[2].status, "canceled");
+  assert.equal(events.length, 3);
+  const canceledWithoutItems = signedEvent(stripe, { ...base, id: "evt_cancelednoitems", type: "customer.subscription.deleted",
+    data: { object: { ...base.data.object, items: undefined } } });
+  assert.equal((await billing.handleWebhook(canceledWithoutItems.payload, canceledWithoutItems.signature)).status, 200);
+  assert.equal(events[3].status, "canceled");
 
   const invalid = await billing.handleWebhook(created.payload, "t=1,v1=00");
   assert.equal(invalid.status, 400);
@@ -74,7 +79,7 @@ test("sandbox webhooks verify signatures, enforce test mode, and provision/revok
   const live = signedEvent(stripe, { ...base, id: "evt_live1", type: "customer.subscription.updated", livemode: true });
   const liveResult = await billing.handleWebhook(live.payload, live.signature);
   assert.equal(liveResult.reasonCode, "STRIPE_LIVE_EVENT_REJECTED");
-  assert.equal(events.length, 2);
+  assert.equal(events.length, 4);
 });
 
 test("sandbox constructor refuses a live Stripe API key", () => {
