@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { runBoundedProcess } from "./bounded-process.mjs";
+import { runBoundedProcess, withWindowsSystemCa } from "./bounded-process.mjs";
 import { pathToFileURL } from "node:url";
 
 process.env.BESA_KEY_PASSPHRASE ??= randomBytes(32).toString("base64url");
@@ -27,6 +27,7 @@ if (registryVersion && registryVersion !== expectedVersion) {
 const UPGRADE_BASE_COMMIT = "082157830006d8497bf2ba5c162e8503772b4a9b";
 const DEFAULT_COMMAND_TIMEOUT_MS = 120_000;
 const commandTimeoutMs = Number(process.env.BESA_PACKAGE_SMOKE_TIMEOUT_MS ?? DEFAULT_COMMAND_TIMEOUT_MS);
+const childEnv = withWindowsSystemCa(process.env);
 if (!Number.isSafeInteger(commandTimeoutMs) || commandTimeoutMs < 1_000 || commandTimeoutMs > 600_000) {
   throw new Error("BESA_PACKAGE_SMOKE_TIMEOUT_MS must be between 1000 and 600000 milliseconds");
 }
@@ -41,7 +42,7 @@ if (!npmCli) {
 
 function run(label, command, args, cwd, expectedCode = 0) {
   runBoundedProcess(label, command, args, cwd,
-    { expectedCode, timeoutMs: commandTimeoutMs, env: process.env });
+    { expectedCode, timeoutMs: commandTimeoutMs, env: childEnv });
 }
 
 function runNpm(label, args, cwd) {
