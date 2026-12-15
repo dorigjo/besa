@@ -1,4 +1,11 @@
 const STRIPE_TEST_KEY = /^sk_test_[A-Za-z0-9_]{8,}$/;
+const STRIPE_LIVE_KEY = /^sk_live_[A-Za-z0-9_]{8,}$/;
+
+export function stripeBillingMode(secretKey, { mode = "test", liveAuthorized = false } = {}) {
+  if (mode === "test" && STRIPE_TEST_KEY.test(secretKey ?? "")) return mode;
+  if (mode === "live" && liveAuthorized === true && STRIPE_LIVE_KEY.test(secretKey ?? "")) return mode;
+  throw new TypeError("Stripe test-mode or explicitly authorized live-mode credential required");
+}
 
 const METER_ERROR_TYPES = new Set([
   "v1.billing.meter.error_report_triggered",
@@ -41,8 +48,8 @@ function parseMeterErrorReport(event) {
   };
 }
 
-export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWebhookSecret, store, clock = () => new Date() }) {
-  if (!STRIPE_TEST_KEY.test(secretKey ?? "")) throw new TypeError("Stripe test-mode secret key required");
+export function createStripeBilling({ stripe, secretKey, webhookSecret, meterWebhookSecret, store, mode = "test", liveAuthorized = false, clock = () => new Date() }) {
+  stripeBillingMode(secretKey, { mode, liveAuthorized });
   if (!stripe || typeof stripe.webhooks?.constructEvent !== "function" ||
       typeof store?.applyEntitlementEvent !== "function") {
     throw new TypeError("Stripe SDK and entitlement store are required");
@@ -69,7 +76,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
         const [oldPrice, newPrice] = await Promise.all([
           stripe.prices.retrieve(fromPrice), stripe.prices.retrieve(toPrice),
         ]);
-        const compatible = price => price?.livemode === false && price.active === true &&
+        const compatible = price => price?.livemode === (mode === "live") && price.active === true &&
           price.type === "recurring" && price.billing_scheme === "per_unit" &&
           Number.isSafeInteger(price.unit_amount) && price.unit_amount > 0 &&
           price.recurring?.usage_type === "licensed" && price.recurring.interval_count === 1 &&
@@ -83,7 +90,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
         const items = subscription.items;
         const item = items?.data?.[0];
         const customer = typeof subscription.customer === "string" ? subscription.customer : subscription.customer?.id;
-        if (!reservation.customerId || customer !== reservation.customerId || subscription.livemode !== false || subscription.status !== "active" || items?.has_more !== false ||
+        if (!reservation.customerId || customer !== reservation.customerId || subscription.livemode !== (mode === "live") || subscription.status !== "active" || items?.has_more !== false ||
             items.data.length !== 1 || item?.id !== itemId || item.quantity !== 1 ||
             ![fromPrice, toPrice].includes(item.price?.id ?? item.price)) {
           return { status: 409, reasonCode: "PLAN_CHANGE_PROVIDER_MISMATCH" };
@@ -134,7 +141,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
           expires_at: Math.floor(new Date(reservation.expiresAt).getTime() / 1000),
           ...(reservation.customerId ? { customer: reservation.customerId } : {}),
         }, { idempotencyKey: reservation.providerKey });
-        if (!/^cs_test_[A-Za-z0-9]+$/.test(session?.id ?? "") || !session.url?.startsWith("https://")) {
+        if (!new RegExp(`^cs_${mode}_[A-Za-z0-9]+$`).test(session?.id ?? "") || !session.url?.startsWith("https://")) {
           return { status: 502, reasonCode: "CHECKOUT_PROVIDER_RESPONSE_INVALID" };
         }
         if (!await store.recordStripeCheckoutSession({ tenantId, providerKey: reservation.providerKey, sessionId: session.id })) {
@@ -175,7 +182,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
       } catch {
         return { status: 400, reasonCode: "STRIPE_SIGNATURE_INVALID" };
       }
-      if (event.livemode !== false) return { status: 400, reasonCode: "STRIPE_LIVE_EVENT_REJECTED" };
+      if (event.livemode !== (mode === "live")) return { status: 400, reasonCode: mode === "test" ? "STRIPE_LIVE_EVENT_REJECTED" : "STRIPE_MODE_MISMATCH" };
 
       const object = event.data?.object;
       if (event.type === "checkout.session.expired" || event.type === "checkout.session.completed") {
@@ -186,7 +193,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
         const customerId = typeof object?.customer === "string" ? object.customer : object?.customer?.id;
         const subscriptionId = typeof object?.subscription === "string" ? object.subscription : object?.subscription?.id;
         if (object?.object !== "checkout.session" || object.mode !== "subscription" ||
-            !/^cs_test_[A-Za-z0-9]+$/.test(sessionId ?? "") || !/^[A-Za-z0-9._:-]{1,128}$/.test(tenantId ?? "") ||
+            !new RegExp(`^cs_${mode}_[A-Za-z0-9]+$`).test(sessionId ?? "") || !/^[A-Za-z0-9._:-]{1,128}$/.test(tenantId ?? "") ||
             !/^besa_checkout_[0-9a-f-]{36}$/.test(providerKey ?? "") || !Number.isSafeInteger(event.created) ||
             event.created < 0 || event.created > Math.floor(clock().getTime() / 1000) + 300 ||
             !/^evt_[A-Za-z0-9]+$/.test(event.id ?? "") ||
@@ -317,6 +324,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
       let event;
       try { event = await notification.fetchEvent(); }
       catch { return { status: 503, reasonCode: "STRIPE_METER_EVENT_FETCH_UNAVAILABLE" }; }
+      if (event?.livemode !== (mode === "live")) return { status: 400, reasonCode: "STRIPE_MODE_MISMATCH" };
       const report = parseMeterErrorReport(event);
       if (!report || report.eventId !== notification.id || report.eventType !== notification.type ||
           !Number.isFinite(clock().getTime())) {
@@ -332,4 +340,8 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
       }
     },
   });
+}
+
+export function createStripeSandbox(options) {
+  return createStripeBilling({ ...options, mode: "test", liveAuthorized: false });
 }

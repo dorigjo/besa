@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
+import { stripeBillingMode } from "../../examples/commercial-verifier/src/stripe-billing.mjs";
 
 let stopping = false;
 let child;
@@ -11,9 +12,8 @@ if (process.env.BESA_BILLING_WORKER_ENABLED !== "1") {
   process.stdout.write("BILLING_WORKER_DISABLED\n");
   while (!stopping) await delay(1000);
 } else {
-  if (!/^sk_test_[A-Za-z0-9_]{8,}$/.test(process.env.STRIPE_SECRET_KEY ?? "")) {
-    throw new Error("BILLING_WORKER_NOT_AUTHORIZED");
-  }
+  stripeBillingMode(process.env.STRIPE_SECRET_KEY, { mode: process.env.BESA_STRIPE_MODE ?? "test",
+    liveAuthorized: process.env.BESA_LIVE_BILLING_AUTHORIZED === "1" });
   while (!stopping) {
     const code = await new Promise(resolve => {
       child = spawn(process.execPath, ["examples/commercial-verifier/src/flush-meter-outbox.mjs"],

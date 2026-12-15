@@ -43,7 +43,7 @@ test("ephemeral listener ports are restricted to explicit static-tenant benchmar
   const benchmark = {
     NODE_ENV: "test",
     PORT: "0", BESA_BENCHMARK_MODE: "1", DATABASE_URL: "postgres://besa:test@127.0.0.1:54321/besa_benchmark",
-    BESA_TENANTS_PATH: "tenants.json", STRIPE_SECRET_KEY: "sk_test_only",
+    BESA_TENANTS_PATH: "tenants.json", STRIPE_SECRET_KEY: "sk_test_synthetic_only",
     STRIPE_WEBHOOK_SECRET: "whsec_test_only", BESA_BILLING_RETURN_ORIGIN: "https://billing.example.test",
   };
   assert.equal(loadCommercialVerifierConfig(benchmark).benchmarkMode, true);

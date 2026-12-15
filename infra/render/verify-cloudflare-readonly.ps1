@@ -1,6 +1,8 @@
 # Windows PowerShell 5.1. Reads only the current user's DPAPI-protected token.
+param([ValidateSet('dns','workers','inventory')][string]$Scope = 'dns', [switch]$AccountIdOnly)
 $ErrorActionPreference = 'Stop'
 $path = Join-Path $env:LOCALAPPDATA 'BESA/cloudflare-readonly.dpapi'
+if ($Scope -eq 'workers') { $path = Join-Path $env:LOCALAPPDATA 'BESA/cloudflare-workers.dpapi' }
 if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
     '{"status":"CREDENTIAL_NOT_FOUND"}'
     exit 1
@@ -41,6 +43,26 @@ try {
             return @{ status = 'REQUEST_FAILED'; httpStatus = $status }
         }
     }
+    if ($Scope -eq 'workers' -or $Scope -eq 'inventory') {
+        $accountId = $env:BESA_CF_ACCOUNT_ID
+        if ($accountId -notmatch '^[a-f0-9]{32}$') { throw 'ACCOUNT_ID_REQUIRED' }
+        $paths = @{ workers = "accounts/$accountId/workers/scripts" }
+        if ($Scope -eq 'inventory') {
+            $paths = @{ pages = "accounts/$accountId/pages/projects"; d1 = "accounts/$accountId/d1/database";
+                hyperdrive = "accounts/$accountId/hyperdrive/configs"; containers = "accounts/$accountId/containers/applications";
+                account = "accounts/$accountId" }
+        }
+        $resources = @{}
+        foreach ($name in $paths.Keys) {
+            $result = Get-CfReadOnly $paths[$name]
+            $entry = @{ status = $result.status }
+            if ($result.status -eq 'VERIFIED' -and $name -ne 'account') { $entry.countOnPage = @($result.result).Count }
+            elseif ($result.httpStatus) { $entry.httpStatus = $result.httpStatus }
+            $resources[$name] = $entry
+        }
+        @{ status = 'RESOURCE_READ_ATTEMPTED'; scope = $Scope; resources = $resources } | ConvertTo-Json -Depth 5 -Compress
+        exit 0
+    }
     $zones = Get-CfReadOnly 'zones?name=withbesa.com&per_page=50'
     if ($zones.status -ne 'VERIFIED') {
         @{ status = 'ZONE_LOOKUP_FAILED'; detail = $zones.status; httpStatus = $zones.httpStatus } | ConvertTo-Json -Compress
@@ -54,13 +76,11 @@ try {
     }
     $zoneId = $zone[0].id
     $accountId = $zone[0].account.id
+    if ($AccountIdOnly) { $accountId; exit 0 }
     $dns = Get-CfReadOnly "zones/$zoneId/dns_records?per_page=100"
     $dnssec = Get-CfReadOnly "zones/$zoneId/dnssec"
     $resources = @{}
-    foreach ($item in @(@('workers', "accounts/$accountId/workers/scripts"),
-                         @('pages', "accounts/$accountId/pages/projects"),
-                         @('d1', "accounts/$accountId/d1/database"),
-                         @('hyperdrive', "accounts/$accountId/hyperdrive/configs"))) {
+    foreach ($item in @()) {
         $result = Get-CfReadOnly $item[1]
         $entry = @{ status = $result.status }
         if ($result.status -eq 'VERIFIED') { $entry.countOnPage = @($result.result).Count }

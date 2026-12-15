@@ -1,6 +1,9 @@
 // Reconcile a complete, operator-supplied metered invoice line against local delivery records.
 // Fetch every line through the authenticated Stripe client; never trust a truncated embedded list.
-export async function readMeterInvoice({ stripe, invoiceId, expected, maxLines = 1000 }) {
+export async function readMeterInvoice({ stripe, invoiceId, expected, maxLines = 1000, mode = "test", liveAuthorized = false }) {
+  if (!["test", "live"].includes(mode) || (mode === "live" && liveAuthorized !== true)) {
+    throw new TypeError("invoice mode not authorized");
+  }
   if (!/^in_[A-Za-z0-9]+$/.test(invoiceId ?? "") || !/^cus_[A-Za-z0-9]+$/.test(expected?.customerId ?? "") ||
       !/^sub_[A-Za-z0-9]+$/.test(expected?.subscriptionId ?? "") || !/^price_[A-Za-z0-9]+$/.test(expected?.priceId ?? "") ||
       !/^[A-Za-z0-9._:-]{1,128}$/.test(expected?.tenantId ?? "") || !/^[A-Za-z0-9_]{1,100}$/.test(expected?.eventName ?? "") ||
@@ -11,7 +14,7 @@ export async function readMeterInvoice({ stripe, invoiceId, expected, maxLines =
   const invoice = await stripe.invoices.retrieve(invoiceId);
   const id = value => typeof value === "string" ? value : value?.id;
   const subscriptionId = id(invoice?.parent?.subscription_details?.subscription) ?? id(invoice?.subscription);
-  if (invoice?.id !== invoiceId || invoice.livemode !== false || invoice.status !== "paid" ||
+  if (invoice?.id !== invoiceId || invoice.livemode !== (mode === "live") || invoice.status !== "paid" ||
       id(invoice.customer) !== expected.customerId || subscriptionId !== expected.subscriptionId) return undefined;
   let cursor;
   const seen = new Set();

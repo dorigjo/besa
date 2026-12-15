@@ -7,7 +7,7 @@ import Stripe from "stripe";
 import { parseArtifactJson } from "@dorigjo/besa";
 import { authenticateTenant, createVerificationEngine, tenantApiKeyHash } from "./engine.mjs";
 import { PostgresCommercialStore } from "./postgres-usage-store.mjs";
-import { createStripeSandbox } from "./stripe-billing.mjs";
+import { createStripeBilling } from "./stripe-billing.mjs";
 import { createOidcAccountAuth } from "./oidc-account-auth.mjs";
 import { createTenantControlPlane } from "./tenant-control.mjs";
 import { createAccountRoutes } from "./account-routes.mjs";
@@ -84,7 +84,8 @@ const engine = createVerificationEngine({ tenants, usageStore: store, benchmarkM
   tenantRateLimiter: ({ tenantId }) => store.consumeTenantRequestLimit({ tenantId,
     limit: 120 }) });
 const stripe = billingConfigured ? new Stripe(stripeKey) : undefined;
-const billing = stripe ? createStripeSandbox({ stripe, secretKey: stripeKey, webhookSecret,
+const billing = stripe ? createStripeBilling({ stripe, secretKey: stripeKey, webhookSecret,
+  mode: config.billingMode, liveAuthorized: config.liveBillingAuthorized,
   meterWebhookSecret: meterWebhookConfigured ? meterWebhookSecret : undefined, store }) : undefined;
 const accountRoutes = accountMode ? createAccountRoutes({ oidc: oidcAuth,
   control: createTenantControlPlane({ store }), store, publicOrigin: oidc.publicOrigin, billing, priceIds }) : undefined;

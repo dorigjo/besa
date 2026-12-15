@@ -28,6 +28,15 @@ test("provider invoice extraction requires complete bound non-prorated line item
   }
   const truncated = { invoices: { ...stripe.invoices, async listLineItems() { return { data: [raw], has_more: true }; } } };
   assert.equal(await readMeterInvoice({ stripe: truncated, invoiceId: "in_a", expected }), undefined);
+  await assert.rejects(readMeterInvoice({ stripe, invoiceId: "in_a", expected, mode: "live" }), /not authorized/);
+  assert.equal(await readMeterInvoice({ stripe, invoiceId: "in_a", expected, mode: "live", liveAuthorized: true }), undefined);
+  const live = { invoices: { ...stripe.invoices, async retrieve() {
+    return { id: "in_a", livemode: true, status: "paid", customer: "cus_a",
+      parent: { subscription_details: { subscription: "sub_a" } } };
+  } } };
+  assert.deepEqual(await readMeterInvoice({ stripe: live, invoiceId: "in_a", expected,
+    mode: "live", liveAuthorized: true }), invoice);
+  assert.equal(await readMeterInvoice({ stripe: live, invoiceId: "in_a", expected }), undefined);
 });
 
 test("reconciliation requires complete bound invoice and settled unique events", () => {

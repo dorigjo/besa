@@ -1,3 +1,5 @@
+import { stripeBillingMode } from "./stripe-billing.mjs";
+
 function configured(value) {
   return typeof value === "string" && value.length > 0;
 }
@@ -35,6 +37,13 @@ export function loadCommercialVerifierConfig(env = process.env) {
     throw new TypeError("meter webhook requires the complete Stripe sandbox configuration");
   }
   const billingConfigured = billingSettings.every(configured);
+  const billingMode = env.BESA_STRIPE_MODE ?? "test";
+  const liveBillingAuthorized = env.BESA_LIVE_BILLING_AUTHORIZED === "1";
+  if (!["test", "live"].includes(billingMode) ||
+      (billingMode === "live" && (!billingConfigured || !liveBillingAuthorized)) ||
+      (billingConfigured && stripeBillingMode(env.STRIPE_SECRET_KEY, {
+        mode: billingMode, liveAuthorized: liveBillingAuthorized,
+      }) !== billingMode)) throw new TypeError("invalid Stripe billing configuration");
   const tenantsPath = env.BESA_TENANTS_PATH;
   const port = Number(env.PORT ?? 8788);
   const databaseUrl = env.DATABASE_URL;
@@ -63,7 +72,7 @@ export function loadCommercialVerifierConfig(env = process.env) {
   }
 
   return Object.freeze({ port, tenantsPath, accountMode, databaseUrl, oidc: Object.freeze(oidc),
-    billingConfigured, billingOrigin, meterWebhookConfigured: configured(meterWebhookSecret),
+    billingConfigured, billingOrigin, billingMode, liveBillingAuthorized, meterWebhookConfigured: configured(meterWebhookSecret),
     meterWebhookSecret, benchmarkMode, benchmarkPoolMax,
     priceIds: Object.freeze({ production: env.STRIPE_PRICE_PRODUCTION,
       business: env.STRIPE_PRICE_BUSINESS, infrastructure: env.STRIPE_PRICE_INFRASTRUCTURE }) });
