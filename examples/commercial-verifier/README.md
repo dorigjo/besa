@@ -312,9 +312,14 @@ financial ledger, production billing system, or verified invoice pipeline.
 normalized paid invoice line with a complete set of local sent events for one
 tenant, customer, meter and half-open time window (epoch seconds). Inputs must
 be independently authenticated and fully paginated by the operator. A match
-checks quantities only, not price amounts, taxes, credits, payment settlement,
-or the authenticity of supplied data. This offline helper does not fetch or
-automatically reconcile invoices; incomplete or ambiguous inputs cannot match.
+checks quantities only, not price amounts, taxes, credits or payment settlement.
+For a test-mode provider-backed check, `node src/reconcile-meter-invoice.mjs`
+reads `{"invoiceId":"in_...","expected":{"tenantId":"...","customerId":"cus_...","subscriptionId":"sub_...","priceId":"price_...","eventName":"...","start":0,"end":1}}`
+from stdin and requires `STRIPE_SECRET_KEY` and `DATABASE_URL` in the process
+environment. Never put secrets in arguments or input files. The command retrieves
+the paid invoice and paginated lines, rejects live mode and ambiguous lines, and
+returns only a redacted quantity result. It is not an automatic settlement job.
+No provider request is made by the offline tests.
 `meterInvoiceOutboxSnapshot` reads the corresponding tenant-scoped PostgreSQL
 window and marks snapshots over 10,000 rows incomplete. Split larger windows
 only when the invoice line can be partitioned on the same boundaries.
