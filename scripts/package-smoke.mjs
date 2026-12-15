@@ -393,7 +393,14 @@ try {
     if (previous?.version !== PREVIOUS_PUBLIC_VERSION || previous.integrity !== PREVIOUS_PUBLIC_INTEGRITY) {
       throw new Error("previous public SDK does not match the reviewed registry artifact");
     }
+    const exportNames = () => JSON.parse(runBoundedProcess("compare SDK exports", process.execPath,
+      ["--input-type=module", "--eval", "import * as sdk from '@dorigjo/besa'; console.log(JSON.stringify(Object.keys(sdk).sort()));"],
+      previousRoot, { timeoutMs: commandTimeoutMs, env: childEnv }).stdout);
+    const previousExports = exportNames();
     runNpm("upgrade previous published SDK", ["install", "--ignore-scripts", "--no-audit", "--no-fund", packageSource], previousRoot);
+    const upgradedExports = new Set(exportNames());
+    const removed = previousExports.filter(name => !upgradedExports.has(name));
+    if (removed.length) throw new Error(`SDK upgrade removed exports: ${removed.join(", ")}`);
     run("verify previous public SDK upgrade", process.execPath, ["--input-type=module", "--eval",
       `import { readFileSync } from 'node:fs'; import * as b from '@dorigjo/besa';
        const p = JSON.parse(readFileSync('./node_modules/@dorigjo/besa/package.json', 'utf8'));
