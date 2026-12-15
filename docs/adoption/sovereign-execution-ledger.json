@@ -154,6 +154,7 @@
       "id": "one-command-independent-evaluation",
       "status": "IMPLEMENTED_AND_VERIFIED",
       "evidence": [
+        "Package smoke now executes the upgraded consumer CLI (ALLOW and DENY) and imports the upgraded SDK to reject duplicate JSON keys, after the pinned 1.0.1-to-candidate migration. Local npm run test:package passed; this is not an external operator evaluation.",
         "scripts/external-evaluation.mjs",
         "scripts/external-evaluation.test.mjs",
         "PR #70, merged as 821d170e926715d3fb4d0d64c9fae740575d8ee7",

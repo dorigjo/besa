@@ -339,6 +339,17 @@ try {
   if (JSON.parse(readFileSync(upgradePackageJson, "utf8")).version !== expectedVersion) {
     throw new Error(`release package did not upgrade Besa to ${expectedVersion}`);
   }
+  const upgradedDemo = runBoundedProcess("upgraded CLI demo", process.execPath,
+    [npmCli, "exec", "--offline", "--", "besa", "demo"], upgradeRoot,
+    { timeoutMs: commandTimeoutMs, env: childEnv });
+  if (!upgradedDemo.stdout.includes("ALLOW") || !upgradedDemo.stdout.includes("DENY")) {
+    throw new Error("upgraded CLI did not report both expected decisions");
+  }
+  run("upgraded SDK import and strict parsing", process.execPath,
+    ["--input-type=module", "--eval", `const b = await import('@dorigjo/besa');
+      if (typeof b.withBesaExecutor !== 'function') process.exit(1);
+      let rejected = false; try { b.parseArtifactJson('{"a":1,"a":2}'); } catch { rejected = true; }
+      if (!rejected) process.exit(1);`], upgradeRoot);
 
   console.log(`PACKAGE SMOKE OK: ${registryVersion ? "public registry" : "tarball"} ${expectedVersion} SDK/CLI/types/executor install and v1 upgrade passed`);
 } finally {
