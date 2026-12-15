@@ -14,6 +14,7 @@ import { measureInvalidEvidence, measureRejectedInputs } from "./benchmark-rejec
 import { benchmarkEndpoint, benchmarkMetricsEndpoint, createBenchmarkServerEnvironment,
   fetchBenchmarkTarget, serializeBenchmarkTenants } from "./benchmark-network.mjs";
 import { COMMERCIAL_SCHEMA_SQL } from "./postgres-usage-store.mjs";
+import { median } from "./benchmark-statistics.mjs";
 
 const root = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 const exampleRoot = resolve(fileURLToPath(new URL("../", import.meta.url)));
@@ -108,11 +109,6 @@ function parseDockerStats(containerId) {
   const stats = JSON.parse(run("docker", ["stats", "--no-stream", "--format", "{{json .}}", containerId]));
   return { cpuPercent: stats.CPUPerc, memoryUsage: stats.MemUsage, memoryPercent: stats.MemPerc,
     blockIo: stats.BlockIO, pids: Number(stats.PIDs) };
-}
-
-function median(values) {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)];
 }
 
 async function databaseActivity() {
