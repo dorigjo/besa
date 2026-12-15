@@ -55,7 +55,7 @@
       "zone": "withbesa.com",
       "zoneStatus": "active",
       "accountIdPresent": true,
-      "dns": { "status": "VERIFIED", "recordsOnPage": 7, "types": { "MX": 3, "TXT": 4 } },
+      "dns": { "status": "VERIFIED", "recordsOnPage": 7, "types": { "MX": 3, "TXT": 4 }, "mailChecks": { "zohoMx": true, "spf": true, "dkim": true, "dmarc": true } },
       "dnssec": { "status": "VERIFIED", "zoneStatus": "pending" },
       "workers": { "status": "REQUEST_FAILED", "httpStatus": 403 },
       "pages": { "status": "REQUEST_FAILED", "httpStatus": 403 },

@@ -71,6 +71,14 @@ try {
     if ($dns.status -eq 'VERIFIED') {
         $dnsSummary.countOnPage = @($dns.result).Count
         $dnsSummary.types = @($dns.result | Group-Object type | ForEach-Object { @{ type = $_.Name; count = $_.Count } })
+        $mx = @($dns.result | Where-Object { $_.type -eq 'MX' -and $_.name -eq 'withbesa.com' })
+        $txt = @($dns.result | Where-Object { $_.type -eq 'TXT' })
+        $dnsSummary.mailChecks = @{
+            zohoMx = (@($mx | Where-Object { $_.content.TrimEnd('.') -in @('mx.zoho.eu','mx2.zoho.eu','mx3.zoho.eu') }).Count -eq 3)
+            spf = (@($txt | Where-Object { $_.name -eq 'withbesa.com' -and $_.content.Trim('"') -match '^v=spf1\s.*include:zohomail\.eu' }).Count -gt 0)
+            dkim = (@($txt | Where-Object { $_.name -eq 'zmail._domainkey.withbesa.com' -and $_.content -match 'v=DKIM1' }).Count -gt 0)
+            dmarc = (@($txt | Where-Object { $_.name -eq '_dmarc.withbesa.com' -and $_.content -match 'v=DMARC1' }).Count -gt 0)
+        }
     } elseif ($dns.httpStatus) { $dnsSummary.httpStatus = $dns.httpStatus }
     $security = @{ status = $dnssec.status }
     if ($dnssec.status -eq 'VERIFIED') { $security.zoneStatus = $dnssec.result.status }
