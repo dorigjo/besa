@@ -264,6 +264,9 @@ have the pinned PostgreSQL image. The drill owns an isolated loopback database
 and service, pauses the database, checks HTTP rejection, resumes it, terminates
 only that service's database connections and checks recovery and a single
 usage reservation. It checks cleanup of the owned container and process.
+It also dumps the isolated database and restores it into a second database,
+checking that the usage reservation survives the restore. This is not a test of
+production backup encryption, point-in-time recovery or off-host durability.
 This is a local failure drill, not an uptime guarantee or a measurement of
 weekly founder workload. Production operators still need alerting, backups,
 credential rotation and an incident owner.

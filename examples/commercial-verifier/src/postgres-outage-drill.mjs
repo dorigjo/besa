@@ -108,6 +108,17 @@ try {
   assert.equal(recovered.body.valid, true);
   const count = await pool.query("SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE tenant_id='outage-drill'");
   assert.equal(count.rows[0].count, 1, "retry must not create another usage reservation");
+  phase = "backup-restore";
+  const dump = spawnSync("docker", ["exec", name, "pg_dump", "-U", "besa", "-d", "besa_benchmark", "-Fc"],
+    { timeout: 90_000, maxBuffer: 16 * 1024 * 1024 });
+  assert.ok(!dump.error && dump.status === 0 && dump.stdout.length > 0);
+  docker(["exec", name, "createdb", "-U", "besa", "besa_restore"]);
+  const restore = spawnSync("docker", ["exec", "-i", name, "pg_restore", "-U", "besa", "-d", "besa_restore", "--exit-on-error"],
+    { input: dump.stdout, timeout: 90_000, maxBuffer: 1_048_576 });
+  assert.ok(!restore.error && restore.status === 0);
+  const restored = docker(["exec", name, "psql", "-U", "besa", "-d", "besa_restore", "-At", "-c",
+    "SELECT count(*) FROM public.besa_verification_usage WHERE tenant_id='outage-drill'"]);
+  assert.equal(restored, "1", "restored ledger must preserve the single reservation");
 } catch (error) { failure = phase; diagnostic = error?.name === "AssertionError" ? "ASSERTION_FAILED" :
   error?.name === "TimeoutError" ? "HTTP_TIMEOUT" : "OPERATION_FAILED"; }
 finally {
@@ -134,5 +145,5 @@ finally {
   rmSync(work, { recursive: true, force: true });
 }
 process.stdout.write(JSON.stringify({ format: "besa-postgres-outage-drill-v1", status: failure ? "FAIL" : "PASS",
-  ...(failure ? { phase: failure, diagnostic } : { checks: ["fail-closed", "idle-connection-loss", "recovery", "idempotent-usage"] }) }) + "\n");
+  ...(failure ? { phase: failure, diagnostic } : { checks: ["fail-closed", "idle-connection-loss", "recovery", "idempotent-usage", "backup-restore"] }) }) + "\n");
 if (failure) process.exitCode = 1;
