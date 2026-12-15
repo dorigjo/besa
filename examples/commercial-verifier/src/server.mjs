@@ -30,7 +30,10 @@ const tenants = tenantsPath ? parseArtifactJson(readFileSync(tenantsPath)) : [];
 const pool = new Pool({ connectionString: databaseUrl, max: config.benchmarkMode ? config.benchmarkPoolMax : 10,
   idleTimeoutMillis: 10_000,
   application_name: config.benchmarkMode ? "besa-benchmark-server" : "besa-commercial-verifier",
-  connectionTimeoutMillis: 3_000, statement_timeout: 5_000 });
+  connectionTimeoutMillis: 3_000, statement_timeout: 5_000, query_timeout: 6_000 });
+pool.on("error", () => {
+  process.stderr.write(`${JSON.stringify({ event: "postgres-idle-connection-error" })}\n`);
+});
 const store = new PostgresCommercialStore(pool, { benchmarkMetrics });
 function benchmarkSnapshot() {
   const cpu = process.cpuUsage(lastCpuUsage);

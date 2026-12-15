@@ -255,3 +255,15 @@ The 2026-12-06 list-price inputs are from [AWS Lambda Pricing](https://aws.amazo
 and [AWS Lambda 1ms billing granularity](https://aws.amazon.com/about-aws/whats-new/2020/12/aws-lambda-changes-duration-billing-granularity-from-100ms-to-1ms/).
 They are not a quote and vary by region, architecture, discounts and free-tier
 eligibility.
+
+## Local PostgreSQL outage drill
+
+Run `npm run test:postgres:outage --prefix examples/commercial-verifier` after
+building the SDK and installing the verifier dependencies. Docker must already
+have the pinned PostgreSQL image. The drill owns an isolated loopback database
+and service, pauses the database, checks HTTP rejection, resumes it, terminates
+only that service's database connections and checks recovery and a single
+usage reservation. It checks cleanup of the owned container and process.
+This is a local failure drill, not an uptime guarantee or a measurement of
+weekly founder workload. Production operators still need alerting, backups,
+credential rotation and an incident owner.

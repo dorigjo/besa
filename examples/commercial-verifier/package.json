@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "test:postgres": "node test/postgres-e2e.mjs",
+    "test:postgres:outage": "node src/postgres-outage-drill.mjs",
     "evaluate": "node src/evaluate.mjs",
     "benchmark:http": "node src/http-benchmark.mjs",
     "flush:meter-events": "node src/flush-meter-outbox.mjs",
