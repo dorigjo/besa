@@ -10,6 +10,7 @@ import { Pool } from "pg";
 import { tenantApiKeyHash } from "./engine.mjs";
 import { createBenchmarkFixture } from "./benchmark-fixture.mjs";
 import { sourceRateLimitHash } from "./source-admission.mjs";
+import { measureRejectedInputs } from "./benchmark-rejections.mjs";
 import { benchmarkEndpoint, benchmarkMetricsEndpoint, createBenchmarkServerEnvironment,
   fetchBenchmarkTarget, serializeBenchmarkTenants } from "./benchmark-network.mjs";
 import { COMMERCIAL_SCHEMA_SQL } from "./postgres-usage-store.mjs";
@@ -284,7 +285,11 @@ try {
     await Promise.race([new Promise((resolve) => server.once("close", resolve)), delay(5_000)]);
     server = undefined;
   }
-  await startVerifierServer({ verifyHttpBoundary: true });
+  const rejectionEndpoint = await startVerifierServer({ verifyHttpBoundary: true });
+  const rejectedInputs = await measureRejectedInputs(rejectionEndpoint, tenants[0].apiKey);
+  const rejectedLedger = await pool.query(
+    "SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE idempotency_key LIKE 'http-bench-rejected-%'");
+  assert.equal(rejectedLedger.rows[0].count, 0, "malformed inputs must not reserve billable usage");
   await stopVerifierServer();
   const dbSamples = [];
   const results = [];
@@ -404,12 +409,13 @@ try {
     host: { node: process.version, platform: process.platform, arch: process.arch,
       logicalCpuCount: cpus().length, cpuModel: cpus()[0]?.model ?? "unknown" },
     database: { image, serverPoolMax: poolMax, sampledWorkloadCount: dbSamples.length },
+    rejectedInputs: { ...rejectedInputs, billableReservations: rejectedLedger.rows[0].count },
     summaries,
     ...(process.env.BESA_HTTP_BENCH_VERBOSE === "1" ? { runs: results } : {}),
     limitations: ["Loopback plaintext HTTP; no production TLS proxy, auth provider, or remote network",
       "Ephemeral local PostgreSQL; no managed database cost or storage growth measured",
       "No hosted cloud cost, billing fee, monitoring, backup, abuse, or support cost measured",
-      "Only successful verification path measured; malformed and negative requests are not load-tested",
+      "Rejection workload covers authenticated malformed JSON only, not cryptographic or network attacks",
       "Local synthetic workload on one Windows host; not production capacity, SLA, or margin evidence"],
   })}\n`);
 } finally {
