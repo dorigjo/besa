@@ -131,7 +131,7 @@ export class PostgresCommercialStore {
         await client.query("ROLLBACK"); open = false; return undefined;
       }
       const activeKeys = await client.query(
-        "SELECT count(*)::int AS count FROM public.besa_tenant_api_keys WHERE tenant_id=$1 AND revoked_at IS NULL",
+        "SELECT count(*)::int AS count FROM public.besa_tenant_api_keys WHERE tenant_id=$1 AND revoked_at IS NULL AND expires_at > clock_timestamp()",
         [tenantId],
       );
       if (activeKeys.rows?.[0]?.count >= 5) {
@@ -210,7 +210,7 @@ export class PostgresCommercialStore {
 
   async tenantForApiKeyHash(keyHash) {
     const result = await this.#pool.query(
-      "SELECT t.tenant_id AS id, t.monthly_limit AS \"monthlyLimit\", t.entitlement_status AS entitlement, t.verification_config AS verification FROM public.besa_tenant_api_keys k JOIN public.besa_commercial_tenants t USING (tenant_id) WHERE k.key_hash=$1 AND k.revoked_at IS NULL",
+      "SELECT t.tenant_id AS id, t.monthly_limit AS \"monthlyLimit\", t.entitlement_status AS entitlement, t.verification_config AS verification FROM public.besa_tenant_api_keys k JOIN public.besa_commercial_tenants t USING (tenant_id) WHERE k.key_hash=$1 AND k.revoked_at IS NULL AND k.expires_at > clock_timestamp()",
       [keyHash],
     );
     return result.rows?.length === 1 ? result.rows[0] : undefined;

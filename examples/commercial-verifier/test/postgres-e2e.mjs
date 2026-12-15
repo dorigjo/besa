@@ -323,6 +323,9 @@ try {
   const winner = rotations.findIndex(Boolean);
   assert.equal((await store.tenantForApiKeyHash(replacementHashes[winner])).id, owned.id);
   assert.equal(await store.tenantForApiKeyHash(replacementHashes[1 - winner]), undefined);
+  await pool.query("UPDATE public.besa_tenant_api_keys SET expires_at=clock_timestamp() WHERE key_id=$1", [rotations[winner].keyId]);
+  assert.equal(await store.tenantForApiKeyHash(replacementHashes[winner]), undefined,
+    "expired API keys cannot authenticate even if not revoked");
   assert.equal(await store.revokeTenantApiKey({ tenantId: owned.id, keyId: rotations[winner].keyId,
     ...account, at }), true);
   assert.equal(await store.tenantForApiKeyHash(replacementHashes[winner]), undefined);
