@@ -53,6 +53,25 @@ Auto-deploy and preview generation are disabled; this does not prevent initial d
    Roll back application via Render's previous reviewed deploy; do not blindly
    roll back database state. Disable edge routing if necessary only with approval.
 
+## Release and incident gates
+
+Before a founder-approved staging run, record the exact Git SHA, image digest,
+database migration version and previous healthy deploy ID. Configure provider
+alerts for readiness failures, sustained 5xx, CPU/RSS and DB connection/disk
+saturation, and budget notifications. Confirm delivery to the authorized operator
+without sending secrets or payloads. Validate OIDC login, tenant isolation,
+direct-origin denial, signed webhooks and recovery in staging. Billing remains off
+until three authenticated sandbox runs and separate founder authorization.
+
+On incident, stop the billing worker first if delivery is ambiguous; retain the
+outbox and reconcile provider state before resuming. Keep authorization fail-closed.
+Roll back to the recorded healthy Render deploy, then check `/health`, `/ready`,
+edge authentication and tenant isolation. Database migrations are not reversed by
+an application rollback: restore to a separate instance, validate it, and obtain
+approval before changing the connection. PITR creates a billable instance;
+authorize its cost and cleanup separately. Escalate unresolved data loss or
+billing discrepancies to the founder. No automatic production rollback is enabled.
+
 ## Budget and limits
 
 `budget.json` models $27.50 production and $27.50 staging, $55 fixed total,
