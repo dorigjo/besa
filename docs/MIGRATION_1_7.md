@@ -27,6 +27,14 @@ commercial-verifier examples pinned to the published SDK remain on 1.6.0 until
 the new version is explicitly published and qualified. Never install an
 unpublished version from npm as if it were available.
 
+Trust verification now rejects signatures dated before the receiver's trust
+anchor enrollment. Previously accepted historical artifacts may therefore be
+rejected. Enroll the issuer through the receiver's authorized process before
+signing new artifacts; do not backdate enrollment to make old signatures pass.
+For historical evidence, use independently established historical trust records
+and an explicitly reviewed verification process. This tightening can affect
+existing consumers even though the wire format is unchanged.
+
 For candidate testing, build and pack locally (`npm ci`, `npm run build`,
 `npm run test:package`, `npm run verify:package-surface`). Publication and
 launch remain founder-authorized actions only.
