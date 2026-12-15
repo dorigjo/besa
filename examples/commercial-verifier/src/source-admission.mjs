@@ -1,4 +1,9 @@
 import { isIP } from "node:net";
+import { createHmac } from "node:crypto";
+
+export function sourceRateLimitHash(databaseUrl, address) {
+  return createHmac("sha256", databaseUrl).update(`besa-source-rate-limit-v1\0${address}`).digest("hex");
+}
 
 function normalizedIp(value) {
   if (typeof value !== "string") return undefined;

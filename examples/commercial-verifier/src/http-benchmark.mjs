@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Pool } from "pg";
 import { tenantApiKeyHash } from "./engine.mjs";
 import { createBenchmarkFixture } from "./benchmark-fixture.mjs";
+import { sourceRateLimitHash } from "./source-admission.mjs";
 import { benchmarkEndpoint, benchmarkMetricsEndpoint, createBenchmarkServerEnvironment,
   fetchBenchmarkTarget, serializeBenchmarkTenants } from "./benchmark-network.mjs";
 import { COMMERCIAL_SCHEMA_SQL } from "./postgres-usage-store.mjs";
@@ -205,6 +206,12 @@ try {
   }
   assert.equal(ready, true, "ephemeral PostgreSQL did not become ready");
   await pool.query(COMMERCIAL_SCHEMA_SQL);
+  // Match the server's source bucket in this isolated, disposable database only.
+  const databaseUrl = `postgres://besa:${databasePassword}@127.0.0.1:${databasePort}/besa_benchmark`;
+  const sourceHash = sourceRateLimitHash(databaseUrl, "127.0.0.1");
+  async function resetSourceBucket() {
+    await pool.query("DELETE FROM public.besa_source_api_rate_limits WHERE source_hash=$1", [sourceHash]);
+  }
   const values = [];
   const rows = tenants.map((tenant, index) => {
     const offset = index * 4;
@@ -233,7 +240,7 @@ try {
     server = spawn(process.execPath, [join(exampleRoot, "src/server.mjs")], {
       cwd: exampleRoot,
       env: createBenchmarkServerEnvironment({ port: 0, poolMax,
-        databaseUrl: `postgres://besa:${databasePassword}@127.0.0.1:${databasePort}/besa_benchmark`,
+        databaseUrl,
         tenantsPath, systemRoot: process.env.SystemRoot }),
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -291,6 +298,7 @@ try {
         const groupIds = group.map((tenant) => tenant.id);
         await pool.query("DELETE FROM public.besa_tenant_api_rate_limits WHERE tenant_id = ANY($1::text[])",
           [groupIds]);
+        await resetSourceBucket();
         const endpoint = await startVerifierServer();
         const warmupTenants = scenario.tenantMode === "same-tenant" ? group.slice(0, 1) : group;
         const warmup = await measureWorkload(endpoint, verifierBody, warmupTenants, workers, warmupRequests,

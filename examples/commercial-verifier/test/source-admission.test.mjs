@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { admitSourceRequest, createClientAddressResolver } from "../src/source-admission.mjs";
+import { admitSourceRequest, createClientAddressResolver, sourceRateLimitHash } from "../src/source-admission.mjs";
 
 const request = (remoteAddress, forwarded) => ({ socket: { remoteAddress },
   headers: { "x-forwarded-for": forwarded }, resume() {} });
+
+test("source bucket identity is stable and isolated by address and database key", () => {
+  const hash = sourceRateLimitHash("test-database", "127.0.0.1");
+  assert.match(hash, /^[a-f0-9]{64}$/);
+  assert.equal(hash, sourceRateLimitHash("test-database", "127.0.0.1"));
+  assert.notEqual(hash, sourceRateLimitHash("test-database", "127.0.0.2"));
+  assert.notEqual(hash, sourceRateLimitHash("other-database", "127.0.0.1"));
+});
 
 test("forwarded addresses are trusted only behind explicitly configured proxies", () => {
   const resolve = createClientAddressResolver(["10.0.0.1", "10.0.0.2"]);

@@ -1,5 +1,4 @@
 import http from "node:http";
-import { createHmac } from "node:crypto";
 import { createInterface } from "node:readline";
 import { readFileSync } from "node:fs";
 import { performance, monitorEventLoopDelay } from "node:perf_hooks";
@@ -14,7 +13,7 @@ import { createTenantControlPlane } from "./tenant-control.mjs";
 import { createAccountRoutes } from "./account-routes.mjs";
 import { loadCommercialVerifierConfig } from "./server-config.mjs";
 import { createBenchmarkMetrics } from "./benchmark-metrics.mjs";
-import { admitSourceRequest, createClientAddressResolver } from "./source-admission.mjs";
+import { admitSourceRequest, createClientAddressResolver, sourceRateLimitHash } from "./source-admission.mjs";
 
 const MAX_BODY_BYTES = 1_048_576;
 const config = loadCommercialVerifierConfig();
@@ -88,7 +87,7 @@ const billing = stripe ? createStripeSandbox({ stripe, secretKey: stripeKey, web
 const resolveClientAddress = createClientAddressResolver(process.env.BESA_TRUSTED_PROXY_ADDRESSES
   ? process.env.BESA_TRUSTED_PROXY_ADDRESSES.split(",") : []);
 const consumeSourceRateLimit = address => store.consumeSourceRequestLimit({
-  sourceHash: createHmac("sha256", databaseUrl).update(`besa-source-rate-limit-v1\0${address}`).digest("hex"), limit: 120 });
+  sourceHash: sourceRateLimitHash(databaseUrl, address), limit: 120 });
 const sourceAllowed = (req, res) => admitSourceRequest(req, { resolveClientAddress, consumeSourceRateLimit,
   send: (status, body) => send(res, status, body) });
 
