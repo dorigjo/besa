@@ -153,6 +153,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
       let providerKey;
       let subscriptionId;
       let priceId;
+      let entitlementExpiresAt;
       if (event.type === "customer.subscription.created" ||
           event.type === "customer.subscription.updated" ||
           event.type === "customer.subscription.deleted") {
@@ -160,6 +161,10 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
         subscriptionId = object?.id;
         const items = object?.items;
         const itemPrice = items?.data?.[0]?.price;
+        const periodEnd = items?.data?.[0]?.current_period_end;
+        if (Number.isSafeInteger(periodEnd) && periodEnd > 0 && periodEnd <= 253402300799) {
+          entitlementExpiresAt = new Date(periodEnd * 1000);
+        }
         priceId = typeof itemPrice === "string" ? itemPrice : itemPrice?.id;
         if (items?.has_more !== false || !Array.isArray(items.data) || items.data.length !== 1 || items.data[0]?.quantity !== 1 ||
             !/^price_[A-Za-z0-9]+$/.test(priceId ?? "")) {
@@ -226,6 +231,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
           providerKey,
           subscriptionId,
           priceId,
+          entitlementExpiresAt,
         });
         if (applied === "tenant-mismatch") return { status: 400, reasonCode: "STRIPE_TENANT_MISMATCH" };
         return { status: 200, reasonCode: `STRIPE_EVENT_${applied.toUpperCase().replaceAll("-", "_")}` };

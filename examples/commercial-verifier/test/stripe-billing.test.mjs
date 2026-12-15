@@ -51,13 +51,14 @@ test("sandbox webhooks verify signatures, enforce test mode, and provision/revok
     clock: () => new Date(nowSeconds * 1000) });
   const base = { object: "event", api_version: "2025-09-30.clover", created: nowSeconds,
     data: { object: { id: "sub_testA", metadata: { tenant_id: "tenant-a", besa_checkout_attempt: "besa_checkout_00000000-0000-4000-8000-000000000001" }, customer: "cus_testA", status: "active",
-      items: { has_more: false, data: [{ quantity: 1, price: { id: "price_testA" } }] } } },
+      items: { has_more: false, data: [{ quantity: 1, current_period_end: nowSeconds + 3600, price: { id: "price_testA" } }] } } },
     livemode: false, pending_webhooks: 1, request: null };
   const created = signedEvent(stripe, { ...base, id: "evt_subscription1", type: "customer.subscription.created" });
   const active = await billing.handleWebhook(created.payload, created.signature);
   assert.deepEqual(active, { status: 200, reasonCode: "STRIPE_EVENT_APPLIED" });
   assert.equal(events[0].status, "active");
   assert.equal(events[0].priceId, "price_testA");
+  assert.equal(events[0].entitlementExpiresAt.getTime(), (nowSeconds + 3600) * 1000);
   const missingPrice = signedEvent(stripe, { ...base, id: "evt_missingprice", type: "customer.subscription.updated",
     data: { object: { ...base.data.object, items: { has_more: true, data: [] } } } });
   assert.equal((await billing.handleWebhook(missingPrice.payload, missingPrice.signature)).status, 200);

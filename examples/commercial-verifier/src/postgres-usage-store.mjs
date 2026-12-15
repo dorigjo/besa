@@ -416,17 +416,17 @@ export class PostgresCommercialStore {
       // A committed ledger row and current entitlement can be read in one snapshot.
       // Misses still take the tenant lock and repeat the lookup before inserting.
       const replay = await this.#reserveQuery(client, "committed_duplicate",
-        "SELECT t.entitlement_status, u.request_digest FROM public.besa_commercial_tenants t LEFT JOIN public.besa_verification_usage u ON u.tenant_id=t.tenant_id AND u.idempotency_key=$2 WHERE t.tenant_id=$1",
+        "SELECT t.entitlement_status, (t.stripe_customer_id IS NULL OR t.stripe_entitlement_expires_at > clock_timestamp()) AS within_period, u.request_digest FROM public.besa_commercial_tenants t LEFT JOIN public.besa_verification_usage u ON u.tenant_id=t.tenant_id AND u.idempotency_key=$2 WHERE t.tenant_id=$1",
         [tenantId, idempotencyKey],
       );
-      if (!replay.rows?.length || replay.rows[0].entitlement_status !== "active") return "inactive";
+      if (!replay.rows?.length || replay.rows[0].entitlement_status !== "active" || replay.rows[0].within_period !== true) return "inactive";
       if (replay.rows[0].request_digest !== null && replay.rows[0].request_digest !== undefined) {
         return replay.rows[0].request_digest === requestDigest ? "duplicate" : "conflict";
       }
       await this.#reserveQuery(client, "begin", "BEGIN");
       open = true;
       const tenantResult = await this.#reserveQuery(client, "tenant_lock",
-        "SELECT entitlement_status, monthly_limit, stripe_customer_id, stripe_meter_event_name, stripe_usage_consent_at <= clock_timestamp() AS usage_consented FROM public.besa_commercial_tenants WHERE tenant_id = $1 FOR UPDATE",
+        "SELECT entitlement_status, monthly_limit, stripe_customer_id, stripe_meter_event_name, stripe_usage_consent_at <= clock_timestamp() AS usage_consented, (stripe_customer_id IS NULL OR stripe_entitlement_expires_at > clock_timestamp()) AS within_period FROM public.besa_commercial_tenants WHERE tenant_id = $1 FOR UPDATE",
         [tenantId],
       );
       const tenant = tenantResult.rows?.[0];
@@ -435,7 +435,7 @@ export class PostgresCommercialStore {
         open = false;
         return "inactive";
       }
-      if (tenant.entitlement_status !== "active") {
+      if (tenant.entitlement_status !== "active" || tenant.within_period !== true) {
         await client.query("ROLLBACK");
         open = false;
         return "inactive";
@@ -833,7 +833,7 @@ export class PostgresCommercialStore {
   }
 
   async applyEntitlementEvent({ eventId, eventType, tenantId, customerId, created, status, at,
-    providerKey, subscriptionId, priceId }) {
+    providerKey, subscriptionId, priceId, entitlementExpiresAt }) {
     const client = await this.#pool.connect();
     let open = false;
     let releaseError;
@@ -841,7 +841,7 @@ export class PostgresCommercialStore {
       await client.query("BEGIN");
       open = true;
       const found = await client.query(
-        "SELECT entitlement_status, stripe_customer_id, last_billing_event_created FROM public.besa_commercial_tenants WHERE tenant_id = $1 FOR UPDATE",
+        "SELECT entitlement_status, stripe_customer_id, last_billing_event_created, stripe_entitlement_expires_at FROM public.besa_commercial_tenants WHERE tenant_id = $1 FOR UPDATE",
         [tenantId],
       );
       const tenant = found.rows?.[0];
@@ -857,6 +857,9 @@ export class PostgresCommercialStore {
         return same ? "duplicate" : "tenant-mismatch";
       }
       if (providerKey || subscriptionId) {
+        if (status === "active" && (!(entitlementExpiresAt instanceof Date) || !Number.isFinite(entitlementExpiresAt.getTime()))) {
+          status = "indeterminate";
+        }
         const attempt = await client.query(`SELECT subscription_id,price_id FROM public.besa_stripe_checkout_attempts
           WHERE tenant_id=$1 AND provider_key=$2 AND state IN ('pending','completed')
           AND (subscription_id IS NULL OR subscription_id=$3) AND (customer_id IS NULL OR customer_id=$4) FOR UPDATE`,
@@ -889,15 +892,17 @@ export class PostgresCommercialStore {
       const terminalCancellation = providerKey && status === "canceled" && eventType === "customer.subscription.deleted";
       if (created > lastCreated || (created === lastCreated && terminalCancellation)) {
         await client.query(
-          "UPDATE public.besa_commercial_tenants SET entitlement_status = $2, stripe_customer_id = COALESCE(stripe_customer_id, $3), last_billing_event_created = $4, last_billing_event_status = $2 WHERE tenant_id = $1",
-          [tenantId, status, customerId, created],
+          "UPDATE public.besa_commercial_tenants SET entitlement_status = $2, stripe_customer_id = COALESCE(stripe_customer_id, $3), last_billing_event_created = $4, last_billing_event_status = $2, stripe_entitlement_expires_at = $5 WHERE tenant_id = $1",
+          [tenantId, status, customerId, created, status === "active" ? entitlementExpiresAt ?? null : null],
         );
         applied = "applied";
         if (terminalCancellation) {
           await client.query(`UPDATE public.besa_stripe_checkout_attempts SET state='canceled'
             WHERE tenant_id=$1 AND provider_key=$2 AND subscription_id=$3`, [tenantId, providerKey, subscriptionId]);
         }
-      } else if (created === lastCreated && status !== tenant.entitlement_status) {
+      } else if (created === lastCreated && (status !== tenant.entitlement_status ||
+          (status === "active" && entitlementExpiresAt instanceof Date &&
+            tenant.stripe_entitlement_expires_at?.getTime() !== entitlementExpiresAt.getTime()))) {
         await client.query(
           "UPDATE public.besa_commercial_tenants SET entitlement_status = 'indeterminate', last_billing_event_status = 'indeterminate' WHERE tenant_id = $1",
           [tenantId],

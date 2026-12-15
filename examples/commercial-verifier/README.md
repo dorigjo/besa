@@ -211,6 +211,13 @@ blocks verification). Subscription cancellation and payment-failure events
 remove the active entitlement. A later trusted subscription update is needed
 to restore it.
 
+Stripe-bound verification access also expires at the subscription item's signed
+`current_period_end`, using the database clock on both new and duplicate requests.
+Missing period evidence fails closed. Existing Stripe-bound rows without a period
+must be reconciled with a trusted subscription update after migration; no expiry is
+inferred. This boundary does not itself prove invoice payment. Non-Stripe operator
+tenants retain their existing policy.
+
 Authenticated verification requests also claim one of 120 requests per tenant
 per database-clock UTC minute in PostgreSQL before JSON parsing, metering, or
 cryptographic verification. This shared tenant bucket applies across service

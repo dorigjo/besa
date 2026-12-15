@@ -48,7 +48,7 @@ try {
   const previousMonth = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
   const nextMonthAt = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1));
   const nextMonth = nextMonthAt.toISOString().slice(0, 10);
-  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit, stripe_customer_id, stripe_meter_event_name) VALUES ($1,'active',2,'cus_besaTest','besa_verification')", ["tenant:integration"]);
+  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit, stripe_customer_id, stripe_meter_event_name, stripe_entitlement_expires_at) VALUES ($1,'active',2,'cus_besaTest','besa_verification',clock_timestamp()+interval '1 day')", ["tenant:integration"]);
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit) VALUES ($1,'active',1)", ["tenant:other"]);
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit, stripe_meter_event_name) VALUES ($1,'active',5,'besa_verification')", ["tenant:bad-meter"]);
   await pool.query("INSERT INTO public.besa_verification_usage (tenant_id, usage_month, idempotency_key, request_digest, created_at) VALUES ($1,$2::date,$3,$4,$5::timestamptz)",
@@ -247,15 +247,26 @@ try {
     cancelUrl: "https://example.test/cancel", expiresAt: new Date(Date.now() + 22 * 3600000) });
   assert.equal(lifecycle.status, "reserved");
   const boundEvent = { tenantId: "tenant:checkout-lifecycle", customerId: "cus_lifecycle", providerKey: lifecycle.providerKey,
-    subscriptionId: "sub_lifecycle", priceId: "price_test", at };
+    subscriptionId: "sub_lifecycle", priceId: "price_test", at, entitlementExpiresAt: new Date(Date.now() + 3600_000) };
   assert.equal(await store.applyEntitlementEvent({ ...boundEvent, priceId: "price_other", eventId: "evt_wrongprice", eventType: "customer.subscription.created", created: 99, status: "active" }), "tenant-mismatch",
     "a different Stripe price cannot grant entitlement");
   assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_lifecycle1", eventType: "customer.subscription.created", created: 100, status: "active" }), "applied");
-  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, priceId: "price_changed", eventId: "evt_changedprice", eventType: "customer.subscription.updated", created: 101, status: "active" }), "applied");
+  const lifecycleReserve = { tenantId: boundEvent.tenantId, idempotencyKey: "expiry-boundary-test-01",
+    requestDigest: "a".repeat(64), monthlyLimit: 10, at };
+  assert.equal(await store.reserve(lifecycleReserve), "recorded");
+  await pool.query("UPDATE public.besa_commercial_tenants SET stripe_entitlement_expires_at=clock_timestamp() WHERE tenant_id=$1", [boundEvent.tenantId]);
+  assert.equal(await secondStore.reserve(lifecycleReserve), "inactive", "expired access cannot reuse a committed result");
+  assert.equal(await store.reserve({ ...lifecycleReserve, idempotencyKey: "expiry-boundary-test-02" }), "inactive", "expired access cannot reserve usage");
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_lifecycle_renewal", eventType: "customer.subscription.updated", created: 101, status: "active" }), "applied");
+  assert.equal(await store.reserve(lifecycleReserve), "duplicate", "a verified renewal restores access");
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, entitlementExpiresAt: undefined,
+    eventId: "evt_missing_period", eventType: "customer.subscription.updated", created: 102, status: "active" }), "applied");
+  assert.equal(await store.reserve(lifecycleReserve), "inactive", "missing period evidence cannot grant access");
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, priceId: "price_changed", eventId: "evt_changedprice", eventType: "customer.subscription.updated", created: 103, status: "active" }), "applied");
   assert.equal(await store.stripeCustomerForTenant(boundEvent.tenantId), undefined,
     "a bound subscription changed to an unreserved price loses access");
   assert.equal(await store.applyEntitlementEvent({ ...boundEvent, subscriptionId: "sub_foreign", eventId: "evt_foreign", eventType: "customer.subscription.deleted", created: 101, status: "canceled" }), "tenant-mismatch");
-  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_lifecycle2", eventType: "customer.subscription.deleted", created: 101, status: "canceled" }), "applied",
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_lifecycle2", eventType: "customer.subscription.deleted", created: 103, status: "canceled" }), "applied",
     "a bound terminal cancellation wins a same-second update without granting access");
   const renewed = await store.reserveStripeCheckout({ tenantId: "tenant:checkout-lifecycle", idempotencyKey: "checkout-lifecycle-0002",
     priceId: "price_test", successUrl: "https://example.test/success", cancelUrl: "https://example.test/cancel", expiresAt: new Date(Date.now() + 22 * 3600000) });

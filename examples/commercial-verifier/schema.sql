@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS public.besa_commercial_tenants (
   monthly_limit bigint NOT NULL CHECK (monthly_limit > 0),
   stripe_customer_id text UNIQUE,
   stripe_usage_consent_at timestamptz,
+  stripe_entitlement_expires_at timestamptz,
   stripe_meter_event_name text CONSTRAINT besa_commercial_meter_event_name_check
     CHECK (stripe_meter_event_name IS NULL OR stripe_meter_event_name ~ '^[A-Za-z0-9_]{1,100}$'),
   meter_lease_token text,
@@ -44,6 +45,7 @@ END $$;
 
 ALTER TABLE public.besa_commercial_tenants
   ADD COLUMN IF NOT EXISTS stripe_meter_event_name text,
+  ADD COLUMN IF NOT EXISTS stripe_entitlement_expires_at timestamptz,
   ADD COLUMN IF NOT EXISTS stripe_usage_consent_at timestamptz,
   ADD COLUMN IF NOT EXISTS meter_lease_token text,
   ADD COLUMN IF NOT EXISTS meter_lease_until timestamptz;
