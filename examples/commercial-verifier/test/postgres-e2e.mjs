@@ -237,7 +237,9 @@ try {
     cancelUrl: "https://example.test/cancel", expiresAt: new Date(Date.now() + 22 * 3600000) });
   assert.equal(lifecycle.status, "reserved");
   const boundEvent = { tenantId: "tenant:checkout-lifecycle", customerId: "cus_lifecycle", providerKey: lifecycle.providerKey,
-    subscriptionId: "sub_lifecycle", at };
+    subscriptionId: "sub_lifecycle", priceId: "price_test", at };
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, priceId: "price_other", eventId: "evt_wrongprice", eventType: "customer.subscription.created", created: 99, status: "active" }), "tenant-mismatch",
+    "a different Stripe price cannot grant entitlement");
   assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_lifecycle1", eventType: "customer.subscription.created", created: 100, status: "active" }), "applied");
   assert.equal(await store.applyEntitlementEvent({ ...boundEvent, subscriptionId: "sub_foreign", eventId: "evt_foreign", eventType: "customer.subscription.deleted", created: 101, status: "canceled" }), "tenant-mismatch");
   assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_lifecycle2", eventType: "customer.subscription.deleted", created: 102, status: "canceled" }), "applied");

@@ -144,10 +144,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
             return { status: 409, reasonCode: "STRIPE_CHECKOUT_STATE_CONFLICT" };
           }
           if (expired) return { status: 200, reasonCode: "STRIPE_CHECKOUT_EXPIRED" };
-          const applied = await store.applyEntitlementEvent({ eventId: event.id, eventType: event.type,
-            tenantId, customerId, created: event.created, status: "active", at: clock(), providerKey, subscriptionId });
-          return applied === "tenant-mismatch" ? { status: 400, reasonCode: "STRIPE_TENANT_MISMATCH" } :
-            { status: 200, reasonCode: `STRIPE_EVENT_${applied.toUpperCase().replaceAll("-", "_")}` };
+          return { status: 200, reasonCode: "STRIPE_CHECKOUT_COMPLETED" };
         } catch { return { status: 503, reasonCode: "STRIPE_ENTITLEMENT_STORE_UNAVAILABLE" }; }
       }
       let tenantId;
@@ -155,11 +152,19 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
       let status;
       let providerKey;
       let subscriptionId;
+      let priceId;
       if (event.type === "customer.subscription.created" ||
           event.type === "customer.subscription.updated" ||
           event.type === "customer.subscription.deleted") {
         providerKey = object?.metadata?.besa_checkout_attempt;
         subscriptionId = object?.id;
+        const items = object?.items;
+        const itemPrice = items?.data?.[0]?.price;
+        priceId = typeof itemPrice === "string" ? itemPrice : itemPrice?.id;
+        if (items?.has_more !== false || !Array.isArray(items.data) || items.data.length !== 1 ||
+            !/^price_[A-Za-z0-9]+$/.test(priceId ?? "")) {
+          return { status: 400, reasonCode: "STRIPE_SUBSCRIPTION_PRICE_INVALID" };
+        }
         const boundCustomer = typeof object?.customer === "string" ? object.customer : object?.customer?.id;
         if (!/^sub_[A-Za-z0-9]+$/.test(object?.id ?? "") || !/^cus_[A-Za-z0-9]+$/.test(boundCustomer ?? "") ||
             !/^besa_checkout_[0-9a-f-]{36}$/.test(providerKey ?? "")) {
@@ -216,6 +221,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
           at: clock(),
           providerKey,
           subscriptionId,
+          priceId,
         });
         if (applied === "tenant-mismatch") return { status: 400, reasonCode: "STRIPE_TENANT_MISMATCH" };
         return { status: 200, reasonCode: `STRIPE_EVENT_${applied.toUpperCase().replaceAll("-", "_")}` };

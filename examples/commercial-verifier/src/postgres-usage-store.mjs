@@ -818,7 +818,7 @@ export class PostgresCommercialStore {
   }
 
   async applyEntitlementEvent({ eventId, eventType, tenantId, customerId, created, status, at,
-    providerKey, subscriptionId }) {
+    providerKey, subscriptionId, priceId }) {
     const client = await this.#pool.connect();
     let open = false;
     let releaseError;
@@ -844,8 +844,9 @@ export class PostgresCommercialStore {
       if (providerKey || subscriptionId) {
         const attempt = await client.query(`SELECT 1 FROM public.besa_stripe_checkout_attempts
           WHERE tenant_id=$1 AND provider_key=$2 AND state IN ('pending','completed')
-          AND (subscription_id IS NULL OR subscription_id=$3) AND (customer_id IS NULL OR customer_id=$4) FOR UPDATE`,
-        [tenantId, providerKey, subscriptionId, customerId]);
+          AND (subscription_id IS NULL OR subscription_id=$3) AND (customer_id IS NULL OR customer_id=$4)
+          AND ($5::text IS NULL OR price_id=$5) FOR UPDATE`,
+        [tenantId, providerKey, subscriptionId, customerId, priceId ?? null]);
         if (!/^sub_[A-Za-z0-9]+$/.test(subscriptionId ?? "") || attempt.rowCount !== 1) {
           await client.query("ROLLBACK"); open = false;
           return "tenant-mismatch";
