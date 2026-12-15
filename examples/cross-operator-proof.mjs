@@ -19,7 +19,7 @@ const principalId = "principal:platform";
 const agentId = "agent:release-bot";
 const audience = "https://tools.example/artifacts";
 const executorId = "executor:staging-artifact-store";
-const constraints = { exact: { environment: "staging" }, maximums: {} };
+const constraints = { exact: { environment: "staging", label: "Prüfung 😀" }, maximums: {} };
 const policy = {
   version: 1,
   policyId: "artifact-publish-staging-v1",
@@ -64,7 +64,7 @@ function issuer(root, { trust, issuerKey, normalizerKey, principalKey, brokerKey
   const now = new Date();
   const issuedAt = now.toISOString();
   const expiresAt = new Date(now.getTime() + 300_000).toISOString();
-  const parameters = { content: "BESA protected artifact", environment: "staging",
+  const parameters = { content: "BESA protected artifact", environment: "staging", label: "Prüfung 😀",
     metadata: { "10": "ten", "2": "two", title: "Prüfung 日本語", ratio: 0.000001 } };
   const context = { executorId, route: "artifact-store/staging", besaClassificationPolicy: {
     version: 1, policyId: classificationPolicy.policyId,

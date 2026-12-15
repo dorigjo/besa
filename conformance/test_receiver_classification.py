@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from verify_receiver_audit import check_classification
+from verify_receiver_audit import bounded_text, check_classification, js_order
 from check_pre_execution_v1 import digest
 
 
@@ -34,6 +34,19 @@ class ClassificationTests(unittest.TestCase):
             action = dict(self.action, resource="production") if outcome == "ALLOW" else self.action
             with self.assertRaisesRegex(ValueError, "CLASSIFICATION_DENIED"):
                 check_classification(policy, self.context(policy), action)
+
+    def test_unicode_order_and_fractional_limits(self):
+        self.assertEqual(sorted(["\ue000", "😀"], key=js_order), ["😀", "\ue000"])
+        self.assertTrue(bounded_text("Prüfung", 8))
+        for value in ("e\u0301", "\ufeffx", "x\x00", "😀"):
+            self.assertFalse(bounded_text(value, 1))
+        policy = copy.deepcopy(self.policy)
+        policy["rules"][0]["maximumConstraints"] = {"amount": 1.5}
+        action = dict(self.action, constraints={"env": "staging", "amount": 1.25})
+        check_classification(policy, self.context(policy), action)
+        action["constraints"]["amount"] = 1.75
+        with self.assertRaisesRegex(ValueError, "CLASSIFICATION_DENIED"):
+            check_classification(policy, self.context(policy), action)
 
 
 if __name__ == "__main__":

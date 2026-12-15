@@ -8,9 +8,22 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import unicodedata
 
 from canonical_v1 import canonical as canonical_ascii, parse
 from check_pre_execution_v1 import digest, require, verify
+
+
+def js_order(value):
+    return value.encode("utf-16-be")
+
+
+def bounded_text(value, limit):
+    # ECMAScript trim differs from Python strip for several Unicode spaces.
+    spaces = "\u0009\u000a\u000b\u000c\u000d\u0020\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+    return (isinstance(value, str) and 0 < len(value.encode("utf-16-be")) // 2 <= limit
+            and value == value.strip(spaces) and value == unicodedata.normalize("NFC", value)
+            and not re.search(r"[\x00-\x1f\x7f]", value))
 
 
 def load(path):
@@ -81,7 +94,7 @@ def grant(action, parameters, constraints):
 def check_classification(policy, context, action):
     fields(policy, "version policyId defaultOutcome rules")
     matches(policy, {"version": 1, "defaultOutcome": "DENY"}, "CLASSIFICATION_POLICY_INVALID")
-    require(isinstance(policy["policyId"], str) and 0 < len(policy["policyId"]) <= 512,
+    require(bounded_text(policy["policyId"], 2048),
             "CLASSIFICATION_POLICY_INVALID")
     matches(context.get("besaClassificationPolicy", {}), {
         "version": 1, "policyId": policy["policyId"],
@@ -103,20 +116,22 @@ def check_classification(policy, context, action):
             require(rule[field] == sorted(rule[field]), "CLASSIFICATION_POLICY_INVALID")
         scopes = rule["allowedScopes"]
         require(isinstance(scopes, list) and len(scopes) <= 256 and
-                all(isinstance(s, str) and 0 < len(s) <= 2048 and s == s.strip() for s in scopes) and
-                scopes == sorted(set(scopes)), "CLASSIFICATION_POLICY_INVALID")
+                all(bounded_text(s, 2048) for s in scopes) and
+                scopes == sorted(set(scopes), key=js_order), "CLASSIFICATION_POLICY_INVALID")
         exact, maximums = rule["exactConstraints"], rule["maximumConstraints"]
         require(isinstance(exact, dict) and isinstance(maximums, dict) and
-                all(type(v) is int and 0 <= v <= 2**53 - 1 for v in maximums.values()),
+                all(bounded_text(k, 2048) for k in exact) and
+                all(bounded_text(k, 2048) and type(v) in (int, float) and v >= 0
+                    for k, v in maximums.items()),
                 "CLASSIFICATION_POLICY_INVALID")
         constraints = action["constraints"]
         if (action["tool"] in rule["tools"] and action["operation"] in rule["operations"] and
                 action["resource"] in rule["resources"] and risks.index(action["riskClass"]) <= risks.index(rule["maxRisk"]) and
                 set(action["scopes"]) <= set(scopes) and
                 all(k in constraints and canonical_ascii(constraints[k]) == canonical_ascii(v) for k, v in exact.items()) and
-                all(k in constraints and type(constraints[k]) is int and constraints[k] <= v for k, v in maximums.items())):
+                all(k in constraints and type(constraints[k]) in (int, float) and constraints[k] <= v for k, v in maximums.items())):
             outcomes.append(rule["outcome"])
-    require(ids == sorted(set(ids)), "CLASSIFICATION_POLICY_INVALID")
+    require(ids == sorted(set(ids), key=js_order), "CLASSIFICATION_POLICY_INVALID")
     require(bool(outcomes) and all(outcome == "ALLOW" for outcome in outcomes), "CLASSIFICATION_DENIED")
 
 
@@ -136,18 +151,18 @@ def delegation_constraints_narrow(parent, child):
 def validate_constraint_json(value, depth=0):
     require(depth <= 64, "INVALID_DELEGATION_CONSTRAINTS")
     if isinstance(value, str):
-        require(0 < len(value) <= 16_384 and value == value.strip(),
+        require(bounded_text(value, 16_384),
                 "INVALID_DELEGATION_CONSTRAINTS")
     elif isinstance(value, list):
         for item in value:
             validate_constraint_json(item, depth + 1)
     elif isinstance(value, dict):
         for key, item in value.items():
-            require(isinstance(key, str) and 0 < len(key) <= 256 and key == key.strip(),
+            require(bounded_text(key, 256),
                     "INVALID_DELEGATION_CONSTRAINTS")
             validate_constraint_json(item, depth + 1)
-    elif type(value) is int:
-        require(abs(value) <= 2**53 - 1, "INVALID_DELEGATION_CONSTRAINTS")
+    elif type(value) in (int, float):
+        pass  # The strict JSON parser already checked finite binary64 values.
     else:
         require(value is None or type(value) is bool, "INVALID_DELEGATION_CONSTRAINTS")
 
@@ -159,13 +174,12 @@ def validate_delegation_shape(delegation):
                          delegation["delegationId"]), "INVALID_DELEGATION")
     for field in ("issuerId", "subjectId"):
         value = delegation[field]
-        require(isinstance(value, str) and 0 < len(value) <= 512 and value == value.strip(),
+        require(bounded_text(value, 512),
                 "INVALID_DELEGATION_IDENTITY")
     for field in ("allowedOperations", "allowedResources", "scopes"):
         values = delegation[field]
         require(isinstance(values, list) and 0 < len(values) <= 128 and
-                all(isinstance(item, str) and 0 < len(item) <= 2_048 and item == item.strip()
-                    for item in values) and values == sorted(values) and
+                all(bounded_text(item, 2048) for item in values) and values == sorted(values, key=js_order) and
                 len(values) == len(set(values)), "INVALID_DELEGATION_LIST")
         if field == "allowedOperations":
             require(all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}", item) for item in values),
@@ -176,8 +190,7 @@ def validate_delegation_shape(delegation):
             "INVALID_DELEGATION_CONSTRAINTS")
     validate_constraint_json(constraints["exact"])
     for key, maximum in constraints["maximums"].items():
-        require(isinstance(key, str) and 0 < len(key) <= 256 and key == key.strip() and
-                type(maximum) is int and 0 <= maximum <= 2**53 - 1,
+        require(bounded_text(key, 256) and type(maximum) in (int, float) and maximum >= 0,
                 "INVALID_DELEGATION_CONSTRAINTS")
     for field in ("issuedAt", "notBefore", "expiresAt"):
         utc(delegation[field])
