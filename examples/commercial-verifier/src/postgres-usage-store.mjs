@@ -817,6 +817,21 @@ export class PostgresCommercialStore {
     return result.rows[0] ? { tenantId: result.rows[0].tenant_id, providerKey: result.rows[0].provider_key } : undefined;
   }
 
+  async meterInvoiceOutboxSnapshot({ tenantId, customerId, eventName, start, end }) {
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(tenantId ?? "") || !/^cus_[A-Za-z0-9]+$/.test(customerId ?? "") ||
+        !/^[A-Za-z0-9_]{1,100}$/.test(eventName ?? "") || !Number.isSafeInteger(start) || start < 0 ||
+        !Number.isSafeInteger(end) || end <= start) throw new TypeError("invalid invoice window");
+    const result = await this.#pool.query(`SELECT event_identifier,tenant_id,stripe_customer_id,event_name,
+      floor(extract(epoch FROM occurred_at))::bigint AS occurred_at,status FROM public.besa_stripe_meter_outbox
+      WHERE tenant_id=$1 AND stripe_customer_id=$2 AND event_name=$3
+      AND occurred_at >= to_timestamp($4) AND occurred_at < to_timestamp($5) ORDER BY event_identifier LIMIT 10001`,
+    [tenantId, customerId, eventName, start, end]);
+    return { complete: result.rows.length <= 10000, events: result.rows.slice(0, 10000).map(row => ({
+      identifier: row.event_identifier, tenantId: row.tenant_id, customerId: row.stripe_customer_id,
+      eventName: row.event_name, occurredAt: Number(row.occurred_at), status: row.status,
+    })) };
+  }
+
   async applyEntitlementEvent({ eventId, eventType, tenantId, customerId, created, status, at,
     providerKey, subscriptionId, priceId }) {
     const client = await this.#pool.connect();

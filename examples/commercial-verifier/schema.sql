@@ -144,6 +144,9 @@ CREATE INDEX IF NOT EXISTS besa_stripe_meter_outbox_pending_idx
   ON public.besa_stripe_meter_outbox (next_attempt_at, created_at)
   WHERE status = 'pending';
 
+CREATE INDEX IF NOT EXISTS besa_stripe_meter_invoice_window_idx
+  ON public.besa_stripe_meter_outbox (tenant_id, stripe_customer_id, event_name, occurred_at);
+
 ALTER TABLE public.besa_commercial_tenants
   ADD COLUMN IF NOT EXISTS tenant_name text,
   ADD COLUMN IF NOT EXISTS owner_issuer text,

@@ -302,6 +302,9 @@ be independently authenticated and fully paginated by the operator. A match
 checks quantities only, not price amounts, taxes, credits, payment settlement,
 or the authenticity of supplied data. This offline helper does not fetch or
 automatically reconcile invoices; incomplete or ambiguous inputs cannot match.
+`meterInvoiceOutboxSnapshot` reads the corresponding tenant-scoped PostgreSQL
+window and marks snapshots over 10,000 rows incomplete. Split larger windows
+only when the invoice line can be partitioned on the same boundaries.
 
 ## Security boundary
 

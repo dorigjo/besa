@@ -177,6 +177,13 @@ try {
   assert.equal(await store.completeStripeMeterEvent({ eventIdentifier: retryClaim.events[0].event_identifier,
     leaseToken: retryClaim.events[0].lease_token }), true);
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_stripe_meter_outbox WHERE tenant_id=$1 AND status='sent'", ["tenant:integration"])).rows[0].count, 2);
+  const snapshot = await store.meterInvoiceOutboxSnapshot({ tenantId: "tenant:integration", customerId: "cus_besaTest",
+    eventName: "besa_verification", start: 0, end: 4_000_000_000 });
+  assert.equal(snapshot.complete, true);
+  assert.equal(snapshot.events.filter(event => event.status === "sent").length, 2);
+  assert.equal((await store.meterInvoiceOutboxSnapshot({ tenantId: "tenant:other", customerId: "cus_besaTest",
+    eventName: "besa_verification", start: 0, end: 4_000_000_000 })).events.length, 0,
+  "invoice snapshots cannot cross tenant boundaries");
   const sampledIdentifier = String(firstReserved + 1).padStart(64, "0");
   const meterReport = { eventId: "evt_meter_report_e2e1", eventType: "v1.billing.meter.error_report_triggered",
     validationStart: new Date(at.getTime() - 60_000), validationEnd: at, errorCount: 1,
