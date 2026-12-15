@@ -1,0 +1,59 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "BESA Commercial Verifier reference",
+    "version": "1.0.0",
+    "description": "Historical evidence verification. This endpoint never grants current execution authority or independently confirms an external side effect."
+  },
+  "paths": {
+    "/v1/verify/pre-execution": {
+      "post": {
+        "operationId": "verifyHistoricalAdmission",
+        "security": [{ "tenantBearer": [] }],
+        "parameters": [{
+          "name": "Idempotency-Key", "in": "header", "required": true,
+          "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{16,128}$" },
+          "description": "Reuse only for the identical request within the tenant."
+        }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object", "required": ["input", "receipt"], "additionalProperties": false,
+            "properties": {
+              "input": { "type": "object", "required": ["request", "authority"] },
+              "receipt": { "type": "object" },
+              "execution": {
+                "type": "object", "required": ["result", "evidence"], "additionalProperties": false,
+                "properties": { "result": {}, "evidence": { "type": "object" } }
+              }
+            }
+          } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Inspect valid and reasonCode; HTTP 200 does not mean authorization.",
+            "content": { "application/json": { "schema": {
+              "type": "object",
+              "required": ["schemaVersion", "tenantId", "verification", "valid", "admissionValid", "authorizedNow", "externalEffectVerified"],
+              "properties": {
+                "schemaVersion": { "const": 1 }, "tenantId": { "type": "string" },
+                "verification": { "const": "historical" }, "valid": { "type": "boolean" },
+                "admissionValid": { "type": "boolean" }, "decision": { "type": ["string", "null"] },
+                "authorizedNow": { "const": false }, "externalEffectVerified": { "const": false },
+                "reasonCode": { "type": "string" }, "checks": { "type": "object" },
+                "checkedAt": { "type": "string", "format": "date-time" }, "usage": { "type": "object" }
+              }
+            } } }
+          },
+          "400": { "description": "Malformed request or idempotency key" },
+          "401": { "description": "Invalid tenant credential" },
+          "402": { "description": "Inactive entitlement" },
+          "409": { "description": "Idempotency conflict" },
+          "429": { "description": "Rate or quota limit" },
+          "503": { "description": "Required store unavailable" }
+        }
+      }
+    }
+  },
+  "components": { "securitySchemes": { "tenantBearer": { "type": "http", "scheme": "bearer" } } }
+}
