@@ -1,4 +1,5 @@
 import http from "node:http";
+import { createHmac } from "node:crypto";
 import { createInterface } from "node:readline";
 import { readFileSync } from "node:fs";
 import { performance, monitorEventLoopDelay } from "node:perf_hooks";
@@ -13,7 +14,7 @@ import { createTenantControlPlane } from "./tenant-control.mjs";
 import { createAccountRoutes } from "./account-routes.mjs";
 import { loadCommercialVerifierConfig } from "./server-config.mjs";
 import { createBenchmarkMetrics } from "./benchmark-metrics.mjs";
-import { createProcessRateLimiter } from "./process-rate-limit.mjs";
+import { admitSourceRequest, createClientAddressResolver } from "./source-admission.mjs";
 
 const MAX_BODY_BYTES = 1_048_576;
 const config = loadCommercialVerifierConfig();
@@ -84,7 +85,12 @@ const engine = createVerificationEngine({ tenants, usageStore: store, benchmarkM
 const stripe = billingConfigured ? new Stripe(stripeKey) : undefined;
 const billing = stripe ? createStripeSandbox({ stripe, secretKey: stripeKey, webhookSecret,
   meterWebhookSecret: meterWebhookConfigured ? meterWebhookSecret : undefined, store }) : undefined;
-const rateAllowed = createProcessRateLimiter({ limit: 120 });
+const resolveClientAddress = createClientAddressResolver(process.env.BESA_TRUSTED_PROXY_ADDRESSES
+  ? process.env.BESA_TRUSTED_PROXY_ADDRESSES.split(",") : []);
+const consumeSourceRateLimit = address => store.consumeSourceRequestLimit({
+  sourceHash: createHmac("sha256", databaseUrl).update(`besa-source-rate-limit-v1\0${address}`).digest("hex"), limit: 120 });
+const sourceAllowed = (req, res) => admitSourceRequest(req, { resolveClientAddress, consumeSourceRateLimit,
+  send: (status, body) => send(res, status, body) });
 
 function send(res, status, body) {
   const raw = JSON.stringify(body);
@@ -136,10 +142,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (accountMode && /^\/v1\/(account|tenants)(\/|$)/.test(pathname)) {
-    const clientKey = req.socket.remoteAddress ?? "unknown";
-    if (!rateAllowed(clientKey)) {
-      req.resume(); send(res, 429, { valid: false, reasonCode: "RATE_LIMITED" }); return;
-    }
+    if (!await sourceAllowed(req, res)) return;
     if (req.method === "POST" && pathname !== "/v1/account/logout" &&
         req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
       req.resume(); send(res, 415, { reasonCode: "CONTENT_TYPE_UNSUPPORTED" }); return;
@@ -157,12 +160,7 @@ const server = http.createServer(async (req, res) => {
     send(res, 415, { valid: false, reasonCode: "CONTENT_TYPE_UNSUPPORTED" });
     return;
   }
-  const clientKey = req.socket.remoteAddress ?? "unknown";
-  if (!rateAllowed(clientKey)) {
-    req.resume();
-    send(res, 429, { valid: false, reasonCode: "RATE_LIMITED" });
-    return;
-  }
+  if (!await sourceAllowed(req, res)) return;
   let rawBody;
   try { rawBody = await readBody(req); }
   catch (error) {

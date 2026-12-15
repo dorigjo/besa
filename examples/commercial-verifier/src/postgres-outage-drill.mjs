@@ -10,7 +10,7 @@ import { Pool } from "pg";
 import { tenantApiKeyHash } from "./engine.mjs";
 import { createBenchmarkFixture } from "./benchmark-fixture.mjs";
 import { benchmarkEndpoint, createBenchmarkServerEnvironment, fetchBenchmarkTarget, serializeBenchmarkTenants } from "./benchmark-network.mjs";
-import { COMMERCIAL_SCHEMA_SQL } from "./postgres-usage-store.mjs";
+import { COMMERCIAL_SCHEMA_SQL, PostgresCommercialStore } from "./postgres-usage-store.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const image = "postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73";
@@ -52,6 +52,13 @@ try {
   pool.on("error", () => {});
   await until(async () => { try { await pool.query("SELECT 1"); return true; } catch { return false; } });
   await pool.query(COMMERCIAL_SCHEMA_SQL);
+  phase = "distributed-source-limit";
+  const stores = [new PostgresCommercialStore(pool), new PostgresCommercialStore(pool)];
+  const sourceHash = randomBytes(32).toString("hex");
+  const claims = await Promise.all(Array.from({ length: 20 }, (_, i) =>
+    stores[i % 2].consumeSourceRequestLimit({ sourceHash, limit: 5 })));
+  assert.equal(claims.filter(Boolean).length, 5);
+  assert.equal(await stores[0].consumeSourceRequestLimit({ sourceHash: randomBytes(32).toString("hex"), limit: 5 }), true);
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id,entitlement_status,monthly_limit) VALUES ('outage-drill','active',100)");
   phase = "service-start";
   server = spawn(process.execPath, [join(root, "src/server.mjs")], { cwd: root,
@@ -145,5 +152,5 @@ finally {
   rmSync(work, { recursive: true, force: true });
 }
 process.stdout.write(JSON.stringify({ format: "besa-postgres-outage-drill-v1", status: failure ? "FAIL" : "PASS",
-  ...(failure ? { phase: failure, diagnostic } : { checks: ["fail-closed", "idle-connection-loss", "recovery", "idempotent-usage", "backup-restore"] }) }) + "\n");
+  ...(failure ? { phase: failure, diagnostic } : { checks: ["distributed-source-limit", "fail-closed", "idle-connection-loss", "recovery", "idempotent-usage", "backup-restore"] }) }) + "\n");
 if (failure) process.exitCode = 1;

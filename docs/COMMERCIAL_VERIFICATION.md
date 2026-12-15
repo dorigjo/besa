@@ -276,6 +276,15 @@ database is reachable and the tenant table exists, returning 503 on failure.
 It does not certify complete migrations, Stripe availability or authorization.
 The outage drill exercises both probes during a database pause and recovery.
 
+HTTP source limits use a shared PostgreSQL counter across replicas. By default
+the socket peer is the source; behind a trusted reverse proxy set
+`BESA_TRUSTED_PROXY_ADDRESSES` to comma-separated literal proxy IP addresses.
+Only configure proxies that sanitize or append the forwarding chain. Do not
+trust arbitrary client-supplied forwarding headers. All replicas must share
+the same database URL configuration for stable source hashes. A database outage
+fails requests closed. Network-edge limits are still required to protect the
+database itself from volumetric traffic.
+
 Run `npm run commercial:absence` for an assumption-driven weekly workload
 simulation at 10, 100, 1,000 and 10,000 customers. The output separates fixed
 maintenance, support, incidents and request escalations. The five-hour target

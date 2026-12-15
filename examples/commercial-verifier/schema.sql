@@ -56,6 +56,14 @@ CREATE TABLE IF NOT EXISTS public.besa_tenant_api_rate_limits (
   request_count integer NOT NULL CHECK (request_count > 0)
 );
 
+CREATE TABLE IF NOT EXISTS public.besa_source_api_rate_limits (
+  source_hash text PRIMARY KEY CHECK (source_hash ~ '^[0-9a-f]{64}$'),
+  window_start timestamptz NOT NULL,
+  request_count integer NOT NULL CHECK (request_count > 0)
+);
+CREATE INDEX IF NOT EXISTS besa_source_api_rate_window_idx
+  ON public.besa_source_api_rate_limits (window_start);
+
 INSERT INTO public.besa_verification_usage_monthly (tenant_id, usage_month, used_count, updated_at)
 SELECT tenant_id, usage_month, count(*)::bigint, max(created_at)
 FROM public.besa_verification_usage
