@@ -129,3 +129,13 @@ single accepted write, exposing no alternate mutation routes. A local prototype,
 clone, download or founder-owned example is not external adoption. At this audit
 there is no confirmed independent maintainer integration. Major new adapters or
 runtime surfaces remain on HOLD until external integration evidence earns them.
+### Classification at the issuer
+
+When using pre-execution admission, configure the same receiver-owned
+`classificationPolicy` on the issuer and executor. The request context must
+contain `besaClassificationPolicy` with version 1, the policy ID, and
+`hashActionClassificationPolicy(policy)`; the action context hash binds it.
+Admission and verification reject missing or substituted bindings and issue no
+allow capability for DENY or REQUIRE_APPROVAL. Approval is not implicitly
+granted. Without this optional configuration the existing action policy still
+applies; do not assume classification is enforced by an unconfigured issuer.
