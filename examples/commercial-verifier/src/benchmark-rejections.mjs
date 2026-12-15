@@ -33,3 +33,29 @@ export async function measureRejectedInputs(endpoint, apiKey, count = 50, worker
     rejectedPerSecond: Number((rejected * 1000 / durationMs).toFixed(2)),
     latencyMs: { p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99) } };
 }
+
+export async function measureInvalidEvidence(endpoint, apiKey, validBody, count = 20) {
+  if (!Number.isSafeInteger(count) || count < 1 || count > 50) throw new RangeError("invalid evidence workload");
+  const body = structuredClone(validBody);
+  if (typeof body.receipt?.signature !== "string" || !body.receipt.signature.length) {
+    throw new TypeError("signed receipt required");
+  }
+  const signature = Buffer.from(body.receipt.signature, "base64");
+  if (!signature.length) throw new TypeError("signed receipt required");
+  signature[0] ^= 1;
+  body.receipt.signature = signature.toString("base64");
+  const raw = JSON.stringify(body);
+  const started = performance.now();
+  for (let index = 0; index < count; index++) {
+    const response = await fetchBenchmarkTarget(endpoint, { method: "POST",
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json",
+        "idempotency-key": `http-bench-invalid-proof-${String(index).padStart(5, "0")}` },
+      body: raw, signal: AbortSignal.timeout(10_000) });
+    const result = await response.json();
+    if (response.status !== 200 || result.valid !== false || result.admissionValid !== false ||
+        result.authorizedNow !== false || result.usage?.idempotent !== false) {
+      throw new Error("invalid signed evidence was not rejected as a fresh historical verification");
+    }
+  }
+  return { requests: count, rejected: count, durationMs: Number((performance.now() - started).toFixed(3)) };
+}

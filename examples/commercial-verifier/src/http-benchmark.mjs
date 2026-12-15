@@ -10,7 +10,7 @@ import { Pool } from "pg";
 import { tenantApiKeyHash } from "./engine.mjs";
 import { createBenchmarkFixture } from "./benchmark-fixture.mjs";
 import { sourceRateLimitHash } from "./source-admission.mjs";
-import { measureRejectedInputs } from "./benchmark-rejections.mjs";
+import { measureInvalidEvidence, measureRejectedInputs } from "./benchmark-rejections.mjs";
 import { benchmarkEndpoint, benchmarkMetricsEndpoint, createBenchmarkServerEnvironment,
   fetchBenchmarkTarget, serializeBenchmarkTenants } from "./benchmark-network.mjs";
 import { COMMERCIAL_SCHEMA_SQL } from "./postgres-usage-store.mjs";
@@ -290,6 +290,12 @@ try {
   const rejectedLedger = await pool.query(
     "SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE idempotency_key LIKE 'http-bench-rejected-%'");
   assert.equal(rejectedLedger.rows[0].count, 0, "malformed inputs must not reserve billable usage");
+  const invalidEvidence = await measureInvalidEvidence(rejectionEndpoint, tenants[0].apiKey, JSON.parse(verifierBody));
+  const invalidLedger = await pool.query(
+    "SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE tenant_id=$1 AND idempotency_key LIKE 'http-bench-invalid-proof-%'",
+    [tenants[0].id]);
+  assert.equal(invalidLedger.rows[0].count, invalidEvidence.requests,
+    "well-formed invalid evidence remains a billable verification attempt");
   await stopVerifierServer();
   const dbSamples = [];
   const results = [];
@@ -410,6 +416,7 @@ try {
       logicalCpuCount: cpus().length, cpuModel: cpus()[0]?.model ?? "unknown" },
     database: { image, serverPoolMax: poolMax, sampledWorkloadCount: dbSamples.length },
     rejectedInputs: { ...rejectedInputs, billableReservations: rejectedLedger.rows[0].count },
+    invalidEvidence: { ...invalidEvidence, billableReservations: invalidLedger.rows[0].count },
     summaries,
     ...(process.env.BESA_HTTP_BENCH_VERBOSE === "1" ? { runs: results } : {}),
     limitations: ["Loopback plaintext HTTP; no production TLS proxy, auth provider, or remote network",
