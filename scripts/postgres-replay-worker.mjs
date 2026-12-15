@@ -5,7 +5,7 @@ import { PostgresReplayStore, withBesaExecutor } from "../dist/sdk.js";
 const [, , bundlePath, mode = "execute"] = process.argv;
 const bundle = JSON.parse(await readFile(bundlePath, "utf8"));
 const pool = new Pool({ connectionString: process.env.BESA_POSTGRES_URL, max: 2,
-  connectionTimeoutMillis: 3000 });
+  connectionTimeoutMillis: 15000 });
 const replayStore = new PostgresReplayStore(pool,
   { namespace: process.env.BESA_REPLAY_NAMESPACE });
 

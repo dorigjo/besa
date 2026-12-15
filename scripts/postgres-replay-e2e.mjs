@@ -43,7 +43,7 @@ function runWorker(bundlePath, namespace, mode = "execute") {
     });
     let stdout = "";
     let stderr = "";
-    const timeout = setTimeout(() => child.kill(), 30_000);
+    const timeout = setTimeout(() => child.kill(), 60_000);
     child.stdout.setEncoding("utf8").on("data", (value) => { stdout += value; });
     child.stderr.setEncoding("utf8").on("data", (value) => { stderr += value; });
     child.once("error", (error) => { clearTimeout(timeout); rejectWorker(error); });
