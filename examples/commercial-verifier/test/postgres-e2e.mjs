@@ -82,6 +82,24 @@ try {
     "idempotent usage retries do not duplicate outbox events");
   assert.equal(await store.reserve({ tenantId: "tenant:integration", idempotencyKey: reservedKey,
     requestDigest: "f".repeat(64), monthlyLimit: 99, at }), "conflict");
+  const heldTenantLock = await pool.connect();
+  try {
+    await heldTenantLock.query("BEGIN");
+    await heldTenantLock.query("SELECT tenant_id FROM public.besa_commercial_tenants WHERE tenant_id=$1 FOR UPDATE",
+      ["tenant:integration"]);
+    let timer;
+    try {
+      const duplicate = await Promise.race([
+        store.reserve({ tenantId: "tenant:integration", idempotencyKey: reservedKey,
+          requestDigest: reservedDigest, monthlyLimit: 99, at }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("duplicate waited on tenant lock")), 5_000); }),
+      ]);
+      assert.equal(duplicate, "duplicate", "committed duplicates do not wait on the tenant row lock");
+    } finally { clearTimeout(timer); }
+  } finally {
+    await heldTenantLock.query("ROLLBACK");
+    heldTenantLock.release();
+  }
   assert.equal(await store.reserve({ tenantId: "tenant:missing", idempotencyKey: "integration-request-0099",
     requestDigest: "9".repeat(64), monthlyLimit: 99, at }), "inactive");
   assert.equal(await store.reserve({ tenantId: "tenant:other", idempotencyKey: "next-month-request-01",

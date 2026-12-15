@@ -383,6 +383,16 @@ export class PostgresCommercialStore {
     let open = false;
     let releaseError;
     try {
+      // A committed ledger row and current entitlement can be read in one snapshot.
+      // Misses still take the tenant lock and repeat the lookup before inserting.
+      const replay = await this.#reserveQuery(client, "committed_duplicate",
+        "SELECT t.entitlement_status, u.request_digest FROM public.besa_commercial_tenants t LEFT JOIN public.besa_verification_usage u ON u.tenant_id=t.tenant_id AND u.idempotency_key=$2 WHERE t.tenant_id=$1",
+        [tenantId, idempotencyKey],
+      );
+      if (!replay.rows?.length || replay.rows[0].entitlement_status !== "active") return "inactive";
+      if (replay.rows[0].request_digest !== null && replay.rows[0].request_digest !== undefined) {
+        return replay.rows[0].request_digest === requestDigest ? "duplicate" : "conflict";
+      }
       await this.#reserveQuery(client, "begin", "BEGIN");
       open = true;
       const tenantResult = await this.#reserveQuery(client, "tenant_lock",
