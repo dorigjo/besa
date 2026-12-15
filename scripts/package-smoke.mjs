@@ -25,6 +25,8 @@ if (registryVersion && registryVersion !== expectedVersion) {
   throw new Error("registry smoke version must match the release source");
 }
 const UPGRADE_BASE_COMMIT = "082157830006d8497bf2ba5c162e8503772b4a9b";
+const PREVIOUS_PUBLIC_VERSION = "1.6.0";
+const PREVIOUS_PUBLIC_INTEGRITY = "sha512-t1nLthpesZjbIXYXgxs4QOxXW+lp2FBpUKWCm+S1m9wsmdMgmiidLMuoAZKuckIuXB5YDihDOJJYDnRV2PknlA==";
 const DEFAULT_COMMAND_TIMEOUT_MS = 120_000;
 const commandTimeoutMs = Number(process.env.BESA_PACKAGE_SMOKE_TIMEOUT_MS ?? DEFAULT_COMMAND_TIMEOUT_MS);
 const childEnv = withWindowsSystemCa(process.env);
@@ -357,6 +359,24 @@ try {
       let rejected = false; try { b.parseArtifactJson('{"a":1,"a":2}'); } catch { rejected = true; }
       if (!rejected) process.exit(1);`], upgradeRoot);
 
+  if (!registryVersion && expectedMajor === 1 && expectedMinor === 7) {
+    const previousRoot = join(workspace, "previous-public-upgrade");
+    mkdirSync(previousRoot, { recursive: true });
+    writeFileSync(join(previousRoot, "package.json"), JSON.stringify({ private: true, type: "module" }));
+    runNpm("install previous published SDK", ["install", "--ignore-scripts", "--no-audit", "--no-fund",
+      "--save-exact", "--registry=https://registry.npmjs.org", `@dorigjo/besa@${PREVIOUS_PUBLIC_VERSION}`], previousRoot);
+    const previousLock = JSON.parse(readFileSync(join(previousRoot, "package-lock.json"), "utf8"));
+    const previous = previousLock.packages?.["node_modules/@dorigjo/besa"];
+    if (previous?.version !== PREVIOUS_PUBLIC_VERSION || previous.integrity !== PREVIOUS_PUBLIC_INTEGRITY) {
+      throw new Error("previous public SDK does not match the reviewed registry artifact");
+    }
+    runNpm("upgrade previous published SDK", ["install", "--ignore-scripts", "--no-audit", "--no-fund", packageSource], previousRoot);
+    run("verify previous public SDK upgrade", process.execPath, ["--input-type=module", "--eval",
+      `import { readFileSync } from 'node:fs'; import * as b from '@dorigjo/besa';
+       const p = JSON.parse(readFileSync('./node_modules/@dorigjo/besa/package.json', 'utf8'));
+       if (p.version !== ${JSON.stringify(expectedVersion)} || typeof b.classifyAction !== 'function' ||
+           typeof b.withPreExecutionAdmission !== 'function' || typeof b.PostgresReplayStore !== 'function') process.exit(1);`], previousRoot);
+  }
   console.log(`PACKAGE SMOKE OK: ${registryVersion ? "public registry" : "tarball"} ${expectedVersion} SDK/CLI/types/executor install and v1 upgrade passed`);
 } finally {
   rmSync(workspace, { recursive: true, force: true });
