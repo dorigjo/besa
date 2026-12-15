@@ -22,11 +22,12 @@ test("checkout webhooks require the reserved session and retry safely after enti
   const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, store });
   const event = { id: "evt_checkout1", type: "checkout.session.completed", created: Math.floor(Date.now() / 1000),
     livemode: false, data: { object: { object: "checkout.session", mode: "subscription", status: "complete",
-      payment_status: "paid", id: "cs_test_expected", customer: "cus_testA",
+      payment_status: "paid", id: "cs_test_expected", customer: "cus_testA", subscription: "sub_testA",
       metadata: { tenant_id: "tenant-a", besa_checkout_attempt: providerKey } } } };
   const send = async value => { const signed = signedEvent(stripe, value); return billing.handleWebhook(signed.payload, signed.signature); };
   assert.equal((await send({ ...event, data: { object: { ...event.data.object, id: "cs_test_foreign" } } })).status, 400);
   assert.equal(state, "pending");
+  assert.equal((await send({ ...event, data: { object: { ...event.data.object, subscription: null } } })).status, 400);
   assert.equal((await send(event)).status, 503);
   assert.equal(state, "completed");
   fail = false;
@@ -78,15 +79,16 @@ test("sandbox constructor refuses a live Stripe API key", () => {
     secretKey: "sk_live_reference_only_12345678", webhookSecret, store: {} }), /test-mode/);
 });
 
-test("failed invoice maps only by stored Stripe customer and fails closed on store errors", async () => {
+test("failed invoice requires a bound subscription and fails closed on store errors", async () => {
   const stripe = new Stripe(secretKey);
   const nowSeconds = Math.floor(Date.now() / 1000);
   const base = { object: "event", api_version: "2025-09-30.clover", created: nowSeconds,
-    data: { object: { customer: "cus_testA" } }, livemode: false, pending_webhooks: 1, request: null };
+    data: { object: { customer: "cus_testA", parent: { subscription_details: { subscription: "sub_testA" } } } }, livemode: false, pending_webhooks: 1, request: null };
   const event = signedEvent(stripe, { ...base, id: "evt_invoicefailed1", type: "invoice.payment_failed" });
   const applied = [];
   const store = {
-    async tenantForStripeCustomer(customerId) { return customerId === "cus_testA" ? "tenant-a" : undefined; },
+    async stripeAttemptForSubscription({ customerId, subscriptionId }) { return customerId === "cus_testA" && subscriptionId === "sub_testA" ?
+      { tenantId: "tenant-a", providerKey: "besa_checkout_00000000-0000-4000-8000-000000000001" } : undefined; },
     async applyEntitlementEvent(value) { applied.push(value); return "applied"; },
   };
   const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, store,
@@ -98,7 +100,7 @@ test("failed invoice maps only by stored Stripe customer and fails closed on sto
 
   const unavailable = createStripeSandbox({ stripe, secretKey, webhookSecret,
     store: {
-      async tenantForStripeCustomer() { throw new Error("database unavailable"); },
+      async stripeAttemptForSubscription() { throw new Error("database unavailable"); },
       async applyEntitlementEvent() { throw new Error("unreachable"); },
     },
     clock: () => new Date(nowSeconds * 1000) });

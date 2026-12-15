@@ -22,9 +22,24 @@ CREATE TABLE IF NOT EXISTS public.besa_stripe_checkout_attempts (
   cancel_url text NOT NULL,
   customer_id text,
   session_id text UNIQUE,
-  state text NOT NULL CHECK (state IN ('pending', 'completed', 'expired')),
+  subscription_id text,
+  state text NOT NULL CHECK (state IN ('pending', 'completed', 'expired', 'canceled')),
   expires_at timestamptz NOT NULL
 );
+
+ALTER TABLE public.besa_stripe_checkout_attempts ADD COLUMN IF NOT EXISTS subscription_id text;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'besa_checkout_subscription_unique'
+      AND conrelid = 'public.besa_stripe_checkout_attempts'::regclass) THEN
+    ALTER TABLE public.besa_stripe_checkout_attempts ADD CONSTRAINT besa_checkout_subscription_unique UNIQUE (subscription_id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'besa_checkout_state_v2_check'
+      AND conrelid = 'public.besa_stripe_checkout_attempts'::regclass) THEN
+    ALTER TABLE public.besa_stripe_checkout_attempts DROP CONSTRAINT IF EXISTS besa_stripe_checkout_attempts_state_check;
+    ALTER TABLE public.besa_stripe_checkout_attempts ADD CONSTRAINT besa_checkout_state_v2_check
+      CHECK (state IN ('pending', 'completed', 'expired', 'canceled'));
+  END IF;
+END $$;
 
 ALTER TABLE public.besa_commercial_tenants
   ADD COLUMN IF NOT EXISTS stripe_meter_event_name text,

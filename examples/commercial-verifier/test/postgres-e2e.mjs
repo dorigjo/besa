@@ -231,6 +231,21 @@ try {
   assert.equal(await store.applyEntitlementEvent({ eventId: "evt-tie-active", eventType: "customer.subscription.updated",
     tenantId: "tenant:integration", customerId: "cus_besaTest", created: 20, status: "active", at }), "indeterminate");
   assert.equal(await store.stripeCustomerForTenant("tenant:integration"), undefined);
+  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id,entitlement_status,monthly_limit) VALUES ('tenant:checkout-lifecycle','canceled',10)");
+  const lifecycle = await store.reserveStripeCheckout({ tenantId: "tenant:checkout-lifecycle",
+    idempotencyKey: "checkout-lifecycle-0001", priceId: "price_test", successUrl: "https://example.test/success",
+    cancelUrl: "https://example.test/cancel", expiresAt: new Date(Date.now() + 22 * 3600000) });
+  assert.equal(lifecycle.status, "reserved");
+  const boundEvent = { tenantId: "tenant:checkout-lifecycle", customerId: "cus_lifecycle", providerKey: lifecycle.providerKey,
+    subscriptionId: "sub_lifecycle", at };
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_lifecycle1", eventType: "customer.subscription.created", created: 100, status: "active" }), "applied");
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, subscriptionId: "sub_foreign", eventId: "evt_foreign", eventType: "customer.subscription.deleted", created: 101, status: "canceled" }), "tenant-mismatch");
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_lifecycle2", eventType: "customer.subscription.deleted", created: 102, status: "canceled" }), "applied");
+  const renewed = await store.reserveStripeCheckout({ tenantId: "tenant:checkout-lifecycle", idempotencyKey: "checkout-lifecycle-0002",
+    priceId: "price_test", successUrl: "https://example.test/success", cancelUrl: "https://example.test/cancel", expiresAt: new Date(Date.now() + 22 * 3600000) });
+  assert.equal(renewed.status, "reserved");
+  assert.notEqual(renewed.providerKey, lifecycle.providerKey);
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_late_old", eventType: "customer.subscription.updated", created: 103, status: "active" }), "tenant-mismatch");
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE tenant_id=$1 AND usage_month=$2::date",
     ["tenant:integration", currentMonth])).rows[0].count, 2);
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",

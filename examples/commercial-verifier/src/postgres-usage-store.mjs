@@ -767,7 +767,7 @@ export class PostgresCommercialStore {
           VALUES ($1,$2,$3,$4,$5,$6,$7,'pending',$8) ON CONFLICT (tenant_id) DO UPDATE SET
           request_hash=EXCLUDED.request_hash,provider_key=EXCLUDED.provider_key,price_id=EXCLUDED.price_id,
           success_url=EXCLUDED.success_url,cancel_url=EXCLUDED.cancel_url,customer_id=EXCLUDED.customer_id,
-          state='pending',session_id=NULL,expires_at=EXCLUDED.expires_at`,
+          state='pending',session_id=NULL,subscription_id=NULL,expires_at=EXCLUDED.expires_at`,
         [tenantId, requestHash, providerKey, priceId, successUrl, cancelUrl, tenant.stripe_customer_id, expiresAt]);
         result = { status: "reserved", providerKey, customerId: tenant.stripe_customer_id, expiresAt };
       }
@@ -810,7 +810,15 @@ export class PostgresCommercialStore {
     return result.rowCount === 1;
   }
 
-  async applyEntitlementEvent({ eventId, eventType, tenantId, customerId, created, status, at }) {
+  async stripeAttemptForSubscription({ subscriptionId, customerId }) {
+    const result = await this.#pool.query(`SELECT a.tenant_id,a.provider_key FROM public.besa_stripe_checkout_attempts a
+      JOIN public.besa_commercial_tenants t USING (tenant_id) WHERE a.subscription_id=$1
+      AND t.stripe_customer_id=$2 AND a.state IN ('pending','completed')`, [subscriptionId, customerId]);
+    return result.rows[0] ? { tenantId: result.rows[0].tenant_id, providerKey: result.rows[0].provider_key } : undefined;
+  }
+
+  async applyEntitlementEvent({ eventId, eventType, tenantId, customerId, created, status, at,
+    providerKey, subscriptionId }) {
     const client = await this.#pool.connect();
     let open = false;
     let releaseError;
@@ -826,6 +834,24 @@ export class PostgresCommercialStore {
         await client.query("ROLLBACK");
         open = false;
         return "tenant-mismatch";
+      }
+      const prior = await client.query(`SELECT tenant_id,event_type FROM public.besa_stripe_events WHERE event_id=$1`, [eventId]);
+      if (prior.rowCount) {
+        const same = prior.rows[0].tenant_id === tenantId && prior.rows[0].event_type === eventType;
+        await client.query("COMMIT"); open = false;
+        return same ? "duplicate" : "tenant-mismatch";
+      }
+      if (providerKey || subscriptionId) {
+        const attempt = await client.query(`SELECT 1 FROM public.besa_stripe_checkout_attempts
+          WHERE tenant_id=$1 AND provider_key=$2 AND state IN ('pending','completed')
+          AND (subscription_id IS NULL OR subscription_id=$3) AND (customer_id IS NULL OR customer_id=$4) FOR UPDATE`,
+        [tenantId, providerKey, subscriptionId, customerId]);
+        if (!/^sub_[A-Za-z0-9]+$/.test(subscriptionId ?? "") || attempt.rowCount !== 1) {
+          await client.query("ROLLBACK"); open = false;
+          return "tenant-mismatch";
+        }
+        await client.query(`UPDATE public.besa_stripe_checkout_attempts SET subscription_id=$3
+          WHERE tenant_id=$1 AND provider_key=$2`, [tenantId, providerKey, subscriptionId]);
       }
       const inserted = await client.query(
         "INSERT INTO public.besa_stripe_events (event_id, tenant_id, event_type, event_created, status_applied, received_at) VALUES ($1,$2,$3,$4,$5,$6::timestamptz) ON CONFLICT (event_id) DO NOTHING RETURNING event_id",
@@ -844,6 +870,10 @@ export class PostgresCommercialStore {
           [tenantId, status, customerId, created],
         );
         applied = "applied";
+        if (providerKey && status === "canceled" && eventType === "customer.subscription.deleted") {
+          await client.query(`UPDATE public.besa_stripe_checkout_attempts SET state='canceled'
+            WHERE tenant_id=$1 AND provider_key=$2 AND subscription_id=$3`, [tenantId, providerKey, subscriptionId]);
+        }
       } else if (created === lastCreated && status !== tenant.entitlement_status) {
         await client.query(
           "UPDATE public.besa_commercial_tenants SET entitlement_status = 'indeterminate', last_billing_event_status = 'indeterminate' WHERE tenant_id = $1",
