@@ -183,7 +183,8 @@ test("live checkout remains tenant-bound and rejects test-mode provider response
   let sessionId = "cs_test_wrong";
   let recorded = 0;
   const stripe = { webhooks: { constructEvent() {} }, checkout: { sessions: {
-    async create(_body, options) {
+    async create(body, options) {
+      assert.deepEqual(body.managed_payments, { enabled: false });
       assert.equal(options.idempotencyKey, "besa_checkout_00000000-0000-4000-8000-000000000001");
       return { id: sessionId, url: "https://checkout.example.test/session" };
     },

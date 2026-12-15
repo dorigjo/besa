@@ -132,6 +132,7 @@ export function createStripeBilling({ stripe, secretKey, webhookSecret, meterWeb
       try {
         const session = await stripe.checkout.sessions.create({
           mode: "subscription",
+          managed_payments: { enabled: false },
           line_items: [{ price, quantity: 1 }],
           success_url: successUrl,
           cancel_url: cancelUrl,
