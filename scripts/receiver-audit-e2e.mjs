@@ -26,6 +26,8 @@ function resolveOpenSsl() {
 }
 
 const openssl = resolveOpenSsl();
+execFileSync(python, [...pythonPrefix, "-B", join(root, "conformance", "test_receiver_audit.py"),
+  "--openssl", openssl], { cwd: root, stdio: "inherit", timeout: 30_000 });
 const temporary = mkdtempSync(join(tmpdir(), "besa-multihop-audit-"));
 let generatedDirectory;
 
@@ -64,6 +66,21 @@ try {
 
   const proof = JSON.parse(readFileSync(sourceProof, "utf8"));
   assert.equal(proof.admission.input.delegationChain.length, 2);
+  const boundedTrust = JSON.parse(readFileSync(sourceTrust, "utf8"));
+  const changedClassification = structuredClone(boundedTrust);
+  changedClassification.classificationPolicy.rules[0].outcome = "DENY";
+  const changedClassificationPath = join(temporary, "changed-classification.json");
+  writeFileSync(changedClassificationPath, `${JSON.stringify(changedClassification)}\n`, { flag: "wx" });
+  assertRejected(sourceProof, changedClassificationPath, "CLASSIFICATION_POLICY_BINDING_MISMATCH",
+    "substituted classification policy");
+  boundedTrust.maxAdmissionTtlMs = 300_000;
+  const boundedTrustPath = join(temporary, "bounded-trust.json");
+  writeFileSync(boundedTrustPath, `${JSON.stringify(boundedTrust)}\n`, { flag: "wx" });
+  assert.equal(JSON.parse(runPython(sourceProof, boundedTrustPath)).valid, true);
+  boundedTrust.maxAdmissionTtlMs = 299_999;
+  const shortTrustPath = join(temporary, "short-trust.json");
+  writeFileSync(shortTrustPath, `${JSON.stringify(boundedTrust)}\n`, { flag: "wx" });
+  assertRejected(sourceProof, shortTrustPath, "ADMISSION_TTL_EXCEEDED", "overlong admission lifetime");
   const revokedTrust = JSON.parse(readFileSync(sourceTrust, "utf8"));
   const rootDelegation = proof.admission.input.delegationChain[0];
   revokedTrust.delegationTrustStore.keys.push({
@@ -87,6 +104,11 @@ try {
   const wrongParentPath = join(temporary, "wrong-parent.json");
   writeFileSync(wrongParentPath, `${JSON.stringify(wrongParent)}\n`, { flag: "wx" });
   assertRejected(wrongParentPath, sourceTrust, "DELEGATION_PARENT_MISMATCH", "signed child with wrong parent");
+  const predating = structuredClone(proof);
+  predating.admission.input.delegationChain[1] = JSON.parse(readFileSync(join(sourceDirectory, "predating-child.json"), "utf8"));
+  const predatingPath = join(temporary, "predating-child.json");
+  writeFileSync(predatingPath, `${JSON.stringify(predating)}\n`, { flag: "wx" });
+  assertRejected(predatingPath, sourceTrust, "DELEGATION_WIDENING", "signed child predating parent");
   const attacks = [
     ["missing intermediate", "DELEGATION_IDENTITY_MISMATCH",
       (copy) => { copy.admission.input.delegationChain = [copy.admission.input.delegationChain[0]]; }],
@@ -104,7 +126,7 @@ try {
   process.stdout.write(JSON.stringify({
     validMultiHop: true, chainLength: 2,
     rejectedMutations: ["revoked intermediate key", "validly signed scope widening",
-      "signed child with wrong parent", ...attacks.map(([label]) => label)],
+      "signed child with wrong parent", "signed child predating parent", ...attacks.map(([label]) => label)],
     independentVerifier: "python-openssl", externalEffectVerified: false,
   }) + "\n");
 } finally {

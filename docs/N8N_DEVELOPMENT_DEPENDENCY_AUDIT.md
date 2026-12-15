@@ -1,5 +1,27 @@
 # n8n Development Dependency Audit
 
+## 2026-12-15 recheck
+
+The current full n8n audit reports 9 aggregate entries (3 high, 6 moderate)
+covering 6 advisory identities. Production-only audit reports zero. GitHub
+reports open development alerts #69, #72 (minimatch) and #76 (css-what).
+
+Additional path: `@n8n/eslint-plugin-community-nodes@1.5.0` ->
+`css-select@6.0.0` -> `css-what@7.0.0`. The plugin's icon contrast rule
+uses css-select on SVG selectors. Advisories
+[GHSA-4x64-245j-54h4](https://github.com/advisories/GHSA-4x64-245j-54h4),
+[GHSA-2xp8-p559-r942](https://github.com/advisories/GHSA-2xp8-p559-r942)
+and [GHSA-9j36-46c5-8qff](https://github.com/advisories/GHSA-9j36-46c5-8qff)
+cover structural delimiters and deeply nested selectors. Treat untrusted SVG
+lint input as a potential CI denial-of-service surface. No runtime exposure
+through the published BESA package was found in the production dependency audit.
+
+The latest plugin 1.7.0 still requests css-select ^6; css-select 6 requests
+css-what ^7. The patched css-what 8.1.0 is outside that range. Do not silently
+force the major override or remove the icon contrast rule. Requalify when a
+compatible upstream graph is available. The previously documented minimatch
+and Zod findings remain open.
+
 Snapshot: 2026-12-06, from `npm ci --include=dev` and `npm audit --json` in
 `n8n-nodes-besa/`. The package lock resolved `n8n-workflow@2.50.5`,
 `@n8n/eslint-plugin-community-nodes@1.5.0`,
@@ -71,6 +93,28 @@ suggested `n8n-workflow@1.75.1` remediation is a major downgrade from the
 supported 2.x integration baseline. Neither path is a compatible Zod fix.
 Revisit only when n8n publishes a supported dependency graph using patched
 parser/Zod versions without dropping the community-node lint protections.
+
+## Registry recheck: 2026-12-15
+
+On the unchanged n8n lockfile, `npm audit --omit=dev --json` returned zero
+findings. The full audit returned nine aggregate entries (four high, five
+moderate, zero critical), covering six underlying advisories. In addition to
+the previously listed minimatch and Zod advisories, `css-what` 7.0.0 is affected
+by [GHSA-4x64-245j-54h4](https://github.com/advisories/GHSA-4x64-245j-54h4),
+[GHSA-2xp8-p559-r942](https://github.com/advisories/GHSA-2xp8-p559-r942), and
+[GHSA-9j36-46c5-8qff](https://github.com/advisories/GHSA-9j36-46c5-8qff).
+These concern CSS selector serialization/injection and recursive parser or
+serializer exhaustion; reachability in BESA's published runtime was not found.
+They remain relevant to development tooling handling untrusted selectors.
+
+The locked path is `@n8n/eslint-plugin-community-nodes@1.5.0 -> css-select@6.0.0
+-> css-what@7.0.0`. Registry metadata for the latest plugin, 1.6.1, still
+requires `css-select ^6.0.0`, which requires `css-what ^7.0.0`; the patched
+`css-what` is 8.1.0. `css-select` 7 requires Node >=20.19.0. A compatible
+upstream plugin update is needed before adopting that major change without
+overrides or changing the supported Node floor. No override was applied.
+The GitHub default-branch Dependabot list showed only the two minimatch alerts;
+the local audit covers a broader graph and must not be equated to that list.
 
 ## Runtime Reachability Recheck: 2026-12-07
 

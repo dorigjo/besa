@@ -162,6 +162,29 @@ verification enough to accept it.
 
 ## Minimum secure paid-pilot gates
 
+### Standard evaluation offer (proposal, not available for purchase)
+
+Target: a gateway operator and a separate resource owner who must agree on
+the exact refund action and independently verify its evidence. Start with the
+local synthetic refund example; no account or payment is required. Compare
+against the buyer's actual native gateway policy and signed audit export.
+If native controls meet the receiver's requirements at lower cost, stop.
+
+The proposed pilot is one tenant, one protected action, one receiver and a
+bounded evaluation period. The operator owns trust anchors, replay storage,
+resource credentials and incident response. Measure accepted and denied
+mutations, duplicate attempts, independent receipt verification, integration
+hours and ongoing operator time against the native baseline. Require zero
+protected invocations on denial and an independent receiver's acceptance of
+the evidence before considering a commercial agreement. Record failures and
+costs, not just successful demonstrations.
+
+Pricing, duration, volume ceiling, retention and cancellation must be agreed
+explicitly with the buyer after the technical evaluation; no charge, checkout
+or entitlement is activated by this proposal. No bespoke consulting or SLA
+is included. If an independent receiver, budget owner or measurable incremental
+value is absent, do not advance to paid use. All gates below remain mandatory.
+
 The current example is not ready to accept paid customers. Before a pilot that
 handles customer data or payments, the operator must at minimum:
 
@@ -194,6 +217,20 @@ paid-pilot operational controls above are claimed as implemented merely
 because the reference code has unit or PostgreSQL tests.
 
 ## Unit-economics model
+
+For an illustrative total-cost scenario, run `npm run commercial:total-cost`.
+It reports monthly USD scenarios at 1K, 100K, 1M and 100M billable
+verifications, with explicit abuse load, fixed infrastructure, payment,
+support, security, regulatory maintenance, acquisition, legal and capex inputs.
+The default $100 per million is an assumption, not a quoted BESA price.
+Gross margin subtracts direct infrastructure; contribution also subtracts
+payments, refunds/disputes and support. Pre-tax free cash flow additionally
+subtracts modeled operating expenses and capex. Tax, working capital,
+incidents and nonlinear capacity limits are excluded. Inputs are illustrative
+and are not measurements of hosted cost, customer demand or capacity.
+Edit the exported assumptions or pass overrides to `modelTotalCost` to
+evaluate a different scenario. The compute-only calculator below remains
+separate.
 
 Run the measured SDK benchmark and calculation:
 
@@ -241,3 +278,39 @@ The 2026-12-06 list-price inputs are from [AWS Lambda Pricing](https://aws.amazo
 and [AWS Lambda 1ms billing granularity](https://aws.amazon.com/about-aws/whats-new/2020/12/aws-lambda-changes-duration-billing-granularity-from-100ms-to-1ms/).
 They are not a quote and vary by region, architecture, discounts and free-tier
 eligibility.
+
+## Local PostgreSQL outage drill
+
+Run `npm run test:postgres:outage --prefix examples/commercial-verifier` after
+building the SDK and installing the verifier dependencies. Docker must already
+have the pinned PostgreSQL image. The drill owns an isolated loopback database
+and service, pauses the database, checks HTTP rejection, resumes it, terminates
+only that service's database connections and checks recovery and a single
+usage reservation. It checks cleanup of the owned container and process.
+It also dumps the isolated database and restores it into a second database,
+checking that the usage reservation survives the restore. This is not a test of
+production backup encryption, point-in-time recovery or off-host durability.
+This is a local failure drill, not an uptime guarantee or a measurement of
+weekly founder workload. Production operators still need alerting, backups,
+credential rotation and an incident owner.
+
+`GET /health` reports process liveness only. `GET /ready` checks that the
+database is reachable and the tenant table exists, returning 503 on failure.
+It does not certify complete migrations, Stripe availability or authorization.
+The outage drill exercises both probes during a database pause and recovery.
+
+HTTP source limits use a shared PostgreSQL counter across replicas. By default
+the socket peer is the source; behind a trusted reverse proxy set
+`BESA_TRUSTED_PROXY_ADDRESSES` to comma-separated literal proxy IP addresses.
+Only configure proxies that sanitize or append the forwarding chain. Do not
+trust arbitrary client-supplied forwarding headers. All replicas must share
+the same database URL configuration for stable source hashes. A database outage
+fails requests closed. Network-edge limits are still required to protect the
+database itself from volumetric traffic.
+
+Run `npm run commercial:absence` for an assumption-driven weekly workload
+simulation at 10, 100, 1,000 and 10,000 customers. The output separates fixed
+maintenance, support, incidents and request escalations. The five-hour target
+is evaluated against these assumptions only; actual ticket rates, incident
+tails, staffing and request volumes require production measurement. The local
+outage drill does not establish those rates.

@@ -3,6 +3,11 @@ CREATE TABLE IF NOT EXISTS public.besa_commercial_tenants (
   entitlement_status text NOT NULL CHECK (entitlement_status IN ('active', 'past_due', 'canceled', 'indeterminate')),
   monthly_limit bigint NOT NULL CHECK (monthly_limit > 0),
   stripe_customer_id text UNIQUE,
+  stripe_usage_consent_at timestamptz,
+  stripe_usage_terms jsonb,
+  stripe_usage_consent_digest text,
+  stripe_entitlement_price_id text,
+  stripe_entitlement_expires_at timestamptz,
   stripe_meter_event_name text CONSTRAINT besa_commercial_meter_event_name_check
     CHECK (stripe_meter_event_name IS NULL OR stripe_meter_event_name ~ '^[A-Za-z0-9_]{1,100}$'),
   meter_lease_token text,
@@ -13,8 +18,56 @@ CREATE TABLE IF NOT EXISTS public.besa_commercial_tenants (
     CHECK ((meter_lease_token IS NULL) = (meter_lease_until IS NULL))
 );
 
+CREATE TABLE IF NOT EXISTS public.besa_stripe_checkout_attempts (
+  tenant_id text PRIMARY KEY REFERENCES public.besa_commercial_tenants(tenant_id) ON DELETE CASCADE,
+  request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'),
+  provider_key text NOT NULL UNIQUE,
+  price_id text NOT NULL CHECK (price_id ~ '^price_[A-Za-z0-9]+$'),
+  success_url text NOT NULL,
+  cancel_url text NOT NULL,
+  customer_id text,
+  session_id text UNIQUE,
+  subscription_id text,
+  state text NOT NULL CHECK (state IN ('pending', 'completed', 'expired', 'canceled')),
+  expires_at timestamptz NOT NULL
+);
+
+ALTER TABLE public.besa_stripe_checkout_attempts ADD COLUMN IF NOT EXISTS subscription_id text;
+CREATE TABLE IF NOT EXISTS public.besa_stripe_plan_changes (
+  tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id) ON DELETE CASCADE,
+  request_key text NOT NULL CHECK (length(request_key) BETWEEN 16 AND 128),
+  provider_key text NOT NULL UNIQUE,
+  subscription_id text NOT NULL,
+  item_id text NOT NULL,
+  from_price text NOT NULL,
+  to_price text NOT NULL,
+  offer_digest text NOT NULL CHECK (offer_digest ~ '^[0-9a-f]{64}$'),
+  state text NOT NULL CHECK (state IN ('pending','applied')),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (tenant_id, request_key)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS besa_stripe_one_pending_plan_change
+  ON public.besa_stripe_plan_changes(tenant_id) WHERE state='pending';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'besa_checkout_subscription_unique'
+      AND conrelid = 'public.besa_stripe_checkout_attempts'::regclass) THEN
+    ALTER TABLE public.besa_stripe_checkout_attempts ADD CONSTRAINT besa_checkout_subscription_unique UNIQUE (subscription_id);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'besa_checkout_state_v2_check'
+      AND conrelid = 'public.besa_stripe_checkout_attempts'::regclass) THEN
+    ALTER TABLE public.besa_stripe_checkout_attempts DROP CONSTRAINT IF EXISTS besa_stripe_checkout_attempts_state_check;
+    ALTER TABLE public.besa_stripe_checkout_attempts ADD CONSTRAINT besa_checkout_state_v2_check
+      CHECK (state IN ('pending', 'completed', 'expired', 'canceled'));
+  END IF;
+END $$;
+
 ALTER TABLE public.besa_commercial_tenants
   ADD COLUMN IF NOT EXISTS stripe_meter_event_name text,
+  ADD COLUMN IF NOT EXISTS stripe_entitlement_expires_at timestamptz,
+  ADD COLUMN IF NOT EXISTS stripe_usage_consent_at timestamptz,
+  ADD COLUMN IF NOT EXISTS stripe_usage_terms jsonb,
+  ADD COLUMN IF NOT EXISTS stripe_usage_consent_digest text,
+  ADD COLUMN IF NOT EXISTS stripe_entitlement_price_id text,
   ADD COLUMN IF NOT EXISTS meter_lease_token text,
   ADD COLUMN IF NOT EXISTS meter_lease_until timestamptz;
 
@@ -55,6 +108,14 @@ CREATE TABLE IF NOT EXISTS public.besa_tenant_api_rate_limits (
   window_start timestamptz NOT NULL,
   request_count integer NOT NULL CHECK (request_count > 0)
 );
+
+CREATE TABLE IF NOT EXISTS public.besa_source_api_rate_limits (
+  source_hash text PRIMARY KEY CHECK (source_hash ~ '^[0-9a-f]{64}$'),
+  window_start timestamptz NOT NULL,
+  request_count integer NOT NULL CHECK (request_count > 0)
+);
+CREATE INDEX IF NOT EXISTS besa_source_api_rate_window_idx
+  ON public.besa_source_api_rate_limits (window_start);
 
 INSERT INTO public.besa_verification_usage_monthly (tenant_id, usage_month, used_count, updated_at)
 SELECT tenant_id, usage_month, count(*)::bigint, max(created_at)
@@ -106,6 +167,9 @@ CREATE INDEX IF NOT EXISTS besa_stripe_meter_outbox_pending_idx
   ON public.besa_stripe_meter_outbox (next_attempt_at, created_at)
   WHERE status = 'pending';
 
+CREATE INDEX IF NOT EXISTS besa_stripe_meter_invoice_window_idx
+  ON public.besa_stripe_meter_outbox (tenant_id, stripe_customer_id, event_name, occurred_at);
+
 ALTER TABLE public.besa_commercial_tenants
   ADD COLUMN IF NOT EXISTS tenant_name text,
   ADD COLUMN IF NOT EXISTS owner_issuer text,
@@ -149,8 +213,14 @@ CREATE TABLE IF NOT EXISTS public.besa_tenant_api_keys (
   created_by_issuer text NOT NULL,
   created_by_subject text NOT NULL,
   created_at timestamptz NOT NULL,
-  revoked_at timestamptz
+  revoked_at timestamptz,
+  expires_at timestamptz NOT NULL DEFAULT (clock_timestamp() + interval '90 days')
 );
+
+ALTER TABLE public.besa_tenant_api_keys ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+UPDATE public.besa_tenant_api_keys SET expires_at = created_at + interval '90 days' WHERE expires_at IS NULL;
+ALTER TABLE public.besa_tenant_api_keys ALTER COLUMN expires_at SET DEFAULT (clock_timestamp() + interval '90 days'),
+  ALTER COLUMN expires_at SET NOT NULL;
 
 CREATE INDEX IF NOT EXISTS besa_tenant_api_keys_active_idx
   ON public.besa_tenant_api_keys (tenant_id, key_id)
@@ -179,11 +249,34 @@ CREATE TABLE IF NOT EXISTS public.besa_tenant_control_audit (
   actor_issuer text NOT NULL,
   actor_subject text NOT NULL,
   event_type text NOT NULL CHECK (event_type IN
-    ('tenant.created', 'api_key.created', 'api_key.revoked', 'trust_anchor.enrolled', 'trust_anchor.revoked')),
+    ('tenant.created', 'api_key.created', 'api_key.revoked', 'trust_anchor.enrolled', 'trust_anchor.revoked', 'usage_consent.granted', 'usage_consent.revoked')),
   object_id text NOT NULL,
   details jsonb NOT NULL DEFAULT '{}'::jsonb,
   occurred_at timestamptz NOT NULL
 );
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='besa_control_audit_plan_check'
+      AND conrelid='public.besa_tenant_control_audit'::regclass) THEN
+    ALTER TABLE public.besa_tenant_control_audit DROP CONSTRAINT IF EXISTS besa_tenant_control_audit_event_type_check;
+    ALTER TABLE public.besa_tenant_control_audit DROP CONSTRAINT IF EXISTS besa_control_audit_consent_check;
+    ALTER TABLE public.besa_tenant_control_audit ADD CONSTRAINT besa_control_audit_plan_check CHECK (event_type IN
+      ('tenant.created','api_key.created','api_key.revoked','trust_anchor.enrolled','trust_anchor.revoked',
+       'trust_anchor.enrollment_challenge_created','trust_anchor.issuer_rotated','api_key.rotated',
+       'usage_consent.granted','usage_consent.revoked','billing.plan_change_requested'));
+  END IF;
+END $$;
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname IN ('besa_control_audit_consent_check','besa_control_audit_plan_check')
+      AND conrelid='public.besa_tenant_control_audit'::regclass) THEN
+    ALTER TABLE public.besa_tenant_control_audit DROP CONSTRAINT IF EXISTS besa_tenant_control_audit_event_type_check;
+    ALTER TABLE public.besa_tenant_control_audit ADD CONSTRAINT besa_control_audit_consent_check CHECK (event_type IN
+      ('tenant.created','api_key.created','api_key.revoked','trust_anchor.enrolled','trust_anchor.revoked',
+       'trust_anchor.enrollment_challenge_created','trust_anchor.issuer_rotated','api_key.rotated',
+       'usage_consent.granted','usage_consent.revoked'));
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS besa_tenant_control_audit_tenant_idx
   ON public.besa_tenant_control_audit (tenant_id, occurred_at DESC, event_id);

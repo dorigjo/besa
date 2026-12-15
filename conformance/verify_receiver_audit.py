@@ -8,21 +8,29 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import unicodedata
 
-from check_pre_execution_v1 import canonical_ascii, digest, require, verify
+from canonical_v1 import canonical as canonical_ascii, parse
+from check_pre_execution_v1 import digest, require, verify
+
+
+def js_order(value):
+    return value.encode("utf-16-be")
+
+
+def bounded_text(value, limit):
+    # ECMAScript trim differs from Python strip for several Unicode spaces.
+    spaces = "\u0009\u000a\u000b\u000c\u000d\u0020\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+    return (isinstance(value, str) and 0 < len(value.encode("utf-16-be")) // 2 <= limit
+            and value == value.strip(spaces) and value == unicodedata.normalize("NFC", value)
+            and not re.search(r"[\x00-\x1f\x7f]", value))
 
 
 def load(path):
-    def object_pairs(pairs):
-        require(len(dict(pairs)) == len(pairs), "DUPLICATE_FIELD")
-        return dict(pairs)
-
     with Path(path).open("rb") as source:
         raw = source.read(1_048_577)
     require(len(raw) <= 1_048_576, "INPUT_SIZE")
-    value = json.loads(raw.decode("utf-8"), object_pairs_hook=object_pairs)
-    canonical_ascii(value)
-    return value
+    return parse(raw)
 
 
 def fields(value, names):
@@ -34,10 +42,10 @@ def matches(value, expected, reason):
                 for key, want in expected.items()), reason)
 
 
-def identifiers(values):
-    require(isinstance(values, list) and 0 < len(values) <= 128 and
-            all(isinstance(v, str) and 0 < len(v) <= 256 and v == v.strip() for v in values) and
-            len(set(values)) == len(values), "INVALID_IDENTIFIER_LIST")
+def identifiers(values, limit=128, text_limit=2048, allow_empty=False):
+    require(isinstance(values, list) and (allow_empty or len(values) > 0) and len(values) <= limit and
+            all(bounded_text(v, text_limit) for v in values) and
+            values == sorted(set(values), key=js_order), "INVALID_IDENTIFIER_LIST")
     return set(values)
 
 
@@ -78,9 +86,87 @@ def signed(openssl, value, domain, name, store, issued, verification_time, trust
 
 def grant(action, parameters, constraints):
     fields(constraints, "exact maximums")
-    require(constraints["maximums"] == {}, "UNSUPPORTED_NUMERIC_CONSTRAINT")
     matches(action["constraints"], constraints["exact"], "CONSTRAINT_MISMATCH")
     matches(parameters, action["constraints"], "ARGUMENT_MISMATCH")
+    require(all(key in action["constraints"] and type(action["constraints"][key]) in (int, float)
+                and action["constraints"][key] <= maximum for key, maximum in constraints["maximums"].items()),
+            "CONSTRAINT_MISMATCH")
+
+
+def validate_receiver_policy(policy):
+    # This independent verifier supports the single-rule delegated profile only.
+    fields(policy, "version policyId delegationRequired rules")
+    matches(policy, {"version": 1, "delegationRequired": True}, "UNSUPPORTED_POLICY")
+    require(len(canonical_ascii(policy)) <= 262_144 and bounded_text(policy["policyId"], 512)
+            and isinstance(policy["rules"], list) and len(policy["rules"]) == 1, "UNSUPPORTED_POLICY")
+    rule = policy["rules"][0]
+    fields(rule, "ruleId principals agents tools operations resources allowedScopes maxRisk constraints")
+    name = r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}"
+    require(isinstance(rule["ruleId"], str) and re.fullmatch(name, rule["ruleId"]) and
+            rule["maxRisk"] in ("low", "medium", "high"), "UNSUPPORTED_POLICY")
+    for field in ("principals", "agents", "tools", "operations", "resources", "allowedScopes"):
+        values = rule[field]
+        require(isinstance(values, list) and 0 < len(values) <= 256 and
+                all(bounded_text(v, 2048) for v in values) and
+                (field not in ("tools", "operations") or all(re.fullmatch(name, v) for v in values)) and
+                values == sorted(set(values), key=js_order), "UNSUPPORTED_POLICY")
+    fields(rule["constraints"], "exact maximums")
+    exact, maximums = rule["constraints"]["exact"], rule["constraints"]["maximums"]
+    require(isinstance(exact, dict) and isinstance(maximums, dict) and
+            all(bounded_text(k, 256) for k in exact) and
+            all(bounded_text(k, 256) and type(v) in (int, float) and v >= 0
+                for k, v in maximums.items()), "UNSUPPORTED_POLICY")
+    for value in exact.values():
+        validate_constraint_json(value)
+    return rule
+
+
+def check_classification(policy, context, action):
+    fields(policy, "version policyId defaultOutcome rules")
+    matches(policy, {"version": 1, "defaultOutcome": "DENY"}, "CLASSIFICATION_POLICY_INVALID")
+    require(bounded_text(policy["policyId"], 2048),
+            "CLASSIFICATION_POLICY_INVALID")
+    matches(context.get("besaClassificationPolicy", {}), {
+        "version": 1, "policyId": policy["policyId"],
+        "policyHash": digest("besa:action-classification-policy:v1", policy),
+    }, "CLASSIFICATION_POLICY_BINDING_MISMATCH")
+    fields(context["besaClassificationPolicy"], "version policyId policyHash")
+    rules = policy["rules"]
+    require(isinstance(rules, list) and 0 < len(rules) <= 256, "CLASSIFICATION_POLICY_INVALID")
+    ids, outcomes = [], []
+    risks = ["low", "medium", "high"]
+    for rule in rules:
+        fields(rule, "ruleId tools operations resources allowedScopes maxRisk exactConstraints maximumConstraints outcome")
+        require(isinstance(rule["ruleId"], str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}", rule["ruleId"])
+                and rule["outcome"] in ("ALLOW", "DENY", "REQUIRE_APPROVAL")
+                and rule["maxRisk"] in risks, "CLASSIFICATION_POLICY_INVALID")
+        ids.append(rule["ruleId"])
+        for field in ("tools", "operations", "resources"):
+            values = rule[field]
+            require(isinstance(values, list) and 0 < len(values) <= 256 and
+                    all(bounded_text(v, 2048) for v in values) and
+                    (field == "resources" or all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}", v)
+                                                 for v in values)) and
+                    values == sorted(set(values), key=js_order), "CLASSIFICATION_POLICY_INVALID")
+        scopes = rule["allowedScopes"]
+        require(isinstance(scopes, list) and len(scopes) <= 256 and
+                all(bounded_text(s, 2048) for s in scopes) and
+                scopes == sorted(set(scopes), key=js_order), "CLASSIFICATION_POLICY_INVALID")
+        exact, maximums = rule["exactConstraints"], rule["maximumConstraints"]
+        require(isinstance(exact, dict) and isinstance(maximums, dict) and
+                all(bounded_text(k, 2048) for k in exact) and
+                all(bounded_text(k, 2048) and type(v) in (int, float) and v >= 0
+                    for k, v in maximums.items()),
+                "CLASSIFICATION_POLICY_INVALID")
+        constraints = action["constraints"]
+        if (action["tool"] in rule["tools"] and action["operation"] in rule["operations"] and
+                action["resource"] in rule["resources"] and risks.index(action["riskClass"]) <= risks.index(rule["maxRisk"]) and
+                set(action["scopes"]) <= set(scopes) and
+                all(k in constraints and canonical_ascii(constraints[k]) == canonical_ascii(v) for k, v in exact.items()) and
+                all(k in constraints and type(constraints[k]) in (int, float) and constraints[k] <= v for k, v in maximums.items())):
+            outcomes.append(rule["outcome"])
+    require(ids == sorted(set(ids), key=js_order), "CLASSIFICATION_POLICY_INVALID")
+    require(bool(outcomes) and all(outcome == "ALLOW" for outcome in outcomes), "CLASSIFICATION_DENIED")
 
 
 def delegation_constraints_narrow(parent, child):
@@ -91,7 +177,7 @@ def delegation_constraints_narrow(parent, child):
                 canonical_ascii(child_constraints["exact"][key]) == canonical_ascii(value)
                 for key, value in parent_constraints["exact"].items()), "DELEGATION_WIDENING")
     require(all(key in child_constraints["maximums"] and
-                type(child_constraints["maximums"][key]) is int and
+                type(child_constraints["maximums"][key]) in (int, float) and
                 child_constraints["maximums"][key] <= value
                 for key, value in parent_constraints["maximums"].items()), "DELEGATION_WIDENING")
 
@@ -99,20 +185,38 @@ def delegation_constraints_narrow(parent, child):
 def validate_constraint_json(value, depth=0):
     require(depth <= 64, "INVALID_DELEGATION_CONSTRAINTS")
     if isinstance(value, str):
-        require(0 < len(value) <= 16_384 and value == value.strip(),
+        require(bounded_text(value, 16_384),
                 "INVALID_DELEGATION_CONSTRAINTS")
     elif isinstance(value, list):
         for item in value:
             validate_constraint_json(item, depth + 1)
     elif isinstance(value, dict):
         for key, item in value.items():
-            require(isinstance(key, str) and 0 < len(key) <= 256 and key == key.strip(),
+            require(bounded_text(key, 256),
                     "INVALID_DELEGATION_CONSTRAINTS")
             validate_constraint_json(item, depth + 1)
-    elif type(value) is int:
-        require(abs(value) <= 2**53 - 1, "INVALID_DELEGATION_CONSTRAINTS")
+    elif type(value) in (int, float):
+        pass  # The strict JSON parser already checked finite binary64 values.
     else:
         require(value is None or type(value) is bool, "INVALID_DELEGATION_CONSTRAINTS")
+
+
+def validate_action_shape(action):
+    # The bounded receiver profile requires contextHash even though the base API permits omission.
+    fields(action, "artifactVersion principalId agentId authority tool operation resource requestHash scopes constraints expiresAt nonce riskClass contextHash")
+    require(len(canonical_ascii(action)) <= 65_536 and type(action["artifactVersion"]) is int and
+            action["artifactVersion"] == 1, "INVALID_ACTION")
+    require(all(bounded_text(action[k], 512) for k in ("principalId", "agentId", "authority")) and
+            bounded_text(action["resource"], 2048), "INVALID_ACTION")
+    require(all(isinstance(action[k], str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}", action[k])
+                for k in ("tool", "operation")), "INVALID_ACTION")
+    require(all(isinstance(action[k], str) and re.fullmatch(r"[a-f0-9]{64}", action[k])
+                for k in ("requestHash", "contextHash")) and \
+            isinstance(action["nonce"], str) and re.fullmatch(r"[A-Za-z0-9_-]{16,128}", action["nonce"]) and
+            action["riskClass"] in ("low", "medium", "high") and isinstance(action["constraints"], dict), "INVALID_ACTION")
+    identifiers(action["scopes"], 64, 256, allow_empty=True)
+    validate_constraint_json(action["constraints"])
+    utc(action["expiresAt"])
 
 
 def validate_delegation_shape(delegation):
@@ -122,13 +226,12 @@ def validate_delegation_shape(delegation):
                          delegation["delegationId"]), "INVALID_DELEGATION")
     for field in ("issuerId", "subjectId"):
         value = delegation[field]
-        require(isinstance(value, str) and 0 < len(value) <= 512 and value == value.strip(),
+        require(bounded_text(value, 512),
                 "INVALID_DELEGATION_IDENTITY")
     for field in ("allowedOperations", "allowedResources", "scopes"):
         values = delegation[field]
         require(isinstance(values, list) and 0 < len(values) <= 128 and
-                all(isinstance(item, str) and 0 < len(item) <= 2_048 and item == item.strip()
-                    for item in values) and values == sorted(values) and
+                all(bounded_text(item, 2048) for item in values) and values == sorted(values, key=js_order) and
                 len(values) == len(set(values)), "INVALID_DELEGATION_LIST")
         if field == "allowedOperations":
             require(all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}", item) for item in values),
@@ -139,8 +242,7 @@ def validate_delegation_shape(delegation):
             "INVALID_DELEGATION_CONSTRAINTS")
     validate_constraint_json(constraints["exact"])
     for key, maximum in constraints["maximums"].items():
-        require(isinstance(key, str) and 0 < len(key) <= 256 and key == key.strip() and
-                type(maximum) is int and 0 <= maximum <= 2**53 - 1,
+        require(bounded_text(key, 256) and type(maximum) in (int, float) and maximum >= 0,
                 "INVALID_DELEGATION_CONSTRAINTS")
     for field in ("issuedAt", "notBefore", "expiresAt"):
         utc(delegation[field])
@@ -149,7 +251,7 @@ def validate_delegation_shape(delegation):
             re.fullmatch(r"[a-f0-9]{64}", parent_hash)), "INVALID_DELEGATION_PARENT")
 
 
-def verify_delegation_chain(openssl, chain, trust_store, verification_time, authority_time):
+def verify_delegation_chain(openssl, chain, trust_store, verification_time, authority_time, admission_time):
     require(isinstance(chain, list) and 0 < len(chain) <= 64, "INVALID_DELEGATION_CHAIN")
     fields(trust_store, "version keys")
     matches(trust_store, {"version": 1}, "UNSUPPORTED_TRUST_STORE")
@@ -172,7 +274,8 @@ def verify_delegation_chain(openssl, chain, trust_store, verification_time, auth
         require(delegation["issuerPublicKeyId"] not in revoked and
                 delegation["subjectPublicKeyId"] not in revoked, "DELEGATION_KEY_REVOKED")
         issued, not_before, expiry = (utc(delegation[name]) for name in ("issuedAt", "notBefore", "expiresAt"))
-        require(issued <= expiry and not_before < expiry and not_before <= authority_time < expiry,
+        require(issued <= admission_time and issued <= expiry and not_before < expiry and
+                not_before <= authority_time < expiry,
                 "DELEGATION_TIME_INVALID")
         if index == 0:
             matches(delegation, {"parentDelegationHash": None}, "DELEGATION_ROOT_INVALID")
@@ -187,6 +290,7 @@ def verify_delegation_chain(openssl, chain, trust_store, verification_time, auth
         require(set(delegation["allowedOperations"]) <= set(parent["allowedOperations"]) and
                 set(delegation["allowedResources"]) <= set(parent["allowedResources"]) and
                 set(delegation["scopes"]) <= set(parent["scopes"]) and
+                utc(delegation["issuedAt"]) >= utc(parent["issuedAt"]) and
                 utc(delegation["notBefore"]) >= utc(parent["notBefore"]) and
                 utc(delegation["expiresAt"]) <= utc(parent["expiresAt"]), "DELEGATION_WIDENING")
         delegation_constraints_narrow(parent, delegation)
@@ -196,36 +300,45 @@ def verify_delegation_chain(openssl, chain, trust_store, verification_time, auth
     return leaf, chain_hash
 
 
+def check_authority_window(action, authority, leaf, issued):
+    # Historical admission must have occurred while the authority was active,
+    # and the action must not outlive either the authority or its delegation.
+    require(utc(authority["issuedAt"]) <= issued and
+            utc(authority["notBefore"]) <= issued < utc(authority["expiresAt"]) and
+            utc(action["expiresAt"]) <= utc(authority["expiresAt"]) and
+            utc(action["expiresAt"]) <= utc(leaf["expiresAt"]), "AUTHORITY_TIME_INVALID")
+
+
 def verify_bundle(openssl, bundle, trust, at):
     fields(bundle, "format admission execution")
     matches(bundle, {"format": "besa-cross-operator-proof-bundle-v2"}, "UNSUPPORTED_BUNDLE")
-    fields(trust, "policy audience executorId trustStore authorityTrustStore delegationTrustStore recorderPublicKeyId executionTrustStore")
+    trust_fields = "policy audience executorId trustStore authorityTrustStore delegationTrustStore recorderPublicKeyId executionTrustStore"
+    fields(trust, trust_fields + (" maxAdmissionTtlMs" if "maxAdmissionTtlMs" in trust else "") +
+           (" classificationPolicy" if "classificationPolicy" in trust else ""))
     fields(bundle["admission"], "input receipt")
     input_, receipt = bundle["admission"]["input"], bundle["admission"]["receipt"]
     fields(input_, "request authority delegationChain")
     request, authority = input_["request"], input_["authority"]
     fields(request, "requestVersion action parameters context audience policy requestedAt")
     action, parameters = request["action"], request["parameters"]
-    fields(action, "artifactVersion principalId agentId authority tool operation resource requestHash scopes constraints expiresAt nonce riskClass contextHash")
+    validate_action_shape(action)
     matches(action, {"artifactVersion": 1, "requestHash": digest("besa:request:v1", parameters),
                      "contextHash": digest("besa:request:v1", request["context"])}, "ARGUMENT_OR_CONTEXT_MISMATCH")
     require(isinstance(parameters, dict) and isinstance(action["constraints"], dict)
             and re.fullmatch(r"[A-Za-z0-9_-]{16,128}", action["nonce"]), "INVALID_ACTION")
     require(request["audience"] == trust["audience"] == authority["audience"] == receipt["audience"], "AUDIENCE_MISMATCH")
     require(request["context"]["executorId"] == trust["executorId"], "EXECUTOR_MISMATCH")
+    if "classificationPolicy" in trust:
+        check_classification(trust["classificationPolicy"], request["context"], action)
     policy = trust["policy"]
-    fields(policy, "version policyId delegationRequired rules")
-    matches(policy, {"version": 1, "delegationRequired": True}, "UNSUPPORTED_POLICY")
-    require(len(policy["rules"]) == 1, "UNSUPPORTED_POLICY")
-    rule = policy["rules"][0]
-    fields(rule, "ruleId principals agents tools operations resources allowedScopes maxRisk constraints")
+    rule = validate_receiver_policy(policy)
     risks = ["low", "medium", "high"]
     require(risks.index(action["riskClass"]) <= risks.index(rule["maxRisk"]), "POLICY_RISK_DENIED")
     for field, permitted in (("principalId", "principals"), ("agentId", "agents"), ("tool", "tools"),
                              ("operation", "operations"), ("resource", "resources")):
-        require(action[field] in identifiers(rule[permitted]), "POLICY_DENIED")
-    scopes = identifiers(action["scopes"])
-    require(scopes <= identifiers(rule["allowedScopes"]), "POLICY_SCOPE_DENIED")
+        require(action[field] in identifiers(rule[permitted], 256), "POLICY_DENIED")
+    scopes = identifiers(action["scopes"], 64, 256, allow_empty=True)
+    require(scopes <= identifiers(rule["allowedScopes"], 256), "POLICY_SCOPE_DENIED")
     grant(action, parameters, rule["constraints"])
     policy_hash = digest("besa:action-policy:v1", policy)
     matches(request, {"requestVersion": 1, "policy": {"version": 1, "id": policy["policyId"], "hash": policy_hash}},
@@ -233,7 +346,7 @@ def verify_bundle(openssl, bundle, trust, at):
 
     leaf, chain_hash = verify_delegation_chain(
         openssl, input_["delegationChain"], trust["delegationTrustStore"], at,
-        utc(authority["issuedAt"]))
+        utc(authority["issuedAt"]), utc(receipt["issuedAt"]))
     root = input_["delegationChain"][0]
     matches(root, {"issuerId": action["principalId"]}, "DELEGATION_IDENTITY_MISMATCH")
     matches(leaf, {"subjectId": action["agentId"]}, "DELEGATION_IDENTITY_MISMATCH")
@@ -252,6 +365,11 @@ def verify_bundle(openssl, bundle, trust, at):
     fields(receipt, "artifactVersion receiptId requestDigest actionHash principalId agentId audience authorityHash assertionDigest delegationChainHash policyId policyVersion policyHash decision reasonCode issuedAt expiresAt nonce issuerId issuerPublicKey issuerPublicKeyId algorithm capability signature")
     signed(openssl, receipt, "pre-execution-admission", "issuerPublicKey", trust["trustStore"], "issuedAt", at)
     issued, expiry = utc(receipt["issuedAt"]), utc(action["expiresAt"])
+    check_authority_window(action, authority, leaf, issued)
+    if "maxAdmissionTtlMs" in trust:
+        limit = trust["maxAdmissionTtlMs"]
+        require(type(limit) is int and 0 < limit <= 9007199254740991, "SCHEMA_ADMISSION_TTL_INVALID")
+        require((expiry - utc(request["requestedAt"])).total_seconds() * 1000 <= limit, "ADMISSION_TTL_EXCEEDED")
     require(utc(input_["delegationChain"][0]["issuedAt"]) <= utc(authority["issuedAt"]) <= issued
             and utc(leaf["issuedAt"]) <= utc(authority["issuedAt"])
             and utc(leaf["notBefore"]) <= utc(authority["issuedAt"])

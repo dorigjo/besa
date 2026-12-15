@@ -1,0 +1,34 @@
+import Stripe from "stripe";
+import { Pool } from "pg";
+import { PostgresCommercialStore } from "./postgres-usage-store.mjs";
+import { readMeterInvoice, reconcileMeterInvoice } from "./stripe-invoice-reconciliation.mjs";
+import { parseArtifactJson } from "@dorigjo/besa";
+
+// Test-mode only. Input is a bounded JSON object on stdin, never a secret argument.
+let pool;
+try {
+  if (!/^sk_test_[A-Za-z0-9_]{8,}$/.test(process.env.STRIPE_SECRET_KEY ?? "") || !process.env.DATABASE_URL) throw new Error();
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of process.stdin) {
+    size += chunk.length;
+    if (size > 8192) throw new Error();
+    chunks.push(chunk);
+  }
+  const { invoiceId, expected } = parseArtifactJson(Buffer.concat(chunks).toString("utf8"));
+  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY, { maxNetworkRetries: 0, timeout: 10000 });
+  const invoice = await readMeterInvoice({ stripe, invoiceId, expected });
+  if (!invoice) throw new Error();
+  pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 3000,
+    statement_timeout: 5000, query_timeout: 6000 });
+  const store = new PostgresCommercialStore(pool);
+  const outbox = await store.meterInvoiceOutboxSnapshot(expected);
+  const result = reconcileMeterInvoice({ expected, invoice, outbox });
+  process.stdout.write(`${JSON.stringify(result)}\n`);
+  if (result.status !== "MATCH") process.exitCode = 1;
+} catch {
+  process.stdout.write('{"status":"INDETERMINATE","reason":"RECONCILIATION_UNAVAILABLE"}\n');
+  process.exitCode = 1;
+} finally {
+  if (pool) await pool.end();
+}

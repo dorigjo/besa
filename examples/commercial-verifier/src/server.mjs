@@ -13,7 +13,7 @@ import { createTenantControlPlane } from "./tenant-control.mjs";
 import { createAccountRoutes } from "./account-routes.mjs";
 import { loadCommercialVerifierConfig } from "./server-config.mjs";
 import { createBenchmarkMetrics } from "./benchmark-metrics.mjs";
-import { createProcessRateLimiter } from "./process-rate-limit.mjs";
+import { admitSourceRequest, createClientAddressResolver, sourceRateLimitHash } from "./source-admission.mjs";
 
 const MAX_BODY_BYTES = 1_048_576;
 const config = loadCommercialVerifierConfig();
@@ -30,7 +30,10 @@ const tenants = tenantsPath ? parseArtifactJson(readFileSync(tenantsPath)) : [];
 const pool = new Pool({ connectionString: databaseUrl, max: config.benchmarkMode ? config.benchmarkPoolMax : 10,
   idleTimeoutMillis: 10_000,
   application_name: config.benchmarkMode ? "besa-benchmark-server" : "besa-commercial-verifier",
-  connectionTimeoutMillis: 3_000, statement_timeout: 5_000 });
+  connectionTimeoutMillis: 3_000, statement_timeout: 5_000, query_timeout: 6_000 });
+pool.on("error", () => {
+  process.stderr.write(`${JSON.stringify({ event: "postgres-idle-connection-error" })}\n`);
+});
 const store = new PostgresCommercialStore(pool, { benchmarkMetrics });
 function benchmarkSnapshot() {
   const cpu = process.cpuUsage(lastCpuUsage);
@@ -72,8 +75,6 @@ async function resolveTenant(authorization) {
   return tenant;
 }
 const oidcAuth = accountMode ? await createOidcAccountAuth({ ...oidc, store }) : undefined;
-const accountRoutes = accountMode ? createAccountRoutes({ oidc: oidcAuth,
-  control: createTenantControlPlane({ store }), store, publicOrigin: oidc.publicOrigin }) : undefined;
 const engine = createVerificationEngine({ tenants, usageStore: store, benchmarkMetrics,
   resolveTenant: accountMode ? resolveTenant : undefined,
   tenantRateLimiter: ({ tenantId }) => store.consumeTenantRequestLimit({ tenantId,
@@ -81,7 +82,14 @@ const engine = createVerificationEngine({ tenants, usageStore: store, benchmarkM
 const stripe = billingConfigured ? new Stripe(stripeKey) : undefined;
 const billing = stripe ? createStripeSandbox({ stripe, secretKey: stripeKey, webhookSecret,
   meterWebhookSecret: meterWebhookConfigured ? meterWebhookSecret : undefined, store }) : undefined;
-const rateAllowed = createProcessRateLimiter({ limit: 120 });
+const accountRoutes = accountMode ? createAccountRoutes({ oidc: oidcAuth,
+  control: createTenantControlPlane({ store }), store, publicOrigin: oidc.publicOrigin, billing, priceIds }) : undefined;
+const resolveClientAddress = createClientAddressResolver(process.env.BESA_TRUSTED_PROXY_ADDRESSES
+  ? process.env.BESA_TRUSTED_PROXY_ADDRESSES.split(",") : []);
+const consumeSourceRateLimit = address => store.consumeSourceRequestLimit({
+  sourceHash: sourceRateLimitHash(databaseUrl, address), limit: 120 });
+const sourceAllowed = (req, res) => admitSourceRequest(req, { resolveClientAddress, consumeSourceRateLimit,
+  send: (status, body) => send(res, status, body) });
 
 function send(res, status, body) {
   const raw = JSON.stringify(body);
@@ -119,11 +127,21 @@ const server = http.createServer(async (req, res) => {
     benchmarkMetrics.observe("http.response", performance.now() - requestStarted);
   });
   const pathname = (req.url ?? "").split("?", 1)[0];
-  if (accountMode && /^\/v1\/(account|tenants)(\/|$)/.test(pathname)) {
-    const clientKey = req.socket.remoteAddress ?? "unknown";
-    if (!rateAllowed(clientKey)) {
-      req.resume(); send(res, 429, { valid: false, reasonCode: "RATE_LIMITED" }); return;
+  if (req.method === "GET" && req.url === "/health") {
+    send(res, 200, { status: "alive" });
+    return;
+  }
+  if (req.method === "GET" && req.url === "/ready") {
+    try {
+      await pool.query("SELECT 1 FROM public.besa_commercial_tenants LIMIT 0");
+      send(res, 200, { status: "ready" });
+    } catch {
+      send(res, 503, { status: "not-ready" });
     }
+    return;
+  }
+  if (accountMode && /^\/v1\/(account|tenants)(\/|$)/.test(pathname)) {
+    if (!await sourceAllowed(req, res)) return;
     if (req.method === "POST" && pathname !== "/v1/account/logout" &&
         req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
       req.resume(); send(res, 415, { reasonCode: "CONTENT_TYPE_UNSUPPORTED" }); return;
@@ -141,12 +159,7 @@ const server = http.createServer(async (req, res) => {
     send(res, 415, { valid: false, reasonCode: "CONTENT_TYPE_UNSUPPORTED" });
     return;
   }
-  const clientKey = req.socket.remoteAddress ?? "unknown";
-  if (!rateAllowed(clientKey)) {
-    req.resume();
-    send(res, 429, { valid: false, reasonCode: "RATE_LIMITED" });
-    return;
-  }
+  if (!await sourceAllowed(req, res)) return;
   let rawBody;
   try { rawBody = await readBody(req); }
   catch (error) {

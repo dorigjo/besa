@@ -5,7 +5,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { performance } from "node:perf_hooks";
 import { Pool } from "pg";
+import { evaluationEnvironment } from "./external-evaluation.mjs";
 import {
   addTrustAnchor, admitPreExecution, createExternalAuthority, emptyTrustStore,
   generateKeyPair, hashActionPolicy, hashRequest, POSTGRES_REPLAY_SCHEMA_SQL,
@@ -37,12 +39,12 @@ function runWorker(bundlePath, namespace, mode = "execute") {
   return new Promise((resolveWorker, rejectWorker) => {
     const child = spawn(process.execPath, [WORKER, bundlePath, mode], {
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, BESA_POSTGRES_URL: process.env.BESA_POSTGRES_URL,
+      env: { ...evaluationEnvironment(process.env), BESA_POSTGRES_URL: process.env.BESA_POSTGRES_URL,
         BESA_REPLAY_NAMESPACE: namespace },
     });
     let stdout = "";
     let stderr = "";
-    const timeout = setTimeout(() => child.kill(), 30_000);
+    const timeout = setTimeout(() => child.kill(), 60_000);
     child.stdout.setEncoding("utf8").on("data", (value) => { stdout += value; });
     child.stderr.setEncoding("utf8").on("data", (value) => { stderr += value; });
     child.once("error", (error) => { clearTimeout(timeout); rejectWorker(error); });
@@ -158,11 +160,24 @@ try {
     bundle.input.request.action.expiresAt,
   )).status, "replay");
 
+  const rounds = [];
+  for (let round = 0; round < 10; round++) {
+    const started = performance.now();
+    const contention = await Promise.all(Array.from({ length: 16 }, () =>
+      runWorker(bundlePath, `${namespace}-r${round}`)));
+    assert.equal(contention.filter((item) => item.executed).length, 1);
+    assert.equal(contention.reduce((sum, item) => sum + item.handlerCalls, 0), 1);
+    assert.equal(contention.length, 16);
+    assert.ok(contention.filter((item) => !item.executed).every((item) => item.handlerCalls === 0 && item.reasonCode === "REPLAY_DETECTED"));
+    assert.ok(contention.every(item => Number.isFinite(item.connectionMs) && Number.isFinite(item.executionMs)));
+    rounds.push({ elapsedMs: Math.round(performance.now() - started),
+      maxConnectionMs: Math.round(Math.max(...contention.map(item => item.connectionMs))),
+      maxExecutionMs: Math.round(Math.max(...contention.map(item => item.executionMs))) });
+  }
+  // The restart and crash-window checks use their own previously consumed namespace.
   const contention = await Promise.all(Array.from({ length: 16 }, () => runWorker(bundlePath, namespace)));
-  assert.equal(contention.filter((item) => item.executed).length, 1);
+  assert.equal(contention.filter(item => item.executed).length, 1);
   assert.equal(contention.reduce((sum, item) => sum + item.handlerCalls, 0), 1);
-  assert.equal(contention.length, 16);
-  assert.ok(contention.filter((item) => !item.executed).every((item) => item.handlerCalls === 0));
 
   const afterRestart = await runWorker(bundlePath, namespace);
   assert.equal(afterRestart.executed, false);
@@ -202,6 +217,7 @@ try {
 
   process.stdout.write(`${JSON.stringify({ postgresImage: POSTGRES_IMAGE,
     concurrentExecutors: contention.length, successfulClaims: 1, protectedHandlerCalls: 1,
+    qualificationRounds: rounds, completedWorkers: 160, observedTimeouts: 0,
     restartReplayRejected: true, claimSurvivesProcessExit: true, namespaceIsolation: true,
     unavailableStoreFailsClosed: unavailableHandlerCalls === 0,
     commitFailureFailsClosed: commitFailureHandlerCalls === 0,

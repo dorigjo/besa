@@ -55,6 +55,41 @@ analysis of the final enacted text and the customer's role.
 
 ## Evidence and market questions
 
+### Competitive replacement refresh (2026-12-17)
+
+For the same refund scenario, native controls can reject a disallowed tool
+argument before execution. They should be evaluated with a restricted backend
+identity, not against an unprotected endpoint:
+
+* [AgentCore inbound authorization](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-inbound-auth.html)
+  distinguishes IAM authorization from authenticate-only forwarding. A policy
+  engine or downstream enforcement can make the actual decision.
+  [AWS documents gateway-only runtime access](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-oauth.html);
+  this is a real alternative to a BESA-controlled boundary.
+* [Greenlight](https://docs.aws.amazon.com/greenlight/latest/userguide/what-is-greenlight.html)
+  adds session-history-dependent Dogwood policy for gateway tools and Strands
+  Box. Its documentation leaves HTTP passthrough to the operator. This is
+  stronger than a stateless argument check; do not assume BESA replaces it.
+* [Agentgateway MCP auth](https://agentgateway.dev/docs/standalone/latest/documentation/configuration/security/authentication/mcp-authn/)
+  validates JWTs at the route and supports downstream route policies.
+  [Its Kubernetes example](https://agentgateway.dev/docs/kubernetes/latest/documentation/mcp/auth/setup/)
+  uses CEL on verified claims. The pinned BESA integration is a local test,
+  not a production deployment or independent customer adoption.
+* [MCP TypeScript SDK authorization](https://ts.sdk.modelcontextprotocol.io/v2/serving/authorization)
+  supports resource audience checks when configured; its
+  [DPoP middleware](https://ts.sdk.modelcontextprotocol.io/v2/api/%40modelcontextprotocol/client/client/middleware.html)
+  binds token presentation to method and URL. DPoP does not itself bind an
+  arbitrary tool's business payload or prove an execution result. SDK v2
+  documentation is not proof every deployed client supports it.
+
+The incremental BESA hypothesis is separately verifiable action, authority
+chain and recorder evidence across trust domains. Native policy plus signed
+audit export may suffice. Test the same payload mutation, replay, revoked
+issuer and offline verification against the buyer's actual configuration;
+if native controls meet those requirements, do not claim a security advantage.
+These are documentation findings, not vendor interoperability tests or demand
+evidence.
+
 * Technical: third-party implementations must be able to validate frozen
   vectors without BESA-hosted services. Existing BESA vectors are useful but do
   not yet demonstrate an independent implementation in another language.

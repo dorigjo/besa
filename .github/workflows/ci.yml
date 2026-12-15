@@ -221,3 +221,7 @@ jobs:
       - name: Verify concurrent PostgreSQL usage limits and webhook idempotency
         working-directory: examples/commercial-verifier
         run: npm run test:postgres
+      - name: Verify database outage and recovery
+        if: matrix.node-version == 22
+        working-directory: examples/commercial-verifier
+        run: npm run test:postgres:outage

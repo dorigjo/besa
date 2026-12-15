@@ -472,6 +472,7 @@ function isNarrower(parent: DelegationV1, child: DelegationV1): boolean {
     isSubset(child.allowedResources, parent.allowedResources) &&
     isSubset(child.scopes, parent.scopes) &&
     constraintsNarrow(parent, child) &&
+    Date.parse(child.issuedAt) >= Date.parse(parent.issuedAt) &&
     Date.parse(child.notBefore) >= Date.parse(parent.notBefore) &&
     Date.parse(child.expiresAt) <= Date.parse(parent.expiresAt)
   );

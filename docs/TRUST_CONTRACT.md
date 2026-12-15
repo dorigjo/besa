@@ -129,3 +129,29 @@ single accepted write, exposing no alternate mutation routes. A local prototype,
 clone, download or founder-owned example is not external adoption. At this audit
 there is no confirmed independent maintainer integration. Major new adapters or
 runtime surfaces remain on HOLD until external integration evidence earns them.
+### Admission lifetime
+
+Set `maxAdmissionTtlMs` in both the issuer and receiver verification config to
+bound the interval between the signed request's `requestedAt` and action
+`expiresAt`. An invalid limit or an overlong request is denied; the verifier
+also checks the limit on previously issued receipts. Omission preserves legacy
+behavior without a configured maximum. This does not extend authority or
+delegation validity, and historical audit is not permission to execute now.
+
+### Classification at the issuer
+
+When using pre-execution admission, configure the same receiver-owned
+`classificationPolicy` on the issuer and executor. The request context must
+contain `besaClassificationPolicy` with version 1, the policy ID, and
+`hashActionClassificationPolicy(policy)`; the action context hash binds it.
+Admission and verification reject missing or substituted bindings and issue no
+allow capability for DENY or REQUIRE_APPROVAL. Approval is not implicitly
+granted. Without this optional configuration the existing action policy still
+applies; do not assume classification is enforced by an unconfigured issuer.
+
+The independent historical Python receiver accepts an optional
+`classificationPolicy` in its separately provisioned trust file and checks
+the bound policy and matching rules. Its documented ASCII/integer canonical
+subset still applies. Without that field it verifies the legacy policy only.
+Run `npm run test:receiver-audit` for the cross-runtime positive and rejection
+cases. This historical check does not authorize execution.

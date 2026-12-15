@@ -1,6 +1,6 @@
 {
   "name": "@dorigjo/besa",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Cryptographic admission and evidence for consequential AI-agent actions.",
   "type": "module",
   "main": "./dist/sdk.js",
@@ -16,19 +16,22 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node dist/tests/run.js && node --test scripts/bounded-process.test.mjs scripts/credential-isolation.test.mjs scripts/external-evaluation.test.mjs",
+    "test": "npm run build && node dist/tests/run.js && node --test scripts/bounded-process.test.mjs scripts/credential-isolation.test.mjs scripts/external-evaluation.test.mjs scripts/commercial-total-cost.test.mjs scripts/benchmark-cpu-cost.test.mjs scripts/founder-absence.test.mjs",
     "conformance": "npm run build && node --test dist/tests/golden.test.js dist/tests/conformance-v11.test.js dist/tests/conformance-v12.test.js dist/tests/json-boundary.test.js",
     "demo": "npm run build && node dist/demo.js",
     "demo:receiver": "npm run build && node examples/cross-operator-proof.mjs",
     "demo:credential-isolation": "npm run build && node examples/credential-isolation-proof.mjs",
     "demo:credential-isolation:container": "npm run build && node examples/credential-isolation-proof.mjs --docker-agent",
-    "test:receiver-audit": "npm run build && node scripts/receiver-audit-e2e.mjs",
+    "test:receiver-audit": "npm run build && node scripts/canonical-v1-differential.mjs && python -B conformance/test_receiver_classification.py && node scripts/receiver-audit-e2e.mjs",
+    "test:oidc:keycloak": "node scripts/oidc-keycloak-e2e.mjs",
     "test:commercial-verifier": "npm run build && npm ci --ignore-scripts --prefix examples/commercial-verifier && npm test --prefix examples/commercial-verifier",
     "test:commercial-verifier:postgres": "npm run test:postgres --prefix examples/commercial-verifier",
     "commercial:evaluate": "npm run build && npm ci --ignore-scripts --prefix examples/commercial-verifier && npm run evaluate --prefix examples/commercial-verifier",
     "adoption:evaluate": "node scripts/external-evaluation.mjs",
     "benchmark": "npm run build && node dist/benchmark.js",
     "commercial:economics": "node scripts/commercial-economics.mjs",
+    "commercial:total-cost": "node scripts/commercial-total-cost.mjs",
+    "commercial:absence": "node scripts/founder-absence.mjs",
     "traction": "node scripts/traction-report.mjs",
     "test:examples": "tsc -p tsconfig.examples.json",
     "test:docs": "node scripts/docs-receipt-check.mjs",
@@ -37,6 +40,7 @@
     "test:e2e:agentgateway": "npm run build && node scripts/agentgateway-e2e.mjs",
     "test:replay:postgres": "npm run build && node scripts/postgres-replay-e2e.mjs",
     "test:package": "node scripts/package-smoke.mjs",
+    "evaluate:public-package": "node scripts/public-package-evaluation.mjs",
     "sbom": "npm sbom --sbom-format=cyclonedx",
     "verify:package-surface": "node scripts/verify-package-surface.mjs",
     "prepack": "npm run build"
@@ -112,6 +116,7 @@
     "docs/EVIDENCE_ENVELOPE.md",
     "docs/HOSTED_VERIFIER.md",
     "docs/RUNTIME_ADMISSION.md",
+    "docs/MIGRATION_1_7.md",
     "docs/SECURITY_CREDIBILITY.md",
     "docs/THREAT_MODEL.md",
     "docs/TRUST_CONTRACT.md",
@@ -129,7 +134,10 @@
     "conformance/consequential-action-v1.json",
     "conformance/consequential-action-negative-v1.json",
     "conformance/pre-execution-v1.json",
-    "conformance/json-boundary-v1.json"
+    "conformance/json-boundary-v1.json",
+    "conformance/canonical_v1.py",
+    "conformance/check_pre_execution_v1.py",
+    "conformance/verify_receiver_audit.py"
   ],
   "bugs": {
     "url": "https://github.com/dorigjo/besa/issues"

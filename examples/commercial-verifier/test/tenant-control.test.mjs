@@ -63,6 +63,14 @@ class MemoryControlStore {
     key.revoked = true;
     return true;
   }
+  async rotateTenantApiKey(input) {
+    const index = this.apiKeys.findIndex((key, i) => `key-${i + 1}` === input.keyId &&
+      key.tenantId === input.tenantId && key.issuer === input.issuer && key.subject === input.subject && !key.revoked);
+    if (index < 0) return undefined;
+    this.apiKeys[index].revoked = true;
+    this.apiKeys.push(input);
+    return { keyId: `key-${this.apiKeys.length}` };
+  }
   async createTrustEnrollmentChallenge(input) {
     if (!this.tenants.some((item) => item.id === input.tenantId &&
         item.issuer === input.issuer && item.subject === input.subject)) return false;
@@ -137,6 +145,21 @@ test("API-key secret is returned once and management remains tenant-owner scoped
   assert.equal(Object.hasOwn(store.apiKeys[0], "secret"), false);
   assert.equal(await control.revokeApiKey(other, tenant.id, issued.keyId), false);
   assert.equal(await control.revokeApiKey(owner, tenant.id, issued.keyId), true);
+});
+
+test("API-key rotation is owner scoped and cannot reuse a replaced key", async () => {
+  const store = new MemoryControlStore();
+  const control = createTenantControlPlane({ store });
+  const tenant = await control.createTenant(owner, { name: "Pilot", policy,
+    audience: "https://receiver.example.test" });
+  const original = await control.issueApiKey(owner, tenant.id);
+  assert.equal(await control.rotateApiKey(other, tenant.id, original.keyId), undefined);
+  const results = await Promise.all([
+    control.rotateApiKey(owner, tenant.id, original.keyId), control.rotateApiKey(owner, tenant.id, original.keyId),
+  ]);
+  assert.equal(results.filter(Boolean).length, 1);
+  assert.notEqual(results.find(Boolean).secret, original.secret);
+  assert.equal(store.apiKeys.some((key) => Object.hasOwn(key, "secret")), false);
 });
 
 test("trust enrollment requires owner authorization and Ed25519 proof of possession exactly once", async () => {

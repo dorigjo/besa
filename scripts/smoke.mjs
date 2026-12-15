@@ -156,6 +156,11 @@ try {
       0,
     ],
     [
+      "sign after consumer enrollment",
+      [cli, "sign", manifest],
+      0,
+    ],
+    [
       "verify with consumer trust anchor",
       [cli, "verify", signedManifest, "--trust", consumerTrust],
       0,

@@ -275,6 +275,27 @@ test("refund above the standard limit yields verifiable DENY and zero handler ca
   assert.equal(f.evidence.length, 0);
 });
 
+test("native refund limits and signed admission address different acceptance requirements", async () => {
+  const f = fixture();
+  // Synthetic native resource policy: enforce the same actor, recipient and limit.
+  const nativeAllows = (amount: number, recipient: string) =>
+    Number.isSafeInteger(amount) && amount > 0 && amount <= 480_000 &&
+    recipient === "account_original_payment";
+  assert.equal(nativeAllows(480_000, "account_original_payment"), true);
+  assert.equal(nativeAllows(480_001, "account_original_payment"), false);
+  assert.equal(nativeAllows(480_000, "account:attacker"), false);
+  assert.equal(f.receipt.decision, "allow");
+  const verificationConfig = { policy: f.config.policy, audience: f.config.audience,
+    trustStore: f.config.trustStore, authorityTrustStore: f.config.authorityTrustStore,
+    delegationTrustStore: f.config.delegationTrustStore };
+  assert.equal(verifyPreExecutionAdmission(f.receipt, f.input, verificationConfig, NOW, "audit").valid, true);
+  const changed = copy(f.input);
+  changed.request.parameters.amountCents = 1;
+  assert.equal(nativeAllows(1, "account_original_payment"), true);
+  assert.equal(verifyPreExecutionAdmission(f.receipt, changed, verificationConfig, NOW, "audit").valid, false,
+    "an otherwise permitted amount cannot reuse the original signed admission");
+});
+
 const attacks: Array<[
   string,
   (f: ReturnType<typeof fixture>) => unknown,

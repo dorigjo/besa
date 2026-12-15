@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   addTrustAnchor, admitPreExecution, createDelegation, emptyTrustStore, generateKeyPair,
-  hashActionPolicy, hashDelegation, hashPreExecutionReceipt, hashRequest, InMemoryReplayStore,
+  hashActionClassificationPolicy, hashActionPolicy, hashDelegation, hashPreExecutionReceipt, hashRequest, InMemoryReplayStore,
   normalizeDelegationAuthority, parseArtifactJson, publicKeyId, verifyActionEvidence,
   verifyPreExecutionAdmission, withBesaExecutor,
 } from "@dorigjo/besa";
@@ -19,7 +19,7 @@ const principalId = "principal:platform";
 const agentId = "agent:release-bot";
 const audience = "https://tools.example/artifacts";
 const executorId = "executor:staging-artifact-store";
-const constraints = { exact: { environment: "staging" }, maximums: {} };
+const constraints = { exact: { environment: "staging", label: "Prüfung 😀" }, maximums: { ratio: 0.000002 } };
 const policy = {
   version: 1,
   policyId: "artifact-publish-staging-v1",
@@ -29,6 +29,12 @@ const policy = {
     tools: ["artifact.publish"], operations: ["publish"], resources: ["artifact:staging"],
     allowedScopes: ["artifact:write"], maxRisk: "medium", constraints,
   }],
+};
+const classificationPolicy = {
+  version: 1, policyId: "artifact-classification-v1", defaultOutcome: "DENY",
+  rules: [{ ruleId: "staging-publish", tools: ["artifact.publish"], operations: ["publish"],
+    resources: ["artifact:staging"], allowedScopes: ["artifact:write"], maxRisk: "medium",
+    exactConstraints: constraints.exact, maximumConstraints: constraints.maximums, outcome: "ALLOW" }],
 };
 
 function readJson(path) {
@@ -58,8 +64,12 @@ function issuer(root, { trust, issuerKey, normalizerKey, principalKey, brokerKey
   const now = new Date();
   const issuedAt = now.toISOString();
   const expiresAt = new Date(now.getTime() + 300_000).toISOString();
-  const parameters = { content: "BESA protected artifact", environment: "staging" };
-  const context = { executorId, route: "artifact-store/staging" };
+  const parameters = { content: "BESA protected artifact", environment: "staging", label: "Prüfung 😀", ratio: 0.000001,
+    metadata: { "10": "ten", "2": "two", title: "Prüfung 日本語", ratio: 0.000001 } };
+  const context = { executorId, route: "artifact-store/staging", besaClassificationPolicy: {
+    version: 1, policyId: classificationPolicy.policyId,
+    policyHash: hashActionClassificationPolicy(classificationPolicy),
+  } };
   const request = {
     requestVersion: 1, parameters, context, audience, requestedAt: issuedAt,
     policy: { id: policy.policyId, version: 1, hash: hashActionPolicy(policy) },
@@ -67,7 +77,7 @@ function issuer(root, { trust, issuerKey, normalizerKey, principalKey, brokerKey
       artifactVersion: 1, principalId, agentId, authority: "authority:ci-platform",
       tool: "artifact.publish", operation: "publish", resource: "artifact:staging",
       requestHash: hashRequest(parameters), contextHash: hashRequest(context),
-      scopes: ["artifact:write"], constraints: constraints.exact,
+      scopes: ["artifact:write"], constraints: { ...constraints.exact, ratio: 0.000001 },
       expiresAt, nonce: "cross_operator_0123456789abcdef", riskClass: "medium",
     },
   };
@@ -94,6 +104,12 @@ function issuer(root, { trust, issuerKey, normalizerKey, principalKey, brokerKey
     allowedOperations: ["publish"], allowedResources: ["artifact:staging"],
     scopes: ["artifact:write"], constraints, issuedAt, notBefore: issuedAt, expiresAt,
     parentDelegationHash: "0".repeat(64),
+  }, brokerKey));
+  writeJson(join(root, "predating-child.json"), createDelegation({
+    issuerId: "agent:deployment-broker", subjectId: agentId, subjectPublicKey: agentPublicKey,
+    allowedOperations: ["publish"], allowedResources: ["artifact:staging"],
+    scopes: ["artifact:write"], constraints, issuedAt: new Date(now.getTime() - 1).toISOString(),
+    notBefore: issuedAt, expiresAt, parentDelegationHash: hashDelegation(rootDelegation),
   }, brokerKey));
   const authority = normalizeDelegationAuthority(delegationChain, request.action, {
     issuer: "authority:ci-platform", audience, normalizerId: "normalizer:ci-platform",
@@ -209,7 +225,7 @@ function demo(keep) {
     const at = new Date().toISOString();
     const pin = (key) => addTrustAnchor(emptyTrustStore(), key.publicKeyDer, at);
     const trust = {
-      policy, audience, trustStore: pin(issuerKey), authorityTrustStore: pin(normalizerKey),
+      policy, classificationPolicy, audience, trustStore: pin(issuerKey), authorityTrustStore: pin(normalizerKey),
       delegationTrustStore: pin(principalKey),
     };
     const trustPath = join(workspace, "verifier-trust.json");

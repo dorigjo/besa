@@ -6,6 +6,97 @@ import { createStripeSandbox } from "../src/stripe-billing.mjs";
 const secretKey = "sk_test_reference_only_12345678";
 const webhookSecret = "whsec_reference_only_test_secret";
 
+test("plan changes bind the customer, item, price and immutable provider idempotency key", async () => {
+  const calls = [];
+  const input = { tenantId: "tenant-a", issuer: "issuer", subject: "owner", requestKey: "plan-change-request-01",
+    subscriptionId: "sub_one", itemId: "si_one", fromPrice: "price_old", toPrice: "price_new", offerDigest: "a".repeat(64) };
+  const store = { async applyEntitlementEvent() {}, async reserveStripePlanChange() {
+    return { status: "pending", providerKey: "besa_plan_00000000-0000-4000-8000-000000000001", customerId: "cus_one" };
+  } };
+  const stripe = { webhooks: { constructEvent() {} }, prices: { async retrieve(id) {
+    return { id, livemode: false, active: true, type: "recurring", billing_scheme: "per_unit", unit_amount: 100,
+      currency: "eur", tax_behavior: "exclusive", recurring: { usage_type: "licensed", interval: "month", interval_count: 1 } };
+  } }, subscriptions: {
+    async retrieve() { return { livemode: false, status: "active", customer: "cus_one", items: { has_more: false,
+      data: [{ id: "si_one", quantity: 1, price: { id: "price_old" } }] } }; },
+    async update(...args) { calls.push(args); },
+  } };
+  const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, store });
+  assert.equal((await billing.changePlan(input)).status, 202);
+  assert.equal((await billing.changePlan(input)).status, 202);
+  assert.deepEqual(calls[0], calls[1]);
+  assert.deepEqual(calls[0][1], { items: [{ id: "si_one", price: "price_new", quantity: 1 }],
+    payment_behavior: "error_if_incomplete", proration_behavior: "none" });
+  const retrievePrice = stripe.prices.retrieve;
+  stripe.prices.retrieve = async id => {
+    const price = await retrievePrice(id);
+    if (id === "price_new") price.recurring.interval = "year";
+    return price;
+  };
+  assert.equal((await billing.changePlan(input)).reasonCode, "PLAN_CHANGE_PRICE_INCOMPATIBLE");
+  stripe.prices.retrieve = retrievePrice;
+  const retrieveSubscription = stripe.subscriptions.retrieve;
+  stripe.subscriptions.retrieve = async () => {
+    const subscription = await retrieveSubscription();
+    subscription.items.data[0].price.id = "price_new";
+    return subscription;
+  };
+  assert.equal((await billing.changePlan(input)).status, 202);
+  assert.equal(calls.length, 2, "a lost response must not trigger another provider update");
+  stripe.prices.retrieve = async id => ({ ...await retrievePrice(id), currency: id === "price_new" ? "usd" : "eur" });
+  assert.equal((await billing.changePlan(input)).reasonCode, "PLAN_CHANGE_PRICE_INCOMPATIBLE");
+  stripe.subscriptions.retrieve = async () => ({ livemode: false, status: "active", customer: "cus_other" });
+  assert.equal((await billing.changePlan(input)).status, 409);
+  assert.equal(calls.length, 2);
+});
+
+test("portal creation independently checks the tenant's current customer binding", async () => {
+  const calls = [];
+  const stripe = { webhooks: { constructEvent() {} }, billingPortal: { sessions: { async create(body) {
+    calls.push(body);
+    return { url: "https://billing.example.test/session" };
+  } } } };
+  const store = { async applyEntitlementEvent() {}, async stripeCustomerForTenant(tenant) {
+    if (tenant === "offline") throw new Error("offline");
+    return tenant === "tenant-a" ? "cus_ownerA" : undefined;
+  } };
+  const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, store });
+  const input = { tenantId: "tenant-a", customerId: "cus_ownerA", returnUrl: "https://app.example/billing" };
+  assert.equal((await billing.createCustomerPortal({ ...input, customerId: "cus_other" })).reasonCode, "PORTAL_TENANT_MISMATCH");
+  assert.equal((await billing.createCustomerPortal({ ...input, tenantId: "tenant-b" })).status, 403);
+  assert.equal((await billing.createCustomerPortal({ ...input, tenantId: "offline" })).status, 503);
+  assert.equal(calls.length, 0);
+  assert.equal((await billing.createCustomerPortal(input)).status, 200);
+  assert.deepEqual(calls, [{ customer: "cus_ownerA", return_url: input.returnUrl }]);
+});
+
+test("checkout webhooks require the reserved session and retry safely after entitlement failure", async () => {
+  const stripe = new Stripe(secretKey);
+  const providerKey = "besa_checkout_00000000-0000-4000-8000-000000000001";
+  let state = "pending";
+  let applied = 0;
+  const store = {
+    async matchesStripeCheckout({ tenantId, providerKey: key, sessionId }) {
+      return tenantId === "tenant-a" && key === providerKey && sessionId === "cs_test_expected";
+    },
+    async finishStripeCheckout({ state: next }) { state = next; return true; },
+    async applyEntitlementEvent() { applied++; return "applied"; },
+  };
+  const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, store });
+  const event = { id: "evt_checkout1", type: "checkout.session.completed", created: Math.floor(Date.now() / 1000),
+    livemode: false, data: { object: { object: "checkout.session", mode: "subscription", status: "complete",
+      payment_status: "paid", id: "cs_test_expected", customer: "cus_testA", subscription: "sub_testA",
+      metadata: { tenant_id: "tenant-a", besa_checkout_attempt: providerKey } } } };
+  const send = async value => { const signed = signedEvent(stripe, value); return billing.handleWebhook(signed.payload, signed.signature); };
+  assert.equal((await send({ ...event, data: { object: { ...event.data.object, id: "cs_test_foreign" } } })).status, 400);
+  assert.equal(state, "pending");
+  assert.equal((await send({ ...event, data: { object: { ...event.data.object, subscription: null } } })).status, 400);
+  assert.equal((await send(event)).status, 200);
+  assert.equal(state, "completed");
+  assert.equal((await send(event)).status, 200);
+  assert.equal(applied, 0, "checkout completion alone cannot grant entitlement");
+});
+
 function signedEvent(stripe, event) {
   const payload = JSON.stringify(event);
   const timestamp = Math.floor(Date.now() / 1000);
@@ -18,21 +109,37 @@ test("sandbox webhooks verify signatures, enforce test mode, and provision/revok
   const stripe = new Stripe(secretKey);
   const events = [];
   const nowSeconds = Math.floor(Date.now() / 1000);
-  const store = { async applyEntitlementEvent(event) { events.push(event); return "applied"; } };
+  const store = { async matchesStripeSubscriptionAttempt() { return true; },
+    async applyEntitlementEvent(event) { events.push(event); return "applied"; } };
   const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, store,
     clock: () => new Date(nowSeconds * 1000) });
   const base = { object: "event", api_version: "2025-09-30.clover", created: nowSeconds,
-    data: { object: { metadata: { tenant_id: "tenant-a" }, customer: "cus_testA", status: "active" } },
+    data: { object: { id: "sub_testA", metadata: { tenant_id: "tenant-a", besa_checkout_attempt: "besa_checkout_00000000-0000-4000-8000-000000000001" }, customer: "cus_testA", status: "active",
+      items: { has_more: false, data: [{ quantity: 1, current_period_end: nowSeconds + 3600, price: { id: "price_testA" } }] } } },
     livemode: false, pending_webhooks: 1, request: null };
   const created = signedEvent(stripe, { ...base, id: "evt_subscription1", type: "customer.subscription.created" });
   const active = await billing.handleWebhook(created.payload, created.signature);
   assert.deepEqual(active, { status: 200, reasonCode: "STRIPE_EVENT_APPLIED" });
   assert.equal(events[0].status, "active");
+  assert.equal(events[0].priceId, "price_testA");
+  assert.equal(events[0].entitlementExpiresAt.getTime(), (nowSeconds + 3600) * 1000);
+  const missingPrice = signedEvent(stripe, { ...base, id: "evt_missingprice", type: "customer.subscription.updated",
+    data: { object: { ...base.data.object, items: { has_more: true, data: [] } } } });
+  assert.equal((await billing.handleWebhook(missingPrice.payload, missingPrice.signature)).status, 200);
+  assert.equal(events[1].priceId, null, "an incomplete update cannot preserve a trusted price");
+  const changedQuantity = signedEvent(stripe, { ...base, id: "evt_changedquantity", type: "customer.subscription.updated",
+    data: { object: { ...base.data.object, items: { has_more: false, data: [{ quantity: 2, price: { id: "price_testA" } }] } } } });
+  assert.equal((await billing.handleWebhook(changedQuantity.payload, changedQuantity.signature)).status, 200);
+  assert.equal(events[2].priceId, null, "a quantity change cannot preserve a trusted contract");
 
   const canceled = signedEvent(stripe, { ...base, id: "evt_subscription2", type: "customer.subscription.deleted" });
   await billing.handleWebhook(canceled.payload, canceled.signature);
-  assert.equal(events[1].status, "canceled");
-  assert.equal(events.length, 2);
+  assert.equal(events[3].status, "canceled");
+  assert.equal(events.length, 4);
+  const canceledWithoutItems = signedEvent(stripe, { ...base, id: "evt_cancelednoitems", type: "customer.subscription.deleted",
+    data: { object: { ...base.data.object, items: undefined } } });
+  assert.equal((await billing.handleWebhook(canceledWithoutItems.payload, canceledWithoutItems.signature)).status, 200);
+  assert.equal(events[4].status, "canceled");
 
   const invalid = await billing.handleWebhook(created.payload, "t=1,v1=00");
   assert.equal(invalid.status, 400);
@@ -41,7 +148,7 @@ test("sandbox webhooks verify signatures, enforce test mode, and provision/revok
   const live = signedEvent(stripe, { ...base, id: "evt_live1", type: "customer.subscription.updated", livemode: true });
   const liveResult = await billing.handleWebhook(live.payload, live.signature);
   assert.equal(liveResult.reasonCode, "STRIPE_LIVE_EVENT_REJECTED");
-  assert.equal(events.length, 2);
+  assert.equal(events.length, 5);
 });
 
 test("sandbox constructor refuses a live Stripe API key", () => {
@@ -49,15 +156,16 @@ test("sandbox constructor refuses a live Stripe API key", () => {
     secretKey: "sk_live_reference_only_12345678", webhookSecret, store: {} }), /test-mode/);
 });
 
-test("failed invoice maps only by stored Stripe customer and fails closed on store errors", async () => {
+test("failed invoice requires a bound subscription and fails closed on store errors", async () => {
   const stripe = new Stripe(secretKey);
   const nowSeconds = Math.floor(Date.now() / 1000);
   const base = { object: "event", api_version: "2025-09-30.clover", created: nowSeconds,
-    data: { object: { customer: "cus_testA" } }, livemode: false, pending_webhooks: 1, request: null };
+    data: { object: { customer: "cus_testA", parent: { subscription_details: { subscription: "sub_testA" } } } }, livemode: false, pending_webhooks: 1, request: null };
   const event = signedEvent(stripe, { ...base, id: "evt_invoicefailed1", type: "invoice.payment_failed" });
   const applied = [];
   const store = {
-    async tenantForStripeCustomer(customerId) { return customerId === "cus_testA" ? "tenant-a" : undefined; },
+    async stripeAttemptForSubscription({ customerId, subscriptionId }) { return customerId === "cus_testA" && subscriptionId === "sub_testA" ?
+      { tenantId: "tenant-a", providerKey: "besa_checkout_00000000-0000-4000-8000-000000000001" } : undefined; },
     async applyEntitlementEvent(value) { applied.push(value); return "applied"; },
   };
   const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, store,
@@ -69,7 +177,7 @@ test("failed invoice maps only by stored Stripe customer and fails closed on sto
 
   const unavailable = createStripeSandbox({ stripe, secretKey, webhookSecret,
     store: {
-      async tenantForStripeCustomer() { throw new Error("database unavailable"); },
+      async stripeAttemptForSubscription() { throw new Error("database unavailable"); },
       async applyEntitlementEvent() { throw new Error("unreachable"); },
     },
     clock: () => new Date(nowSeconds * 1000) });
@@ -176,11 +284,13 @@ test("checkout uses a server-selected sandbox price and stable provider idempote
     webhooks: { constructEvent() { throw new Error("not used"); } },
     checkout: { sessions: { async create(body, options) {
       calls.push({ body, options });
-      return { url: "https://checkout.stripe.test/session" };
+      return { id: "cs_test_session1", url: "https://checkout.stripe.test/session" };
     } } },
   };
   const billing = createStripeSandbox({ stripe, secretKey, webhookSecret,
-    store: { async applyEntitlementEvent() { return "applied"; } } });
+    store: { async applyEntitlementEvent() { return "applied"; },
+      async reserveStripeCheckout() { return { status: "reserved", providerKey: "besa_checkout_00000000-0000-4000-8000-000000000001", expiresAt: new Date(Date.now() + 3600000) }; },
+      async recordStripeCheckoutSession() { return true; } } });
   const result = await billing.createCheckout({
     tenantId: "tenant-a", plan: "production", idempotencyKey: "checkout-request-0001",
     priceIds: { production: "price_ServerConfigured" },
@@ -189,7 +299,7 @@ test("checkout uses a server-selected sandbox price and stable provider idempote
   assert.equal(result.status, 200);
   assert.equal(calls[0].body.line_items[0].price, "price_ServerConfigured");
   assert.equal(calls[0].body.subscription_data.metadata.tenant_id, "tenant-a");
-  assert.equal(calls[0].options.idempotencyKey, "besa_checkout_tenant-a_checkout-request-0001");
+  assert.equal(calls[0].options.idempotencyKey, "besa_checkout_00000000-0000-4000-8000-000000000001");
 
   const rejected = await billing.createCheckout({
     tenantId: "tenant-a", plan: "unlisted", idempotencyKey: "checkout-request-0002",

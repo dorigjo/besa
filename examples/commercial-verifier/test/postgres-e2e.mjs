@@ -43,12 +43,12 @@ try {
     last_billing_event_status text NOT NULL DEFAULT 'indeterminate'
   )`);
   await pool.query(COMMERCIAL_SCHEMA_SQL);
-  const at = new Date();
+  const at = (await pool.query("SELECT clock_timestamp() AS now")).rows[0].now;
   const currentMonth = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1)).toISOString().slice(0, 10);
   const previousMonth = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
   const nextMonthAt = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1));
   const nextMonth = nextMonthAt.toISOString().slice(0, 10);
-  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit, stripe_customer_id, stripe_meter_event_name) VALUES ($1,'active',2,'cus_besaTest','besa_verification')", ["tenant:integration"]);
+  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit, stripe_customer_id, stripe_meter_event_name, stripe_entitlement_expires_at) VALUES ($1,'active',2,'cus_besaTest','besa_verification',clock_timestamp()+interval '1 day')", ["tenant:integration"]);
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit) VALUES ($1,'active',1)", ["tenant:other"]);
   await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id, entitlement_status, monthly_limit, stripe_meter_event_name) VALUES ($1,'active',5,'besa_verification')", ["tenant:bad-meter"]);
   await pool.query("INSERT INTO public.besa_verification_usage (tenant_id, usage_month, idempotency_key, request_digest, created_at) VALUES ($1,$2::date,$3,$4,$5::timestamptz)",
@@ -57,8 +57,22 @@ try {
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
     ["tenant:integration", previousMonth])).rows[0].count, 1, "schema migration backfills existing usage");
   const store = new PostgresCommercialStore(pool);
-  await assert.rejects(() => store.reserve({ tenantId: "tenant:bad-meter", idempotencyKey: "bad-meter-request-01",
-    requestDigest: "c".repeat(64), meterIdentifier: "d".repeat(64), monthlyLimit: 5, at }), /incomplete billing configuration/);
+  assert.equal(await store.reserve({ tenantId: "tenant:integration", idempotencyKey: "consent-required-0001",
+    requestDigest: "a".repeat(64), meterIdentifier: "b".repeat(64), monthlyLimit: 2, at }), "inactive");
+  await pool.query(`UPDATE public.besa_commercial_tenants SET stripe_usage_terms=$2::jsonb,
+    stripe_entitlement_price_id='price_test' WHERE tenant_id=$1`, ["tenant:integration",
+    JSON.stringify({ version: 1, priceId: "price_test", currency: "eur", unitAmountMinor: 5 })]);
+  const consentOwner = { tenantId: "tenant:integration", issuer: "https://identity.example/", subject: "owner" };
+  await pool.query("UPDATE public.besa_commercial_tenants SET owner_issuer=$2,owner_subject=$3 WHERE tenant_id=$1",
+    [consentOwner.tenantId, consentOwner.issuer, consentOwner.subject]);
+  const offer = (await store.getUsageConsentOffer(consentOwner)).terms;
+  assert.ok(offer?.digest);
+  assert.equal(await store.getUsageConsentOffer({ ...consentOwner, subject: "other" }), undefined);
+  assert.equal(await store.usageConsent({ ...consentOwner, subject: "other", expectedDigest: offer.digest }), undefined);
+  assert.deepEqual(await store.usageConsent({ ...consentOwner, expectedDigest: "0".repeat(64) }), { conflict: true });
+  assert.equal((await store.usageConsent({ ...consentOwner, expectedDigest: offer.digest })).digest, offer.digest);
+  assert.equal(await store.reserve({ tenantId: "tenant:bad-meter", idempotencyKey: "bad-meter-request-01",
+    requestDigest: "c".repeat(64), meterIdentifier: "d".repeat(64), monthlyLimit: 5, at }), "inactive");
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE tenant_id=$1", ["tenant:bad-meter"])).rows[0].count, 0,
     "metered tenant without a customer fails closed before usage reservation");
   const candidates = Array.from({ length: 12 }, (_, index) => store.reserve({
@@ -68,11 +82,20 @@ try {
   const results = await Promise.all(candidates);
   assert.equal(results.filter((result) => result === "recorded").length, 2);
   assert.equal(results.filter((result) => result === "limit").length, 10);
+  assert.deepEqual(await store.usageConsent({ ...consentOwner, revoke: true }), { revoked: true });
+  assert.equal(await store.reserve({ tenantId: consentOwner.tenantId, idempotencyKey: "integration-request-0000",
+    requestDigest: "0".repeat(64), meterIdentifier: "1".repeat(64), monthlyLimit: 2, at }), "inactive",
+  "revocation blocks even cached requests");
+  assert.equal((await store.usageConsent({ ...consentOwner, expectedDigest: offer.digest })).digest, offer.digest);
+  await pool.query("UPDATE public.besa_commercial_tenants SET monthly_limit=3 WHERE tenant_id=$1", [consentOwner.tenantId]);
+  assert.equal(await store.reserve({ tenantId: consentOwner.tenantId, idempotencyKey: "changed-offer-request-01",
+    requestDigest: "a".repeat(64), meterIdentifier: "2".repeat(64), monthlyLimit: 3, at }), "inactive");
+  await pool.query("UPDATE public.besa_commercial_tenants SET monthly_limit=2 WHERE tenant_id=$1", [consentOwner.tenantId]);
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_stripe_meter_outbox WHERE tenant_id=$1", ["tenant:integration"])).rows[0].count, 2,
     "billable reservations enqueue one metering event in the same transaction");
   await pool.query(COMMERCIAL_SCHEMA_SQL);
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
-    ["tenant:integration", "2026-12-01"])).rows[0].count, 2, "reapplying schema does not double-count");
+    ["tenant:integration", currentMonth])).rows[0].count, 2, "reapplying schema does not double-count");
   const firstReserved = results.findIndex((result) => result === "recorded");
   const reservedKey = `integration-request-${String(firstReserved).padStart(4, "0")}`;
   const reservedDigest = String(firstReserved).padStart(64, "0");
@@ -82,18 +105,57 @@ try {
     "idempotent usage retries do not duplicate outbox events");
   assert.equal(await store.reserve({ tenantId: "tenant:integration", idempotencyKey: reservedKey,
     requestDigest: "f".repeat(64), monthlyLimit: 99, at }), "conflict");
+  const heldTenantLock = await pool.connect();
+  try {
+    await heldTenantLock.query("BEGIN");
+    await heldTenantLock.query("SELECT tenant_id FROM public.besa_commercial_tenants WHERE tenant_id=$1 FOR UPDATE",
+      ["tenant:integration"]);
+    let timer;
+    try {
+      const duplicate = await Promise.race([
+        store.reserve({ tenantId: "tenant:integration", idempotencyKey: reservedKey,
+          requestDigest: reservedDigest, monthlyLimit: 99, at }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("duplicate waited on tenant lock")), 5_000); }),
+      ]);
+      assert.equal(duplicate, "duplicate", "committed duplicates do not wait on the tenant row lock");
+    } finally { clearTimeout(timer); }
+  } finally {
+    await heldTenantLock.query("ROLLBACK");
+    heldTenantLock.release();
+  }
   assert.equal(await store.reserve({ tenantId: "tenant:missing", idempotencyKey: "integration-request-0099",
     requestDigest: "9".repeat(64), monthlyLimit: 99, at }), "inactive");
-  assert.equal(await store.reserve({ tenantId: "tenant:other", idempotencyKey: "next-month-request-01",
+  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id,entitlement_status,monthly_limit) VALUES ('tenant:clock-skew','active',1)");
+  assert.equal(await store.reserve({ tenantId: "tenant:clock-skew", idempotencyKey: "next-month-request-01",
     requestDigest: "a".repeat(64), monthlyLimit: 1, at: nextMonthAt }), "recorded");
-  assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
-    ["tenant:other", nextMonth])).rows[0].count, 1);
+  assert.notEqual(nextMonth, currentMonth);
+  assert.equal((await pool.query(`SELECT usage_month::text AS month
+    FROM public.besa_verification_usage WHERE tenant_id=$1 AND idempotency_key=$2`,
+  ["tenant:clock-skew", "next-month-request-01"])).rows[0]?.month, currentMonth,
+  "a skewed application clock cannot move usage into a future billing period");
+  assert.equal(await store.reserve({ tenantId: "tenant:clock-skew", idempotencyKey: reservedKey,
+    requestDigest: reservedDigest, monthlyLimit: 99, at }), "limit", "clock skew cannot reset the quota");
   assert.equal(await store.reserve({ tenantId: "tenant:other", idempotencyKey: reservedKey,
     requestDigest: reservedDigest, monthlyLimit: 99, at }), "recorded");
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
     ["tenant:other", currentMonth])).rows[0].count, 1);
 
   const secondStore = new PostgresCommercialStore(pool);
+  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id,entitlement_status,monthly_limit) VALUES ('tenant:checkout-race','canceled',10)");
+  const checkoutRequest = { tenantId: "tenant:checkout-race", priceId: "price_Test", successUrl: "https://example.test/success",
+    cancelUrl: "https://example.test/cancel", expiresAt: new Date(Date.now() + 3600000) };
+  const claims = await Promise.all(Array.from({ length: 12 }, (_, i) => (i % 2 ? store : secondStore)
+    .reserveStripeCheckout({ ...checkoutRequest, idempotencyKey: `checkout-request-${i}` })));
+  assert.equal(claims.filter(x => x.status === "reserved").length, 1);
+  assert.equal(claims.filter(x => x.status === "pending").length, 11);
+  const checkoutIndex = claims.findIndex(x => x.status === "reserved");
+  const checkoutWinner = claims[checkoutIndex];
+  const checkoutRetry = await secondStore.reserveStripeCheckout({ ...checkoutRequest, idempotencyKey: `checkout-request-${checkoutIndex}` });
+  assert.equal(checkoutRetry.providerKey, checkoutWinner.providerKey);
+  assert.equal(await store.recordStripeCheckoutSession({ tenantId: checkoutRequest.tenantId, providerKey: checkoutWinner.providerKey, sessionId: "cs_test_race" }), true);
+  assert.equal(await secondStore.recordStripeCheckoutSession({ tenantId: checkoutRequest.tenantId, providerKey: checkoutWinner.providerKey, sessionId: "cs_test_other" }), false);
+  assert.equal(await store.finishStripeCheckout({ tenantId: checkoutRequest.tenantId, providerKey: checkoutWinner.providerKey, sessionId: "cs_test_race", state: "completed" }), true);
+  assert.equal((await secondStore.reserveStripeCheckout({ ...checkoutRequest, idempotencyKey: "checkout-new-request" })).status, "blocked");
   await assert.rejects(store.consumeTenantRequestLimit({ tenantId: "tenant:integration", limit: 121 }),
     /valid tenant rate-limit claim required/);
   await pool.query(
@@ -141,6 +203,13 @@ try {
   assert.equal(await store.completeStripeMeterEvent({ eventIdentifier: retryClaim.events[0].event_identifier,
     leaseToken: retryClaim.events[0].lease_token }), true);
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_stripe_meter_outbox WHERE tenant_id=$1 AND status='sent'", ["tenant:integration"])).rows[0].count, 2);
+  const snapshot = await store.meterInvoiceOutboxSnapshot({ tenantId: "tenant:integration", customerId: "cus_besaTest",
+    eventName: "besa_verification", start: 0, end: 4_000_000_000 });
+  assert.equal(snapshot.complete, true);
+  assert.equal(snapshot.events.filter(event => event.status === "sent").length, 2);
+  assert.equal((await store.meterInvoiceOutboxSnapshot({ tenantId: "tenant:other", customerId: "cus_besaTest",
+    eventName: "besa_verification", start: 0, end: 4_000_000_000 })).events.length, 0,
+  "invoice snapshots cannot cross tenant boundaries");
   const sampledIdentifier = String(firstReserved + 1).padStart(64, "0");
   const meterReport = { eventId: "evt_meter_report_e2e1", eventType: "v1.billing.meter.error_report_triggered",
     validationStart: new Date(at.getTime() - 60_000), validationEnd: at, errorCount: 1,
@@ -198,6 +267,58 @@ try {
   assert.equal(await store.applyEntitlementEvent({ eventId: "evt-tie-active", eventType: "customer.subscription.updated",
     tenantId: "tenant:integration", customerId: "cus_besaTest", created: 20, status: "active", at }), "indeterminate");
   assert.equal(await store.stripeCustomerForTenant("tenant:integration"), undefined);
+  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id,entitlement_status,monthly_limit) VALUES ('tenant:checkout-lifecycle','canceled',10)");
+  const lifecycle = await store.reserveStripeCheckout({ tenantId: "tenant:checkout-lifecycle",
+    idempotencyKey: "checkout-lifecycle-0001", priceId: "price_test", successUrl: "https://example.test/success",
+    cancelUrl: "https://example.test/cancel", expiresAt: new Date(Date.now() + 22 * 3600000) });
+  assert.equal(lifecycle.status, "reserved");
+  const boundEvent = { tenantId: "tenant:checkout-lifecycle", customerId: "cus_lifecycle", providerKey: lifecycle.providerKey,
+    subscriptionId: "sub_lifecycle", priceId: "price_test", at, entitlementExpiresAt: new Date(Date.now() + 3600_000) };
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, priceId: "price_other", eventId: "evt_wrongprice", eventType: "customer.subscription.created", created: 99, status: "active" }), "tenant-mismatch",
+    "a different Stripe price cannot grant entitlement");
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_lifecycle1", eventType: "customer.subscription.created", created: 100, status: "active" }), "applied");
+  const lifecycleReserve = { tenantId: boundEvent.tenantId, idempotencyKey: "expiry-boundary-test-01",
+    requestDigest: "a".repeat(64), monthlyLimit: 10, at };
+  assert.equal(await store.reserve(lifecycleReserve), "recorded");
+  await pool.query("UPDATE public.besa_commercial_tenants SET stripe_entitlement_expires_at=clock_timestamp() WHERE tenant_id=$1", [boundEvent.tenantId]);
+  assert.equal(await secondStore.reserve(lifecycleReserve), "inactive", "expired access cannot reuse a committed result");
+  assert.equal(await store.reserve({ ...lifecycleReserve, idempotencyKey: "expiry-boundary-test-02" }), "inactive", "expired access cannot reserve usage");
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_lifecycle_renewal", eventType: "customer.subscription.updated", created: 101, status: "active" }), "applied");
+  assert.equal(await store.reserve(lifecycleReserve), "duplicate", "a verified renewal restores access");
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, entitlementExpiresAt: undefined,
+    eventId: "evt_missing_period", eventType: "customer.subscription.updated", created: 102, status: "active" }), "applied");
+  assert.equal(await store.reserve(lifecycleReserve), "inactive", "missing period evidence cannot grant access");
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, priceId: "price_changed", eventId: "evt_changedprice", eventType: "customer.subscription.updated", created: 103, status: "active" }), "applied");
+  assert.equal(await store.stripeCustomerForTenant(boundEvent.tenantId), undefined,
+    "a bound subscription changed to an unreserved price loses access");
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, subscriptionId: "sub_foreign", eventId: "evt_foreign", eventType: "customer.subscription.deleted", created: 101, status: "canceled" }), "tenant-mismatch");
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_lifecycle2", eventType: "customer.subscription.deleted", created: 103, status: "canceled" }), "applied",
+    "a bound terminal cancellation wins a same-second update without granting access");
+  const renewed = await store.reserveStripeCheckout({ tenantId: "tenant:checkout-lifecycle", idempotencyKey: "checkout-lifecycle-0002",
+    priceId: "price_test", successUrl: "https://example.test/success", cancelUrl: "https://example.test/cancel", expiresAt: new Date(Date.now() + 22 * 3600000) });
+  assert.equal(renewed.status, "reserved");
+  assert.notEqual(renewed.providerKey, lifecycle.providerKey);
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_late_old", eventType: "customer.subscription.updated", created: 103, status: "active" }), "tenant-mismatch");
+  await pool.query(`INSERT INTO public.besa_commercial_tenants
+    (tenant_id,entitlement_status,monthly_limit,owner_issuer,owner_subject,stripe_customer_id)
+    VALUES ('tenant:plan','canceled',10,'issuer','owner','cus_plan')`);
+  const planCheckout = await store.reserveStripeCheckout({ tenantId: "tenant:plan", idempotencyKey: "plan-checkout-0001",
+    priceId: "price_old", successUrl: "https://example.test/s", cancelUrl: "https://example.test/c",
+    expiresAt: new Date(Date.now() + 3600000) });
+  const planEvent = { tenantId: "tenant:plan", customerId: "cus_plan", subscriptionId: "sub_plan",
+    providerKey: planCheckout.providerKey, priceId: "price_old", entitlementExpiresAt: new Date(Date.now() + 3600000), at };
+  assert.equal(await store.applyEntitlementEvent({ ...planEvent, eventId: "evt_plan1", eventType: "customer.subscription.created", created: 100, status: "active" }), "applied");
+  await store.finishStripeCheckout({ tenantId: "tenant:plan", providerKey: planCheckout.providerKey, sessionId: "cs_test_plan", state: "completed" });
+  const change = { tenantId: "tenant:plan", issuer: "issuer", subject: "owner", requestKey: "plan-change-key-0001",
+    subscriptionId: "sub_plan", itemId: "si_plan", fromPrice: "price_old", toPrice: "price_new", offerDigest: "a".repeat(64) };
+  assert.equal((await store.reserveStripePlanChange({ ...change, subject: "other" })).status, "not-found");
+  const changes = await Promise.all([store.reserveStripePlanChange(change), secondStore.reserveStripePlanChange(change)]);
+  assert.equal(changes[0].providerKey, changes[1].providerKey);
+  assert.equal((await store.reserveStripePlanChange({ ...change, toPrice: "price_other" })).status, "conflict");
+  assert.equal(await store.applyEntitlementEvent({ ...planEvent, priceId: "price_new", itemId: "si_plan", eventId: "evt_plan2",
+    eventType: "customer.subscription.updated", created: 101, status: "active" }), "applied");
+  assert.equal((await store.reserveStripePlanChange(change)).status, "applied");
+  assert.equal((await pool.query("SELECT stripe_entitlement_price_id AS price FROM public.besa_commercial_tenants WHERE tenant_id='tenant:plan'")).rows[0].price, "price_new");
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE tenant_id=$1 AND usage_month=$2::date",
     ["tenant:integration", currentMonth])).rows[0].count, 2);
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
@@ -231,6 +352,10 @@ try {
   const owned = await store.createOwnedTenant({ name: "Owner workspace", ...account,
     verification: verificationConfig, at });
   assert.ok(owned?.id);
+  assert.equal((await store.listOwnedTenants(account)).find((tenant) => tenant.id === owned.id).entitlement, "canceled",
+    "self-service account creation must not grant commercial execution access");
+  assert.equal(await store.reserve({ tenantId: owned.id, idempotencyKey: "unpaid-onboarding-01",
+    requestDigest: "a".repeat(64), monthlyLimit: 1000, at }), "inactive");
   assert.equal((await store.listOwnedTenants(account)).some((tenant) => tenant.id === owned.id), true);
   assert.equal((await store.listOwnedTenants(otherAccount)).some((tenant) => tenant.id === owned.id), false,
     "tenant ownership is bound to the OIDC issuer and subject");
@@ -256,9 +381,27 @@ try {
   assert.equal((await store.tenantForApiKeyHash(tenantApiKeyHash(apiSecret))).id, owned.id);
   assert.equal(await store.revokeTenantApiKey({ tenantId: owned.id, keyId: apiKey.keyId,
     ...otherAccount, at }), false, "another account cannot revoke a tenant API key");
-  assert.equal(await store.revokeTenantApiKey({ tenantId: owned.id, keyId: apiKey.keyId,
-    ...account, at }), true);
+  assert.equal(await store.rotateTenantApiKey({ tenantId: owned.id, keyId: apiKey.keyId,
+    ...otherAccount, keyHash: "d".repeat(64), at }), undefined);
+  await assert.rejects(store.rotateTenantApiKey({ tenantId: owned.id, keyId: apiKey.keyId,
+    ...account, keyHash: tenantApiKeyHash(apiSecret), at }), /duplicate key/);
+  assert.equal((await store.tenantForApiKeyHash(tenantApiKeyHash(apiSecret))).id, owned.id,
+    "failed replacement rolls back revocation");
+  const replacementHashes = ["d".repeat(64), "e".repeat(64)];
+  const rotations = await Promise.all(replacementHashes.map((keyHash) => store.rotateTenantApiKey({
+    tenantId: owned.id, keyId: apiKey.keyId, ...account, keyHash, at,
+  })));
+  assert.equal(rotations.filter(Boolean).length, 1, "concurrent rotation has one winner");
   assert.equal(await store.tenantForApiKeyHash(tenantApiKeyHash(apiSecret)), undefined);
+  const winner = rotations.findIndex(Boolean);
+  assert.equal((await store.tenantForApiKeyHash(replacementHashes[winner])).id, owned.id);
+  assert.equal(await store.tenantForApiKeyHash(replacementHashes[1 - winner]), undefined);
+  await pool.query("UPDATE public.besa_tenant_api_keys SET expires_at=clock_timestamp() WHERE key_id=$1", [rotations[winner].keyId]);
+  assert.equal(await store.tenantForApiKeyHash(replacementHashes[winner]), undefined,
+    "expired API keys cannot authenticate even if not revoked");
+  assert.equal(await store.revokeTenantApiKey({ tenantId: owned.id, keyId: rotations[winner].keyId,
+    ...account, at }), true);
+  assert.equal(await store.tenantForApiKeyHash(replacementHashes[winner]), undefined);
 
   const issuerKey = generateKeyPair();
   const issuerId = publicKeyId(issuerKey.publicKeyDer);

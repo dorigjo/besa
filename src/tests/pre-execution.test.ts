@@ -77,6 +77,21 @@ function fixture() {
     signAuthority, receipts, records };
 }
 
+test("receiver limits admission lifetime at issuance and independent verification", () => {
+  const f = fixture();
+  const receipt = admitPreExecution(f.input, f.admissionConfig, NOW);
+  const exact = { ...f.admissionConfig, maxAdmissionTtlMs: 300_000 };
+  assert.equal(admitPreExecution(f.input, exact, NOW).decision, "allow");
+  assert.equal(verifyPreExecutionAdmission(receipt, f.input, exact, NOW).authorized, true);
+  for (const limit of [299_999, 0, -1, NaN, Infinity, 1.5]) {
+    const config = { ...f.admissionConfig, maxAdmissionTtlMs: limit };
+    const denied = admitPreExecution(f.input, config, NOW);
+    assert.equal(denied.decision, "deny");
+    assert.equal(denied.capability, null);
+    assert.equal(verifyPreExecutionAdmission(receipt, f.input, config, NOW).authorized, false);
+  }
+});
+
 function classificationPolicy(outcome: "ALLOW" | "DENY" | "REQUIRE_APPROVAL"):
   ActionClassificationPolicyV1 {
   return {
@@ -110,6 +125,33 @@ function bindClassification(
   bound.request.action.contextHash = hashRequest(bound.request.context);
   return bound;
 }
+
+test("admission issuer and independent verifier enforce configured classification", () => {
+  const f = fixture();
+  for (const outcome of ["ALLOW", "DENY", "REQUIRE_APPROVAL"] as const) {
+    const policy = classificationPolicy(outcome);
+    const input = bindClassification(f.input, policy);
+    const config = { ...f.admissionConfig, classificationPolicy: policy };
+    const receipt = admitPreExecution(input, config, NOW);
+    assert.equal(receipt.decision, outcome === "ALLOW" ? "allow" : "deny");
+    assert.equal(receipt.capability !== null, outcome === "ALLOW");
+    assert.equal(verifyPreExecutionAdmission(receipt, input, config, NOW).authorized, outcome === "ALLOW");
+  }
+  const config = { ...f.admissionConfig, classificationPolicy: classificationPolicy("ALLOW") };
+  const missing = admitPreExecution(f.input, config, NOW);
+  assert.equal(missing.reasonCode, "CLASSIFICATION_POLICY_BINDING_MISMATCH");
+  assert.equal(missing.capability, null);
+  const allowed = classificationPolicy("ALLOW");
+  const input = bindClassification(f.input, allowed);
+  const receipt = admitPreExecution(input, f.admissionConfig, NOW);
+  const stricter = { ...f.admissionConfig, classificationPolicy: classificationPolicy("DENY") };
+  assert.equal(verifyPreExecutionAdmission(receipt, input, stricter, NOW).authorized, false,
+    "a valid signature cannot override receiver-owned classification");
+  const deniedInput = bindClassification(f.input, stricter.classificationPolicy);
+  const uncheckedReceipt = admitPreExecution(deniedInput, f.admissionConfig, NOW);
+  assert.equal(verifyPreExecutionAdmission(uncheckedReceipt, deniedInput, stricter, NOW).reasonCode,
+    "ACTION_CLASSIFIED_DENY");
+});
 
 test("admission is signed and persisted before execution; independent evidence verifies", async () => {
   const f = fixture();
@@ -728,4 +770,25 @@ test("known revoked intermediate and leaf keys cannot retain delegated authority
     assert.equal(verifyActionDelegation([root, child], f.input.request.action, revoked, NOW).reasonCode,
       "TRUST_DELEGATION_KEY_REVOKED");
   }
+});
+
+test("authority cannot attest a delegation issued after the authority itself", () => {
+  const f = fixture();
+  const principal = generateKeyPair();
+  const agent = generateKeyPair();
+  const grant = createDelegation({
+    issuerId: f.claims.principalId, subjectId: f.claims.agentId, subjectPublicKey: agent.publicKeyDer,
+    allowedOperations: ["deploy"], allowedResources: ["environment:staging"], scopes: f.claims.scopes,
+    constraints: { exact: {}, maximums: {} }, issuedAt: NOW.toISOString(), notBefore: BEFORE,
+    expiresAt: EXPIRY, parentDelegationHash: null,
+  }, principal);
+  const trust = addTrustAnchor(emptyTrustStore(), principal.publicKeyDer, BEFORE);
+  const chainHash = verifyActionDelegation([grant], f.input.request.action, trust, NOW).chainHash!;
+  const authority = f.signAuthority({ mechanism: "besa-delegation", delegationChainHash: chainHash });
+  const input = { ...f.input, authority, delegationChain: [grant] };
+  const config = { ...f.admissionConfig, delegationTrustStore: trust };
+  assert.equal(admitPreExecution(input, config, NOW).reasonCode, "DELEGATION_TIME_INVALID");
+  const freshAuthority = createExternalAuthority({ ...f.claims, mechanism: "besa-delegation",
+    delegationChainHash: chainHash }, { id: "normalizer:enterprise", keyPair: f.normalizer, issuedAt: NOW.toISOString() });
+  assert.equal(admitPreExecution({ ...input, authority: freshAuthority }, config, NOW).decision, "allow");
 });

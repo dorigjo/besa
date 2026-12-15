@@ -1,0 +1,18 @@
+{
+  "format": "besa-cloudflare-edge-plan-v1",
+  "launchStatus": "FOUNDER_LOCKED",
+  "apply": false,
+  "website": "withbesa.com",
+  "redirect": { "from": "www.withbesa.com", "to": "https://withbesa.com", "preservePath": true, "preserveQuery": true },
+  "api": {
+    "hostname": "api.withbesa.com",
+    "origin": "http://127.0.0.1:8788",
+    "transport": "outbound-tunnel",
+    "cache": "bypass",
+    "interactiveChallenges": false,
+    "publicOriginIngress": false
+  },
+  "preserveRecordTypes": ["MX", "TXT", "NS", "DS"],
+  "preserveNames": ["zmail._domainkey", "_dmarc"],
+  "hsts": { "maxAge": 300, "includeSubDomains": false, "preload": false }
+}

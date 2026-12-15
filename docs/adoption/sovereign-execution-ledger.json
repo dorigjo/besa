@@ -2,6 +2,77 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-07",
   "repository": "dorigjo/besa",
+  "httpPoolQualification": {
+    "commit": "19f99a54b524d2a917403ddea8b22cefe44e1cb4",
+    "date": "2026-12-15",
+    "command": "BESA_HTTP_BENCH_PROFILE=pool-tuning BESA_HTTP_BENCH_REPEATS=2 npm run benchmark:http --prefix examples/commercial-verifier",
+    "scope": "Local synthetic loopback HTTP and ephemeral PostgreSQL; Node 24, pool size 10, independent tenants, 100 requests per run",
+    "runs": 12,
+    "errors": 0,
+    "unmetered16Workers": { "medianRequestsPerSecond": 31.38, "p50Ms": 556.411, "p95Ms": 1300.638, "p99Ms": 1359.661 },
+    "metered64Workers": { "medianRequestsPerSecond": 28.79, "p50Ms": 1853.296, "p95Ms": 2486.001, "p99Ms": 2618.382, "pendingOutboxGrowth": 200 },
+    "malformedJson": { "rejected": 50, "billableReservations": 0 },
+    "invalidSignedEvidence": { "rejected": 20, "billableReservations": 20 },
+    "limitations": "No delivery worker, Stripe, hosted network or production capacity measurement. Well-formed attempts reserve usage before cryptographic verification."
+  },
+  "cleanCheckoutQualification": {
+    "commit": "42361cb7a693e5a41089ae5eaa283e2a3fa2c062",
+    "date": "2026-12-15",
+    "method": "Fresh local git clone, detached exact commit, npm ci --ignore-scripts",
+    "evaluation": "npm run adoption:evaluate: passed, 5 steps, clean working tree, 113311 ms; 74 commercial tests and 5002 canonical vectors",
+    "publicPackage": "npm run evaluate:public-package -- 1.6.0: passed; CLI demo only",
+    "externalOperatorVerified": false,
+    "customerOrRevenueVerified": false
+  },
+  "securityAuditRecheck": {
+    "date": "2026-12-15",
+    "productionAuditFindings": { "root": 0, "commercialVerifier": 0, "n8n": 0 },
+    "n8nDevelopmentAggregate": { "high": 3, "moderate": 6, "underlyingAdvisories": 6 },
+    "openDependabot": [69, 72, 76],
+    "evidence": "docs/N8N_DEVELOPMENT_DEPENDENCY_AUDIT.md",
+    "n8nQualification": "33 tests passed; lint 0 errors, 2 warnings; pack check passed",
+    "remaining": "Compatible upstream dependency graph required; development scope does not eliminate CI risk"
+  },
+  "benchmarkStatisticsCorrection": {
+    "date": "2026-12-15",
+    "scope": "Local synthetic HTTP/PostgreSQL benchmark, not hosted capacity",
+    "change": "Even-sized sample medians now average the middle pair instead of selecting the upper value",
+    "tests": "node --test examples/commercial-verifier/test/benchmark-statistics.test.mjs",
+    "run": "Full profile, 50 requests per run, 2 repeats, 4 scenarios, 1-64 workers",
+    "observedIndependentMetered": [
+      { "workers": 1, "successfulPerSecond": 25.42, "p50Ms": 38.793, "p95Ms": 52.361, "p99Ms": 61.806, "errors": 0 },
+      { "workers": 16, "successfulPerSecond": 46.64, "p50Ms": 320.653, "p95Ms": 394.385, "p99Ms": 417.613, "errors": 0 },
+      { "workers": 64, "successfulPerSecond": 44.19, "p50Ms": 719.237, "p95Ms": 1101.177, "p99Ms": 1125.253, "errors": 0 }
+    ]
+  },
+  "cloudflarePreparation": {
+    "recordedAt": "2026-12-15",
+    "status": "PARTIALLY_PREPARED",
+    "authentication": "UNVERIFIED",
+    "edgeSecurity": "PARTIALLY_VERIFIED",
+    "stripeQualification": "INCOMPLETE",
+    "launchStatus": "FOUNDER_LOCKED",
+    "evidence": [
+      "infra/cloudflare/README.md",
+      "infra/cloudflare/edge-plan.json",
+      "node scripts/cloudflare-prepare.mjs",
+      "node scripts/cloudflare-verify.mjs",
+      "node scripts/cloudflare-launch-plan.mjs --dry-run",
+      "npm test",
+      "npm run conformance",
+      "npm run test:docs",
+      "npm run test:package",
+      "npm test --prefix examples/commercial-verifier",
+      "npm run test:commercial-verifier:postgres",
+      "npm run test:replay:postgres"
+    ],
+    "limitations": [
+      "Public DNS confirmed NS, Zoho MX, SPF, DKIM and DMARC; dashboard DNSSEC state not verified",
+      "No authenticated Cloudflare tooling or account verification available",
+      "No edge deployment, production DNS, Stripe activity or paid provisioning",
+      "Origin hosting, verified database TLS, tunnel forwarding and edge rules require separate qualification"
+    ]
+  },
   "mainCommit": "d449d4ad0a1b67ec201b61123cb22454b3296926",
   "package": {
     "sourceVersion": "1.6.0",
@@ -77,6 +148,7 @@
       "id": "commercial-reference-evaluation",
       "status": "IMPLEMENTED_AND_VERIFIED",
       "evidence": [
+        "Local HTTP pool-tuning benchmark at 50 requests per run, two repeats and 16/32/64 workers: zero errors; PostgreSQL pending outbox growth was zero for unmetered and 100 per worker level for metered. No delivery worker or Stripe service was run; this measures undrained local queue growth, not production backlog.",
         "npm run commercial:evaluate",
         "examples/commercial-verifier/README.md",
         "PR #72 merged as 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
@@ -154,6 +226,7 @@
       "id": "one-command-independent-evaluation",
       "status": "IMPLEMENTED_AND_VERIFIED",
       "evidence": [
+        "Package smoke now executes the upgraded consumer CLI (ALLOW and DENY) and imports the upgraded SDK to reject duplicate JSON keys, after the pinned 1.0.1-to-candidate migration. Local npm run test:package passed; this is not an external operator evaluation.",
         "scripts/external-evaluation.mjs",
         "scripts/external-evaluation.test.mjs",
         "PR #70, merged as 821d170e926715d3fb4d0d64c9fae740575d8ee7",
@@ -168,6 +241,7 @@
       "id": "tenant-ownership-and-trust-enrollment",
       "status": "IMPLEMENTED_PARTIAL",
       "evidence": [
+        "On commit 7390a37644b57137b8514d3f78153ca58f9852dd, npm run test:oidc:keycloak passed against the pinned isolated Keycloak container with TLS verification enabled: real login and replay rejection. This is a local provider test, not customer identity or organizational authority verification.",
         "examples/commercial-verifier/src/oidc-account-auth.mjs",
         "examples/commercial-verifier/src/account-routes.mjs",
         "examples/commercial-verifier/src/tenant-control.mjs",
@@ -177,13 +251,13 @@
         "examples/commercial-verifier/test/account-routes.test.mjs",
         "examples/commercial-verifier/test/postgres-e2e.mjs"
       ],
-      "blocker": "Real OIDC-provider deployment and independent issuer-key legitimacy checks have not been performed",
+      "blocker": "Customer OIDC deployment and independent issuer-key legitimacy checks have not been performed; local Keycloak protocol qualification is not customer deployment.",
       "securityConstraint": "Trust remains empty by default; enrollment requires an authenticated owner and proof of key possession, while external issuer identity and key purpose must be verified out of band"
     },
     {
       "id": "stripe-sandbox-e2e",
       "status": "UNVERIFIED",
-      "evidence": ["Unit tests use synthetic webhook signatures and mocks"],
+      "evidence": ["Unit tests use synthetic webhook signatures and mocks", "Checkout now reserves one durable tenant-scoped attempt under a PostgreSQL row lock, pins provider idempotency and expiry, and rejects mismatched checkout and subscription webhooks. Local PostgreSQL race test and 54 commercial tests passed; no Stripe network calls were made."],
       "blocker": "No real Stripe test-mode account flow was executed"
     },
     {
@@ -338,6 +412,33 @@
       "observedAt": "2026-12-07"
     }
   },
+  "sovereignQualification20261215": {
+    "trustEnrollmentBoundaryFollowup": {
+      "baseCommit": "53ba2870e801e82b2c609a6f1df9a42731afe09c",
+      "finding": "TypeScript trust checks accepted signatures predating anchor enrollment, unlike the independent Python verifier.",
+      "resolution": "Reject artifact timestamps earlier than addedAt for both verify and admit; historical fixtures explicitly pin their enrollment time. CLI signing captures enrollment before signing its own key; consumer smoke signs again after independent enrollment.",
+      "evidence": ["npm test: 409 core and 16 script tests passed", "npm run conformance: 58 passed", "npm run test:receiver-audit: 5002 canonical vectors, 8 Python classification tests and multi-hop checks passed", "PostgreSQL replay and outage drills passed on base before the trust-only change"]
+    },
+    "baseline": "53b5f9b91f3a5d7ec03eb24fc8424de80708302e",
+    "candidate": "fe74a32ffb46ea9044f9c89ff17551a29a2f8b64",
+    "pullRequest": 104,
+    "status": "IMPLEMENTED_PARTIAL",
+    "verified": [
+      "405 core tests and 7 script tests passed before the additional system-CA regression; package smoke and package surface passed after it",
+      "Python/OpenSSL multi-hop receiver audit rejected six adversarial cases",
+      "Pinned PostgreSQL replay: 16 concurrent executors, one claim and one handler call; restart and lost-response checks passed",
+      "Commercial PostgreSQL E2E and pinned Agentgateway 1.7 E2E passed locally",
+      "Exact PR head CI, CodeQL and Manifest Gate passed; deployment skipped",
+      "Root, commercial verifier and n8n production audits returned zero findings"
+    ],
+    "limitations": [
+      "Full n8n development audit: nine aggregate entries, six underlying advisories; see N8N_DEVELOPMENT_DEPENDENCY_AUDIT.md",
+      "Real OIDC provider and independent organizational issuer verification remain operator-dependent",
+      "No new Stripe qualification or customer payment was attempted",
+      "No independent external adoption, revenue or hosted operating cost was established",
+      "Main and published package remain unchanged; no merge or publication authorized"
+    ]
+  },
   "latestReconciliation": {
     "mainCommit": "d449d4ad0a1b67ec201b61123cb22454b3296926",
     "pullRequest95": {
@@ -460,7 +561,15 @@
         "result": "Clean npm ci honored the override and resolved minimatch 11.0.10, but npm run lint failed because the n8n community-node lint rule explicitly forbids overrides/resolutions in this package.",
         "disposition": "Rejected; no lint rule was weakened and no override was committed."
       },
-      "omegaStatus": "INCOMPLETE; upstream-compatible n8n lint-plugin and Zod dependency releases are required for clean remediation without violating package lint policy or compatibility."
+      "omegaStatus": "INCOMPLETE; upstream-compatible n8n lint-plugin and Zod dependency releases are required for clean remediation without violating package lint policy or compatibility.",
+      "recheck20261215": {
+        "latestRegistryCheck": "2026-12-15: registry now reports lint plugin 1.7.0 and workflow 3.6.1. Plugin 1.7.0 still pins typescript-estree 8.70.0; workflow 3.6.1 pins expression-runtime 1.6.1, which still pins zod 3.25.76. These versions do not remove the identified vulnerable paths. No manifest change was made.",
+        "productionAudit": "Root, n8n and commercial verifier npm audit --omit=dev each reported 0 findings with system CA. Full n8n audit reported 9 aggregate findings (6 moderate, 3 high); suggested fixes are incompatible major changes.",
+        "baseline": "ef25aeefceb81bd6f7368182422f27a50e44013e; npm audit with system CA: 9 aggregate development findings (5 moderate, 4 high), production audit 0",
+        "candidate": "@n8n/eslint-plugin-community-nodes@1.6.1 and n8n-workflow@3.5.3 installed without lifecycle scripts in the local evaluation; lint 0 errors / 7 warnings, tests 33/33 and pack dry-run passed",
+        "result": "Rejected: audit still 9 findings (5 moderate, 4 high). Plugin 1.6.1 pins typescript-estree 8.70.0 with minimatch 10.2.6; workflow 3.5.3 pins expression-runtime 1.5.3 with zod 3.25.76. Restored original manifests and ran npm ci.",
+        "limits": "Development dependency findings are not production runtime findings. No forced overrides or disabled lint rules were used."
+      }
     },
     "remediationAssessment": "Fresh 2026-12-08 evidence: the n8n package has two open moderate Dependabot minimatch alerts and seven aggregate npm audit entries representing three advisories; its production audit has zero findings. An isolated TypeScript-ESLint 8.74.0 override did update the parser and patched minimatch to 11.0.10, but the package's mandatory n8n linter rejected the forbidden overrides/resolutions field. Zod remains pinned at 3.25.76 in the locked n8n workflow/expression-runtime dependency path, while the advisory is patched only at 4.6.6+. No safe, compatible in-repository remediation was found; do not mark OMEGA complete."
   }

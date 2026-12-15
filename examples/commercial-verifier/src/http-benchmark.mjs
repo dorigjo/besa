@@ -9,9 +9,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Pool } from "pg";
 import { tenantApiKeyHash } from "./engine.mjs";
 import { createBenchmarkFixture } from "./benchmark-fixture.mjs";
+import { sourceRateLimitHash } from "./source-admission.mjs";
+import { measureInvalidEvidence, measureRejectedInputs } from "./benchmark-rejections.mjs";
 import { benchmarkEndpoint, benchmarkMetricsEndpoint, createBenchmarkServerEnvironment,
   fetchBenchmarkTarget, serializeBenchmarkTenants } from "./benchmark-network.mjs";
 import { COMMERCIAL_SCHEMA_SQL } from "./postgres-usage-store.mjs";
+import { median } from "./benchmark-statistics.mjs";
 
 const root = resolve(fileURLToPath(new URL("../../../", import.meta.url)));
 const exampleRoot = resolve(fileURLToPath(new URL("../", import.meta.url)));
@@ -108,11 +111,6 @@ function parseDockerStats(containerId) {
     blockIo: stats.BlockIO, pids: Number(stats.PIDs) };
 }
 
-function median(values) {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)];
-}
-
 async function databaseActivity() {
   const result = await pool.query(`SELECT
     count(*) FILTER (WHERE application_name='besa-benchmark-server')::int AS connections,
@@ -121,6 +119,19 @@ async function databaseActivity() {
     count(*) FILTER (WHERE application_name='besa-benchmark-server' AND state='idle in transaction')::int AS idle_transactions
     FROM pg_stat_activity WHERE datname=current_database()`);
   return result.rows[0];
+}
+
+async function outboxDepth(tenantIds) {
+  const result = await pool.query(`SELECT count(*)::int AS pending
+    FROM public.besa_stripe_meter_outbox WHERE tenant_id = ANY($1::text[]) AND status='pending'`, [tenantIds]);
+  return result.rows[0].pending;
+}
+
+function verifyOutboxGrowth(before, after, metered, successfulRequests) {
+  const growth = after - before;
+  assert.equal(growth, metered ? successfulRequests : 0,
+    "outbox growth must match successful metered verifications exactly");
+  return { before, after, growth, deliveryWorkerRunning: false };
 }
 
 const work = mkdtempSync(join(tmpdir(), "besa-commercial-http-bench-"));
@@ -205,17 +216,33 @@ try {
   }
   assert.equal(ready, true, "ephemeral PostgreSQL did not become ready");
   await pool.query(COMMERCIAL_SCHEMA_SQL);
+  // Match the server's source bucket in this isolated, disposable database only.
+  const databaseUrl = `postgres://besa:${databasePassword}@127.0.0.1:${databasePort}/besa_benchmark`;
+  const sourceHash = sourceRateLimitHash(databaseUrl, "127.0.0.1");
+  async function resetSourceBucket() {
+    await pool.query("DELETE FROM public.besa_source_api_rate_limits WHERE source_hash=$1", [sourceHash]);
+  }
   const values = [];
   const rows = tenants.map((tenant, index) => {
     const offset = index * 4;
     values.push(tenant.id, tenant.monthlyLimit,
       tenant.metered ? `cus_bench${index}` : null,
       tenant.metered ? "besa_benchmark_verification" : null);
-    return `($${offset + 1},'active',$${offset + 2},$${offset + 3},$${offset + 4})`;
+    return `($${offset + 1},'active',$${offset + 2},$${offset + 3},$${offset + 4},NULL)`;
   });
   await pool.query(`INSERT INTO public.besa_commercial_tenants
-    (tenant_id,entitlement_status,monthly_limit,stripe_customer_id,stripe_meter_event_name)
+    (tenant_id,entitlement_status,monthly_limit,stripe_customer_id,stripe_meter_event_name,stripe_usage_consent_at)
     VALUES ${rows.join(",")}`, values);
+  // Benchmark-only synthetic consent, not evidence of customer acceptance.
+  const { usageConsentTerms } = await import("./usage-consent.mjs");
+  for (const tenant of tenants.filter((entry) => entry.metered)) {
+    const terms = { version: 1, priceId: "price_benchmark", currency: "eur", unitAmountMinor: 1 };
+    const consent = usageConsentTerms({ terms, meter: "besa_benchmark_verification", monthlyLimit: tenant.monthlyLimit, priceId: terms.priceId });
+    await pool.query(`UPDATE public.besa_commercial_tenants SET stripe_usage_terms=$2::jsonb,
+      stripe_entitlement_price_id=$3,stripe_usage_consent_digest=$4,stripe_usage_consent_at=clock_timestamp(),
+      stripe_entitlement_expires_at=clock_timestamp()+interval '1 day' WHERE tenant_id=$1`,
+    [tenant.id, JSON.stringify(terms), terms.priceId, consent.digest]);
+  }
 
   async function startVerifierServer({ verifyHttpBoundary = false } = {}) {
     serverOutput = "";
@@ -223,7 +250,7 @@ try {
     server = spawn(process.execPath, [join(exampleRoot, "src/server.mjs")], {
       cwd: exampleRoot,
       env: createBenchmarkServerEnvironment({ port: 0, poolMax,
-        databaseUrl: `postgres://besa:${databasePassword}@127.0.0.1:${databasePort}/besa_benchmark`,
+        databaseUrl,
         tenantsPath, systemRoot: process.env.SystemRoot }),
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -267,7 +294,17 @@ try {
     await Promise.race([new Promise((resolve) => server.once("close", resolve)), delay(5_000)]);
     server = undefined;
   }
-  await startVerifierServer({ verifyHttpBoundary: true });
+  const rejectionEndpoint = await startVerifierServer({ verifyHttpBoundary: true });
+  const rejectedInputs = await measureRejectedInputs(rejectionEndpoint, tenants[0].apiKey);
+  const rejectedLedger = await pool.query(
+    "SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE idempotency_key LIKE 'http-bench-rejected-%'");
+  assert.equal(rejectedLedger.rows[0].count, 0, "malformed inputs must not reserve billable usage");
+  const invalidEvidence = await measureInvalidEvidence(rejectionEndpoint, tenants[0].apiKey, JSON.parse(verifierBody));
+  const invalidLedger = await pool.query(
+    "SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE tenant_id=$1 AND idempotency_key LIKE 'http-bench-invalid-proof-%'",
+    [tenants[0].id]);
+  assert.equal(invalidLedger.rows[0].count, invalidEvidence.requests,
+    "well-formed invalid evidence remains a billable verification attempt");
   await stopVerifierServer();
   const dbSamples = [];
   const results = [];
@@ -281,6 +318,7 @@ try {
         const groupIds = group.map((tenant) => tenant.id);
         await pool.query("DELETE FROM public.besa_tenant_api_rate_limits WHERE tenant_id = ANY($1::text[])",
           [groupIds]);
+        await resetSourceBucket();
         const endpoint = await startVerifierServer();
         const warmupTenants = scenario.tenantMode === "same-tenant" ? group.slice(0, 1) : group;
         const warmup = await measureWorkload(endpoint, verifierBody, warmupTenants, workers, warmupRequests,
@@ -288,6 +326,7 @@ try {
         if (warmup.errors) throw new Error(`benchmark warm-up failed: ${JSON.stringify({ label, failureCodes: warmup.failureCodes })}`);
         await requestBenchmarkMetrics(server);
         const dbBefore = await databaseActivity();
+        const outboxBefore = await outboxDepth(groupIds);
         let dbSampleCount = 0;
         let dbMaxActive = 0;
         let dbMaxLockWaits = 0;
@@ -316,11 +355,13 @@ try {
         await new Promise((resolve) => setTimeout(resolve, 20));
         if (samplingError) throw new Error("PostgreSQL activity sampling failed");
         const dbAfter = await databaseActivity();
+        const outbox = verifyOutboxGrowth(outboxBefore, await outboxDepth(groupIds),
+          scenario.metered, measurement.successfulRequests);
         const appMetrics = await requestBenchmarkMetrics(server);
         const containerMetrics = parseDockerStats(containerId);
         results.push({ scenario: scenarioName, repeat: repeat + 1, ...measurement,
           node: appMetrics.node, nodeObservations: appMetrics.observations,
-          pool: appMetrics.pool, database: { activityBefore: dbBefore, activityAfter: dbAfter,
+          pool: appMetrics.pool, outbox, database: { activityBefore: dbBefore, activityAfter: dbAfter,
             samples: dbSampleCount, averageActiveConnections: dbSampleCount
               ? Number((dbSumActive / dbSampleCount).toFixed(2)) : 0,
             maxActiveConnections: dbMaxActive, maxLockWaits: dbMaxLockWaits,
@@ -355,6 +396,8 @@ try {
         medianP95Ms: Number(median(group.map((result) => result.latencyMs.p95)).toFixed(3)),
         medianP99Ms: Number(median(group.map((result) => result.latencyMs.p99)).toFixed(3)),
         totalErrors: group.reduce((sum, result) => sum + result.errors, 0), failureCodes,
+        outbox: { pendingGrowth: group.reduce((sum, result) => sum + result.outbox.growth, 0),
+          deliveryWorkerRunning: false },
         repeatSamples: group.map((result) => ({ requestsPerSecond: result.requestsPerSecond,
           p95Ms: result.latencyMs.p95, errors: result.errors })),
         nodeMedian: { cpuUserMs: Number(median(group.map((result) => result.node.cpuUserMs)).toFixed(3)),
@@ -386,12 +429,14 @@ try {
     host: { node: process.version, platform: process.platform, arch: process.arch,
       logicalCpuCount: cpus().length, cpuModel: cpus()[0]?.model ?? "unknown" },
     database: { image, serverPoolMax: poolMax, sampledWorkloadCount: dbSamples.length },
+    rejectedInputs: { ...rejectedInputs, billableReservations: rejectedLedger.rows[0].count },
+    invalidEvidence: { ...invalidEvidence, billableReservations: invalidLedger.rows[0].count },
     summaries,
     ...(process.env.BESA_HTTP_BENCH_VERBOSE === "1" ? { runs: results } : {}),
     limitations: ["Loopback plaintext HTTP; no production TLS proxy, auth provider, or remote network",
       "Ephemeral local PostgreSQL; no managed database cost or storage growth measured",
       "No hosted cloud cost, billing fee, monitoring, backup, abuse, or support cost measured",
-      "Only successful verification path measured; malformed and negative requests are not load-tested",
+      "Rejection workload covers authenticated malformed JSON only, not cryptographic or network attacks",
       "Local synthetic workload on one Windows host; not production capacity, SLA, or margin evidence"],
   })}\n`);
 } finally {

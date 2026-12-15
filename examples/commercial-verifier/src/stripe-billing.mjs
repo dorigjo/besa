@@ -49,6 +49,54 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
   }
 
   return Object.freeze({
+    async changePlan({ tenantId, issuer, subject, requestKey, subscriptionId, itemId, fromPrice, toPrice, offerDigest }) {
+      if (![tenantId, issuer, subject].every(v => typeof v === "string" && v.length > 0) ||
+          !/^[A-Za-z0-9._:-]{16,128}$/.test(requestKey ?? "") || !/^sub_[A-Za-z0-9]+$/.test(subscriptionId ?? "") ||
+          !/^si_[A-Za-z0-9]+$/.test(itemId ?? "") || !/^price_[A-Za-z0-9]+$/.test(fromPrice ?? "") ||
+          !/^price_[A-Za-z0-9]+$/.test(toPrice ?? "") || fromPrice === toPrice || !/^[a-f0-9]{64}$/.test(offerDigest ?? "")) {
+        return { status: 400, reasonCode: "PLAN_CHANGE_INVALID" };
+      }
+      let reservation;
+      try { reservation = await store.reserveStripePlanChange({ tenantId, issuer, subject, requestKey,
+        subscriptionId, itemId, fromPrice, toPrice, offerDigest }); }
+      catch { return { status: 503, reasonCode: "PLAN_CHANGE_STORE_UNAVAILABLE" }; }
+      if (reservation?.status === "not-found") return { status: 404, reasonCode: "PLAN_CHANGE_NOT_FOUND" };
+      if (reservation?.status === "applied") return { status: 200, reasonCode: "PLAN_CHANGE_APPLIED" };
+      if (reservation?.status !== "pending" || !/^besa_plan_[0-9a-f-]{36}$/.test(reservation.providerKey ?? "")) {
+        return { status: 409, reasonCode: "PLAN_CHANGE_CONFLICT" };
+      }
+      try {
+        const [oldPrice, newPrice] = await Promise.all([
+          stripe.prices.retrieve(fromPrice), stripe.prices.retrieve(toPrice),
+        ]);
+        const compatible = price => price?.livemode === false && price.active === true &&
+          price.type === "recurring" && price.billing_scheme === "per_unit" &&
+          Number.isSafeInteger(price.unit_amount) && price.unit_amount > 0 &&
+          price.recurring?.usage_type === "licensed" && price.recurring.interval_count === 1 &&
+          ["month", "year"].includes(price.recurring.interval) && /^[a-z]{3}$/.test(price.currency ?? "");
+        if (!compatible(oldPrice) || !compatible(newPrice) || oldPrice.id !== fromPrice || newPrice.id !== toPrice ||
+            oldPrice.currency !== newPrice.currency || oldPrice.recurring.interval !== newPrice.recurring.interval ||
+            oldPrice.tax_behavior !== newPrice.tax_behavior) {
+          return { status: 409, reasonCode: "PLAN_CHANGE_PRICE_INCOMPATIBLE" };
+        }
+        const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+        const items = subscription.items;
+        const item = items?.data?.[0];
+        const customer = typeof subscription.customer === "string" ? subscription.customer : subscription.customer?.id;
+        if (!reservation.customerId || customer !== reservation.customerId || subscription.livemode !== false || subscription.status !== "active" || items?.has_more !== false ||
+            items.data.length !== 1 || item?.id !== itemId || item.quantity !== 1 ||
+            ![fromPrice, toPrice].includes(item.price?.id ?? item.price)) {
+          return { status: 409, reasonCode: "PLAN_CHANGE_PROVIDER_MISMATCH" };
+        }
+        if ((item.price?.id ?? item.price) === toPrice) {
+          return { status: 202, reasonCode: "PLAN_CHANGE_AWAITING_WEBHOOK" };
+        }
+        // The same provider key is always paired with the same immutable parameters.
+        await stripe.subscriptions.update(subscriptionId, { items: [{ id: itemId, price: toPrice, quantity: 1 }],
+          payment_behavior: "error_if_incomplete", proration_behavior: "none" }, { idempotencyKey: reservation.providerKey });
+        return { status: 202, reasonCode: "PLAN_CHANGE_AWAITING_WEBHOOK" };
+      } catch { return { status: 503, reasonCode: "PLAN_CHANGE_PROVIDER_UNAVAILABLE" }; }
+    },
     async createCheckout({ tenantId, plan, idempotencyKey, priceIds, successUrl, cancelUrl }) {
       const price = priceIds?.[plan];
       if (typeof tenantId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(tenantId) ||
@@ -58,6 +106,22 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
           typeof idempotencyKey !== "string" || !/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
         return { status: 400, reasonCode: "CHECKOUT_CONFIGURATION_INVALID" };
       }
+      if (typeof store.reserveStripeCheckout !== "function" || typeof store.recordStripeCheckoutSession !== "function") {
+        return { status: 503, reasonCode: "CHECKOUT_STORE_UNAVAILABLE" };
+      }
+      let reservation;
+      try {
+        reservation = await store.reserveStripeCheckout({ tenantId, idempotencyKey, priceId: price,
+          successUrl, cancelUrl, expiresAt: new Date(Math.floor((clock().getTime() + 22 * 3600000) / 1000) * 1000) });
+      } catch { return { status: 503, reasonCode: "CHECKOUT_STORE_UNAVAILABLE" }; }
+      if (reservation?.status !== "reserved") {
+        return { status: reservation?.status === "tenant-not-found" ? 404 : 409, reasonCode: "CHECKOUT_NOT_AVAILABLE" };
+      }
+      if (!/^besa_checkout_[0-9a-f-]{36}$/.test(reservation.providerKey ?? "") ||
+          !Number.isFinite(new Date(reservation.expiresAt).getTime()) ||
+          (reservation.customerId && !/^cus_[A-Za-z0-9]+$/.test(reservation.customerId))) {
+        return { status: 503, reasonCode: "CHECKOUT_STORE_UNAVAILABLE" };
+      }
       try {
         const session = await stripe.checkout.sessions.create({
           mode: "subscription",
@@ -65,9 +129,17 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
           success_url: successUrl,
           cancel_url: cancelUrl,
           client_reference_id: tenantId,
-          metadata: { tenant_id: tenantId },
-          subscription_data: { metadata: { tenant_id: tenantId } },
-        }, { idempotencyKey: `besa_checkout_${tenantId}_${idempotencyKey}` });
+          metadata: { tenant_id: tenantId, besa_checkout_attempt: reservation.providerKey },
+          subscription_data: { metadata: { tenant_id: tenantId, besa_checkout_attempt: reservation.providerKey } },
+          expires_at: Math.floor(new Date(reservation.expiresAt).getTime() / 1000),
+          ...(reservation.customerId ? { customer: reservation.customerId } : {}),
+        }, { idempotencyKey: reservation.providerKey });
+        if (!/^cs_test_[A-Za-z0-9]+$/.test(session?.id ?? "") || !session.url?.startsWith("https://")) {
+          return { status: 502, reasonCode: "CHECKOUT_PROVIDER_RESPONSE_INVALID" };
+        }
+        if (!await store.recordStripeCheckoutSession({ tenantId, providerKey: reservation.providerKey, sessionId: session.id })) {
+          return { status: 503, reasonCode: "CHECKOUT_STORE_UNAVAILABLE" };
+        }
         return { status: 200, reasonCode: "CHECKOUT_CREATED", url: session.url };
       } catch {
         return { status: 503, reasonCode: "CHECKOUT_PROVIDER_UNAVAILABLE" };
@@ -80,6 +152,14 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
           !/^https:\/\//.test(returnUrl)) {
         return { status: 400, reasonCode: "PORTAL_CONFIGURATION_INVALID" };
       }
+      if (typeof store.stripeCustomerForTenant !== "function") {
+        return { status: 503, reasonCode: "PORTAL_STORE_UNAVAILABLE" };
+      }
+      try {
+        if (await store.stripeCustomerForTenant(tenantId) !== customerId) {
+          return { status: 403, reasonCode: "PORTAL_TENANT_MISMATCH" };
+        }
+      } catch { return { status: 503, reasonCode: "PORTAL_STORE_UNAVAILABLE" }; }
       try {
         const session = await stripe.billingPortal.sessions.create({ customer: customerId, return_url: returnUrl });
         return { status: 200, reasonCode: "PORTAL_CREATED", url: session.url };
@@ -98,19 +178,70 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
       if (event.livemode !== false) return { status: 400, reasonCode: "STRIPE_LIVE_EVENT_REJECTED" };
 
       const object = event.data?.object;
+      if (event.type === "checkout.session.expired" || event.type === "checkout.session.completed") {
+        const tenantId = object?.metadata?.tenant_id;
+        const providerKey = object?.metadata?.besa_checkout_attempt;
+        const sessionId = object?.id;
+        const expired = event.type === "checkout.session.expired";
+        const customerId = typeof object?.customer === "string" ? object.customer : object?.customer?.id;
+        const subscriptionId = typeof object?.subscription === "string" ? object.subscription : object?.subscription?.id;
+        if (object?.object !== "checkout.session" || object.mode !== "subscription" ||
+            !/^cs_test_[A-Za-z0-9]+$/.test(sessionId ?? "") || !/^[A-Za-z0-9._:-]{1,128}$/.test(tenantId ?? "") ||
+            !/^besa_checkout_[0-9a-f-]{36}$/.test(providerKey ?? "") || !Number.isSafeInteger(event.created) ||
+            event.created < 0 || event.created > Math.floor(clock().getTime() / 1000) + 300 ||
+            !/^evt_[A-Za-z0-9]+$/.test(event.id ?? "") ||
+            (expired ? object.status !== "expired" : object.status !== "complete" || object.payment_status !== "paid" ||
+              !/^cus_[A-Za-z0-9]+$/.test(customerId ?? "") || !/^sub_[A-Za-z0-9]+$/.test(subscriptionId ?? ""))) {
+          return { status: 400, reasonCode: "STRIPE_CHECKOUT_EVENT_INVALID" };
+        }
+        try {
+          if (!await store.matchesStripeCheckout({ tenantId, providerKey, sessionId })) return { status: 400, reasonCode: "STRIPE_CHECKOUT_UNMATCHED" };
+          if (!await store.finishStripeCheckout({ tenantId, providerKey, sessionId, state: expired ? "expired" : "completed" })) {
+            return { status: 409, reasonCode: "STRIPE_CHECKOUT_STATE_CONFLICT" };
+          }
+          if (expired) return { status: 200, reasonCode: "STRIPE_CHECKOUT_EXPIRED" };
+          return { status: 200, reasonCode: "STRIPE_CHECKOUT_COMPLETED" };
+        } catch { return { status: 503, reasonCode: "STRIPE_ENTITLEMENT_STORE_UNAVAILABLE" }; }
+      }
       let tenantId;
       let customerId;
       let status;
-      if (event.type === "checkout.session.completed") {
-        if (object?.mode !== "subscription" || object?.payment_status !== "paid") {
-          return { status: 202, reasonCode: "CHECKOUT_NOT_PAID" };
-        }
-        tenantId = object.metadata?.tenant_id;
-        customerId = typeof object.customer === "string" ? object.customer : object.customer?.id;
-        status = "active";
-      } else if (event.type === "customer.subscription.created" ||
+      let providerKey;
+      let subscriptionId;
+      let priceId;
+      let itemId;
+      let entitlementExpiresAt;
+      if (event.type === "customer.subscription.created" ||
           event.type === "customer.subscription.updated" ||
           event.type === "customer.subscription.deleted") {
+        providerKey = object?.metadata?.besa_checkout_attempt;
+        subscriptionId = object?.id;
+        const items = object?.items;
+        const itemPrice = items?.data?.[0]?.price;
+        itemId = items?.data?.[0]?.id;
+        const periodEnd = items?.data?.[0]?.current_period_end;
+        if (Number.isSafeInteger(periodEnd) && periodEnd > 0 && periodEnd <= 253402300799) {
+          entitlementExpiresAt = new Date(periodEnd * 1000);
+        }
+        priceId = typeof itemPrice === "string" ? itemPrice : itemPrice?.id;
+        if (items?.has_more !== false || !Array.isArray(items.data) || items.data.length !== 1 || items.data[0]?.quantity !== 1 ||
+            !/^price_[A-Za-z0-9]+$/.test(priceId ?? "")) {
+          if (event.type === "customer.subscription.created") {
+            return { status: 400, reasonCode: "STRIPE_SUBSCRIPTION_PRICE_INVALID" };
+          } else {
+            priceId = event.type === "customer.subscription.deleted" ? undefined : null;
+          }
+        }
+        const boundCustomer = typeof object?.customer === "string" ? object.customer : object?.customer?.id;
+        if (!/^sub_[A-Za-z0-9]+$/.test(object?.id ?? "") || !/^cus_[A-Za-z0-9]+$/.test(boundCustomer ?? "") ||
+            !/^besa_checkout_[0-9a-f-]{36}$/.test(providerKey ?? "")) {
+          return { status: 400, reasonCode: "STRIPE_SUBSCRIPTION_UNBOUND" };
+        }
+        try {
+          if (!await store.matchesStripeSubscriptionAttempt({ tenantId: object.metadata.tenant_id, providerKey, customerId: boundCustomer })) {
+            return { status: 400, reasonCode: "STRIPE_SUBSCRIPTION_UNBOUND" };
+          }
+        } catch { return { status: 503, reasonCode: "STRIPE_ENTITLEMENT_STORE_UNAVAILABLE" }; }
         tenantId = object?.metadata?.tenant_id;
         customerId = typeof object?.customer === "string" ? object.customer : object?.customer?.id;
         status = event.type === "customer.subscription.deleted"
@@ -122,8 +253,17 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
               : "indeterminate";
       } else if (event.type === "invoice.payment_failed") {
         customerId = typeof object?.customer === "string" ? object.customer : object?.customer?.id;
-        if (typeof customerId !== "string") return { status: 400, reasonCode: "STRIPE_EVENT_SCHEMA_INVALID" };
-        try { tenantId = await store.tenantForStripeCustomer(customerId); }
+        const reference = object?.parent?.subscription_details?.subscription ?? object?.subscription;
+        subscriptionId = typeof reference === "string" ? reference : reference?.id;
+        if (!/^cus_[A-Za-z0-9]+$/.test(customerId ?? "") || !/^sub_[A-Za-z0-9]+$/.test(subscriptionId ?? "")) {
+          return { status: 400, reasonCode: "STRIPE_EVENT_SCHEMA_INVALID" };
+        }
+        try {
+          const binding = await store.stripeAttemptForSubscription({ subscriptionId, customerId });
+          if (!binding) return { status: 503, reasonCode: "STRIPE_SUBSCRIPTION_NOT_BOUND" };
+          tenantId = binding?.tenantId;
+          providerKey = binding?.providerKey;
+        }
         catch { return { status: 503, reasonCode: "STRIPE_ENTITLEMENT_STORE_UNAVAILABLE" }; }
         status = "past_due";
       } else {
@@ -146,6 +286,11 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
           created: event.created,
           status,
           at: clock(),
+          providerKey,
+          subscriptionId,
+          priceId,
+          itemId,
+          entitlementExpiresAt,
         });
         if (applied === "tenant-mismatch") return { status: 400, reasonCode: "STRIPE_TENANT_MISMATCH" };
         return { status: 200, reasonCode: `STRIPE_EVENT_${applied.toUpperCase().replaceAll("-", "_")}` };

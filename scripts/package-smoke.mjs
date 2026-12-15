@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -10,8 +10,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { runBoundedProcess } from "./bounded-process.mjs";
+import { basename, join, resolve } from "node:path";
+import { runBoundedProcess, withWindowsSystemCa } from "./bounded-process.mjs";
 import { pathToFileURL } from "node:url";
 
 process.env.BESA_KEY_PASSPHRASE ??= randomBytes(32).toString("base64url");
@@ -25,8 +25,11 @@ if (registryVersion && registryVersion !== expectedVersion) {
   throw new Error("registry smoke version must match the release source");
 }
 const UPGRADE_BASE_COMMIT = "082157830006d8497bf2ba5c162e8503772b4a9b";
+const PREVIOUS_PUBLIC_VERSION = "1.6.0";
+const PREVIOUS_PUBLIC_INTEGRITY = "sha512-t1nLthpesZjbIXYXgxs4QOxXW+lp2FBpUKWCm+S1m9wsmdMgmiidLMuoAZKuckIuXB5YDihDOJJYDnRV2PknlA==";
 const DEFAULT_COMMAND_TIMEOUT_MS = 120_000;
 const commandTimeoutMs = Number(process.env.BESA_PACKAGE_SMOKE_TIMEOUT_MS ?? DEFAULT_COMMAND_TIMEOUT_MS);
+const childEnv = withWindowsSystemCa(process.env);
 if (!Number.isSafeInteger(commandTimeoutMs) || commandTimeoutMs < 1_000 || commandTimeoutMs > 600_000) {
   throw new Error("BESA_PACKAGE_SMOKE_TIMEOUT_MS must be between 1000 and 600000 milliseconds");
 }
@@ -41,7 +44,7 @@ if (!npmCli) {
 
 function run(label, command, args, cwd, expectedCode = 0) {
   runBoundedProcess(label, command, args, cwd,
-    { expectedCode, timeoutMs: commandTimeoutMs, env: process.env });
+    { expectedCode, timeoutMs: commandTimeoutMs, env: childEnv });
 }
 
 function runNpm(label, args, cwd) {
@@ -93,6 +96,12 @@ try {
       .map((entry) => join(workspace, entry))
       .at(0);
     if (!packageSource) throw new Error("npm pack did not create a tarball");
+    const repeatDirectory = join(workspace, "repeat-pack");
+    mkdirSync(repeatDirectory);
+    runNpm("repeat pack", ["pack", "--silent", "--pack-destination", repeatDirectory], repositoryRoot);
+    const repeated = join(repeatDirectory, basename(packageSource));
+    const digest = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
+    if (digest(packageSource) !== digest(repeated)) throw new Error("Repeated npm pack produced different bytes");
   }
 
   runNpm(
@@ -165,6 +174,29 @@ try {
   const crossOperatorExample = join(installedExamples, "cross-operator-proof.mjs");
   if (!existsSync(crossOperatorExample)) throw new Error("installed package lacks cross-operator proof");
   run("installed cross-operator proof", process.execPath, [crossOperatorExample], installRoot);
+  const proofOutput = runBoundedProcess("retain installed cross-operator proof", process.execPath,
+    [crossOperatorExample, "--keep"], installRoot, { timeoutMs: commandTimeoutMs, env: childEnv });
+  const proof = JSON.parse(proofOutput.stdout);
+  const proofRoot = resolve(proof.proofBundle, "..");
+  if (!proofRoot.startsWith(resolve(tmpdir())) || !basename(proofRoot).startsWith("besa-cross-operator-")) {
+    throw new Error("installed proof is outside its expected temporary directory");
+  }
+  try {
+    const python = process.env.BESA_PYTHON || (process.platform === "win32" ? "py" : "python3");
+    const prefix = process.platform === "win32" && python === "py" ? ["-3"] : [];
+    const gitOpenSsl = join(process.env.ProgramFiles || "C:\\Program Files", "Git", "usr", "bin", "openssl.exe");
+    const openssl = process.env.BESA_OPENSSL || (process.platform === "win32" && existsSync(gitOpenSsl) ? gitOpenSsl : "openssl");
+    const verifier = join(installedPackage, "conformance", "verify_receiver_audit.py");
+    const result = runBoundedProcess("installed independent Python verification", python,
+      [...prefix, "-B", verifier, proof.proofBundle, proof.verifierTrust, "--openssl", openssl], installRoot,
+      { timeoutMs: commandTimeoutMs, env: childEnv });
+    const report = JSON.parse(result.stdout);
+    if (report.valid !== true || report.authorizedNow !== false || report.externalEffectVerified !== false) {
+      throw new Error("installed independent verifier did not confirm historical evidence");
+    }
+  } finally {
+    rmSync(proofRoot, { recursive: true, force: true });
+  }
   const agentgatewayExample = join(installedExamples, "agentgateway-v1-7-mcp.ts");
   if (!existsSync(agentgatewayExample)) throw new Error("installed package lacks agentgateway v1.7 example");
   run("installed agentgateway integration types", process.execPath,
@@ -338,7 +370,36 @@ try {
   if (JSON.parse(readFileSync(upgradePackageJson, "utf8")).version !== expectedVersion) {
     throw new Error(`release package did not upgrade Besa to ${expectedVersion}`);
   }
+  const upgradedDemo = runBoundedProcess("upgraded CLI demo", process.execPath,
+    [npmCli, "exec", "--offline", "--", "besa", "demo"], upgradeRoot,
+    { timeoutMs: commandTimeoutMs, env: childEnv });
+  if (!upgradedDemo.stdout.includes("ALLOW") || !upgradedDemo.stdout.includes("DENY")) {
+    throw new Error("upgraded CLI did not report both expected decisions");
+  }
+  run("upgraded SDK import and strict parsing", process.execPath,
+    ["--input-type=module", "--eval", `const b = await import('@dorigjo/besa');
+      if (typeof b.withBesaExecutor !== 'function') process.exit(1);
+      let rejected = false; try { b.parseArtifactJson('{"a":1,"a":2}'); } catch { rejected = true; }
+      if (!rejected) process.exit(1);`], upgradeRoot);
 
+  if (!registryVersion && expectedMajor === 1 && expectedMinor === 7) {
+    const previousRoot = join(workspace, "previous-public-upgrade");
+    mkdirSync(previousRoot, { recursive: true });
+    writeFileSync(join(previousRoot, "package.json"), JSON.stringify({ private: true, type: "module" }));
+    runNpm("install previous published SDK", ["install", "--ignore-scripts", "--no-audit", "--no-fund",
+      "--save-exact", "--registry=https://registry.npmjs.org", `@dorigjo/besa@${PREVIOUS_PUBLIC_VERSION}`], previousRoot);
+    const previousLock = JSON.parse(readFileSync(join(previousRoot, "package-lock.json"), "utf8"));
+    const previous = previousLock.packages?.["node_modules/@dorigjo/besa"];
+    if (previous?.version !== PREVIOUS_PUBLIC_VERSION || previous.integrity !== PREVIOUS_PUBLIC_INTEGRITY) {
+      throw new Error("previous public SDK does not match the reviewed registry artifact");
+    }
+    runNpm("upgrade previous published SDK", ["install", "--ignore-scripts", "--no-audit", "--no-fund", packageSource], previousRoot);
+    run("verify previous public SDK upgrade", process.execPath, ["--input-type=module", "--eval",
+      `import { readFileSync } from 'node:fs'; import * as b from '@dorigjo/besa';
+       const p = JSON.parse(readFileSync('./node_modules/@dorigjo/besa/package.json', 'utf8'));
+       if (p.version !== ${JSON.stringify(expectedVersion)} || typeof b.classifyAction !== 'function' ||
+           typeof b.withPreExecutionAdmission !== 'function' || typeof b.PostgresReplayStore !== 'function') process.exit(1);`], previousRoot);
+  }
   console.log(`PACKAGE SMOKE OK: ${registryVersion ? "public registry" : "tarball"} ${expectedVersion} SDK/CLI/types/executor install and v1 upgrade passed`);
 } finally {
   rmSync(workspace, { recursive: true, force: true });
