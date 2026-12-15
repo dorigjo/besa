@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
+import { evaluationEnvironment } from "./external-evaluation.mjs";
 import {
   addTrustAnchor, admitPreExecution, createExternalAuthority, emptyTrustStore,
   generateKeyPair, hashActionPolicy, hashRequest, POSTGRES_REPLAY_SCHEMA_SQL,
@@ -37,7 +38,7 @@ function runWorker(bundlePath, namespace, mode = "execute") {
   return new Promise((resolveWorker, rejectWorker) => {
     const child = spawn(process.execPath, [WORKER, bundlePath, mode], {
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, BESA_POSTGRES_URL: process.env.BESA_POSTGRES_URL,
+      env: { ...evaluationEnvironment(process.env), BESA_POSTGRES_URL: process.env.BESA_POSTGRES_URL,
         BESA_REPLAY_NAMESPACE: namespace },
     });
     let stdout = "";
