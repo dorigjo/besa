@@ -146,6 +146,7 @@ Account route contract:
 | `POST /v1/account/logout` | Revoke the current session | Session, exact `Origin`, CSRF cookie/header |
 | `POST /v1/tenants` | Create a workspace with policy, optional classification policy, and audience | Recent session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/api-keys` | Issue a one-time API secret | Recent owner session, exact `Origin`, CSRF |
+| `POST /v1/tenants/{id}/api-keys/{keyId}` | Atomically revoke and replace a key; empty JSON body, new secret returned once | Recent owner session, exact `Origin`, CSRF |
 | `DELETE /v1/tenants/{id}/api-keys/{keyId}` | Revoke an API key | Recent owner session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/trust-challenges` | Create a short-lived issuer-key challenge | Recent owner session, exact `Origin`, CSRF |
 | `POST /v1/tenants/{id}/trust-challenges/{challengeId}/confirm` | Activate a key after signed proof of possession | Recent owner session, exact `Origin`, CSRF |

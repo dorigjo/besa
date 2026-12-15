@@ -21,6 +21,10 @@ function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAcco
   const control = {
     async createTenant(account, body) { calls.push({ operation: "createTenant", account, body }); return { id: "tenant:new" }; },
     async issueApiKey(account, tenantId) { calls.push({ operation: "issueApiKey", account, tenantId }); return undefined; },
+    async rotateApiKey(account, tenantId, keyId) {
+      calls.push({ operation: "rotateApiKey", account, tenantId, keyId });
+      return { keyId: "replacement", secret: "synthetic-test-secret" };
+    },
   };
   const store = { async listOwnedTenants(input) { calls.push({ operation: "listTenants", input }); return []; } };
   const route = createAccountRoutes({ oidc, control, store, publicOrigin: origin });
@@ -72,6 +76,23 @@ test("account control routes require same-origin CSRF and recent verified login"
   assert.equal(staleResponse.status, 401);
   assert.equal(staleResponse.body.reasonCode, "ACCOUNT_REAUTHENTICATION_REQUIRED");
   assert.equal(stale.calls.length, 0);
+});
+
+test("API-key rotation requires CSRF and rejects client-supplied key material", async () => {
+  const f = harness();
+  const path = "/v1/tenants/tenant:one/api-keys/key-1";
+  for (const [body, headers, status] of [[{}, { origin: "https://attacker.example" }, 403],
+    [{ secret: "client-selected" }, {}, 400]]) {
+    const response = f.response();
+    await f.route(f.request(path, body, { headers }), response, { send: f.send, readBody: f.readBody });
+    assert.equal(response.status, status);
+  }
+  assert.equal(f.calls.length, 0);
+  const response = f.response();
+  await f.route(f.request(path, {}), response, { send: f.send, readBody: f.readBody });
+  assert.equal(response.status, 201);
+  assert.equal(f.calls[0].operation, "rotateApiKey");
+  assert.equal(f.calls[0].account.subject, "verified-subject");
 });
 
 test("logout reports session-store failure instead of claiming server-side revocation", async () => {

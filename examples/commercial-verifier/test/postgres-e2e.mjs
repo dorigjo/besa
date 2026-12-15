@@ -256,9 +256,24 @@ try {
   assert.equal((await store.tenantForApiKeyHash(tenantApiKeyHash(apiSecret))).id, owned.id);
   assert.equal(await store.revokeTenantApiKey({ tenantId: owned.id, keyId: apiKey.keyId,
     ...otherAccount, at }), false, "another account cannot revoke a tenant API key");
-  assert.equal(await store.revokeTenantApiKey({ tenantId: owned.id, keyId: apiKey.keyId,
-    ...account, at }), true);
+  assert.equal(await store.rotateTenantApiKey({ tenantId: owned.id, keyId: apiKey.keyId,
+    ...otherAccount, keyHash: "d".repeat(64), at }), undefined);
+  await assert.rejects(store.rotateTenantApiKey({ tenantId: owned.id, keyId: apiKey.keyId,
+    ...account, keyHash: tenantApiKeyHash(apiSecret), at }), /duplicate key/);
+  assert.equal((await store.tenantForApiKeyHash(tenantApiKeyHash(apiSecret))).id, owned.id,
+    "failed replacement rolls back revocation");
+  const replacementHashes = ["d".repeat(64), "e".repeat(64)];
+  const rotations = await Promise.all(replacementHashes.map((keyHash) => store.rotateTenantApiKey({
+    tenantId: owned.id, keyId: apiKey.keyId, ...account, keyHash, at,
+  })));
+  assert.equal(rotations.filter(Boolean).length, 1, "concurrent rotation has one winner");
   assert.equal(await store.tenantForApiKeyHash(tenantApiKeyHash(apiSecret)), undefined);
+  const winner = rotations.findIndex(Boolean);
+  assert.equal((await store.tenantForApiKeyHash(replacementHashes[winner])).id, owned.id);
+  assert.equal(await store.tenantForApiKeyHash(replacementHashes[1 - winner]), undefined);
+  assert.equal(await store.revokeTenantApiKey({ tenantId: owned.id, keyId: rotations[winner].keyId,
+    ...account, at }), true);
+  assert.equal(await store.tenantForApiKeyHash(replacementHashes[winner]), undefined);
 
   const issuerKey = generateKeyPair();
   const issuerId = publicKeyId(issuerKey.publicKeyDer);

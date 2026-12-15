@@ -153,6 +153,38 @@ export class PostgresCommercialStore {
     } finally { client.release(); }
   }
 
+  async rotateTenantApiKey({ tenantId, keyId, issuer, subject, keyHash, at = new Date() }) {
+    const replacementId = randomUUID();
+    const client = await this.#pool.connect();
+    let open = false;
+    try {
+      await client.query("BEGIN"); open = true;
+      const owner = await client.query(
+        "SELECT tenant_id FROM public.besa_commercial_tenants WHERE tenant_id=$1 AND owner_issuer=$2 AND owner_subject=$3 FOR UPDATE",
+        [tenantId, issuer, subject],
+      );
+      if (owner.rows?.length !== 1) { await client.query("ROLLBACK"); open = false; return undefined; }
+      const revoked = await client.query(
+        "UPDATE public.besa_tenant_api_keys SET revoked_at=$3::timestamptz WHERE tenant_id=$1 AND key_id=$2 AND revoked_at IS NULL RETURNING key_id",
+        [tenantId, keyId, at.toISOString()],
+      );
+      if (revoked.rows?.length !== 1) { await client.query("ROLLBACK"); open = false; return undefined; }
+      await client.query(
+        "INSERT INTO public.besa_tenant_api_keys (key_id,tenant_id,key_hash,created_by_issuer,created_by_subject,created_at) VALUES ($1,$2,$3,$4,$5,$6::timestamptz)",
+        [replacementId, tenantId, keyHash, issuer, subject, at.toISOString()],
+      );
+      await client.query(
+        "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at) VALUES ($1,$2,$3,$4,'api_key.created',$5,$6::jsonb,$7::timestamptz),($8,$2,$3,$4,'api_key.revoked',$9,$10::jsonb,$7::timestamptz)",
+        [randomUUID(), tenantId, issuer, subject, replacementId, JSON.stringify({ replaces: keyId }),
+          at.toISOString(), randomUUID(), keyId, JSON.stringify({ replacement: replacementId })],
+      );
+      await client.query("COMMIT"); open = false; return { keyId: replacementId };
+    } catch (error) {
+      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
+  }
+
   async revokeTenantApiKey({ tenantId, keyId, issuer, subject, at = new Date() }) {
     const client = await this.#pool.connect();
     let open = false;

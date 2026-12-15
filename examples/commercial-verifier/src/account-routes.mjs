@@ -164,6 +164,16 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
       return true;
     }
     match = /^\/v1\/tenants\/([^/]+)\/api-keys\/([^/]+)$/.exec(path);
+    if (match && req.method === "POST") {
+      let body;
+      try { body = objectBody(await readBody(req)); } catch { send(res, 400, { reasonCode: "JSON_INVALID" }); return true; }
+      if (!body || Object.keys(body).length) { send(res, 400, { reasonCode: "API_KEY_REQUEST_INVALID" }); return true; }
+      try {
+        const result = await control.rotateApiKey(account, match[1], match[2]);
+        send(res, result ? 201 : 404, result ? { keyId: result.keyId, secret: result.secret } : { reasonCode: "API_KEY_NOT_FOUND" });
+      } catch { send(res, 503, { reasonCode: "API_KEY_ROTATION_FAILED" }); }
+      return true;
+    }
     if (match && req.method === "DELETE") {
       try {
         const revoked = await control.revokeApiKey(account, match[1], match[2]);
