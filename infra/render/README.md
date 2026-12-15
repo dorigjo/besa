@@ -38,9 +38,12 @@ Auto-deploy and preview generation are disabled; this does not prevent initial d
    This is application-layer authentication, not a network firewall; direct
    traffic can still consume Render resources. Qualify actual edge forwarding,
    spoofed headers, IPv6 and origin rejection before launch.
-6. Billing stays disabled. The existing Stripe adapter is test-only; the worker
-   must not be enabled for production. A production billing adapter and its
-   separate authorization/qualification remain required. Do not enter live keys.
+6. Billing stays disabled in both Blueprints. The adapter defaults to test mode;
+   live mode additionally requires `BESA_STRIPE_MODE=live` and
+   `BESA_LIVE_BILLING_AUTHORIZED=1` plus matching live credentials. These are
+   configuration guards, not founder authorization. Do not set them or enter
+   live keys before separate founder approval and hosted qualification. Three
+   consecutive authenticated sandbox runs and recovery tests remain required.
 7. Check /health and /ready through the edge and direct-origin denial; verify
    login and tenant isolation with synthetic staging identities. In Render metrics
    monitor CPU, RSS, connections, disk, egress and 5xx; alert on saturation and
