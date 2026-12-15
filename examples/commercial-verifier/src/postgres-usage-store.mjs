@@ -28,6 +28,7 @@ export class PostgresCommercialStore {
   async usageConsent({ tenantId, issuer, subject, expectedDigest, revoke = false }) {
     const client = await this.#pool.connect();
     let open = false;
+    let releaseError;
     try {
       await client.query("BEGIN"); open = true;
       const row = (await client.query(`SELECT stripe_usage_terms,stripe_meter_event_name,monthly_limit,
@@ -49,9 +50,10 @@ export class PostgresCommercialStore {
       await client.query("COMMIT"); open = false;
       return revoke ? { revoked: true } : terms;
     } catch (error) {
-      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      releaseError = error instanceof Error ? error : new Error("transaction failed");
+      if (open) await client.query("ROLLBACK").catch(() => { releaseError = new Error("transaction rollback failed"); });
       throw error;
-    } finally { client.release(); }
+    } finally { client.release(releaseError); }
   }
 
   async getUsageConsentOffer({ tenantId, issuer, subject }) {
@@ -114,6 +116,7 @@ export class PostgresCommercialStore {
     const eventId = randomUUID();
     const client = await this.#pool.connect();
     let open = false;
+    let releaseError;
     try {
       await client.query("BEGIN");
       open = true;
@@ -139,9 +142,10 @@ export class PostgresCommercialStore {
       open = false;
       return { id: tenantId, name, monthlyLimit };
     } catch (error) {
-      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      releaseError = error instanceof Error ? error : new Error("transaction failed");
+      if (open) await client.query("ROLLBACK").catch(() => { releaseError = new Error("transaction rollback failed"); });
       throw error;
-    } finally { client.release(); }
+    } finally { client.release(releaseError); }
   }
 
   async listOwnedTenants({ issuer, subject }) {
@@ -156,6 +160,7 @@ export class PostgresCommercialStore {
     const keyId = randomUUID();
     const client = await this.#pool.connect();
     let open = false;
+    let releaseError;
     try {
       await client.query("BEGIN");
       open = true;
@@ -184,15 +189,17 @@ export class PostgresCommercialStore {
       await client.query("COMMIT"); open = false;
       return { keyId };
     } catch (error) {
-      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      releaseError = error instanceof Error ? error : new Error("transaction failed");
+      if (open) await client.query("ROLLBACK").catch(() => { releaseError = new Error("transaction rollback failed"); });
       throw error;
-    } finally { client.release(); }
+    } finally { client.release(releaseError); }
   }
 
   async rotateTenantApiKey({ tenantId, keyId, issuer, subject, keyHash, at = new Date() }) {
     const replacementId = randomUUID();
     const client = await this.#pool.connect();
     let open = false;
+    let releaseError;
     try {
       await client.query("BEGIN"); open = true;
       const owner = await client.query(
@@ -216,14 +223,16 @@ export class PostgresCommercialStore {
       );
       await client.query("COMMIT"); open = false; return { keyId: replacementId };
     } catch (error) {
-      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      releaseError = error instanceof Error ? error : new Error("transaction failed");
+      if (open) await client.query("ROLLBACK").catch(() => { releaseError = new Error("transaction rollback failed"); });
       throw error;
-    } finally { client.release(); }
+    } finally { client.release(releaseError); }
   }
 
   async revokeTenantApiKey({ tenantId, keyId, issuer, subject, at = new Date() }) {
     const client = await this.#pool.connect();
     let open = false;
+    let releaseError;
     try {
       await client.query("BEGIN"); open = true;
       const updated = await client.query(
@@ -239,9 +248,10 @@ export class PostgresCommercialStore {
       );
       await client.query("COMMIT"); open = false; return true;
     } catch (error) {
-      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      releaseError = error instanceof Error ? error : new Error("transaction failed");
+      if (open) await client.query("ROLLBACK").catch(() => { releaseError = new Error("transaction rollback failed"); });
       throw error;
-    } finally { client.release(); }
+    } finally { client.release(releaseError); }
   }
 
   async tenantForApiKeyHash(keyHash) {
@@ -308,6 +318,7 @@ export class PostgresCommercialStore {
     publicKeyId, publicKey, challenge, payloadDigest, expiresAt, at = new Date() }) {
     const client = await this.#pool.connect();
     let open = false;
+    let releaseError;
     try {
       await client.query("BEGIN"); open = true;
       const tenant = await client.query(
@@ -335,9 +346,10 @@ export class PostgresCommercialStore {
       );
       await client.query("COMMIT"); open = false; return true;
     } catch (error) {
-      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      releaseError = error instanceof Error ? error : new Error("transaction failed");
+      if (open) await client.query("ROLLBACK").catch(() => { releaseError = new Error("transaction rollback failed"); });
       throw error;
-    } finally { client.release(); }
+    } finally { client.release(releaseError); }
   }
 
   async getTrustEnrollmentChallenge({ challengeId, tenantId, issuer, subject, at }) {
@@ -354,6 +366,7 @@ export class PostgresCommercialStore {
       delegation: "delegationTrustStore", execution: "executionTrustStore" };
     const client = await this.#pool.connect();
     let open = false;
+    let releaseError;
     try {
       await client.query("BEGIN"); open = true;
       const challenge = await client.query(
@@ -387,9 +400,10 @@ export class PostgresCommercialStore {
       );
       await client.query("COMMIT"); open = false; return true;
     } catch (error) {
-      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      releaseError = error instanceof Error ? error : new Error("transaction failed");
+      if (open) await client.query("ROLLBACK").catch(() => { releaseError = new Error("transaction rollback failed"); });
       throw error;
-    } finally { client.release(); }
+    } finally { client.release(releaseError); }
   }
 
   async revokeTrustAnchor({ tenantId, issuer, subject, purpose, keyId, at = new Date() }) {
@@ -399,6 +413,7 @@ export class PostgresCommercialStore {
     if (!field) return false;
     const client = await this.#pool.connect();
     let open = false;
+    let releaseError;
     try {
       await client.query("BEGIN"); open = true;
       const result = await client.query(
@@ -425,9 +440,10 @@ export class PostgresCommercialStore {
       );
       await client.query("COMMIT"); open = false; return true;
     } catch (error) {
-      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      releaseError = error instanceof Error ? error : new Error("transaction failed");
+      if (open) await client.query("ROLLBACK").catch(() => { releaseError = new Error("transaction rollback failed"); });
       throw error;
-    } finally { client.release(); }
+    } finally { client.release(releaseError); }
   }
 
   async listTenantControlAudit({ tenantId, issuer, subject, limit = 100 }) {
@@ -561,6 +577,7 @@ export class PostgresCommercialStore {
     const leaseToken = randomUUID();
     const client = await this.#pool.connect();
     let open = false;
+    let releaseError;
     try {
       await client.query("BEGIN");
       open = true;
@@ -631,10 +648,11 @@ export class PostgresCommercialStore {
         rejected: expiredEvents.rowCount ?? 0,
       };
     } catch (error) {
-      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      releaseError = error instanceof Error ? error : new Error("transaction failed");
+      if (open) await client.query("ROLLBACK").catch(() => { releaseError = new Error("transaction rollback failed"); });
       throw error;
     } finally {
-      client.release();
+      client.release(releaseError);
     }
   }
 
@@ -650,6 +668,7 @@ export class PostgresCommercialStore {
     }
     const client = await this.#pool.connect();
     let open = false;
+    let releaseError;
     try {
       await client.query("BEGIN");
       open = true;
@@ -678,10 +697,11 @@ export class PostgresCommercialStore {
       open = false;
       return failed.rows?.[0]?.status;
     } catch (error) {
-      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      releaseError = error instanceof Error ? error : new Error("transaction failed");
+      if (open) await client.query("ROLLBACK").catch(() => { releaseError = new Error("transaction rollback failed"); });
       throw error;
     } finally {
-      client.release();
+      client.release(releaseError);
     }
   }
 
@@ -700,6 +720,7 @@ export class PostgresCommercialStore {
     }
     const client = await this.#pool.connect();
     let open = false;
+    let releaseError;
     try {
       await client.query("BEGIN");
       open = true;
@@ -752,16 +773,18 @@ export class PostgresCommercialStore {
       open = false;
       return "recorded";
     } catch (error) {
-      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      releaseError = error instanceof Error ? error : new Error("transaction failed");
+      if (open) await client.query("ROLLBACK").catch(() => { releaseError = new Error("transaction rollback failed"); });
       throw error;
     } finally {
-      client.release();
+      client.release(releaseError);
     }
   }
 
   async #finishStripeMeterEvent({ eventIdentifier, leaseToken, status }) {
     const client = await this.#pool.connect();
     let open = false;
+    let releaseError;
     try {
       await client.query("BEGIN");
       open = true;
@@ -783,10 +806,11 @@ export class PostgresCommercialStore {
       open = false;
       return updated.rows?.length === 1;
     } catch (error) {
-      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      releaseError = error instanceof Error ? error : new Error("transaction failed");
+      if (open) await client.query("ROLLBACK").catch(() => { releaseError = new Error("transaction rollback failed"); });
       throw error;
     } finally {
-      client.release();
+      client.release(releaseError);
     }
   }
 
@@ -794,6 +818,7 @@ export class PostgresCommercialStore {
     const requestHash = createHash("sha256").update(JSON.stringify([idempotencyKey, priceId, successUrl, cancelUrl])).digest("hex");
     const client = await this.#pool.connect();
     let open = false;
+    let releaseError;
     try {
       await client.query("BEGIN"); open = true;
       const tenant = (await client.query("SELECT entitlement_status,stripe_customer_id FROM public.besa_commercial_tenants WHERE tenant_id=$1 FOR UPDATE", [tenantId])).rows[0];
@@ -822,9 +847,10 @@ export class PostgresCommercialStore {
       await client.query("COMMIT"); open = false;
       return result;
     } catch (error) {
-      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      releaseError = error instanceof Error ? error : new Error("checkout transaction failed");
+      if (open) await client.query("ROLLBACK").catch(() => { releaseError = new Error("checkout rollback failed"); });
       throw error;
-    } finally { client.release(); }
+    } finally { client.release(releaseError); }
   }
 
   async recordStripeCheckoutSession({ tenantId, providerKey, sessionId }) {
