@@ -399,9 +399,20 @@ try {
     const previousExports = exportNames();
     const consumer = join(previousRoot, "consumer.mts");
     writeFileSync(consumer, `import { parseArtifactJson, classifyAction, withPreExecutionAdmission,
-      PostgresReplayStore, type ActionPolicyV1, type PreExecutionRequestV1 } from '@dorigjo/besa';
+      PostgresReplayStore, type ActionPolicyV1, type PreExecutionRequestV1,
+      type PreExecutionRuntimeConfig, type PreExecutionAdmissionInput,
+      type ReplaySqlPool, type ActionClassificationResult } from '@dorigjo/besa';
       export type Consumer = [ActionPolicyV1, PreExecutionRequestV1];
-      export const api = { parseArtifactJson, classifyAction, withPreExecutionAdmission, PostgresReplayStore };\n`);
+      export function classify(value: unknown, policy: unknown): ActionClassificationResult {
+        return classifyAction(value, policy, new Date());
+      }
+      export function replay(pool: ReplaySqlPool): PostgresReplayStore {
+        return new PostgresReplayStore(pool, { namespace: 'consumer' });
+      }
+      export async function execute(config: PreExecutionRuntimeConfig, input: PreExecutionAdmissionInput) {
+        return (await withPreExecutionAdmission(config, () => 42)(input)).result.toFixed();
+      }
+      export const parse = (input: string): unknown => parseArtifactJson(input);\n`);
     const checkConsumer = (label) => run(label, process.execPath,
       [join(repositoryRoot, "node_modules/typescript/bin/tsc"), "--noEmit", "--strict", "--skipLibCheck",
         "--target", "ES2022", "--module", "NodeNext", "--moduleResolution", "NodeNext",
