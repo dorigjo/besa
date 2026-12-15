@@ -122,6 +122,19 @@ const server = http.createServer(async (req, res) => {
     benchmarkMetrics.observe("http.response", performance.now() - requestStarted);
   });
   const pathname = (req.url ?? "").split("?", 1)[0];
+  if (req.method === "GET" && req.url === "/health") {
+    send(res, 200, { status: "alive" });
+    return;
+  }
+  if (req.method === "GET" && req.url === "/ready") {
+    try {
+      await pool.query("SELECT 1 FROM public.besa_commercial_tenants LIMIT 0");
+      send(res, 200, { status: "ready" });
+    } catch {
+      send(res, 503, { status: "not-ready" });
+    }
+    return;
+  }
   if (accountMode && /^\/v1\/(account|tenants)(\/|$)/.test(pathname)) {
     const clientKey = req.socket.remoteAddress ?? "unknown";
     if (!rateAllowed(clientKey)) {

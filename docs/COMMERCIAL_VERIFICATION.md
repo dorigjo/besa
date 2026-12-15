@@ -268,6 +268,11 @@ This is a local failure drill, not an uptime guarantee or a measurement of
 weekly founder workload. Production operators still need alerting, backups,
 credential rotation and an incident owner.
 
+`GET /health` reports process liveness only. `GET /ready` checks that the
+database is reachable and the tenant table exists, returning 503 on failure.
+It does not certify complete migrations, Stripe availability or authorization.
+The outage drill exercises both probes during a database pause and recovery.
+
 Run `npm run commercial:absence` for an assumption-driven weekly workload
 simulation at 10, 100, 1,000 and 10,000 customers. The output separates fixed
 maintenance, support, incidents and request escalations. The five-hour target

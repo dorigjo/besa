@@ -65,6 +65,11 @@ try {
     return /commercial verifier listening on 127\.0\.0\.1:\d+/.test(output);
   });
   const endpoint = benchmarkEndpoint(Number(/127\.0\.0\.1:(\d+)/.exec(output)[1]));
+  const origin = new URL(endpoint).origin;
+  const probe = async path => {
+    const response = await fetch(`${origin}${path}`, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+    return response.status;
+  };
   const verify = async () => {
     const response = await fetchBenchmarkTarget(endpoint, { method: "POST", headers: {
       authorization: `Bearer ${apiKey}`, "content-type": "application/json", "idempotency-key": "outage-drill-request-001" },
@@ -72,16 +77,21 @@ try {
     return { status: response.status, body: await response.json() };
   };
   phase = "initial-verification";
+  assert.equal(await probe("/health"), 200);
+  assert.equal(await probe("/ready"), 200);
   const initial = await verify();
   assert.equal(initial.status, 200);
   assert.equal(initial.body.valid, true);
   phase = "database-outage";
   // Pause the owned container: existing idle sockets remain connected but queries time out.
   docker(["pause", name]);
+  assert.equal(await probe("/health"), 200);
+  assert.equal(await probe("/ready"), 503);
   const unavailable = await verify();
   assert.equal(unavailable.status, 503);
   assert.equal(unavailable.body.valid, false);
   docker(["unpause", name]);
+  assert.equal(await probe("/ready"), 200);
   const resumed = await verify();
   assert.equal(resumed.status, 200);
   assert.equal(resumed.body.valid, true);
