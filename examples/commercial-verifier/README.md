@@ -48,6 +48,18 @@ npm ci --prefix examples/commercial-verifier
 npm run benchmark:http --prefix examples/commercial-verifier
 ```
 
+For a CPU-only cost scenario, capture JSON directly from Node (npm adds a banner):
+
+```sh
+node examples/commercial-verifier/src/http-benchmark.mjs > benchmark.json
+node scripts/benchmark-cpu-cost.mjs benchmark.json 0.05 1000000
+```
+
+The last two arguments are assumed USD per vCPU-hour and monthly successful
+requests. The estimate uses verifier-process CPU time only; it excludes idle
+capacity, PostgreSQL, network, storage, billing, and operating costs. It is not
+a hosted cost measurement or a capacity forecast.
+
 The benchmark starts the pinned PostgreSQL image and the real reference HTTP
 server on loopback, uses in-memory synthetic proof data and disposable keys,
 and removes its temporary database and files. By default it runs 100 requests
