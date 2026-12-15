@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import subprocess
 import tempfile
+from canonical_v1 import canonical
 
 
 def check_ascii(value):
@@ -37,7 +38,7 @@ def require(condition, message):
 
 
 def digest(domain, value):
-    return hashlib.sha256(domain.encode("ascii") + b"\0" + canonical_ascii(value)).hexdigest()
+    return hashlib.sha256(domain.encode("ascii") + b"\0" + canonical(value)).hexdigest()
 
 
 def verify(openssl, key, message, signature):

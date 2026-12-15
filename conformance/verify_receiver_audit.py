@@ -9,20 +9,15 @@ from pathlib import Path
 import re
 import subprocess
 
-from check_pre_execution_v1 import canonical_ascii, digest, require, verify
+from canonical_v1 import canonical as canonical_ascii, parse
+from check_pre_execution_v1 import digest, require, verify
 
 
 def load(path):
-    def object_pairs(pairs):
-        require(len(dict(pairs)) == len(pairs), "DUPLICATE_FIELD")
-        return dict(pairs)
-
     with Path(path).open("rb") as source:
         raw = source.read(1_048_577)
     require(len(raw) <= 1_048_576, "INPUT_SIZE")
-    value = json.loads(raw.decode("utf-8"), object_pairs_hook=object_pairs)
-    canonical_ascii(value)
-    return value
+    return parse(raw)
 
 
 def fields(value, names):
