@@ -89,7 +89,19 @@
       "Origin hosting, verified database TLS, tunnel forwarding and edge rules require separate qualification"
     ]
   },
-  "mainCommit": "d449d4ad0a1b67ec201b61123cb22454b3296926",
+  "mainCommit": "53b5f9b91f3a5d7ec03eb24fc8424de80708302e",
+  "currentMainVerification": {
+    "observedAt": "2026-12-15",
+    "commit": "53b5f9b91f3a5d7ec03eb24fc8424de80708302e",
+    "ci": "https://github.com/dorigjo/besa/actions/runs/48064578085",
+    "codeql": "https://github.com/dorigjo/besa/actions/runs/49481054116",
+    "manifest": "https://github.com/dorigjo/besa/actions/runs/48064578220",
+    "pr100": "Tenant action classification enforced during commercial verification",
+    "publishedVersion": "1.6.0",
+    "candidate": "https://github.com/dorigjo/besa/pull/105",
+    "candidateState": "Open draft; includes current main, not merged or published",
+    "limitations": "Main checks do not qualify hosted deployment, external adoption or live billing."
+  },
   "package": {
     "sourceVersion": "1.6.0",
     "publishedVersion": "1.6.0",
