@@ -33,6 +33,21 @@ CREATE TABLE IF NOT EXISTS public.besa_stripe_checkout_attempts (
 );
 
 ALTER TABLE public.besa_stripe_checkout_attempts ADD COLUMN IF NOT EXISTS subscription_id text;
+CREATE TABLE IF NOT EXISTS public.besa_stripe_plan_changes (
+  tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id) ON DELETE CASCADE,
+  request_key text NOT NULL CHECK (length(request_key) BETWEEN 16 AND 128),
+  provider_key text NOT NULL UNIQUE,
+  subscription_id text NOT NULL,
+  item_id text NOT NULL,
+  from_price text NOT NULL,
+  to_price text NOT NULL,
+  offer_digest text NOT NULL CHECK (offer_digest ~ '^[0-9a-f]{64}$'),
+  state text NOT NULL CHECK (state IN ('pending','applied')),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (tenant_id, request_key)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS besa_stripe_one_pending_plan_change
+  ON public.besa_stripe_plan_changes(tenant_id) WHERE state='pending';
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'besa_checkout_subscription_unique'
       AND conrelid = 'public.besa_stripe_checkout_attempts'::regclass) THEN
@@ -241,7 +256,19 @@ CREATE TABLE IF NOT EXISTS public.besa_tenant_control_audit (
 );
 
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='besa_control_audit_consent_check'
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='besa_control_audit_plan_check'
+      AND conrelid='public.besa_tenant_control_audit'::regclass) THEN
+    ALTER TABLE public.besa_tenant_control_audit DROP CONSTRAINT IF EXISTS besa_tenant_control_audit_event_type_check;
+    ALTER TABLE public.besa_tenant_control_audit DROP CONSTRAINT IF EXISTS besa_control_audit_consent_check;
+    ALTER TABLE public.besa_tenant_control_audit ADD CONSTRAINT besa_control_audit_plan_check CHECK (event_type IN
+      ('tenant.created','api_key.created','api_key.revoked','trust_anchor.enrolled','trust_anchor.revoked',
+       'trust_anchor.enrollment_challenge_created','trust_anchor.issuer_rotated','api_key.rotated',
+       'usage_consent.granted','usage_consent.revoked','billing.plan_change_requested'));
+  END IF;
+END $$;
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname IN ('besa_control_audit_consent_check','besa_control_audit_plan_check')
       AND conrelid='public.besa_tenant_control_audit'::regclass) THEN
     ALTER TABLE public.besa_tenant_control_audit DROP CONSTRAINT IF EXISTS besa_tenant_control_audit_event_type_check;
     ALTER TABLE public.besa_tenant_control_audit ADD CONSTRAINT besa_control_audit_consent_check CHECK (event_type IN

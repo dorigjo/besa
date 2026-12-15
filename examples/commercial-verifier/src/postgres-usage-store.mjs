@@ -853,6 +853,48 @@ export class PostgresCommercialStore {
     } finally { client.release(releaseError); }
   }
 
+  async reserveStripePlanChange({ tenantId, issuer, subject, requestKey, subscriptionId, itemId, fromPrice, toPrice, offerDigest }) {
+    const client = await this.#pool.connect();
+    let releaseError;
+    try {
+      await client.query("BEGIN");
+      const tenant = (await client.query(`SELECT t.stripe_entitlement_price_id,t.entitlement_status,t.stripe_customer_id,a.subscription_id
+        FROM public.besa_commercial_tenants t JOIN public.besa_stripe_checkout_attempts a USING (tenant_id)
+        WHERE t.tenant_id=$1 AND t.owner_issuer=$2 AND t.owner_subject=$3 AND a.state='completed'
+        FOR UPDATE OF t,a`, [tenantId, issuer, subject])).rows[0];
+      if (!tenant) { await client.query("ROLLBACK"); return { status: "not-found" }; }
+      const prior = (await client.query(`SELECT * FROM public.besa_stripe_plan_changes
+        WHERE tenant_id=$1 AND request_key=$2`, [tenantId, requestKey])).rows[0];
+      if (prior) {
+        await client.query("COMMIT");
+        return prior.subscription_id === subscriptionId && prior.item_id === itemId && prior.from_price === fromPrice &&
+          prior.to_price === toPrice && prior.offer_digest === offerDigest
+          ? { status: prior.state, providerKey: prior.provider_key, customerId: tenant.stripe_customer_id } : { status: "conflict" };
+      }
+      if (tenant.entitlement_status !== "active" || tenant.subscription_id !== subscriptionId ||
+          tenant.stripe_entitlement_price_id !== fromPrice || fromPrice === toPrice) {
+        await client.query("ROLLBACK"); return { status: "conflict" };
+      }
+      const pending = await client.query(`SELECT 1 FROM public.besa_stripe_plan_changes WHERE tenant_id=$1 AND state='pending'`, [tenantId]);
+      if (pending.rowCount) { await client.query("ROLLBACK"); return { status: "conflict" }; }
+      const providerKey = `besa_plan_${randomUUID()}`;
+      await client.query(`INSERT INTO public.besa_stripe_plan_changes
+        (tenant_id,request_key,provider_key,subscription_id,item_id,from_price,to_price,offer_digest,state)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending')`,
+      [tenantId, requestKey, providerKey, subscriptionId, itemId, fromPrice, toPrice, offerDigest]);
+      await client.query(`INSERT INTO public.besa_tenant_control_audit
+        (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at)
+        VALUES ($1,$2,$3,$4,'billing.plan_change_requested',$5,$6::jsonb,clock_timestamp())`,
+      [randomUUID(), tenantId, issuer, subject, providerKey, JSON.stringify({ fromPrice, toPrice, offerDigest })]);
+      await client.query("COMMIT");
+      return { status: "pending", providerKey, customerId: tenant.stripe_customer_id };
+    } catch (error) {
+      releaseError = error instanceof Error ? error : new Error("plan change failed");
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally { client.release(releaseError); }
+  }
+
   async recordStripeCheckoutSession({ tenantId, providerKey, sessionId }) {
     const result = await this.#pool.query(`UPDATE public.besa_stripe_checkout_attempts SET session_id=$3
       WHERE tenant_id=$1 AND provider_key=$2 AND (session_id IS NULL OR session_id=$3) RETURNING tenant_id`,
@@ -907,7 +949,7 @@ export class PostgresCommercialStore {
   }
 
   async applyEntitlementEvent({ eventId, eventType, tenantId, customerId, created, status, at,
-    providerKey, subscriptionId, priceId, entitlementExpiresAt }) {
+    providerKey, subscriptionId, priceId, itemId, entitlementExpiresAt }) {
     const client = await this.#pool.connect();
     let open = false;
     let releaseError;
@@ -947,7 +989,17 @@ export class PostgresCommercialStore {
             await client.query("ROLLBACK"); open = false;
             return "tenant-mismatch";
           }
-          status = "indeterminate";
+          const change = await client.query(`SELECT provider_key FROM public.besa_stripe_plan_changes
+            WHERE tenant_id=$1 AND subscription_id=$2 AND from_price=$3 AND to_price=$4 AND item_id=$5 AND state='pending' FOR UPDATE`,
+          [tenantId, subscriptionId, attempt.rows[0].price_id, priceId, itemId]);
+          if (eventType === "customer.subscription.updated" && change.rowCount === 1 && created > Number(tenant.last_billing_event_created ?? 0)) {
+            await client.query(`UPDATE public.besa_stripe_checkout_attempts SET price_id=$3
+              WHERE tenant_id=$1 AND provider_key=$2`, [tenantId, providerKey, priceId]);
+            await client.query(`UPDATE public.besa_stripe_plan_changes SET state='applied'
+              WHERE tenant_id=$1 AND provider_key=$2`, [tenantId, change.rows[0].provider_key]);
+            await client.query(`UPDATE public.besa_commercial_tenants SET stripe_usage_consent_at=NULL,
+              stripe_usage_consent_digest=NULL WHERE tenant_id=$1`, [tenantId]);
+          } else status = "indeterminate";
         }
         await client.query(`UPDATE public.besa_stripe_checkout_attempts SET subscription_id=$3
           WHERE tenant_id=$1 AND provider_key=$2`, [tenantId, providerKey, subscriptionId]);

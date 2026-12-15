@@ -8,7 +8,7 @@ const sessionToken = "s".repeat(43);
 const csrfToken = "c".repeat(43);
 
 function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAccountToken(csrfToken),
-  revokeSession = async () => true } = {}) {
+  revokeSession = async () => true, billing, priceIds } = {}) {
   const calls = [];
   const session = { issuer: "https://issuer.example.test/", subject: "verified-subject",
     authTime, csrfHash };
@@ -29,7 +29,7 @@ function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAcco
   const store = { async listOwnedTenants(input) { calls.push({ operation: "listTenants", input }); return []; } };
   store.getUsageConsentOffer = async (input) => { calls.push({ operation: "offer", input }); return { terms: { digest: "a".repeat(64) } }; };
   store.usageConsent = async (input) => { calls.push({ operation: "consent", input }); return { revoked: input.revoke }; };
-  const route = createAccountRoutes({ oidc, control, store, publicOrigin: origin });
+  const route = createAccountRoutes({ oidc, control, store, publicOrigin: origin, billing, priceIds });
   function response() {
     return {
       headers: {},
@@ -42,7 +42,7 @@ function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAcco
   const send = (res, status, body) => { res.status = status; res.body = body; };
   const readBody = async (req) => req.body;
   const request = (path, body, extras = {}) => ({
-    method: "POST",
+    method: extras.method ?? "POST",
     url: path,
     headers: {
       origin,
@@ -55,6 +55,31 @@ function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAcco
   });
   return { calls, route, response, send, readBody, request };
 }
+
+test("plan change requires fresh owner authentication, CSRF and the current server offer", async () => {
+  const calls = [];
+  const f = harness({ priceIds: { business: "price_new" }, billing: { async changePlan(input) {
+    calls.push(input); return { status: 202, reasonCode: "PLAN_CHANGE_AWAITING_WEBHOOK" };
+  } } });
+  const path = "/v1/tenants/tenant:one/plan-change";
+  const body = { subscriptionId: "sub_one", itemId: "si_one", fromPrice: "price_old", plan: "business" };
+  const offer = f.response();
+  await f.route(f.request(`${path}?${new URLSearchParams(body)}`, {}, { method: "GET" }) , offer, f);
+  assert.equal(offer.status, 200);
+  const request = { ...body, requestKey: "plan-change-key-0001", offerDigest: offer.body.offerDigest };
+  for (const [payload, headers, status] of [[{ ...request, plan: "unknown" }, {}, 400],
+    [{ ...request, offerDigest: "b".repeat(64) }, {}, 409], [request, { origin: "https://evil.example" }, 403]]) {
+    const res = f.response();
+    await f.route(f.request(path, payload, { headers }), res, f);
+    assert.equal(res.status, status);
+  }
+  assert.equal(calls.length, 0);
+  const res = f.response();
+  await f.route(f.request(path, request), res, f);
+  assert.equal(res.status, 202);
+  assert.equal(calls[0].subject, "verified-subject");
+  assert.equal(calls[0].toPrice, "price_new");
+});
 
 test("usage consent requires a fresh owner session, CSRF and an explicit offer digest", async () => {
   const f = harness();

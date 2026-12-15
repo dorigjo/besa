@@ -49,6 +49,38 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
   }
 
   return Object.freeze({
+    async changePlan({ tenantId, issuer, subject, requestKey, subscriptionId, itemId, fromPrice, toPrice, offerDigest }) {
+      if (![tenantId, issuer, subject].every(v => typeof v === "string" && v.length > 0) ||
+          !/^[A-Za-z0-9._:-]{16,128}$/.test(requestKey ?? "") || !/^sub_[A-Za-z0-9]+$/.test(subscriptionId ?? "") ||
+          !/^si_[A-Za-z0-9]+$/.test(itemId ?? "") || !/^price_[A-Za-z0-9]+$/.test(fromPrice ?? "") ||
+          !/^price_[A-Za-z0-9]+$/.test(toPrice ?? "") || fromPrice === toPrice || !/^[a-f0-9]{64}$/.test(offerDigest ?? "")) {
+        return { status: 400, reasonCode: "PLAN_CHANGE_INVALID" };
+      }
+      let reservation;
+      try { reservation = await store.reserveStripePlanChange({ tenantId, issuer, subject, requestKey,
+        subscriptionId, itemId, fromPrice, toPrice, offerDigest }); }
+      catch { return { status: 503, reasonCode: "PLAN_CHANGE_STORE_UNAVAILABLE" }; }
+      if (reservation?.status === "not-found") return { status: 404, reasonCode: "PLAN_CHANGE_NOT_FOUND" };
+      if (reservation?.status === "applied") return { status: 200, reasonCode: "PLAN_CHANGE_APPLIED" };
+      if (reservation?.status !== "pending" || !/^besa_plan_[0-9a-f-]{36}$/.test(reservation.providerKey ?? "")) {
+        return { status: 409, reasonCode: "PLAN_CHANGE_CONFLICT" };
+      }
+      try {
+        const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+        const items = subscription.items;
+        const item = items?.data?.[0];
+        const customer = typeof subscription.customer === "string" ? subscription.customer : subscription.customer?.id;
+        if (!reservation.customerId || customer !== reservation.customerId || subscription.livemode !== false || subscription.status !== "active" || items?.has_more !== false ||
+            items.data.length !== 1 || item?.id !== itemId || item.quantity !== 1 ||
+            ![fromPrice, toPrice].includes(item.price?.id ?? item.price)) {
+          return { status: 409, reasonCode: "PLAN_CHANGE_PROVIDER_MISMATCH" };
+        }
+        // The same provider key is always paired with the same immutable parameters.
+        await stripe.subscriptions.update(subscriptionId, { items: [{ id: itemId, price: toPrice, quantity: 1 }],
+          payment_behavior: "error_if_incomplete", proration_behavior: "none" }, { idempotencyKey: reservation.providerKey });
+        return { status: 202, reasonCode: "PLAN_CHANGE_AWAITING_WEBHOOK" };
+      } catch { return { status: 503, reasonCode: "PLAN_CHANGE_PROVIDER_UNAVAILABLE" }; }
+    },
     async createCheckout({ tenantId, plan, idempotencyKey, priceIds, successUrl, cancelUrl }) {
       const price = priceIds?.[plan];
       if (typeof tenantId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(tenantId) ||
@@ -161,6 +193,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
       let providerKey;
       let subscriptionId;
       let priceId;
+      let itemId;
       let entitlementExpiresAt;
       if (event.type === "customer.subscription.created" ||
           event.type === "customer.subscription.updated" ||
@@ -169,6 +202,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
         subscriptionId = object?.id;
         const items = object?.items;
         const itemPrice = items?.data?.[0]?.price;
+        itemId = items?.data?.[0]?.id;
         const periodEnd = items?.data?.[0]?.current_period_end;
         if (Number.isSafeInteger(periodEnd) && periodEnd > 0 && periodEnd <= 253402300799) {
           entitlementExpiresAt = new Date(periodEnd * 1000);
@@ -239,6 +273,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
           providerKey,
           subscriptionId,
           priceId,
+          itemId,
           entitlementExpiresAt,
         });
         if (applied === "tenant-mismatch") return { status: 400, reasonCode: "STRIPE_TENANT_MISMATCH" };

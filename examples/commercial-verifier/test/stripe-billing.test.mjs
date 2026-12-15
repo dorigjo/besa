@@ -6,6 +6,29 @@ import { createStripeSandbox } from "../src/stripe-billing.mjs";
 const secretKey = "sk_test_reference_only_12345678";
 const webhookSecret = "whsec_reference_only_test_secret";
 
+test("plan changes bind the customer, item, price and immutable provider idempotency key", async () => {
+  const calls = [];
+  const input = { tenantId: "tenant-a", issuer: "issuer", subject: "owner", requestKey: "plan-change-request-01",
+    subscriptionId: "sub_one", itemId: "si_one", fromPrice: "price_old", toPrice: "price_new", offerDigest: "a".repeat(64) };
+  const store = { async applyEntitlementEvent() {}, async reserveStripePlanChange() {
+    return { status: "pending", providerKey: "besa_plan_00000000-0000-4000-8000-000000000001", customerId: "cus_one" };
+  } };
+  const stripe = { webhooks: { constructEvent() {} }, subscriptions: {
+    async retrieve() { return { livemode: false, status: "active", customer: "cus_one", items: { has_more: false,
+      data: [{ id: "si_one", quantity: 1, price: { id: "price_old" } }] } }; },
+    async update(...args) { calls.push(args); },
+  } };
+  const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, store });
+  assert.equal((await billing.changePlan(input)).status, 202);
+  assert.equal((await billing.changePlan(input)).status, 202);
+  assert.deepEqual(calls[0], calls[1]);
+  assert.deepEqual(calls[0][1], { items: [{ id: "si_one", price: "price_new", quantity: 1 }],
+    payment_behavior: "error_if_incomplete", proration_behavior: "none" });
+  stripe.subscriptions.retrieve = async () => ({ livemode: false, status: "active", customer: "cus_other" });
+  assert.equal((await billing.changePlan(input)).status, 409);
+  assert.equal(calls.length, 2);
+});
+
 test("portal creation independently checks the tenant's current customer binding", async () => {
   const calls = [];
   const stripe = { webhooks: { constructEvent() {} }, billingPortal: { sessions: { async create(body) {

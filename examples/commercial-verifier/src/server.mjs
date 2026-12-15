@@ -75,8 +75,6 @@ async function resolveTenant(authorization) {
   return tenant;
 }
 const oidcAuth = accountMode ? await createOidcAccountAuth({ ...oidc, store }) : undefined;
-const accountRoutes = accountMode ? createAccountRoutes({ oidc: oidcAuth,
-  control: createTenantControlPlane({ store }), store, publicOrigin: oidc.publicOrigin }) : undefined;
 const engine = createVerificationEngine({ tenants, usageStore: store, benchmarkMetrics,
   resolveTenant: accountMode ? resolveTenant : undefined,
   tenantRateLimiter: ({ tenantId }) => store.consumeTenantRequestLimit({ tenantId,
@@ -84,6 +82,8 @@ const engine = createVerificationEngine({ tenants, usageStore: store, benchmarkM
 const stripe = billingConfigured ? new Stripe(stripeKey) : undefined;
 const billing = stripe ? createStripeSandbox({ stripe, secretKey: stripeKey, webhookSecret,
   meterWebhookSecret: meterWebhookConfigured ? meterWebhookSecret : undefined, store }) : undefined;
+const accountRoutes = accountMode ? createAccountRoutes({ oidc: oidcAuth,
+  control: createTenantControlPlane({ store }), store, publicOrigin: oidc.publicOrigin, billing, priceIds }) : undefined;
 const resolveClientAddress = createClientAddressResolver(process.env.BESA_TRUSTED_PROXY_ADDRESSES
   ? process.env.BESA_TRUSTED_PROXY_ADDRESSES.split(",") : []);
 const consumeSourceRateLimit = address => store.consumeSourceRequestLimit({

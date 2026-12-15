@@ -299,6 +299,26 @@ try {
   assert.equal(renewed.status, "reserved");
   assert.notEqual(renewed.providerKey, lifecycle.providerKey);
   assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_late_old", eventType: "customer.subscription.updated", created: 103, status: "active" }), "tenant-mismatch");
+  await pool.query(`INSERT INTO public.besa_commercial_tenants
+    (tenant_id,entitlement_status,monthly_limit,owner_issuer,owner_subject,stripe_customer_id)
+    VALUES ('tenant:plan','canceled',10,'issuer','owner','cus_plan')`);
+  const planCheckout = await store.reserveStripeCheckout({ tenantId: "tenant:plan", idempotencyKey: "plan-checkout-0001",
+    priceId: "price_old", successUrl: "https://example.test/s", cancelUrl: "https://example.test/c",
+    expiresAt: new Date(Date.now() + 3600000) });
+  const planEvent = { tenantId: "tenant:plan", customerId: "cus_plan", subscriptionId: "sub_plan",
+    providerKey: planCheckout.providerKey, priceId: "price_old", entitlementExpiresAt: new Date(Date.now() + 3600000), at };
+  assert.equal(await store.applyEntitlementEvent({ ...planEvent, eventId: "evt_plan1", eventType: "customer.subscription.created", created: 100, status: "active" }), "applied");
+  await store.finishStripeCheckout({ tenantId: "tenant:plan", providerKey: planCheckout.providerKey, sessionId: "cs_test_plan", state: "completed" });
+  const change = { tenantId: "tenant:plan", issuer: "issuer", subject: "owner", requestKey: "plan-change-key-0001",
+    subscriptionId: "sub_plan", itemId: "si_plan", fromPrice: "price_old", toPrice: "price_new", offerDigest: "a".repeat(64) };
+  assert.equal((await store.reserveStripePlanChange({ ...change, subject: "other" })).status, "not-found");
+  const changes = await Promise.all([store.reserveStripePlanChange(change), secondStore.reserveStripePlanChange(change)]);
+  assert.equal(changes[0].providerKey, changes[1].providerKey);
+  assert.equal((await store.reserveStripePlanChange({ ...change, toPrice: "price_other" })).status, "conflict");
+  assert.equal(await store.applyEntitlementEvent({ ...planEvent, priceId: "price_new", itemId: "si_plan", eventId: "evt_plan2",
+    eventType: "customer.subscription.updated", created: 101, status: "active" }), "applied");
+  assert.equal((await store.reserveStripePlanChange(change)).status, "applied");
+  assert.equal((await pool.query("SELECT stripe_entitlement_price_id AS price FROM public.besa_commercial_tenants WHERE tenant_id='tenant:plan'")).rows[0].price, "price_new");
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE tenant_id=$1 AND usage_month=$2::date",
     ["tenant:integration", currentMonth])).rows[0].count, 2);
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",

@@ -213,6 +213,17 @@ reserved. Reusing an idempotency key with the same body does not double-count;
 reusing it with different bytes returns a conflict. The database row's
 entitlement status and monthly cap are authoritative and fail closed.
 
+In OIDC account mode, `GET /v1/tenants/{id}/plan-change` accepts the query fields
+`subscriptionId`, `itemId`, `fromPrice`, and `plan` and returns the server price
+and offer digest. The owner submits those fields plus `requestKey` and
+`offerDigest` to the same path with POST, a fresh session and CSRF header.
+Only single-item active subscriptions are supported. Changes use no proration;
+the signed subscription update must match the reserved item and price before
+access changes. Usage consent must be renewed for the new price. A pending
+provider failure can be retried with the identical request key. A conflicting
+or abandoned pending transition requires operator reconciliation. This path
+has local synthetic/provider-contract and PostgreSQL coverage, not live Stripe qualification.
+
 `POST /v1/billing/checkout` accepts only a server-configured plan alias and
 returns a Stripe sandbox Checkout URL. `/v1/billing/portal` returns a portal
 URL only for an active tenant with a customer association. The webhook

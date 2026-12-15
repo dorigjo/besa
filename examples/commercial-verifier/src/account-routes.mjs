@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { parseArtifactJson } from "@dorigjo/besa";
 import { hashAccountToken } from "./oidc-account-auth.mjs";
 
@@ -22,6 +22,17 @@ function objectBody(raw) {
 
 function hasOnlyKeys(value, keys) {
   return Object.keys(value).every((key) => keys.includes(key));
+}
+
+function planOffer(tenantId, body, priceIds) {
+  if (!body || !Object.hasOwn(priceIds ?? {}, body.plan) ||
+      !/^sub_[A-Za-z0-9]+$/.test(body.subscriptionId ?? "") || !/^si_[A-Za-z0-9]+$/.test(body.itemId ?? "") ||
+      !/^price_[A-Za-z0-9]+$/.test(body.fromPrice ?? "")) return undefined;
+  const toPrice = priceIds[body.plan];
+  if (!/^price_[A-Za-z0-9]+$/.test(toPrice ?? "") || toPrice === body.fromPrice) return undefined;
+  const offerDigest = createHash("sha256").update(JSON.stringify(["besa-plan-change-v1", tenantId,
+    body.subscriptionId, body.itemId, body.fromPrice, toPrice, "no-proration"])).digest("hex");
+  return { toPrice, offerDigest, proration: "none" };
 }
 
 function appendCookie(res, value) {
@@ -51,7 +62,7 @@ function oidcStateMatches(url, header) {
   return timingSafeEqual(Buffer.from(states[0]), Buffer.from(cookieState));
 }
 
-export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
+export function createAccountRoutes({ oidc, control, store, publicOrigin, billing, priceIds }) {
   const originUrl = new URL(publicOrigin);
   if (originUrl.protocol !== "https:" || originUrl.pathname !== "/" || originUrl.search || originUrl.hash) {
     throw new TypeError("public account origin must be an HTTPS origin");
@@ -96,7 +107,7 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
     }
 
     const needsSession = path === "/v1/account/session" || path === "/v1/account/logout" ||
-      path === "/v1/tenants" || /^\/v1\/tenants\/[^/]+\/(api-keys|trust-challenges|audit|trust-anchors|usage-consent)(\/|$)/.test(path);
+      path === "/v1/tenants" || /^\/v1\/tenants\/[^/]+\/(api-keys|trust-challenges|audit|trust-anchors|usage-consent|plan-change)(\/|$)/.test(path);
     if (!needsSession) return false;
     const cookie = cookies(req.headers.cookie)["__Host-besa_session"];
     const session = await oidc.resolveSession(cookie).catch(() => undefined);
@@ -153,6 +164,30 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
     }
 
     let match = /^\/v1\/tenants\/([^/]+)\/usage-consent$/.exec(path);
+    const planMatch = /^\/v1\/tenants\/([^/]+)\/plan-change$/.exec(path);
+    if (planMatch && req.method === "GET") {
+      const keys = ["subscriptionId", "itemId", "fromPrice", "plan"];
+      if (keys.some(key => url.searchParams.getAll(key).length !== 1) ||
+          [...url.searchParams.keys()].some(key => !keys.includes(key))) {
+        send(res, 400, { reasonCode: "PLAN_CHANGE_INVALID" }); return true;
+      }
+      const offer = planOffer(planMatch[1], Object.fromEntries(url.searchParams), priceIds);
+      send(res, offer ? 200 : 400, offer ?? { reasonCode: "PLAN_CHANGE_INVALID" }); return true;
+    }
+    if (planMatch && req.method === "POST") {
+      let body;
+      try { body = objectBody(await readBody(req)); } catch { send(res, 400, { reasonCode: "JSON_INVALID" }); return true; }
+      if (!billing || !body || Object.keys(body).sort().join(",") !== "fromPrice,itemId,offerDigest,plan,requestKey,subscriptionId" ||
+          !Object.hasOwn(priceIds ?? {}, body.plan)) {
+        send(res, 400, { reasonCode: "PLAN_CHANGE_INVALID" }); return true;
+      }
+      const offer = planOffer(planMatch[1], body, priceIds);
+      if (!offer || body.offerDigest !== offer.offerDigest) { send(res, 409, { reasonCode: "PLAN_OFFER_CHANGED" }); return true; }
+      const result = await billing.changePlan({ tenantId: planMatch[1], ...account, requestKey: body.requestKey,
+        subscriptionId: body.subscriptionId, itemId: body.itemId, fromPrice: body.fromPrice,
+        toPrice: offer.toPrice, offerDigest: offer.offerDigest });
+      send(res, result.status, { reasonCode: result.reasonCode }); return true;
+    }
     if (match && ["GET", "POST", "DELETE"].includes(req.method)) {
       let expectedDigest;
       if (req.method === "POST") {
