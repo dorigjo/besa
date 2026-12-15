@@ -5,10 +5,6 @@ import { usageConsentTerms } from "./usage-consent.mjs";
 
 export const COMMERCIAL_SCHEMA_SQL = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
 
-function monthStart(date) {
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-01`;
-}
-
 export class PostgresCommercialStore {
   #pool;
   #benchmarkMetrics;
@@ -504,10 +500,14 @@ export class PostgresCommercialStore {
         throw new Error("metered tenant has incomplete billing configuration");
       }
 
-      const month = monthStart(at);
+      // One database timestamp binds the ledger, quota and outbox to the same UTC period.
+      const timestamp = (await this.#reserveQuery(client, "database_clock", "SELECT clock_timestamp() AS now")).rows?.[0]?.now;
+      if (!(timestamp instanceof Date) || !Number.isFinite(timestamp.getTime())) throw new Error("database clock unavailable");
+      const month = `${timestamp.getUTCFullYear()}-${String(timestamp.getUTCMonth() + 1).padStart(2, "0")}-01`;
+      const recordedAt = timestamp.toISOString();
       await this.#reserveQuery(client, "counter_initialize",
         "INSERT INTO public.besa_verification_usage_monthly (tenant_id, usage_month, used_count, updated_at) VALUES ($1, $2::date, 0, $3::timestamptz) ON CONFLICT (tenant_id, usage_month) DO NOTHING",
-        [tenantId, month, at.toISOString()],
+        [tenantId, month, recordedAt],
       );
       const usage = await this.#reserveQuery(client, "counter_lock",
         "SELECT used_count FROM public.besa_verification_usage_monthly WHERE tenant_id = $1 AND usage_month = $2::date FOR UPDATE",
@@ -523,17 +523,17 @@ export class PostgresCommercialStore {
 
       await this.#reserveQuery(client, "usage_insert",
         "INSERT INTO public.besa_verification_usage (tenant_id, usage_month, idempotency_key, request_digest, created_at) VALUES ($1, $2::date, $3, $4, $5::timestamptz)",
-        [tenantId, month, idempotencyKey, requestDigest, at.toISOString()],
+        [tenantId, month, idempotencyKey, requestDigest, recordedAt],
       );
       if (tenant.stripe_meter_event_name) {
         await this.#reserveQuery(client, "outbox_insert",
-          "INSERT INTO public.besa_stripe_meter_outbox (event_identifier, tenant_id, stripe_customer_id, event_name, occurred_at, status, next_attempt_at, created_at) VALUES ($1, $2, $3, $4, clock_timestamp(), 'pending', clock_timestamp(), clock_timestamp())",
-          [meterIdentifier, tenantId, tenant.stripe_customer_id, tenant.stripe_meter_event_name],
+          "INSERT INTO public.besa_stripe_meter_outbox (event_identifier, tenant_id, stripe_customer_id, event_name, occurred_at, status, next_attempt_at, created_at) VALUES ($1, $2, $3, $4, $5::timestamptz, 'pending', $5::timestamptz, $5::timestamptz)",
+          [meterIdentifier, tenantId, tenant.stripe_customer_id, tenant.stripe_meter_event_name, recordedAt],
         );
       }
       await this.#reserveQuery(client, "counter_update",
         "UPDATE public.besa_verification_usage_monthly SET used_count = used_count + 1, updated_at = $3::timestamptz WHERE tenant_id = $1 AND usage_month = $2::date",
-        [tenantId, month, at.toISOString()],
+        [tenantId, month, recordedAt],
       );
       await this.#reserveQuery(client, "commit", "COMMIT");
       open = false;

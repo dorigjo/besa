@@ -43,7 +43,7 @@ try {
     last_billing_event_status text NOT NULL DEFAULT 'indeterminate'
   )`);
   await pool.query(COMMERCIAL_SCHEMA_SQL);
-  const at = new Date();
+  const at = (await pool.query("SELECT clock_timestamp() AS now")).rows[0].now;
   const currentMonth = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1)).toISOString().slice(0, 10);
   const previousMonth = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
   const nextMonthAt = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1));
@@ -125,10 +125,16 @@ try {
   }
   assert.equal(await store.reserve({ tenantId: "tenant:missing", idempotencyKey: "integration-request-0099",
     requestDigest: "9".repeat(64), monthlyLimit: 99, at }), "inactive");
-  assert.equal(await store.reserve({ tenantId: "tenant:other", idempotencyKey: "next-month-request-01",
+  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id,entitlement_status,monthly_limit) VALUES ('tenant:clock-skew','active',1)");
+  assert.equal(await store.reserve({ tenantId: "tenant:clock-skew", idempotencyKey: "next-month-request-01",
     requestDigest: "a".repeat(64), monthlyLimit: 1, at: nextMonthAt }), "recorded");
-  assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
-    ["tenant:other", nextMonth])).rows[0].count, 1);
+  assert.notEqual(nextMonth, currentMonth);
+  assert.equal((await pool.query(`SELECT usage_month::text AS month
+    FROM public.besa_verification_usage WHERE tenant_id=$1 AND idempotency_key=$2`,
+  ["tenant:clock-skew", "next-month-request-01"])).rows[0]?.month, currentMonth,
+  "a skewed application clock cannot move usage into a future billing period");
+  assert.equal(await store.reserve({ tenantId: "tenant:clock-skew", idempotencyKey: reservedKey,
+    requestDigest: reservedDigest, monthlyLimit: 99, at }), "limit", "clock skew cannot reset the quota");
   assert.equal(await store.reserve({ tenantId: "tenant:other", idempotencyKey: reservedKey,
     requestDigest: reservedDigest, monthlyLimit: 99, at }), "recorded");
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
