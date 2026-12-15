@@ -13,7 +13,10 @@ test("plan changes bind the customer, item, price and immutable provider idempot
   const store = { async applyEntitlementEvent() {}, async reserveStripePlanChange() {
     return { status: "pending", providerKey: "besa_plan_00000000-0000-4000-8000-000000000001", customerId: "cus_one" };
   } };
-  const stripe = { webhooks: { constructEvent() {} }, subscriptions: {
+  const stripe = { webhooks: { constructEvent() {} }, prices: { async retrieve(id) {
+    return { id, livemode: false, active: true, type: "recurring", billing_scheme: "per_unit", unit_amount: 100,
+      currency: "eur", tax_behavior: "exclusive", recurring: { usage_type: "licensed", interval: "month", interval_count: 1 } };
+  } }, subscriptions: {
     async retrieve() { return { livemode: false, status: "active", customer: "cus_one", items: { has_more: false,
       data: [{ id: "si_one", quantity: 1, price: { id: "price_old" } }] } }; },
     async update(...args) { calls.push(args); },
@@ -24,6 +27,15 @@ test("plan changes bind the customer, item, price and immutable provider idempot
   assert.deepEqual(calls[0], calls[1]);
   assert.deepEqual(calls[0][1], { items: [{ id: "si_one", price: "price_new", quantity: 1 }],
     payment_behavior: "error_if_incomplete", proration_behavior: "none" });
+  const retrievePrice = stripe.prices.retrieve;
+  stripe.prices.retrieve = async id => {
+    const price = await retrievePrice(id);
+    if (id === "price_new") price.recurring.interval = "year";
+    return price;
+  };
+  assert.equal((await billing.changePlan(input)).reasonCode, "PLAN_CHANGE_PRICE_INCOMPATIBLE");
+  stripe.prices.retrieve = async id => ({ ...await retrievePrice(id), currency: id === "price_new" ? "usd" : "eur" });
+  assert.equal((await billing.changePlan(input)).reasonCode, "PLAN_CHANGE_PRICE_INCOMPATIBLE");
   stripe.subscriptions.retrieve = async () => ({ livemode: false, status: "active", customer: "cus_other" });
   assert.equal((await billing.changePlan(input)).status, 409);
   assert.equal(calls.length, 2);

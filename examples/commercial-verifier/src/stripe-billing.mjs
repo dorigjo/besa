@@ -66,6 +66,19 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
         return { status: 409, reasonCode: "PLAN_CHANGE_CONFLICT" };
       }
       try {
+        const [oldPrice, newPrice] = await Promise.all([
+          stripe.prices.retrieve(fromPrice), stripe.prices.retrieve(toPrice),
+        ]);
+        const compatible = price => price?.livemode === false && price.active === true &&
+          price.type === "recurring" && price.billing_scheme === "per_unit" &&
+          Number.isSafeInteger(price.unit_amount) && price.unit_amount > 0 &&
+          price.recurring?.usage_type === "licensed" && price.recurring.interval_count === 1 &&
+          ["month", "year"].includes(price.recurring.interval) && /^[a-z]{3}$/.test(price.currency ?? "");
+        if (!compatible(oldPrice) || !compatible(newPrice) || oldPrice.id !== fromPrice || newPrice.id !== toPrice ||
+            oldPrice.currency !== newPrice.currency || oldPrice.recurring.interval !== newPrice.recurring.interval ||
+            oldPrice.tax_behavior !== newPrice.tax_behavior) {
+          return { status: 409, reasonCode: "PLAN_CHANGE_PRICE_INCOMPATIBLE" };
+        }
         const subscription = await stripe.subscriptions.retrieve(subscriptionId);
         const items = subscription.items;
         const item = items?.data?.[0];
