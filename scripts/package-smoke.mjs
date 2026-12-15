@@ -397,7 +397,18 @@ try {
       ["--input-type=module", "--eval", "import * as sdk from '@dorigjo/besa'; console.log(JSON.stringify(Object.keys(sdk).sort()));"],
       previousRoot, { timeoutMs: commandTimeoutMs, env: childEnv }).stdout);
     const previousExports = exportNames();
+    const consumer = join(previousRoot, "consumer.mts");
+    writeFileSync(consumer, `import { parseArtifactJson, classifyAction, withPreExecutionAdmission,
+      PostgresReplayStore, type ActionPolicyV1, type PreExecutionRequestV1 } from '@dorigjo/besa';
+      export type Consumer = [ActionPolicyV1, PreExecutionRequestV1];
+      export const api = { parseArtifactJson, classifyAction, withPreExecutionAdmission, PostgresReplayStore };\n`);
+    const checkConsumer = (label) => run(label, process.execPath,
+      [join(repositoryRoot, "node_modules/typescript/bin/tsc"), "--noEmit", "--strict", "--skipLibCheck",
+        "--target", "ES2022", "--module", "NodeNext", "--moduleResolution", "NodeNext",
+        "--typeRoots", join(repositoryRoot, "node_modules/@types"), consumer], previousRoot);
+    checkConsumer("compile previous SDK consumer");
     runNpm("upgrade previous published SDK", ["install", "--ignore-scripts", "--no-audit", "--no-fund", packageSource], previousRoot);
+    checkConsumer("compile unchanged upgraded SDK consumer");
     const upgradedExports = new Set(exportNames());
     const removed = previousExports.filter(name => !upgradedExports.has(name));
     if (removed.length) throw new Error(`SDK upgrade removed exports: ${removed.join(", ")}`);
