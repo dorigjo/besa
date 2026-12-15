@@ -241,6 +241,9 @@ try {
   assert.equal(await store.applyEntitlementEvent({ ...boundEvent, priceId: "price_other", eventId: "evt_wrongprice", eventType: "customer.subscription.created", created: 99, status: "active" }), "tenant-mismatch",
     "a different Stripe price cannot grant entitlement");
   assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_lifecycle1", eventType: "customer.subscription.created", created: 100, status: "active" }), "applied");
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, priceId: "price_changed", eventId: "evt_changedprice", eventType: "customer.subscription.updated", created: 101, status: "active" }), "applied");
+  assert.equal(await store.stripeCustomerForTenant(boundEvent.tenantId), undefined,
+    "a bound subscription changed to an unreserved price loses access");
   assert.equal(await store.applyEntitlementEvent({ ...boundEvent, subscriptionId: "sub_foreign", eventId: "evt_foreign", eventType: "customer.subscription.deleted", created: 101, status: "canceled" }), "tenant-mismatch");
   assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_lifecycle2", eventType: "customer.subscription.deleted", created: 102, status: "canceled" }), "applied");
   const renewed = await store.reserveStripeCheckout({ tenantId: "tenant:checkout-lifecycle", idempotencyKey: "checkout-lifecycle-0002",
