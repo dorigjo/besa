@@ -2,6 +2,34 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-07",
   "repository": "dorigjo/besa",
+  "cloudflarePreparation": {
+    "recordedAt": "2026-12-15",
+    "status": "PARTIALLY_PREPARED",
+    "authentication": "UNVERIFIED",
+    "edgeSecurity": "PARTIALLY_VERIFIED",
+    "stripeQualification": "INCOMPLETE",
+    "launchStatus": "FOUNDER_LOCKED",
+    "evidence": [
+      "infra/cloudflare/README.md",
+      "infra/cloudflare/edge-plan.json",
+      "node scripts/cloudflare-prepare.mjs",
+      "node scripts/cloudflare-verify.mjs",
+      "node scripts/cloudflare-launch-plan.mjs --dry-run",
+      "npm test",
+      "npm run conformance",
+      "npm run test:docs",
+      "npm run test:package",
+      "npm test --prefix examples/commercial-verifier",
+      "npm run test:commercial-verifier:postgres",
+      "npm run test:replay:postgres"
+    ],
+    "limitations": [
+      "Public DNS confirmed NS, Zoho MX, SPF, DKIM and DMARC; dashboard DNSSEC state not verified",
+      "No authenticated Cloudflare tooling or account verification available",
+      "No edge deployment, production DNS, Stripe activity or paid provisioning",
+      "Origin hosting, verified database TLS, tunnel forwarding and edge rules require separate qualification"
+    ]
+  },
   "mainCommit": "d449d4ad0a1b67ec201b61123cb22454b3296926",
   "package": {
     "sourceVersion": "1.6.0",

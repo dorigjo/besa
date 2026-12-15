@@ -1,0 +1,8 @@
+# Template only. Replace placeholders locally after founder authorization.
+# Never commit tunnel credentials or publish a route from this file.
+tunnel: REPLACE_WITH_TUNNEL_UUID
+credentials-file: REPLACE_WITH_ABSOLUTE_CREDENTIALS_PATH
+ingress:
+  - hostname: api.withbesa.com
+    service: http://127.0.0.1:8788
+  - service: http_status:404
