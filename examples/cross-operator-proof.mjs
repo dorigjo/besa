@@ -105,6 +105,12 @@ function issuer(root, { trust, issuerKey, normalizerKey, principalKey, brokerKey
     scopes: ["artifact:write"], constraints, issuedAt, notBefore: issuedAt, expiresAt,
     parentDelegationHash: "0".repeat(64),
   }, brokerKey));
+  writeJson(join(root, "predating-child.json"), createDelegation({
+    issuerId: "agent:deployment-broker", subjectId: agentId, subjectPublicKey: agentPublicKey,
+    allowedOperations: ["publish"], allowedResources: ["artifact:staging"],
+    scopes: ["artifact:write"], constraints, issuedAt: new Date(now.getTime() - 1).toISOString(),
+    notBefore: issuedAt, expiresAt, parentDelegationHash: hashDelegation(rootDelegation),
+  }, brokerKey));
   const authority = normalizeDelegationAuthority(delegationChain, request.action, {
     issuer: "authority:ci-platform", audience, normalizerId: "normalizer:ci-platform",
     keyPair: normalizerKey, clock: () => now, trustStore: trust.delegationTrustStore,

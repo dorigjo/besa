@@ -104,6 +104,11 @@ try {
   const wrongParentPath = join(temporary, "wrong-parent.json");
   writeFileSync(wrongParentPath, `${JSON.stringify(wrongParent)}\n`, { flag: "wx" });
   assertRejected(wrongParentPath, sourceTrust, "DELEGATION_PARENT_MISMATCH", "signed child with wrong parent");
+  const predating = structuredClone(proof);
+  predating.admission.input.delegationChain[1] = JSON.parse(readFileSync(join(sourceDirectory, "predating-child.json"), "utf8"));
+  const predatingPath = join(temporary, "predating-child.json");
+  writeFileSync(predatingPath, `${JSON.stringify(predating)}\n`, { flag: "wx" });
+  assertRejected(predatingPath, sourceTrust, "DELEGATION_WIDENING", "signed child predating parent");
   const attacks = [
     ["missing intermediate", "DELEGATION_IDENTITY_MISMATCH",
       (copy) => { copy.admission.input.delegationChain = [copy.admission.input.delegationChain[0]]; }],
@@ -121,7 +126,7 @@ try {
   process.stdout.write(JSON.stringify({
     validMultiHop: true, chainLength: 2,
     rejectedMutations: ["revoked intermediate key", "validly signed scope widening",
-      "signed child with wrong parent", ...attacks.map(([label]) => label)],
+      "signed child with wrong parent", "signed child predating parent", ...attacks.map(([label]) => label)],
     independentVerifier: "python-openssl", externalEffectVerified: false,
   }) + "\n");
 } finally {

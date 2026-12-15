@@ -152,6 +152,10 @@ test("a child delegation cannot broaden resources or numeric maximums", () => {
     },
     service,
   );
+  const predatingChild = createDelegation({
+    ...childInput(agent.publicKeyDer, root), issuedAt: "2026-09-21T11:54:00.000Z",
+  }, service);
+  assert.equal(verifyDelegationChain([root, predatingChild], trust, NOW).reasonCode, DELEGATION_REASON.WIDENING);
 
   assert.equal(
     verifyDelegationChain([root, broaderResource], trust, NOW).reasonCode,

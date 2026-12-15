@@ -290,6 +290,7 @@ def verify_delegation_chain(openssl, chain, trust_store, verification_time, auth
         require(set(delegation["allowedOperations"]) <= set(parent["allowedOperations"]) and
                 set(delegation["allowedResources"]) <= set(parent["allowedResources"]) and
                 set(delegation["scopes"]) <= set(parent["scopes"]) and
+                utc(delegation["issuedAt"]) >= utc(parent["issuedAt"]) and
                 utc(delegation["notBefore"]) >= utc(parent["notBefore"]) and
                 utc(delegation["expiresAt"]) <= utc(parent["expiresAt"]), "DELEGATION_WIDENING")
         delegation_constraints_narrow(parent, delegation)
