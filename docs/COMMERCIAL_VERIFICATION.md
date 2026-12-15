@@ -162,6 +162,29 @@ verification enough to accept it.
 
 ## Minimum secure paid-pilot gates
 
+### Standard evaluation offer (proposal, not available for purchase)
+
+Target: a gateway operator and a separate resource owner who must agree on
+the exact refund action and independently verify its evidence. Start with the
+local synthetic refund example; no account or payment is required. Compare
+against the buyer's actual native gateway policy and signed audit export.
+If native controls meet the receiver's requirements at lower cost, stop.
+
+The proposed pilot is one tenant, one protected action, one receiver and a
+bounded evaluation period. The operator owns trust anchors, replay storage,
+resource credentials and incident response. Measure accepted and denied
+mutations, duplicate attempts, independent receipt verification, integration
+hours and ongoing operator time against the native baseline. Require zero
+protected invocations on denial and an independent receiver's acceptance of
+the evidence before considering a commercial agreement. Record failures and
+costs, not just successful demonstrations.
+
+Pricing, duration, volume ceiling, retention and cancellation must be agreed
+explicitly with the buyer after the technical evaluation; no charge, checkout
+or entitlement is activated by this proposal. No bespoke consulting or SLA
+is included. If an independent receiver, budget owner or measurable incremental
+value is absent, do not advance to paid use. All gates below remain mandatory.
+
 The current example is not ready to accept paid customers. Before a pilot that
 handles customer data or payments, the operator must at minimum:
 
