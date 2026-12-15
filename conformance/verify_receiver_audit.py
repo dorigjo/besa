@@ -298,6 +298,15 @@ def verify_delegation_chain(openssl, chain, trust_store, verification_time, auth
     return leaf, chain_hash
 
 
+def check_authority_window(action, authority, leaf, issued):
+    # Historical admission must have occurred while the authority was active,
+    # and the action must not outlive either the authority or its delegation.
+    require(utc(authority["issuedAt"]) <= issued and
+            utc(authority["notBefore"]) <= issued < utc(authority["expiresAt"]) and
+            utc(action["expiresAt"]) <= utc(authority["expiresAt"]) and
+            utc(action["expiresAt"]) <= utc(leaf["expiresAt"]), "AUTHORITY_TIME_INVALID")
+
+
 def verify_bundle(openssl, bundle, trust, at):
     fields(bundle, "format admission execution")
     matches(bundle, {"format": "besa-cross-operator-proof-bundle-v2"}, "UNSUPPORTED_BUNDLE")
@@ -354,6 +363,7 @@ def verify_bundle(openssl, bundle, trust, at):
     fields(receipt, "artifactVersion receiptId requestDigest actionHash principalId agentId audience authorityHash assertionDigest delegationChainHash policyId policyVersion policyHash decision reasonCode issuedAt expiresAt nonce issuerId issuerPublicKey issuerPublicKeyId algorithm capability signature")
     signed(openssl, receipt, "pre-execution-admission", "issuerPublicKey", trust["trustStore"], "issuedAt", at)
     issued, expiry = utc(receipt["issuedAt"]), utc(action["expiresAt"])
+    check_authority_window(action, authority, leaf, issued)
     if "maxAdmissionTtlMs" in trust:
         limit = trust["maxAdmissionTtlMs"]
         require(type(limit) is int and 0 < limit <= 9007199254740991, "SCHEMA_ADMISSION_TTL_INVALID")

@@ -6,7 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 import unittest
 
-from verify_receiver_audit import load, utc, verify_bundle
+from verify_receiver_audit import check_authority_window, load, utc, verify_bundle
 
 
 ROOT = Path(__file__).parent
@@ -17,6 +17,26 @@ OPENSSL = "openssl"
 
 
 class ReceiverProfile(unittest.TestCase):
+    def test_authority_and_delegation_window_boundaries(self):
+        admission = BUNDLE["admission"]
+        action = deepcopy(admission["input"]["request"]["action"])
+        authority = deepcopy(admission["input"]["authority"])
+        leaf = deepcopy(admission["input"]["delegationChain"][-1])
+        issued = utc(admission["receipt"]["issuedAt"])
+        check_authority_window(action, authority, leaf, issued)
+        for field in ("notBefore", "expiresAt", "issuedAt"):
+            modified = deepcopy(authority)
+            modified[field] = (issued + timedelta(milliseconds=1) if field != "expiresAt" else issued).isoformat(
+                timespec="milliseconds").replace("+00:00", "Z")
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "AUTHORITY_TIME_INVALID"):
+                check_authority_window(action, modified, leaf, issued)
+        for target in (authority, leaf):
+            shortened = deepcopy(target)
+            shortened["expiresAt"] = admission["receipt"]["issuedAt"]
+            with self.subTest(target=target is authority), self.assertRaisesRegex(ValueError, "AUTHORITY_TIME_INVALID"):
+                check_authority_window(action, shortened if target is authority else authority,
+                                       shortened if target is leaf else leaf, issued)
+
     def test_historical_success_is_not_current_admission(self):
         result = verify_bundle(OPENSSL, BUNDLE, TRUST, RECORDED + timedelta(days=1))
         self.assertEqual(result, {"valid": True, "scope": "historical-receiver-profile",

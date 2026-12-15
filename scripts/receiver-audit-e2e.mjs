@@ -26,6 +26,8 @@ function resolveOpenSsl() {
 }
 
 const openssl = resolveOpenSsl();
+execFileSync(python, [...pythonPrefix, "-B", join(root, "conformance", "test_receiver_audit.py"),
+  "--openssl", openssl], { cwd: root, stdio: "inherit", timeout: 30_000 });
 const temporary = mkdtempSync(join(tmpdir(), "besa-multihop-audit-"));
 let generatedDirectory;
 
