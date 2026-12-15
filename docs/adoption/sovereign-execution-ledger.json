@@ -170,6 +170,7 @@
       "id": "tenant-ownership-and-trust-enrollment",
       "status": "IMPLEMENTED_PARTIAL",
       "evidence": [
+        "On commit 7390a37644b57137b8514d3f78153ca58f9852dd, npm run test:oidc:keycloak passed against the pinned isolated Keycloak container with TLS verification enabled: real login and replay rejection. This is a local provider test, not customer identity or organizational authority verification.",
         "examples/commercial-verifier/src/oidc-account-auth.mjs",
         "examples/commercial-verifier/src/account-routes.mjs",
         "examples/commercial-verifier/src/tenant-control.mjs",
@@ -179,7 +180,7 @@
         "examples/commercial-verifier/test/account-routes.test.mjs",
         "examples/commercial-verifier/test/postgres-e2e.mjs"
       ],
-      "blocker": "Real OIDC-provider deployment and independent issuer-key legitimacy checks have not been performed",
+      "blocker": "Customer OIDC deployment and independent issuer-key legitimacy checks have not been performed; local Keycloak protocol qualification is not customer deployment.",
       "securityConstraint": "Trust remains empty by default; enrollment requires an authenticated owner and proof of key possession, while external issuer identity and key purpose must be verified out of band"
     },
     {
