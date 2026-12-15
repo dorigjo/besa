@@ -27,6 +27,8 @@ function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAcco
     },
   };
   const store = { async listOwnedTenants(input) { calls.push({ operation: "listTenants", input }); return []; } };
+  store.getUsageConsentOffer = async (input) => { calls.push({ operation: "offer", input }); return { terms: { digest: "a".repeat(64) } }; };
+  store.usageConsent = async (input) => { calls.push({ operation: "consent", input }); return { revoked: input.revoke }; };
   const route = createAccountRoutes({ oidc, control, store, publicOrigin: origin });
   function response() {
     return {
@@ -53,6 +55,28 @@ function harness({ authTime = Math.floor(Date.now() / 1000), csrfHash = hashAcco
   });
   return { calls, route, response, send, readBody, request };
 }
+
+test("usage consent requires a fresh owner session, CSRF and an explicit offer digest", async () => {
+  const f = harness();
+  const path = "/v1/tenants/tenant:one/usage-consent";
+  for (const [body, headers, status] of [
+    [{}, {}, 400], [{ offerDigest: "a".repeat(64) }, { origin: "https://attacker.example" }, 403],
+  ]) {
+    const res = f.response();
+    await f.route(f.request(path, body, { headers }), res, f);
+    assert.equal(res.status, status);
+  }
+  assert.equal(f.calls.length, 0);
+  const res = f.response();
+  await f.route(f.request(path, { offerDigest: "a".repeat(64) }), res, f);
+  assert.equal(res.status, 200);
+  assert.equal(f.calls[0].input.subject, "verified-subject");
+  assert.equal(f.calls[0].input.expectedDigest, "a".repeat(64));
+  const stale = harness({ authTime: Math.floor(Date.now() / 1000) - 301 });
+  const rejected = stale.response();
+  await stale.route(stale.request(path, { offerDigest: "a".repeat(64) }), rejected, stale);
+  assert.equal(rejected.status, 401);
+});
 
 test("account control routes require same-origin CSRF and recent verified login", async () => {
   const f = harness();

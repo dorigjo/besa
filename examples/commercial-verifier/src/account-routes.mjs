@@ -96,7 +96,7 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
     }
 
     const needsSession = path === "/v1/account/session" || path === "/v1/account/logout" ||
-      path === "/v1/tenants" || /^\/v1\/tenants\/[^/]+\/(api-keys|trust-challenges|audit|trust-anchors)(\/|$)/.test(path);
+      path === "/v1/tenants" || /^\/v1\/tenants\/[^/]+\/(api-keys|trust-challenges|audit|trust-anchors|usage-consent)(\/|$)/.test(path);
     if (!needsSession) return false;
     const cookie = cookies(req.headers.cookie)["__Host-besa_session"];
     const session = await oidc.resolveSession(cookie).catch(() => undefined);
@@ -152,7 +152,27 @@ export function createAccountRoutes({ oidc, control, store, publicOrigin }) {
       return true;
     }
 
-    let match = /^\/v1\/tenants\/([^/]+)\/api-keys$/.exec(path);
+    let match = /^\/v1\/tenants\/([^/]+)\/usage-consent$/.exec(path);
+    if (match && ["GET", "POST", "DELETE"].includes(req.method)) {
+      let expectedDigest;
+      if (req.method === "POST") {
+        let body;
+        try { body = objectBody(await readBody(req)); } catch { send(res, 400, { reasonCode: "JSON_INVALID" }); return true; }
+        if (!body || Object.keys(body).length !== 1 || !/^[a-f0-9]{64}$/.test(body.offerDigest ?? "")) {
+          send(res, 400, { reasonCode: "USAGE_CONSENT_INVALID" }); return true;
+        }
+        expectedDigest = body.offerDigest;
+      }
+      try {
+        const input = { tenantId: match[1], ...account };
+        const result = req.method === "GET" ? await store.getUsageConsentOffer(input)
+          : await store.usageConsent({ ...input, expectedDigest, revoke: req.method === "DELETE" });
+        send(res, !result ? 404 : result.conflict ? 409 : 200,
+          !result ? { reasonCode: "TENANT_NOT_FOUND" } : result.conflict ? { reasonCode: "USAGE_OFFER_CHANGED" } : result);
+      } catch { send(res, 503, { reasonCode: "USAGE_CONSENT_UNAVAILABLE" }); }
+      return true;
+    }
+    match = /^\/v1\/tenants\/([^/]+)\/api-keys$/.exec(path);
     if (match && req.method === "POST") {
       let body;
       try { body = objectBody(await readBody(req)); } catch { send(res, 400, { reasonCode: "JSON_INVALID" }); return true; }

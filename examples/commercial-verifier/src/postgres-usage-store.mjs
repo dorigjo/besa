@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
+import { usageConsentTerms } from "./usage-consent.mjs";
 
 export const COMMERCIAL_SCHEMA_SQL = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
 
@@ -26,6 +27,45 @@ export class PostgresCommercialStore {
     const started = performance.now();
     try { return await client.query(sql, parameters); }
     finally { this.#benchmarkMetrics.observe(`db.reserve.${name}`, performance.now() - started); }
+  }
+
+  async usageConsent({ tenantId, issuer, subject, expectedDigest, revoke = false }) {
+    const client = await this.#pool.connect();
+    let open = false;
+    try {
+      await client.query("BEGIN"); open = true;
+      const row = (await client.query(`SELECT stripe_usage_terms,stripe_meter_event_name,monthly_limit,
+        stripe_entitlement_price_id,stripe_customer_id FROM public.besa_commercial_tenants
+        WHERE tenant_id=$1 AND owner_issuer=$2 AND owner_subject=$3 FOR UPDATE`, [tenantId, issuer, subject])).rows[0];
+      if (!row) { await client.query("ROLLBACK"); open = false; return undefined; }
+      const terms = usageConsentTerms({ terms: row.stripe_usage_terms, meter: row.stripe_meter_event_name,
+        monthlyLimit: row.monthly_limit, priceId: row.stripe_entitlement_price_id });
+      if (!revoke && (!row.stripe_customer_id || !terms || expectedDigest !== terms.digest)) {
+        await client.query("ROLLBACK"); open = false; return { conflict: true };
+      }
+      await client.query(`UPDATE public.besa_commercial_tenants SET stripe_usage_consent_at=CASE WHEN $2 THEN NULL ELSE clock_timestamp() END,
+        stripe_usage_consent_digest=$3 WHERE tenant_id=$1`, [tenantId, revoke, revoke ? null : terms.digest]);
+      await client.query(`INSERT INTO public.besa_tenant_control_audit
+        (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at)
+        VALUES ($1,$2,$3,$4,$5,$2,$6::jsonb,clock_timestamp())`,
+      [randomUUID(), tenantId, issuer, subject, revoke ? "usage_consent.revoked" : "usage_consent.granted",
+        JSON.stringify(revoke ? {} : terms)]);
+      await client.query("COMMIT"); open = false;
+      return revoke ? { revoked: true } : terms;
+    } catch (error) {
+      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async getUsageConsentOffer({ tenantId, issuer, subject }) {
+    const row = (await this.#pool.query(`SELECT stripe_usage_terms,stripe_meter_event_name,monthly_limit,
+      stripe_entitlement_price_id,stripe_customer_id FROM public.besa_commercial_tenants
+      WHERE tenant_id=$1 AND owner_issuer=$2 AND owner_subject=$3`, [tenantId, issuer, subject])).rows[0];
+    if (!row) return undefined;
+    return { terms: row.stripe_customer_id ? usageConsentTerms({ terms: row.stripe_usage_terms,
+      meter: row.stripe_meter_event_name, monthlyLimit: row.monthly_limit,
+      priceId: row.stripe_entitlement_price_id }) : undefined };
   }
 
   async createLoginTransaction({ stateHash, nonce, codeVerifier, expiresAt }) {
@@ -416,17 +456,22 @@ export class PostgresCommercialStore {
       // A committed ledger row and current entitlement can be read in one snapshot.
       // Misses still take the tenant lock and repeat the lookup before inserting.
       const replay = await this.#reserveQuery(client, "committed_duplicate",
-        "SELECT t.entitlement_status, (t.stripe_customer_id IS NULL OR t.stripe_entitlement_expires_at > clock_timestamp()) AS within_period, u.request_digest FROM public.besa_commercial_tenants t LEFT JOIN public.besa_verification_usage u ON u.tenant_id=t.tenant_id AND u.idempotency_key=$2 WHERE t.tenant_id=$1",
+        "SELECT t.entitlement_status, t.stripe_usage_terms, t.stripe_usage_consent_digest, t.stripe_entitlement_price_id, t.stripe_meter_event_name, t.monthly_limit, t.stripe_usage_consent_at <= clock_timestamp() AS usage_consented, (t.stripe_customer_id IS NULL OR t.stripe_entitlement_expires_at > clock_timestamp()) AS within_period, u.request_digest FROM public.besa_commercial_tenants t LEFT JOIN public.besa_verification_usage u ON u.tenant_id=t.tenant_id AND u.idempotency_key=$2 WHERE t.tenant_id=$1",
         [tenantId, idempotencyKey],
       );
       if (!replay.rows?.length || replay.rows[0].entitlement_status !== "active" || replay.rows[0].within_period !== true) return "inactive";
+      const replayTenant = replay.rows[0];
+      if (replayTenant.stripe_meter_event_name && (replayTenant.usage_consented !== true ||
+          !replayTenant.stripe_usage_consent_digest || replayTenant.stripe_usage_consent_digest !== usageConsentTerms({
+            terms: replayTenant.stripe_usage_terms, meter: replayTenant.stripe_meter_event_name,
+            monthlyLimit: replayTenant.monthly_limit, priceId: replayTenant.stripe_entitlement_price_id })?.digest)) return "inactive";
       if (replay.rows[0].request_digest !== null && replay.rows[0].request_digest !== undefined) {
         return replay.rows[0].request_digest === requestDigest ? "duplicate" : "conflict";
       }
       await this.#reserveQuery(client, "begin", "BEGIN");
       open = true;
       const tenantResult = await this.#reserveQuery(client, "tenant_lock",
-        "SELECT entitlement_status, monthly_limit, stripe_customer_id, stripe_meter_event_name, stripe_usage_consent_at <= clock_timestamp() AS usage_consented, (stripe_customer_id IS NULL OR stripe_entitlement_expires_at > clock_timestamp()) AS within_period FROM public.besa_commercial_tenants WHERE tenant_id = $1 FOR UPDATE",
+        "SELECT entitlement_status, monthly_limit, stripe_customer_id, stripe_meter_event_name, stripe_usage_terms, stripe_usage_consent_digest, stripe_entitlement_price_id, stripe_usage_consent_at <= clock_timestamp() AS usage_consented, (stripe_customer_id IS NULL OR stripe_entitlement_expires_at > clock_timestamp()) AS within_period FROM public.besa_commercial_tenants WHERE tenant_id = $1 FOR UPDATE",
         [tenantId],
       );
       const tenant = tenantResult.rows?.[0];
@@ -452,7 +497,10 @@ export class PostgresCommercialStore {
       }
 
       if (tenant.stripe_meter_event_name &&
-          (!tenant.stripe_customer_id || tenant.usage_consented !== true || !/^[a-f0-9]{64}$/.test(meterIdentifier ?? ""))) {
+          (!tenant.stripe_customer_id || tenant.usage_consented !== true || !tenant.stripe_usage_consent_digest ||
+            tenant.stripe_usage_consent_digest !== usageConsentTerms({ terms: tenant.stripe_usage_terms,
+              meter: tenant.stripe_meter_event_name, monthlyLimit: tenant.monthly_limit,
+              priceId: tenant.stripe_entitlement_price_id })?.digest || !/^[a-f0-9]{64}$/.test(meterIdentifier ?? ""))) {
         throw new Error("metered tenant has incomplete billing configuration");
       }
 
@@ -892,8 +940,9 @@ export class PostgresCommercialStore {
       const terminalCancellation = providerKey && status === "canceled" && eventType === "customer.subscription.deleted";
       if (created > lastCreated || (created === lastCreated && terminalCancellation)) {
         await client.query(
-          "UPDATE public.besa_commercial_tenants SET entitlement_status = $2, stripe_customer_id = COALESCE(stripe_customer_id, $3), last_billing_event_created = $4, last_billing_event_status = $2, stripe_entitlement_expires_at = $5 WHERE tenant_id = $1",
-          [tenantId, status, customerId, created, status === "active" ? entitlementExpiresAt ?? null : null],
+          "UPDATE public.besa_commercial_tenants SET entitlement_status = $2, stripe_customer_id = COALESCE(stripe_customer_id, $3), last_billing_event_created = $4, last_billing_event_status = $2, stripe_entitlement_expires_at = $5, stripe_entitlement_price_id = $6 WHERE tenant_id = $1",
+          [tenantId, status, customerId, created, status === "active" ? entitlementExpiresAt ?? null : null,
+            status === "active" ? priceId ?? null : null],
         );
         applied = "applied";
         if (terminalCancellation) {

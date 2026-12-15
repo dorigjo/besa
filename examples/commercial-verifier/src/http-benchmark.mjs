@@ -211,11 +211,21 @@ try {
     values.push(tenant.id, tenant.monthlyLimit,
       tenant.metered ? `cus_bench${index}` : null,
       tenant.metered ? "besa_benchmark_verification" : null);
-    return `($${offset + 1},'active',$${offset + 2},$${offset + 3},$${offset + 4},clock_timestamp())`;
+    return `($${offset + 1},'active',$${offset + 2},$${offset + 3},$${offset + 4},NULL)`;
   });
   await pool.query(`INSERT INTO public.besa_commercial_tenants
     (tenant_id,entitlement_status,monthly_limit,stripe_customer_id,stripe_meter_event_name,stripe_usage_consent_at)
     VALUES ${rows.join(",")}`, values);
+  // Benchmark-only synthetic consent, not evidence of customer acceptance.
+  const { usageConsentTerms } = await import("./usage-consent.mjs");
+  for (const tenant of tenants.filter((entry) => entry.metered)) {
+    const terms = { version: 1, priceId: "price_benchmark", currency: "eur", unitAmountMinor: 1 };
+    const consent = usageConsentTerms({ terms, meter: "besa_benchmark_verification", monthlyLimit: tenant.monthlyLimit, priceId: terms.priceId });
+    await pool.query(`UPDATE public.besa_commercial_tenants SET stripe_usage_terms=$2::jsonb,
+      stripe_entitlement_price_id=$3,stripe_usage_consent_digest=$4,stripe_usage_consent_at=clock_timestamp(),
+      stripe_entitlement_expires_at=clock_timestamp()+interval '1 day' WHERE tenant_id=$1`,
+    [tenant.id, JSON.stringify(terms), terms.priceId, consent.digest]);
+  }
 
   async function startVerifierServer({ verifyHttpBoundary = false } = {}) {
     serverOutput = "";

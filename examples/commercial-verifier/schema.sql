@@ -4,6 +4,9 @@ CREATE TABLE IF NOT EXISTS public.besa_commercial_tenants (
   monthly_limit bigint NOT NULL CHECK (monthly_limit > 0),
   stripe_customer_id text UNIQUE,
   stripe_usage_consent_at timestamptz,
+  stripe_usage_terms jsonb,
+  stripe_usage_consent_digest text,
+  stripe_entitlement_price_id text,
   stripe_entitlement_expires_at timestamptz,
   stripe_meter_event_name text CONSTRAINT besa_commercial_meter_event_name_check
     CHECK (stripe_meter_event_name IS NULL OR stripe_meter_event_name ~ '^[A-Za-z0-9_]{1,100}$'),
@@ -47,6 +50,9 @@ ALTER TABLE public.besa_commercial_tenants
   ADD COLUMN IF NOT EXISTS stripe_meter_event_name text,
   ADD COLUMN IF NOT EXISTS stripe_entitlement_expires_at timestamptz,
   ADD COLUMN IF NOT EXISTS stripe_usage_consent_at timestamptz,
+  ADD COLUMN IF NOT EXISTS stripe_usage_terms jsonb,
+  ADD COLUMN IF NOT EXISTS stripe_usage_consent_digest text,
+  ADD COLUMN IF NOT EXISTS stripe_entitlement_price_id text,
   ADD COLUMN IF NOT EXISTS meter_lease_token text,
   ADD COLUMN IF NOT EXISTS meter_lease_until timestamptz;
 
@@ -228,11 +234,22 @@ CREATE TABLE IF NOT EXISTS public.besa_tenant_control_audit (
   actor_issuer text NOT NULL,
   actor_subject text NOT NULL,
   event_type text NOT NULL CHECK (event_type IN
-    ('tenant.created', 'api_key.created', 'api_key.revoked', 'trust_anchor.enrolled', 'trust_anchor.revoked')),
+    ('tenant.created', 'api_key.created', 'api_key.revoked', 'trust_anchor.enrolled', 'trust_anchor.revoked', 'usage_consent.granted', 'usage_consent.revoked')),
   object_id text NOT NULL,
   details jsonb NOT NULL DEFAULT '{}'::jsonb,
   occurred_at timestamptz NOT NULL
 );
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='besa_control_audit_consent_check'
+      AND conrelid='public.besa_tenant_control_audit'::regclass) THEN
+    ALTER TABLE public.besa_tenant_control_audit DROP CONSTRAINT IF EXISTS besa_tenant_control_audit_event_type_check;
+    ALTER TABLE public.besa_tenant_control_audit ADD CONSTRAINT besa_control_audit_consent_check CHECK (event_type IN
+      ('tenant.created','api_key.created','api_key.revoked','trust_anchor.enrolled','trust_anchor.revoked',
+       'trust_anchor.enrollment_challenge_created','trust_anchor.issuer_rotated','api_key.rotated',
+       'usage_consent.granted','usage_consent.revoked'));
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS besa_tenant_control_audit_tenant_idx
   ON public.besa_tenant_control_audit (tenant_id, occurred_at DESC, event_id);

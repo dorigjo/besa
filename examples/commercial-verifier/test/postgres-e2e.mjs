@@ -57,11 +57,22 @@ try {
   assert.equal((await pool.query("SELECT used_count::int AS count FROM public.besa_verification_usage_monthly WHERE tenant_id=$1 AND usage_month=$2::date",
     ["tenant:integration", previousMonth])).rows[0].count, 1, "schema migration backfills existing usage");
   const store = new PostgresCommercialStore(pool);
-  await assert.rejects(store.reserve({ tenantId: "tenant:integration", idempotencyKey: "consent-required-0001",
-    requestDigest: "a".repeat(64), meterIdentifier: "b".repeat(64), monthlyLimit: 2, at }), /incomplete billing configuration/);
-  await pool.query("UPDATE public.besa_commercial_tenants SET stripe_usage_consent_at=clock_timestamp() WHERE tenant_id=$1", ["tenant:integration"]);
-  await assert.rejects(() => store.reserve({ tenantId: "tenant:bad-meter", idempotencyKey: "bad-meter-request-01",
-    requestDigest: "c".repeat(64), meterIdentifier: "d".repeat(64), monthlyLimit: 5, at }), /incomplete billing configuration/);
+  assert.equal(await store.reserve({ tenantId: "tenant:integration", idempotencyKey: "consent-required-0001",
+    requestDigest: "a".repeat(64), meterIdentifier: "b".repeat(64), monthlyLimit: 2, at }), "inactive");
+  await pool.query(`UPDATE public.besa_commercial_tenants SET stripe_usage_terms=$2::jsonb,
+    stripe_entitlement_price_id='price_test' WHERE tenant_id=$1`, ["tenant:integration",
+    JSON.stringify({ version: 1, priceId: "price_test", currency: "eur", unitAmountMinor: 5 })]);
+  const consentOwner = { tenantId: "tenant:integration", issuer: "https://identity.example/", subject: "owner" };
+  await pool.query("UPDATE public.besa_commercial_tenants SET owner_issuer=$2,owner_subject=$3 WHERE tenant_id=$1",
+    [consentOwner.tenantId, consentOwner.issuer, consentOwner.subject]);
+  const offer = (await store.getUsageConsentOffer(consentOwner)).terms;
+  assert.ok(offer?.digest);
+  assert.equal(await store.getUsageConsentOffer({ ...consentOwner, subject: "other" }), undefined);
+  assert.equal(await store.usageConsent({ ...consentOwner, subject: "other", expectedDigest: offer.digest }), undefined);
+  assert.deepEqual(await store.usageConsent({ ...consentOwner, expectedDigest: "0".repeat(64) }), { conflict: true });
+  assert.equal((await store.usageConsent({ ...consentOwner, expectedDigest: offer.digest })).digest, offer.digest);
+  assert.equal(await store.reserve({ tenantId: "tenant:bad-meter", idempotencyKey: "bad-meter-request-01",
+    requestDigest: "c".repeat(64), meterIdentifier: "d".repeat(64), monthlyLimit: 5, at }), "inactive");
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_verification_usage WHERE tenant_id=$1", ["tenant:bad-meter"])).rows[0].count, 0,
     "metered tenant without a customer fails closed before usage reservation");
   const candidates = Array.from({ length: 12 }, (_, index) => store.reserve({
@@ -71,6 +82,15 @@ try {
   const results = await Promise.all(candidates);
   assert.equal(results.filter((result) => result === "recorded").length, 2);
   assert.equal(results.filter((result) => result === "limit").length, 10);
+  assert.deepEqual(await store.usageConsent({ ...consentOwner, revoke: true }), { revoked: true });
+  assert.equal(await store.reserve({ tenantId: consentOwner.tenantId, idempotencyKey: "integration-request-0000",
+    requestDigest: "0".repeat(64), meterIdentifier: "1".repeat(64), monthlyLimit: 2, at }), "inactive",
+  "revocation blocks even cached requests");
+  assert.equal((await store.usageConsent({ ...consentOwner, expectedDigest: offer.digest })).digest, offer.digest);
+  await pool.query("UPDATE public.besa_commercial_tenants SET monthly_limit=3 WHERE tenant_id=$1", [consentOwner.tenantId]);
+  assert.equal(await store.reserve({ tenantId: consentOwner.tenantId, idempotencyKey: "changed-offer-request-01",
+    requestDigest: "a".repeat(64), meterIdentifier: "2".repeat(64), monthlyLimit: 3, at }), "inactive");
+  await pool.query("UPDATE public.besa_commercial_tenants SET monthly_limit=2 WHERE tenant_id=$1", [consentOwner.tenantId]);
   assert.equal((await pool.query("SELECT count(*)::int AS count FROM public.besa_stripe_meter_outbox WHERE tenant_id=$1", ["tenant:integration"])).rows[0].count, 2,
     "billable reservations enqueue one metering event in the same transaction");
   await pool.query(COMMERCIAL_SCHEMA_SQL);
