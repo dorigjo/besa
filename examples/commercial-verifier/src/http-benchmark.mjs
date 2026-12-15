@@ -125,6 +125,19 @@ async function databaseActivity() {
   return result.rows[0];
 }
 
+async function outboxDepth(tenantIds) {
+  const result = await pool.query(`SELECT count(*)::int AS pending
+    FROM public.besa_stripe_meter_outbox WHERE tenant_id = ANY($1::text[]) AND status='pending'`, [tenantIds]);
+  return result.rows[0].pending;
+}
+
+function verifyOutboxGrowth(before, after, metered, successfulRequests) {
+  const growth = after - before;
+  assert.equal(growth, metered ? successfulRequests : 0,
+    "outbox growth must match successful metered verifications exactly");
+  return { before, after, growth, deliveryWorkerRunning: false };
+}
+
 const work = mkdtempSync(join(tmpdir(), "besa-commercial-http-bench-"));
 const containerName = `besa-commercial-http-${process.pid}-${randomBytes(4).toString("hex")}`;
 const databasePassword = randomBytes(24).toString("base64url");
@@ -317,6 +330,7 @@ try {
         if (warmup.errors) throw new Error(`benchmark warm-up failed: ${JSON.stringify({ label, failureCodes: warmup.failureCodes })}`);
         await requestBenchmarkMetrics(server);
         const dbBefore = await databaseActivity();
+        const outboxBefore = await outboxDepth(groupIds);
         let dbSampleCount = 0;
         let dbMaxActive = 0;
         let dbMaxLockWaits = 0;
@@ -345,11 +359,13 @@ try {
         await new Promise((resolve) => setTimeout(resolve, 20));
         if (samplingError) throw new Error("PostgreSQL activity sampling failed");
         const dbAfter = await databaseActivity();
+        const outbox = verifyOutboxGrowth(outboxBefore, await outboxDepth(groupIds),
+          scenario.metered, measurement.successfulRequests);
         const appMetrics = await requestBenchmarkMetrics(server);
         const containerMetrics = parseDockerStats(containerId);
         results.push({ scenario: scenarioName, repeat: repeat + 1, ...measurement,
           node: appMetrics.node, nodeObservations: appMetrics.observations,
-          pool: appMetrics.pool, database: { activityBefore: dbBefore, activityAfter: dbAfter,
+          pool: appMetrics.pool, outbox, database: { activityBefore: dbBefore, activityAfter: dbAfter,
             samples: dbSampleCount, averageActiveConnections: dbSampleCount
               ? Number((dbSumActive / dbSampleCount).toFixed(2)) : 0,
             maxActiveConnections: dbMaxActive, maxLockWaits: dbMaxLockWaits,
@@ -384,6 +400,8 @@ try {
         medianP95Ms: Number(median(group.map((result) => result.latencyMs.p95)).toFixed(3)),
         medianP99Ms: Number(median(group.map((result) => result.latencyMs.p99)).toFixed(3)),
         totalErrors: group.reduce((sum, result) => sum + result.errors, 0), failureCodes,
+        outbox: { pendingGrowth: group.reduce((sum, result) => sum + result.outbox.growth, 0),
+          deliveryWorkerRunning: false },
         repeatSamples: group.map((result) => ({ requestsPerSecond: result.requestsPerSecond,
           p95Ms: result.latencyMs.p95, errors: result.errors })),
         nodeMedian: { cpuUserMs: Number(median(group.map((result) => result.node.cpuUserMs)).toFixed(3)),

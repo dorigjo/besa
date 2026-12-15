@@ -77,6 +77,7 @@
       "id": "commercial-reference-evaluation",
       "status": "IMPLEMENTED_AND_VERIFIED",
       "evidence": [
+        "Local HTTP pool-tuning benchmark at 50 requests per run, two repeats and 16/32/64 workers: zero errors; PostgreSQL pending outbox growth was zero for unmetered and 100 per worker level for metered. No delivery worker or Stripe service was run; this measures undrained local queue growth, not production backlog.",
         "npm run commercial:evaluate",
         "examples/commercial-verifier/README.md",
         "PR #72 merged as 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
