@@ -19,6 +19,16 @@ function httpsOrigin(value, label) {
   return url;
 }
 
+export function verifiedDatabaseUrl(value) {
+  try {
+    const url = new URL(value);
+    return ["postgres:", "postgresql:"].includes(url.protocol) && !!url.hostname &&
+      !url.hash && [...url.searchParams.keys()].every(key => ["sslmode", "sslrootcert"].includes(key)) &&
+      url.searchParams.getAll("sslmode").length === 1 &&
+      url.searchParams.get("sslmode") === "verify-full" && url.searchParams.getAll("sslrootcert").length <= 1;
+  } catch { return false; }
+}
+
 export function loadCommercialVerifierConfig(env = process.env) {
   const oidc = {
     issuer: env.BESA_OIDC_ISSUER,
@@ -47,6 +57,9 @@ export function loadCommercialVerifierConfig(env = process.env) {
   const tenantsPath = env.BESA_TENANTS_PATH;
   const port = Number(env.PORT ?? 8788);
   const databaseUrl = env.DATABASE_URL;
+  if (env.BESA_RENDER_MODE === "1" && !verifiedDatabaseUrl(databaseUrl)) {
+    throw new TypeError("Render database connection requires sslmode=verify-full");
+  }
   const benchmarkMode = env.BESA_BENCHMARK_MODE === "1";
   const benchmarkPoolMax = Number(env.BESA_BENCHMARK_POOL_MAX ?? 10);
   if ((configured(env.BESA_BENCHMARK_MODE) && !benchmarkMode) ||

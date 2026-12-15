@@ -11,6 +11,17 @@ const account = {
   BESA_PUBLIC_ORIGIN: "https://verifier.example.test",
 };
 
+test("Render requires unambiguous certificate-verified PostgreSQL transport", () => {
+  const env = { ...account, BESA_RENDER_MODE: "1" };
+  for (const DATABASE_URL of ["postgres://db/besa", "postgres://db/besa?sslmode=require",
+    "postgres://db/besa?sslmode=verify-full&sslmode=disable",
+    "postgres://db/besa?sslmode=verify-full&uselibpqcompat=true"]) {
+    assert.throws(() => loadCommercialVerifierConfig({ ...env, DATABASE_URL }), /sslmode=verify-full/);
+  }
+  assert.equal(loadCommercialVerifierConfig({ ...env,
+    DATABASE_URL: "postgres://db/besa?sslmode=verify-full" }).accountMode, true);
+});
+
 test("OIDC account mode starts without billing credentials and leaves billing disabled", () => {
   const config = loadCommercialVerifierConfig(account);
   assert.equal(config.accountMode, true);

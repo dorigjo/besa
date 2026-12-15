@@ -3,6 +3,7 @@ import Stripe from "stripe";
 import { PostgresCommercialStore } from "./postgres-usage-store.mjs";
 import { flushStripeMeterOutbox } from "./stripe-meter-outbox.mjs";
 import { stripeBillingMode } from "./stripe-billing.mjs";
+import { verifiedDatabaseUrl } from "./server-config.mjs";
 
 const databaseUrl = process.env.DATABASE_URL;
 const secretKey = process.env.STRIPE_SECRET_KEY;
@@ -10,7 +11,8 @@ const limit = Number(process.env.BESA_METER_EVENT_BATCH_SIZE ?? 10);
 const mode = process.env.BESA_STRIPE_MODE ?? "test";
 const liveAuthorized = process.env.BESA_LIVE_BILLING_AUTHORIZED === "1";
 stripeBillingMode(secretKey, { mode, liveAuthorized });
-if (!databaseUrl || !secretKey || !Number.isSafeInteger(limit) || limit < 1 || limit > 20) {
+if ((process.env.BESA_RENDER_MODE === "1" && !verifiedDatabaseUrl(databaseUrl)) ||
+    !databaseUrl || !secretKey || !Number.isSafeInteger(limit) || limit < 1 || limit > 20) {
   throw new Error("DATABASE_URL, a Stripe test-mode STRIPE_SECRET_KEY, and a batch size from 1 to 20 are required");
 }
 

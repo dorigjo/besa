@@ -1,9 +1,10 @@
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
+import { verifiedDatabaseUrl } from "../../examples/commercial-verifier/src/server-config.mjs";
 const require = createRequire(new URL("../../examples/commercial-verifier/package.json", import.meta.url));
 const { Pool } = require("pg");
 
-if (process.env.BESA_MIGRATION_APPROVED !== "1" || !process.env.DATABASE_URL ||
+if (process.env.BESA_MIGRATION_APPROVED !== "1" || !verifiedDatabaseUrl(process.env.DATABASE_URL) ||
     !process.env.BESA_APP_ROLE || !/^[a-z][a-z0-9_]{0,62}$/.test(process.env.BESA_APP_ROLE)) {
   throw new Error("MIGRATION_CONFIGURATION_REQUIRED");
 }

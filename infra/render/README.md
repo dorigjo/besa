@@ -17,9 +17,9 @@ Auto-deploy and preview generation are disabled; this does not prevent initial d
    exact public origin + `/v1/account/callback`. Enter OIDC and database secrets in
    Render's secret environment fields, not source control. No identity provider is provisioned.
 3. Keep the Render database public IP allowlist empty. Render internal connections
-   do not support verify-full; use the private network only if its trust boundary is
-   accepted. For strict certificate verification, qualify a separately approved
-   verified-TLS topology; do not disable certificate validation to make it work.
+   do not support verify-full. The runtime and migration require a separately
+   qualified verified-TLS topology. Block provisioning until that path and cost
+   are approved; do not disable certificate validation to make it work.
 4. As database owner create distinct non-superuser migration and application logins.
    Revoke public schema CREATE. Give migration ownership of the BESA schema objects;
    never give the application role ownership or DDL rights. In a one-off approved

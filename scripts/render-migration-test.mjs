@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 const require = createRequire(new URL("../examples/commercial-verifier/package.json", import.meta.url));
 const { Pool } = require("pg");
 const name = "besa-render-test-" + randomBytes(8).toString("hex");
@@ -11,12 +14,38 @@ function docker(args) {
   if (result.status !== 0) throw new Error("DOCKER_TEST_FAILED");
   return result.stdout.trim();
 }
+const certTool = name + "-cert";
+const dir = mkdtempSync(join(tmpdir(), "besa-migration-tls-"));
 let id, pool, app;
 try {
   id = docker(["run", "-d", "--rm", "--name", name, "-e", "POSTGRES_PASSWORD=" + password,
     "-p", "127.0.0.1::5432", "postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73"]);
   const port = Number(docker(["port", id, "5432/tcp"]).split(":").at(-1));
-  const url = "postgres://postgres:" + password + "@127.0.0.1:" + port + "/postgres";
+  let listening = false;
+  for (let i = 0; i < 60 && !listening; i++) {
+    const probe = spawnSync("docker", ["exec", id, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"],
+      { timeout: 5000 });
+    listening = probe.status === 0;
+    if (!listening) await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  assert.ok(listening, "PostgreSQL TCP readiness required");
+  docker(["run", "--name", certTool, "--network", "none", "--entrypoint", "openssl",
+    "besa-render-local:qualification", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+    "-keyout", "/tmp/test.key", "-out", "/tmp/test.crt", "-days", "1",
+    "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1"]);
+  const cert = join(dir, "test.crt"), key = join(dir, "test.key");
+  docker(["cp", certTool + ":/tmp/test.crt", cert]);
+  docker(["cp", certTool + ":/tmp/test.key", key]);
+  docker(["cp", cert, id + ":/tmp/besa-test.crt"]);
+  docker(["cp", key, id + ":/tmp/besa-test.key"]);
+  docker(["exec", "-u", "root", id, "sh", "-c",
+    "chown postgres:postgres /tmp/besa-test.key && chmod 600 /tmp/besa-test.key"]);
+  for (const setting of ["ssl_cert_file='/tmp/besa-test.crt'", "ssl_key_file='/tmp/besa-test.key'", "ssl=on"]) {
+    docker(["exec", id, "psql", "-U", "postgres", "-c", "ALTER SYSTEM SET " + setting]);
+  }
+  docker(["exec", id, "psql", "-U", "postgres", "-c", "SELECT pg_reload_conf()"]);
+  const url = "postgres://postgres:" + password + "@127.0.0.1:" + port +
+    "/postgres?sslmode=verify-full&sslrootcert=" + encodeURIComponent(cert);
   pool = new Pool({ connectionString: url, max: 1, connectionTimeoutMillis: 1000 });
   let ready = false;
   for (let i = 0; i < 60 && !ready; i++) {
@@ -39,4 +68,6 @@ try {
   await app?.end();
   await pool?.end();
   if (id) docker(["rm", "-f", id]);
+  spawnSync("docker", ["rm", "-f", certTool], { timeout: 10000 });
+  rmSync(dir, { recursive: true, force: true });
 }

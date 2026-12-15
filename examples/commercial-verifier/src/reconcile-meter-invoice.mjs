@@ -4,6 +4,7 @@ import { PostgresCommercialStore } from "./postgres-usage-store.mjs";
 import { readMeterInvoice, reconcileMeterInvoice } from "./stripe-invoice-reconciliation.mjs";
 import { parseArtifactJson } from "@dorigjo/besa";
 import { stripeBillingMode } from "./stripe-billing.mjs";
+import { verifiedDatabaseUrl } from "./server-config.mjs";
 
 // Input is a bounded JSON object on stdin, never a secret argument.
 let pool;
@@ -11,7 +12,8 @@ try {
   const mode = process.env.BESA_STRIPE_MODE ?? "test";
   const liveAuthorized = process.env.BESA_LIVE_BILLING_AUTHORIZED === "1";
   stripeBillingMode(process.env.STRIPE_SECRET_KEY, { mode, liveAuthorized });
-  if (!process.env.DATABASE_URL) throw new Error();
+  if (!process.env.DATABASE_URL || (process.env.BESA_RENDER_MODE === "1" &&
+      !verifiedDatabaseUrl(process.env.DATABASE_URL))) throw new Error();
   const chunks = [];
   let size = 0;
   for await (const chunk of process.stdin) {
