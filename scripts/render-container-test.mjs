@@ -68,9 +68,14 @@ try {
     "from verify_receiver_audit import verify_bundle,datetime,timezone; d=json.load(sys.stdin); " +
     "assert verify_bundle('openssl',d['bundle'],d['trust'],datetime.now(timezone.utc))['valid']";
   docker(["exec", "-i", api, "python3", "-B", "-c", python], false, JSON.stringify(fixture));
+  const tampered = structuredClone(fixture);
+  tampered.bundle.execution.result = { altered: true };
+  assert.equal(docker(["exec", "-i", api, "python3", "-B", "-c", python], true,
+    JSON.stringify(tampered)), undefined, "tampered evidence must be rejected");
   const stats = docker(["stats", "--no-stream", "--format", "{{.CPUPerc}} {{.MemUsage}}", api]);
   process.stdout.write(JSON.stringify({ status: "PASS", readiness: true, directDenied: true,
-    authenticatedIpv6: true, independentPythonOpenSsl: true, idleContainerStats: stats, productionCapacityVerified: false }) + "\n");
+    authenticatedIpv6: true, independentPythonOpenSsl: true, tamperedEvidenceDenied: true,
+    idleContainerStats: stats, productionCapacityVerified: false }) + "\n");
 } finally {
   docker(["rm", "-f", api], true);
   docker(["rm", "-f", db], true);

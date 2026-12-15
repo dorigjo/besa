@@ -1,6 +1,6 @@
 # Windows PowerShell 5.1. Reads only the current user's DPAPI-protected token.
 $ErrorActionPreference = 'Stop'
-$path = Join-Path $env:LOCALAPPDATA 'BESA-Credentials/cloudflare-readonly.dpapi'
+$path = Join-Path $env:LOCALAPPDATA 'BESA/cloudflare-readonly.dpapi'
 if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
     '{"status":"CREDENTIAL_NOT_FOUND"}'
     exit 1
@@ -8,10 +8,25 @@ if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
 $secure = $null
 $ptr = [IntPtr]::Zero
 $headers = $null
+$plainBytes = $null
 try {
-    $secure = ConvertTo-SecureString ([IO.File]::ReadAllText($path))
-    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-    $token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+    $encoded = [IO.File]::ReadAllText($path).Trim()
+    if ($encoded -match '^01000000d08c9ddf[0-9a-fA-F]+$' -and ($encoded.Length % 2) -eq 0) {
+        Add-Type -AssemblyName System.Security
+        $blob = New-Object byte[] ($encoded.Length / 2)
+        for ($i = 0; $i -lt $blob.Length; $i++) {
+            $blob[$i] = [Convert]::ToByte($encoded.Substring($i * 2, 2), 16)
+        }
+        $plainBytes = [Security.Cryptography.ProtectedData]::Unprotect($blob, $null, [Security.Cryptography.DataProtectionScope]::CurrentUser)
+        $token = [Text.Encoding]::UTF8.GetString($plainBytes).TrimEnd([char]0)
+        if ($token -notmatch '^[A-Za-z0-9_-]{20,256}$') {
+            $token = [Text.Encoding]::Unicode.GetString($plainBytes).TrimEnd([char]0)
+        }
+    } else {
+        $secure = ConvertTo-SecureString $encoded
+        $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+        $token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+    }
     if ($token -notmatch '^[A-Za-z0-9_-]{20,256}$') { throw 'INVALID_TOKEN_FORMAT' }
     $headers = @{ Authorization = 'Bearer ' + $token }
     function Get-CfReadOnly([string]$pathPart) {
@@ -68,6 +83,8 @@ try {
 } finally {
     if ($ptr -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
     if ($secure) { $secure.Dispose() }
+    if ($plainBytes) { [Array]::Clear($plainBytes, 0, $plainBytes.Length) }
+    $encoded = $null
     $token = $null
     $headers = $null
 }

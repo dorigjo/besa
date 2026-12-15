@@ -48,7 +48,23 @@
   "cloudflarePreparation": {
     "recordedAt": "2026-12-15",
     "status": "PARTIALLY_PREPARED",
-    "authentication": "UNVERIFIED",
+    "authentication": "VERIFIED",
+    "authenticatedReadOnlyQualification": {
+      "date": "2026-12-15",
+      "method": "Current-user DPAPI decryption and Cloudflare REST GET requests; no credentials recorded",
+      "zone": "withbesa.com",
+      "zoneStatus": "active",
+      "accountIdPresent": true,
+      "dns": { "status": "VERIFIED", "recordsOnPage": 7, "types": { "MX": 3, "TXT": 4 } },
+      "dnssec": { "status": "VERIFIED", "zoneStatus": "pending" },
+      "workers": { "status": "REQUEST_FAILED", "httpStatus": 403 },
+      "pages": { "status": "REQUEST_FAILED", "httpStatus": 403 },
+      "d1": { "status": "REQUEST_FAILED", "httpStatus": 401 },
+      "hyperdrive": { "status": "REQUEST_FAILED", "httpStatus": 403 },
+      "resourceInventory": "UNVERIFIED: account resource reads denied; no zero-resource claim",
+      "changesMadeToCloudflare": false,
+      "probe": "infra/render/verify-cloudflare-readonly.ps1"
+    },
     "edgeSecurity": "PARTIALLY_VERIFIED",
     "stripeQualification": "INCOMPLETE",
     "launchStatus": "FOUNDER_LOCKED",
@@ -67,8 +83,8 @@
       "npm run test:replay:postgres"
     ],
     "limitations": [
-      "Public DNS confirmed NS, Zoho MX, SPF, DKIM and DMARC; dashboard DNSSEC state not verified",
-      "No authenticated Cloudflare tooling or account verification available",
+      "Authenticated zone and DNSSEC reads succeeded; resource inventory permissions remain unavailable",
+      "DNS record types were summarized without recording values; DNSSEC reports pending",
       "No edge deployment, production DNS, Stripe activity or paid provisioning",
       "Origin hosting, verified database TLS, tunnel forwarding and edge rules require separate qualification"
     ]
