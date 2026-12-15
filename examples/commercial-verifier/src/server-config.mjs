@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 function configured(value) {
   return typeof value === "string" && value.length > 0;
 }
@@ -31,6 +33,11 @@ export function loadCommercialVerifierConfig(env = process.env) {
 
   const billingSettings = [env.STRIPE_SECRET_KEY, env.STRIPE_WEBHOOK_SECRET, env.BESA_BILLING_RETURN_ORIGIN];
   const meterWebhookSecret = env.STRIPE_METER_WEBHOOK_SECRET;
+  const managedPaymentsSetting = env.STRIPE_MANAGED_PAYMENTS_ENABLED;
+  if (managedPaymentsSetting !== undefined && !["0", "1"].includes(managedPaymentsSetting)) {
+    throw new TypeError("STRIPE_MANAGED_PAYMENTS_ENABLED must be 0 or 1");
+  }
+  const managedPayments = managedPaymentsSetting === "1";
   if (configured(meterWebhookSecret) && !configured(env.STRIPE_SECRET_KEY)) {
     throw new TypeError("meter webhook requires the complete Stripe sandbox configuration");
   }
@@ -40,14 +47,25 @@ export function loadCommercialVerifierConfig(env = process.env) {
   const databaseUrl = env.DATABASE_URL;
   const benchmarkMode = env.BESA_BENCHMARK_MODE === "1";
   const benchmarkPoolMax = Number(env.BESA_BENCHMARK_POOL_MAX ?? 10);
+  const apiKeyTtlSeconds = Number(env.BESA_API_KEY_TTL_SECONDS ?? 7_776_000);
+  const trustedProxyAddresses = env.BESA_TRUSTED_PROXY_ADDRESSES === undefined || env.BESA_TRUSTED_PROXY_ADDRESSES === ""
+    ? [] : env.BESA_TRUSTED_PROXY_ADDRESSES.split(",").map((address) => address.trim());
   if ((configured(env.BESA_BENCHMARK_MODE) && !benchmarkMode) ||
       (benchmarkMode && env.NODE_ENV !== "test") ||
       (benchmarkMode && (!configured(tenantsPath) || accountMode || !localBenchmarkDatabase(databaseUrl) ||
         !Number.isSafeInteger(benchmarkPoolMax) || benchmarkPoolMax < 1 || benchmarkPoolMax > 64)) ||
       !Number.isSafeInteger(port) || (benchmarkMode ? port !== 0 : port < 1) || port > 65_535 || !configured(databaseUrl) ||
       (!configured(tenantsPath) && !accountMode) || (configured(tenantsPath) && accountMode) ||
-      (!accountMode && !billingConfigured) || (billingSettings.some(configured) && !billingConfigured)) {
+      (!accountMode && !billingConfigured) || (billingSettings.some(configured) && !billingConfigured) ||
+      (managedPayments && !billingConfigured)) {
     throw new TypeError("configure BESA_TENANTS_PATH or complete OIDC account mode, DATABASE_URL, and either no Stripe settings or a complete sandbox configuration");
+  }
+  if (trustedProxyAddresses.length > 64 || trustedProxyAddresses.some((address) => isIP(address) === 0) ||
+      new Set(trustedProxyAddresses).size !== trustedProxyAddresses.length) {
+    throw new TypeError("BESA_TRUSTED_PROXY_ADDRESSES must contain up to 64 unique literal IP addresses");
+  }
+  if (!Number.isSafeInteger(apiKeyTtlSeconds) || apiKeyTtlSeconds < 300 || apiKeyTtlSeconds > 31_536_000) {
+    throw new TypeError("BESA_API_KEY_TTL_SECONDS must be an integer from 300 through 31536000");
   }
 
   let billingOrigin;
@@ -62,8 +80,9 @@ export function loadCommercialVerifierConfig(env = process.env) {
     }
   }
 
-  return Object.freeze({ port, tenantsPath, accountMode, databaseUrl, oidc: Object.freeze(oidc),
-    billingConfigured, billingOrigin, meterWebhookConfigured: configured(meterWebhookSecret),
+  return Object.freeze({ port, tenantsPath, accountMode, databaseUrl, apiKeyTtlSeconds, oidc: Object.freeze(oidc),
+    billingConfigured, billingOrigin, managedPayments, trustedProxyAddresses: Object.freeze(trustedProxyAddresses),
+    meterWebhookConfigured: configured(meterWebhookSecret),
     meterWebhookSecret, benchmarkMode, benchmarkPoolMax,
     priceIds: Object.freeze({ production: env.STRIPE_PRICE_PRODUCTION,
       business: env.STRIPE_PRICE_BUSINESS, infrastructure: env.STRIPE_PRICE_INFRASTRUCTURE }) });

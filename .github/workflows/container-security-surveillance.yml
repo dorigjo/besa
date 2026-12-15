@@ -1,0 +1,323 @@
+name: Container security surveillance
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: container-security-surveillance-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Scan published and default-branch images
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+      issues: write
+    env:
+      TRIVY_SKIP_DB_UPDATE: 'false'
+      TRIVY_SKIP_JAVA_DB_UPDATE: 'false'
+    steps:
+      - name: Checkout current default branch
+        id: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Resolve checked-out commit
+        id: source
+        if: steps.checkout.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse --verify HEAD)"
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve newest published container digest
+        id: resolve_published
+        if: steps.checkout.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # This records whether a missing package is expected; an available package is always scanned.
+          PUBLISHED_CONTAINER_EXPECTED: ${{ vars.BESA_GHCR_CONTAINER_EXPECTED }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          image='ghcr.io/dorigjo/besa'
+          case "$PUBLISHED_CONTAINER_EXPECTED" in
+            false|true) ;;
+            *)
+              echo 'Set the repository Actions variable BESA_GHCR_CONTAINER_EXPECTED to true or false.' >&2
+              exit 1
+              ;;
+          esac
+
+          page_response="$RUNNER_TEMP/ghcr-package-version-page.json"
+          pages="$RUNNER_TEMP/ghcr-package-version-pages.json"
+          printf '[]\n' > "$pages"
+          page=1
+          max_pages=100
+          while (( page <= max_pages )); do
+            status=$(curl --silent --show-error --max-time 30 --retry 2 --retry-delay 1 \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              -o "$page_response" -w '%{http_code}' \
+              "https://api.github.com/users/dorigjo/packages/container/besa/versions?per_page=100&page=${page}")
+            if [[ "$status" == '404' && "$page" == '1' ]]; then
+              if [[ "$PUBLISHED_CONTAINER_EXPECTED" == 'false' ]]; then
+                echo 'available=false' >> "$GITHUB_OUTPUT"
+                echo 'GHCR currently has no visible package; the default-branch image will still be scanned.' >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              echo 'GHCR package lookup returned 404 although a published container is expected; refusing to skip its scan.' >&2
+              exit 1
+            fi
+            if [[ "$status" != '200' ]]; then
+              echo "GitHub Packages version lookup failed on page ${page} with HTTP ${status}" >&2
+              exit 1
+            fi
+
+            count=$(node scripts/container-image-resolver.mjs --append-page "$page_response" "$pages")
+            [[ "$count" =~ ^[0-9]+$ ]] || { echo 'GitHub Packages returned an invalid page count' >&2; exit 1; }
+            if (( count < 100 )); then break; fi
+            page=$((page + 1))
+          done
+          if (( page > max_pages )); then
+            echo "GitHub Packages version lookup exceeded the ${max_pages}-page safety bound" >&2
+            exit 1
+          fi
+
+          node scripts/container-image-resolver.mjs resolve "$pages" "$GITHUB_OUTPUT"
+
+      - name: Build current default-branch image
+        id: build_current
+        if: always() && steps.checkout.outcome == 'success'
+        env:
+          CURRENT_IMAGE: besa:surveillance-${{ steps.source.outputs.commit }}
+        run: docker build --pull --tag "$CURRENT_IMAGE" .
+
+      - name: Install pinned Trivy binary
+        if: always() && steps.checkout.outcome == 'success'
+        uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+        with:
+          version: v0.77.0
+          cache: 'true'
+
+      # Cache the scanner binary, not its database. The first scan refreshes the DB into this run-only path.
+      - name: Scan published image and generate SBOM
+        id: published_sbom
+        if: always() && steps.resolve_published.outputs.available == 'true'
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          cache: 'false'
+          cache-dir: ${{ runner.temp }}/trivy-db-${{ github.run_id }}
+          skip-setup-trivy: 'true'
+          image-ref: ${{ steps.resolve_published.outputs.image }}
+          format: cyclonedx
+          output: published-image.sbom.cdx.json
+          scanners: vuln
+          vuln-type: os,library
+          severity: CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN
+          ignore-unfixed: false
+          exit-code: '0'
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ github.token }}
+
+      - name: Scan published image for vulnerabilities
+        id: published_scan
+        if: always() && steps.resolve_published.outputs.available == 'true'
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          cache: 'false'
+          cache-dir: ${{ runner.temp }}/trivy-db-${{ github.run_id }}
+          skip-setup-trivy: 'true'
+          image-ref: ${{ steps.resolve_published.outputs.image }}
+          format: json
+          output: published-image.trivy.json
+          scanners: vuln
+          vuln-type: os,library
+          severity: CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN
+          ignore-unfixed: false
+          exit-code: '1'
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ github.token }}
+
+      - name: Scan current default-branch image and generate SBOM
+        id: current_sbom
+        if: always() && steps.build_current.outcome == 'success'
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          cache: 'false'
+          cache-dir: ${{ runner.temp }}/trivy-db-${{ github.run_id }}
+          skip-setup-trivy: 'true'
+          image-ref: besa:surveillance-${{ steps.source.outputs.commit }}
+          format: cyclonedx
+          output: current-image.sbom.cdx.json
+          scanners: vuln
+          vuln-type: os,library
+          severity: CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN
+          ignore-unfixed: false
+          exit-code: '0'
+
+      - name: Scan current default-branch image for vulnerabilities
+        id: current_scan
+        if: always() && steps.build_current.outcome == 'success'
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          cache: 'false'
+          cache-dir: ${{ runner.temp }}/trivy-db-${{ github.run_id }}
+          skip-setup-trivy: 'true'
+          image-ref: besa:surveillance-${{ steps.source.outputs.commit }}
+          format: json
+          output: current-image.trivy.json
+          scanners: vuln
+          vuln-type: os,library
+          severity: CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN
+          ignore-unfixed: false
+          exit-code: '1'
+
+      - name: Summarize scans and fail closed
+        id: summary
+        if: always() && steps.checkout.outcome == 'success'
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          DEFAULT_BRANCH_COMMIT: ${{ steps.source.outputs.commit }}
+          CURRENT_IMAGE: besa:surveillance-${{ steps.source.outputs.commit }}
+          CURRENT_BUILD_OUTCOME: ${{ steps.build_current.outcome }}
+          CURRENT_SBOM_OUTCOME: ${{ steps.current_sbom.outcome }}
+          CURRENT_SCAN_OUTCOME: ${{ steps.current_scan.outcome }}
+          RESOLVE_OUTCOME: ${{ steps.resolve_published.outcome }}
+          PUBLISHED_AVAILABLE: ${{ steps.resolve_published.outputs.available }}
+          PUBLISHED_IMAGE: ${{ steps.resolve_published.outputs.image }}
+          PUBLISHED_SBOM_OUTCOME: ${{ steps.published_sbom.outcome }}
+          PUBLISHED_SCAN_OUTCOME: ${{ steps.published_scan.outcome }}
+        run: node scripts/container-surveillance-summary.mjs
+
+      - name: Retain SBOMs and vulnerability reports
+        id: upload
+        if: always() && steps.checkout.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: container-security-${{ github.run_id }}
+          path: |
+            current-image.sbom.cdx.json
+            current-image.trivy.json
+            published-image.sbom.cdx.json
+            published-image.trivy.json
+            container-surveillance-summary.json
+            container-surveillance-summary.md
+          if-no-files-found: warn
+          retention-days: 90
+          compression-level: 6
+
+      - name: Notify repository owner once per distinct failure
+        if: always() && (steps.checkout.outcome == 'failure' || steps.summary.outcome == 'failure' || steps.upload.outcome == 'failure' || steps.summary.outputs.failed == 'true')
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+          SUMMARY_OUTCOME: ${{ steps.summary.outcome }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+        with:
+          script: |
+            const { createHash } = require('node:crypto');
+            const fs = require('node:fs');
+            let summary;
+            try {
+              summary = JSON.parse(fs.readFileSync('container-surveillance-summary.json', 'utf8'));
+            } catch {
+              summary = {
+                fingerprint: 'workflow-summary-failure',
+                failures: ['Checkout or scan summary generation failed before a report was available.'],
+                vulnerabilities: [],
+                publishedImage: null,
+                currentImage: 'default-branch build unavailable',
+              };
+            }
+            const workflowOutcomes = {
+              checkout: process.env.CHECKOUT_OUTCOME || 'missing',
+              summary: process.env.SUMMARY_OUTCOME || 'missing',
+              upload: process.env.UPLOAD_OUTCOME || 'missing',
+            };
+            const workflowFailures = Object.entries(workflowOutcomes)
+              .filter(([, outcome]) => outcome !== 'success')
+              .map(([step, outcome]) => `${step} step result: ${outcome}`);
+            const fingerprint = createHash('sha256').update(JSON.stringify({
+              scan: summary.fingerprint ?? 'workflow-summary-failure',
+              workflowFailures,
+            })).digest('hex');
+            const title = 'Container security surveillance failure';
+            const marker = `<!-- container-scan-fingerprint:${fingerprint} -->`;
+            const body = [
+              '@dorigjo: the container security surveillance workflow failed. Review this run and its artifact status before taking action.',
+              '',
+              marker,
+              `Workflow run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              `Current image: ${summary.currentImage ?? 'unavailable'}`,
+              `Published digest image: ${summary.publishedImage ?? 'not available'}`,
+              `Finding count: ${(summary.vulnerabilities ?? []).length}`,
+              `Artifact upload step: ${workflowOutcomes.upload}${workflowOutcomes.upload === 'success' ? ' (artifact uploaded; inspect contents)' : ' (reports may not be retained)'}`,
+              ...workflowFailures.map((failure) => `Workflow failure: ${failure}`),
+              ...(summary.failures ?? []).map((failure) => `- ${failure}`),
+            ].join('\n');
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner, repo: context.repo.repo, state: 'open', per_page: 100,
+            });
+            const existing = issues.find((issue) => !issue.pull_request && issue.title === title);
+            if (!existing) {
+              await github.rest.issues.create({
+                owner: context.repo.owner, repo: context.repo.repo, title,
+                body, assignees: ['dorigjo'],
+              });
+              return;
+            }
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner, repo: context.repo.repo,
+              issue_number: existing.number, per_page: 100,
+            });
+            if (existing.body?.includes(marker) || comments.some((comment) => comment.body?.includes(marker))) {
+              core.info('An open issue already records this exact failure fingerprint; no duplicate notification sent.');
+              return;
+            }
+            await github.rest.issues.createComment({
+              owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number,
+              body: `@dorigjo: a new container scan failure signature was observed.\n\n${body}`,
+            });
+            await github.rest.issues.update({
+              owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, body,
+            });
+
+      - name: Close resolved surveillance alert
+        if: always() && steps.summary.outputs.passed == 'true' && steps.upload.outcome == 'success'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const title = 'Container security surveillance failure';
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner, repo: context.repo.repo, state: 'open', per_page: 100,
+            });
+            const existing = issues.find((issue) => !issue.pull_request && issue.title === title);
+            if (!existing) return;
+            await github.rest.issues.createComment({
+              owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number,
+              body: `@dorigjo: the latest scheduled container scan passed. This alert is being closed.\n\nRun: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+            });
+            await github.rest.issues.update({
+              owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, state: 'closed',
+            });
+
+      - name: Enforce surveillance result
+        if: always() && (steps.checkout.outcome == 'failure' || steps.summary.outcome == 'failure' || steps.upload.outcome == 'failure' || steps.summary.outputs.failed == 'true')
+        run: exit 1

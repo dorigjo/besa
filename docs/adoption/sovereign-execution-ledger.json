@@ -1,8 +1,8 @@
 {
   "ledgerVersion": 1,
-  "recordedAt": "2026-12-07",
+  "recordedAt": "2026-12-14",
   "repository": "dorigjo/besa",
-  "mainCommit": "d449d4ad0a1b67ec201b61123cb22454b3296926",
+  "mainCommit": "53b5f9b91f3a5d7ec03eb24fc8424de80708302e",
   "package": {
     "sourceVersion": "1.6.0",
     "publishedVersion": "1.6.0",
@@ -10,6 +10,124 @@
     "republishAuthorized": false
   },
   "workstreams": [
+    {
+      "id": "container-cve-surveillance",
+      "status": "IMPLEMENTED_PARTIAL",
+      "evidence": [
+        ".github/workflows/container-security-surveillance.yml",
+        "scripts/test-container-surveillance.mjs",
+        "PR #101 commit 5d4abd32e0f731786799b5afa932a6b0d229c415",
+        "PR #101 head 1bc2a823c088f43777b880714bec907b184dd3a4 includes the workflow; node scripts/test-container-surveillance.mjs passed on this head",
+        "PR #101 exact-head CI run 48914376960 and CodeQL run 48914377023 passed on 1bc2a823c088f43777b880714bec907b184dd3a4",
+        "PR #101 head 3ed92407daf2aa6c730da95f209243d231ac7a12: node scripts/test-container-surveillance.mjs passed; PR CI run 48918703832 passed, CodeQL 48918703805 passed, Manifest Gate 48918703781 passed, and n8n integration CI 48918703854 passed",
+        "PR #101 head d7ab8408d6702f22395d56c3ca7c0fd0c27aa9d3: node scripts/test-container-surveillance.mjs passed; exact-head CI and CodeQL passed",
+        "PR #101 head 1392a60ab5857ea53fab33b29999fc90022a95bc: Node 24 CI log confirms the surveillance contract test passed; CI, CodeQL, Manifest Gate, n8n integration CI and container smoke passed; Pages deployment was skipped",
+        "PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: node scripts/test-container-surveillance.mjs passed locally; exact-head CI, CodeQL, Manifest Gate, n8n validation, and container smoke passed",
+        "PR #101 head 981f1ce7f265775c85d936b63e65ca8cba8845b1: Node 24 surveillance contract, Node 20/22/24 CI, CodeQL, Manifest Gate, n8n matrix, commercial verifier, and container smoke passed; Pages deployment was skipped",
+        "PR #101 exact head e7abf7e1105b40c689dc171259b69d2801fd6dc1: node scripts/test-container-surveillance.mjs passed; CI runs 48945467513 and 48945471900, CodeQL run 150540557108, Manifest Gate run 48945471901, container build run 48945471950, and n8n package validation run 48945472077 passed; Pages deployment was skipped",
+        "2026-12-12 PR #101 head c64ff43bc1fdafd564aa8b8699dae89b79bebb5b: approval quorum partial-consumption admission regression passed locally and in exact-head CI; full npm test passed (454 main plus 10 supplementary), conformance passed (58 Node, 23 Python with 1 optional skip, 5 DORA), CodeQL, Manifest Gate, n8n CI passed, and Pages deployment was skipped",
+        "2026-12-12 PR #101 head 8a2f51b244f404b4644143de4075c02f99821daa: corrected Trivy DB cache semantics after inspecting pinned action metadata; one pinned Trivy binary is installed, action DB cache is disabled, and four scans share a run-only DB directory; node scripts/test-container-surveillance.mjs and git diff --check passed locally; exact-head CI run 48952376942, CodeQL 48952376953, Manifest Gate 48952376941, and n8n CI 48952376930 passed; Pages build 48952376922 passed with deploy skipped",
+        "2026-12-12 PR #101 exact head 0e3529dfa22f40c620e05d46d8896fb774e968d2: upgraded both the surveillance and CI scanner pins to Trivy v0.77.0; node scripts/test-container-surveillance.mjs passed locally; exact-head CI 48953556896, CodeQL 48953556913, Manifest Gate 48953556937, n8n integration CI 48953556926, and Pages build 48953556947 succeeded; Pages deployment was skipped",
+        "Exact-head CI container job 150566176842 built besa:ci and ran Trivy v0.77.0 with CRITICAL,HIGH,MEDIUM,LOW,UNKNOWN, ignore-unfixed=false, and exit-code=1; scan step succeeded, so no findings matched the configured blocking policy for this candidate image",
+        "2026-12-12 on PR #101 head 4d127f411f301e0777754977b9150b1ff909aa4b: found and fixed the HTTP-200/empty-or-untagged GHCR response case when BESA_GHCR_CONTAINER_EXPECTED=true; the resolver now fails rather than silently skipping the expected published-image scan",
+        "On exact PR head 4d127f411f301e0777754977b9150b1ff909aa4b: node scripts/test-container-surveillance.mjs, npm run test:docs, git diff --check, and npm test (454 main tests plus 10 supplementary tests; 0 failures, 0 skips) passed; exact-head CI run 48957336300, push CI run 48957332738, CodeQL 48957336388, Manifest Gate 48957336342, and n8n Integration CI 48957336345 passed; Pages deploy was skipped",
+        "On exact PR #101 head edb3393e804863f968b1deed306da03c1427c4a3: expected-image handling is enforced by the tested resolver; empty and untagged responses fail when a container is expected, an explicit false expectation permits absence, and unknown configuration is rejected. Local surveillance contract, docs proof, full npm test (454 main + 10 supplementary; 0 failed/skipped) and diff checks passed; exact-head CI 48957962644, push CI 48957958129, CodeQL 48957962665, Manifest Gate 48957962666, and n8n integration CI 48957962745 passed; Pages deployment was skipped",
+        "2026-12-12: repository variable BESA_GHCR_CONTAINER_EXPECTED=false and GHCR returned package-not-found, so only published-image scanning is currently inapplicable"
+      ],
+      "limitations": [
+        "The daily/manual workflow is guarded to the default branch and becomes active only after PR #101 is merged; PR #101 remains Draft",
+        "No scheduled default-branch scan has run for this candidate yet",
+        "GitHub Packages currently returns Package not found for ghcr.io/dorigjo/besa, so there is no published container digest to scan; current-default-branch scanning remains independent",
+        "Exact scheduled/manual scanning and owner issue notification have not been exercised on the default branch; the published-container scan and missing-expected-digest path are contract-tested but GHCR currently has no published package"
+      ]
+    },
+    {
+      "id": "regulatory-payload-validation-order",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "PR #101 commit 7ce01582ae2304c3e281f2e2969361fc45372e21; exact remote head verified on 2026-12-12",
+        "src/regulatory-submission.ts runs receiver-pinned payload validation only after exact-action authorization, receiver policy, approval and replay checks, while still before the protected business handler",
+        "src/tests/pre-execution.test.ts proves an invalid authority never invokes the validator; validator rejection/unavailability never invokes the protected handler; both action replay state and a trusted required-approval nonce are consumed before a rejected validation; successful validation admits one handler call",
+        "Local npm test: 464 main tests and 12 supplementary tests passed; npm run conformance: 58 Node vectors and 23 independent Python regulatory tests passed (one optional ESMA AAR skip)",
+        "Local commercial verifier: 101 passed, 0 failed, 13 skipped because operator-provisioned schemas were absent; these skips are not official-schema qualification",
+        "Local PostgreSQL replay E2E and commercial PostgreSQL E2E passed; Agentgateway 1.7.0 E2E passed with direct-backend bypass, missing admission, mutation, replay and offline evidence checks",
+        "Exact-head PR CI on 7ce01582: Node 20/22/24, commercial verifier 20/22/24, n8n 20/22/24, container smoke, CodeQL, manifest/policy, build and package validation passed; deployment job skipped",
+        "Production npm audit: zero findings using NODE_OPTIONS=--use-system-ca; TLS verification remained enabled"
+      ],
+      "limitations": [
+        "The schema callback is receiver-supplied; this change does not add official schema artifacts or authority interoperability",
+        "Schema validation failure consumes single-use admission and required approval nonces; callers must obtain fresh authorization to retry",
+        "Commercial verifier skips remain for absent/licensed schemas; no authority submission, external reproduction or legal validation is implied"
+      ]
+    },
+    {
+      "id": "dsa-ean13-receiver-contract-parity",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "Official Commission API documentation accessed 2026-12-13 publishes 0123456789123 in request and response examples: https://transparency.dsa.ec.europa.eu/page/api-documentation",
+        "Read-only inspection of the official application StatementStoreRequest validates content_id.EAN-13 with /^[0-9]{13}$/; no check-digit validation is performed. No Commission source was copied into BESA.",
+        "TypeScript and independent Python validators now use the same ASCII [0-9]{13} receiver syntax; both accept the Commission example and reject wrong length, non-ASCII digits and malformed values.",
+        "npm test: 475 main and 12 supplementary tests passed; npm run conformance: 58 Node tests passed, 23 Python tests passed with one existing optional skip, and 30 independent regulatory profile tests passed; npm run test:docs and git diff --check passed."
+      ],
+      "limitations": [
+        "No authenticated Commission sandbox or production request was made; this fixes local contract parity, not external interoperability or legal compliance."
+      ]
+    },
+    {
+      "id": "shared-postgres-source-rate-limit",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "examples/commercial-verifier/src/server.mjs derives a source bucket with HMAC-SHA256 keyed by DATABASE_URL and calls PostgresCommercialStore.consumeSourceRequestLimit before parsing request bodies; source identity is resolved from the socket unless an explicitly trusted proxy supplies the bounded forwarding chain.",
+        "examples/commercial-verifier/src/postgres-usage-store.mjs atomically increments a database-clock minute bucket with INSERT ... ON CONFLICT and bounded per-request stale-row deletion; the HTTP layer returns 503 on store failure. All replicas must share PostgreSQL and the same literal DATABASE_URL for source-hash equality.",
+        "2026-12-13 npm run test:commercial-verifier:postgres passed on code commit 1fe77336660423b4077abf803b3c746f52dcb8b4 using the pinned PostgreSQL digest; the E2E reported cross-instance-postgres-atomic-hmac-keyed-fail-closed. It concurrently submitted 100 claims across two store instances, observed exactly 38 allows for limit 38, verified saturation at 39, isolated a second source, cleaned a stale source bucket, and verified database failure surfaces for fail-closed HTTP handling.",
+        "examples/commercial-verifier/src/process-rate-limit.mjs is not called by the production HTTP server; its bounded-map behavior is helper-level test coverage, not the deployed cross-replica rate-limit implementation."
+      ],
+      "limitations": [
+        "A per-source shared bucket is not a global resource cap: an attacker using many distinct source addresses can still consume database connections and create one bucket per source. Stale cleanup is bounded to 100 rows per request, so sustained high-cardinality traffic requires an operator-managed trusted edge/WAF limit and database capacity protections."
+      ]
+    },
+    {
+      "id": "commercial-postgres-e2e-reproducibility",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "2026-12-15 local follow-up: replaced the wall-clock sleep in the meter retry test with a database-clock due-time check and an explicit fixture transition to due. The test still verifies the retry cannot be claimed early and retains its identifier. Ten consecutive real Docker PostgreSQL E2E processes exited 0 with client-closed and container-removed PASS; no BESA commercial containers remained. Focused diagnostics/harness tests passed 9/9 and the commercial suite passed 157/172 with 15 schema skips. No Stripe requests were made. The historical failure cannot be attributed to this timing defect without its original child diagnostic.",
+        "2026-12-15: On 9980aeef28db94c8a979da4cbd9cf02046088fa8, ten consecutive real PostgreSQL Docker E2E cycles exited 0 (9.821-14.131 seconds); each confirmed client closure and exact container removal. No besa-commercial containers remained. The historical failed run has no recoverable assertion diagnostic; database-clock/calendar assumptions were corrected in prior commits, not proven to be the original failure. No Stripe requests were made. Root npm test additionally exposed a Windows CRLF-only generated-pricing comparison failure; line endings are now normalized without ignoring content differences, with a regression test. Offline root tests passed 480 + 27; default commercial tests passed 156/171 with 15 schema skips.",
+        "2026-12-14 on PR #101 candidate 95a234e: one direct PostgreSQL E2E run passed. The previous Windows PowerShell wrapper discarded child output and retained only COMMERCIAL_POSTGRES_E2E_FAILED, so the historical Run 3 assertion location cannot be recovered from that run.",
+        "The existing E2E asserted that a PostgreSQL clock_timestamp() issuance timestamp was within 60 seconds of Windows Date.now(), despite claiming to test database-clock authority. Changed the assertion to compare created_at with PostgreSQL clock_timestamp() in the same query; the test still supplies a deliberately stale year-2000 application timestamp and checks the database-derived 24-hour TTL.",
+        "Added allowlisted structured diagnostics by test phase/reason code. Assertion failures expose only the source line number, not assertion values or raw errors. PowerShell 5.1 now forwards the structured PostgreSQL diagnostic and fails if the diagnostic is missing.",
+        "PostgreSQL E2E cleanup now checks pool.end(), removes only the exact random-name test container, verifies it is absent, emits an explicit cleanup PASS record, and exits nonzero if either client shutdown or container absence cannot be verified.",
+        "A pre-root-cause 10-run diagnostic batch reproduced one assertion-phase failure; after adding source-line diagnostics it did not recur in the next 10-run diagnostic batch. Following the database-clock assertion fix, 10 consecutive cycles passed, each with process exit 0, explicit client-closed/container-absent evidence, and no residual besa-commercial containers.",
+        "PowerShell 5.1 parser and harness regression tests passed (3/3); structured PostgreSQL diagnostic tests passed (4/4). Full root npm test passed (480 core plus 25 supplementary tests; site check passed 30 routes). Strict provisioned schema gate passed 168/168 Commercial Verifier tests and independent Python XSD tests passed 29/29 with zero skips.",
+        "Default unprovisioned Commercial Verifier run reports 168 tests: 153 pass, 0 fail, 15 conditional schema skips. Skips are: DORA full-taxonomy (1); NCTS-P6 DDNTA (1); ICS2 IE3F20/IE3N12/response and maritime IE3F10 tests (6); Slovak DAC7 (2); UPU M33 (2); ESMA EMIR AAR templates (1); Destatis INSTAT/XML (2). All 15 ran and passed in the strict operator-provisioned gate. The licensed EMIR Article 9 XSD is separately absent and its absence test passes fail-closed; no licensed EMIR payload test is claimed.",
+        "Qualification fields checkoutCreatedAndExpired=false and trialSubscriptionWebhook=false are intentional Managed Payments mode distinctions: Managed Payments completes and pays Checkout and provisions a paid subscription; the standard-billing branch separately expires Checkout and creates a trial subscription. These standard-flow checks run in baseline mode, while Managed Payments requires completed paid Checkout and subscription.created/updated/deleted webhook coverage. The flags do not imply those paths were executed in the same Managed Payments run.",
+        "2026-12-15: On fb325a3bd62493817d41bfffa63691f8e28305ab, a clean fast-forward exposed missing xerces-wasm and stale compiled SDK exports before the E2E could enter its diagnostic handler. Installing the locked verifier dependencies and rebuilding the SDK resolved these local preparation failures. The PowerShell wrapper now requires a successful SDK build before qualification; a regression test checks ordering. This does not establish the historical Run 3 cause.",
+        "After that preparation, 10 consecutive PostgreSQL E2E cycles exited 0 (8.947-12.154 seconds each); all 10 emitted client-closed and container-removed PASS. No besa-commercial containers remained. Windows PowerShell 5.1 parser and 8 focused Node regression tests passed. Strict provisioned schemas passed 171/171 and independent Python 29/29 with zero skips; default commercial suite passed 156/171 with 15 skips.",
+        "Independent repeat on fb325a3bd62493817d41bfffa63691f8e28305ab with the local SDK-build preflight change: 10 consecutive PostgreSQL E2E cycles exited 0 with explicit client-closed and container-removed PASS (12.479-16.539 seconds). Eight focused Node regression tests passed. No authenticated Stripe qualification was run in this repeat.",
+        "2026-12-15: replaced the remaining 60-second API-key issuance age assertion with inclusive database-clock bounds sampled before and after issuance; the 24-hour TTL assertion remains. Ten consecutive post-change PostgreSQL E2E cycles exited 0 with explicit client/container cleanup PASS (9.32-13.08 seconds observed); no besa-commercial containers remained. Eight focused Node tests passed. Historical Run 3 root cause remains unproven without its original child diagnostic.",
+        "2026-12-15 exact PR head 7ef66d8bec4f2a0ea18094c48b481ca06cf36e81: ten consecutive real Docker PostgreSQL E2E executions exited 0 (8992-12328 ms); each emitted client-closed and container-removed PASS. No besa-commercial containers remained. Commercial suite: 171 total, 156 passed, 0 failed, 15 conditional schema skips. PR checks passed, including CodeQL and Manifest Gate; deployment was skipped. The head replaces calendar-dependent fixture assumptions with database-relative dates and pre-pinned rate buckets. No historical Run 3 child diagnostic exists to prove its exact assertion; this batch establishes repeatability, not historical causation.",
+        "No Stripe API/CLI call, checkout, payment, account mutation, or credential access occurred during this local PostgreSQL diagnosis. Three consecutive authenticated Managed Payments runs remain required."
+      ],
+      "limitations": [
+        "The exact historical Run 3 assertion site is not recoverable because the old wrapper discarded the child diagnostics. The cross-clock assertion is a confirmed flakiness defect in the same test phase and was corrected, but attribution of that specific historical run remains evidence-limited.",
+        "Ten consecutive PostgreSQL E2E passes establish local repeatability under this host/container environment, not Managed Payments qualification or Stripe-provider interoperability."
+      ]
+    },
+    {
+      "id": "ffice-update-cancellation-admission",
+      "status": "IMPLEMENTED_AND_LOCALLY_VERIFIED",
+      "evidence": [
+        "src/ffice-flightplan.ts adds separate receiver-pinned operation profiles for FIXM FLIGHT_PLAN_UPDATE and FLIGHT_CANCELLATION, each bound to the pinned FIXM Core 4.3.0 / FF-ICE Message 1.1.0 schema tree, filing authority evidence, active-plan evidence, GUFI, tenant, audience, destination and exact XML digest.",
+        "Update admission requires operatorFlightPlanVersion = activePlanVersion + 1 and both lifecycle actions reject message/action substitution; the profile requires an evidence verifier and the exact message-specific schema validator before the protected handler.",
+        "conformance/ffice_official_xsd.py validates the pinned XSD for all three message types and lifecycle XML-to-envelope GUFI/type/version bindings; schema-type substitution is rejected.",
+        "The official FIXM archive was provisioned from the publisher with TLS verification; archive SHA-256 c1f77b02f97272cf09d191781ee4ad933a3dfa03499089cc2455676dba5e6bf9 and 170-file tree SHA-256 cf2023e52f872fb56bab71fd2fa631f9bf5b06a0b81b1d0cd93cded318557e21 verified.",
+        "npm test passed: 476 main tests and 12 supplementary tests; npm run conformance passed: 58 Node vectors, 23 Python tests (one pre-existing optional skip) and 32 independent profile tests; official FIXM XSD/envelope suite passed 12 tests with zero skips; npm run test:docs and git diff --check passed."
+      ],
+      "limitations": [
+        "No FF-ICE NM B2B, ANSP, eASP or authority sandbox submission was made; receiver callbacks must perform the pinned schema and lifecycle XML-to-envelope checks.",
+        "Active-plan evidence must be verified by the receiver using its trusted issuer configuration; local profile validation does not establish current authority-side state.",
+        "No authority acknowledgement, acceptance, operational clearance, aviation safety assurance, legal applicability or production interoperability is established."
+      ]
+    },
     {
       "id": "reddit-objections",
       "status": "IMPLEMENTED_AND_VERIFIED",
@@ -21,12 +139,14 @@
         "npm run adoption:evaluate",
         "npm run commercial:evaluate",
         "npm run test:receiver-audit",
-        "npm run demo:credential-isolation"
+        "npm run demo:credential-isolation",
+        "2026-12-13 primary-source refresh in docs/AGENTGATEWAY_V1_7_E2E.md: AWS AgentCore evaluates tool name, caller claims, gateway resource, and actual tool arguments with Cedar; policy sessions can supply temporal state. AWS Greenlight authors/analyzes policy proposals, applies them only after approval, and leaves runtime enforcement to AgentCore Gateway or Strands Box; AWS states Greenlight does not change IAM permissions or agent credentials. Source: https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/policy-authorization-flow.html and https://docs.aws.amazon.com/pdfs/greenlight/latest/userguide/greenlight-gsg.pdf",
+        "2026-12-14 official-source check: MCP HTTP authorization is transport-level OAuth and optional for MCP implementations; Agentgateway 1.7 MCP AuthZ rules use tool name/target but do not receive tool arguments, while route-level HTTP AuthZ can inspect them. BESA comparison updated to state this overlap and its narrower portable signed-admission distinction. Sources: https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization and https://agentgateway.dev/docs/standalone/1.7.x/documentation/configuration/security/mcp-authz/ and https://agentgateway.dev/docs/standalone/1.7.x/documentation/configuration/security/http-authz/"
       ],
       "limitations": [
         "Follow-up is an unpublished draft",
         "No commenters are counted as adopters",
-        "Independent external reproduction and native-control comparison remain pending"
+        "The native-control comparison is locally documented and exercised for Agentgateway 1.7.0; independent external reproduction and receiver acceptance remain pending"
       ]
     },
     {
@@ -55,12 +175,25 @@
         "scripts/credential-isolation.test.mjs",
         "PR #63",
         "PR #64",
-        "GitHub container CI on merge commit 42f354e80f769cc86e2ffb41f75f2b795cd20371"
+        "GitHub container CI on merge commit 42f354e80f769cc86e2ffb41f75f2b795cd20371",
+        "2026-12-12 failed CI run 48959588051, job 150585446498: step 7 started at 09:48:35.505Z and invoked docker run with node:24.22.3-alpine3.24; the runner logged the image absent locally and began pulling it at 09:48:53.481Z, while the combined docker run command had a 15-second timeout. The image-acquisition phase therefore consumed the execution timeout before the proof could start.",
+        "Replacement proof image is derived from the exact digest-pinned Node 24.24.0 / Alpine 3.25 Dockerfile build image. Local Docker pull resolved digest sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4; execution reported Node v24.24.0 and Alpine 3.25.0.",
+        "Local cold-reference-cache test removed the exact pinned image reference, verified it absent, pulled it again from the registry, then ran the credential-isolation container proof twice (cold-pulled and warm cache); both passed with networkNamespaceIsolated=true, no privileged credential in the agent, one authorized protected-handler invocation, and mutation/replay rejection.",
+        "Proof now acquires no image implicitly: docker create uses --pull=never after a separately bounded CI pull (180 seconds); create (15 seconds), inspect (10 seconds), execution (30 seconds), orphan lookup (5 seconds), and removal (10 seconds) have separate bounds. The workflow removes any leftover run-labeled containers in an always() cleanup step with bounded Docker commands.",
+        "Pre-start docker inspect assertions verify network=none, read-only root, Privileged=false, no added capabilities, all capabilities dropped, no-new-privileges, PID/memory/CPU limits, only a bounded rw/noexec/nosuid /tmp tmpfs, no bind/inherited/declared volumes, and no privileged resource or agent credential in the container environment.",
+        "Exact-head CI run 48961859803 on commit 11f3a26e2013313c430ff333429a5965badbc2c8 exposed a separate setup defect before the pull step: the image-print CLI imported the built SDK at module load, but the container job had not built dist/sdk.js. The workflow now builds the SDK before resolving the image and invokes the proof directly for cold/warm runs to avoid repeated builds.",
+        "On follow-up code commit df99b9423caa24c89f813921642ae5ad2baa0724, local npm test passed 455 main and 11 supplementary tests (0 failures, 0 skips); npm run conformance passed 58 Node vectors, 23 Python tests (1 existing skip), and 5 DORA validator tests; test:examples, test:docs, package-surface verification, smoke, the 2-test credential-isolation contract, two direct Docker proof runs, and git diff --check passed.",
+        "Exact PR-head qualification for df99b9423caa24c89f813921642ae5ad2baa0724: PR CI run 48962205322 passed; push CI run 48962201164 passed; CodeQL run 48962205370 passed; Manifest Gate run 48962205347 passed; n8n package validation run 48962205414 passed. Container smoke job 150593757994 logged the pinned digest pulled after cold-cache eviction, cold proof success, warm proof success, cleanup success, and Trivy success. Pages deployment was skipped.",
+        "2026-12-13 exact PR #101 head 6393d11c71494f4eb66c58f30afbd7421e21ab9f: npm run demo:credential-isolation:container passed on Docker Engine 29.10.1; directNetworkBlocked=true, privileged credential absent, one protected handler invocation, mutation and replay rejected, network=none/read-only/no-capabilities profile reported. This synthetic proof does not claim general host sandboxing.",
+        "2026-12-13 exact PR #101 head 6393d11c71494f4eb66c58f30afbd7421e21ab9f: PR CI run 49121946037, push CI 49121940117, CodeQL 49121946054, Manifest Gate 49121946091, n8n integration CI 49121946097, and Pages build 49121946014 succeeded; Pages deploy was skipped.",
+        "Latest requalification of the credential-isolation fix: failed baseline run 48959588051/job 150585446498 used Node 24.22.3/Alpine 3.24 and combined image acquisition with container execution; after the fix commits 11f3a26 and df99b94, PR CI run 48968634958 passed on exact head 5d6250c3647267914b236e338d0a1727d20b6b86. Container job 150614110660 separately pulled the digest-pinned Node 24.24.0/Alpine 3.25 image on a cold cache, passed the cold proof, passed the repeated warm-cache proof and cleanup, then passed image vulnerability scan and runtime security assertions. Push CI run 48968631427 also passed on that exact head. CodeQL 48968634794, manifest gate 48968634816, n8n CI 48968634779 and Pages build 48968634881 passed; Pages deployment was skipped.",
+        "2026-12-14 exact PR #101 head c326576f42540616c025cf8f854e4bbf7c70f33f: npm run demo:credential-isolation:container passed on Docker Engine 29.10.1. The proof reported network=none, a read-only root filesystem, no Linux capabilities, no privileged credential in the agent, one exact authorized handler invocation, and mutation/replay rejection; the proof container cleanup left no run-labeled containers. This is a local synthetic resource proof, not general host sandboxing or external operator validation."
       ],
       "limitations": [
         "Synthetic local resource only",
         "Container proof is not a general sandbox or host-compromise defense",
-        "BESA protects only execution paths that enforce it"
+        "BESA protects only execution paths that enforce it",
+        "Remote cold/warm execution evidence covers the configured Linux amd64 GitHub-hosted Docker runner; other host operating systems and container runtimes are not covered by this workflow."
       ]
     },
     {
@@ -69,9 +202,22 @@
       "evidence": [
         "npm run test:receiver-audit",
         "examples/cross-operator-proof.mjs",
-        "conformance/verify_receiver_audit.py"
+        "conformance/verify_receiver_audit.py",
+        "2026-12-12 on PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: npm run test:e2e:agentgateway passed against pinned Agentgateway 1.7.0; missing admission, tampered arguments and replay were blocked; protected handler invoked once; native CEL comparison allowed the exact action and rejected changed amount/payee but emitted no portable BESA evidence"
       ],
       "limitations": ["Separate implementations and local processes are not independent organizations"]
+    },
+    {
+      "id": "distributed-replay-e2e",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "2026-12-12 on PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: npm run test:replay:postgres passed against the pinned PostgreSQL digest; 16 concurrent executors produced one successful claim and one protected-handler invocation",
+        "Restart replay was rejected; claim survived process exit; namespace isolation passed; unavailable store and commit failure failed closed; an ambiguous committed claim was rejected on retry; commit-failure handler invocation count was zero"
+      ],
+      "limitations": [
+        "Local Docker/PostgreSQL evidence covers the tested isolation and restart model, not power-loss durability or every production database configuration",
+        "At-most-once admission does not guarantee exactly-once external side effects"
+      ]
     },
     {
       "id": "commercial-reference-evaluation",
@@ -81,13 +227,41 @@
         "examples/commercial-verifier/README.md",
         "PR #72 merged as 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
         "Commercial verifier tests: 36/36",
-        "Pinned PostgreSQL HTTP benchmark: 12 pool-tuning runs, 100 requests/run, 2 repeats, zero errors"
+        "Pinned PostgreSQL HTTP benchmark: 12 pool-tuning runs, 100 requests/run, 2 repeats, zero errors",
+        "2026-12-12 on PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: npm run test:commercial-verifier:postgres passed; concurrent requests, transactional usage accounting, tenant-scoped idempotency, billing outbox, cancellation ordering, OIDC ownership, API-key lifecycle and trust enrollment assertions passed"
       ],
       "limitations": [
         "Fixture-backed local evaluation, not a hosted service",
         "OIDC account-management and proof-of-possession trust-enrollment path is merged, but no real provider has been configured",
         "OIDC identity proves control of an issuer/subject, not legal organization ownership; trust-key legitimacy still requires out-of-band verification",
-        "Historical verification does not authorize current execution or consume replay state"
+        "Historical verification does not authorize current execution or consume replay state",
+        "The evaluation output identifies the checkout SDK version; its proof fixture uses legacy V1-format admission and execution artifacts, not the published 1.6.0 package's V2 commercial-evidence APIs."
+      ]
+    },
+    {
+      "id": "official-schema-local-qualification",
+      "status": "IMPLEMENTED_AND_VERIFIED",
+      "evidence": [
+        "PR #101 head 1bc2a823c088f43777b880714bec907b184dd3a4: scripts/test-commercial-official-schemas.mjs passed 102/102 commercial verifier tests with 0 failed, 0 skipped; operator-provisioned ICS2 V2/V3, Slovak DAC7, UPU M33, German INSTAT/XML and ESMA AAR material passed pinned SHA-256 checks",
+        "The same strict gate ran EBA DORA RoI synthetic positive and unsupported-header negative cases using Arelle 2.48.1 and EBA taxonomy 4.0; both passed",
+        "Independent Python XSD verifier passed 10/10 tests with 0 skips against the same operator-provisioned schemas",
+        "npm test --prefix examples/commercial-verifier passed 101/102 with 1 DORA schema-dependent skip before provisioning; the strict run after provisioning passed all 102",
+        "2026-12-12 on PR #101 head a924ba312572223ed21c87e60179b71746f20ae7: npm run test:commercial-verifier:official-schemas passed 107/107 tests with 0 skips using operator-provisioned schemas; independent Python XSD gate passed 10/10 with 0 skips; EBA DORA RoI used Arelle 2.48.1 and the pinned EBA taxonomy",
+        "2026-12-12 on current local PR #101 head d6f5158a1fd19846e5eef7f5796fb4acac82582c: strict official-schema gate passed 107/107 commercial-verifier tests with 0 failures and 0 skips; independent Python XSD verifier passed 10/10 with 0 skips; used locally provisioned schema material and pinned Arelle 2.48.1",
+        "2026-12-12 on exact PR #101 head e7abf7e1105b40c689dc171259b69d2801fd6dc1: strict official-schema gate passed 107/107 commercial-verifier tests with 0 failures and 0 skips; independent Python XSD verifier passed 10/10 with 0 skips; source-pinned operator schemas and Arelle 2.48.1 used; ICS2 IE3N12 regression covers all six official CL768 v3.20 codes and rejects an unknown code",
+        "2026-12-12 on exact PR #101 head eb725e54a68de3edcdc4f766d03fb3bac6a3263f: strict official-schema gate passed 107/107 commercial-verifier tests with 0 failures and 0 skips; independent Python XSD verifier passed 10/10 with 0 skips; operator-provisioned schemas were validated against repository source pins, and DORA RoI ran with Arelle 2.48.1 and EBA taxonomy 4.0",
+        "2026-12-12 on exact PR #101 head 85a24afbf6ce791e10ad1b1b897a62787099ae82: the strict official-schema gate passed 108/108 commercial-verifier tests with 0 failures or skips and the independent Python XSD gate passed 10/10 with 0 skips. Source-pinned ICS2 V2/V3, Slovak DAC7, German INSTAT/XML 6.2, UPU M33, ESMA AAR templates, EBA DORA taxonomy 4.0 and Eurofiling 2.2 artifacts were provisioned in temporary operator-controlled directories and SHA-256 verified; Arelle 2.48.1 and xmlschema 4.3.2 ran from a temporary isolated Python environment. DORA synthetic full-taxonomy admission validation passed. EMIR Article 9 licensed XSD remains unavailable and fail-closed; no authority submission or acceptance is implied.",
+    "2026-12-12: re-fetched the ESMA-linked EMIR incoming archive from the official reporting page with TLS verification; archive SHA-256 remained 82ecf7e201da8ee92e965a681da5422382208d2af6555fa4f446b298de7b5e92 and DATTAR 1.1.0 XSD SHA-256 remained cdff94d4b4de8dc5b6981190c2130622b68a77c26cda0bf813fd4c1f2fd06a7a. The XSD's embedded SWIFT/MyStandards notice requires applicable licensing and restricts external sublicensing; no licensed operator file was available, so no EMIR payload test was run and no schema file was added to the repository.",
+    "2026-12-12 on exact local/pushed PR #101 head 5e4d5275b1f42f11b9a7c33ea6f36efb4997c5ef: with source-pinned operator schemas provisioned outside the repository and Arelle 2.48.1 plus xmlschema 4.3.2 in an isolated temporary Python environment, npm run test:commercial-verifier:official-schemas passed 114/114 with 0 failures, skips, cancellations or TODOs; independent Python XSD validation passed 18/18 with 0 skips. The first run exposed sibling-module import failure on Windows; the runner now sets conformance/ on PYTHONPATH and the full command passed again with ambient PYTHONPATH unset.",
+    "2026-12-13 on local code commit 408b26998905bc3dbd0ad28bbe3f138a28d8b199: node scripts/test-commercial-official-schemas.mjs with source-pinned operator-provisioned material, Arelle 2.48.1 and xmlschema 4.3.2 passed 129/129 Commercial Verifier tests and 29/29 independent Python XSD tests; 0 failures, skips, cancellations or TODOs. EMIR Article 9 remained an explicit fail-closed absence check because licensed material was not provisioned.",
+    "2026-12-14 on local/PR #101 candidate 85f422868b35897032b7d67994c9a260743cc3bb: scripts/test-commercial-official-schemas.mjs passed 161/161 Commercial Verifier tests with 0 failures, skips, cancellations or TODOs; the independent Python XSD gate passed 29/29 with 0 skips. Source-pinned operator-provisioned ICS2 V2/V3, Slovak DAC7, UPU M33, German INSTAT/XML 6.2, NCTS DDNTA, FIXM/FF-ICE, ICH E2B(R3), ESMA AAR templates, EBA DORA taxonomy 4.0/Eurofiling 2.2 and required sample files were consumed from the existing LOCALAPPDATA Besa schema cache; Arelle 2.48.1 and xmlschema 4.3.2 were used. The gate performed no downloads or schema copies and added no schema artifact to Git. The default unconfigured verifier invocation still reports 15 skips; this strict local gate provisions the documented paths and fails if any test is skipped. EMIR Article 9 remains an explicit fail-closed absence check because its licensed reporting XSD was not provisioned. No authority sandbox, production interoperability, legal applicability or external reproduction is implied.",
+    "2026-12-14 on exact preceding PR #101 code head 258645dbf4a2dfa14d29e2e52e2cdbbefaf63cf2: scripts/test-commercial-official-schemas.mjs passed 161/161 Commercial Verifier tests and independent Python XSD validation passed 29/29; both gates had 0 failures and 0 skips. Inputs were existing, locally operator-provisioned artifacts; no downloads/copies or EMIR Article 9 licensed XSD were involved.",
+    "2026-12-14 on local integration candidate based on PR #101 head 53b26e5da54dc89e4d18701d6f8bbcbf24c48dd1: the provisioned strict official-schema gate passed 164/164 Commercial Verifier tests and independent Python XSD validation passed 29/29, with zero failures or skips. NCTS validation now dispatches to its own bounded validator before initializing the unrelated CARF validator; the subprocess timeout is 30 seconds to accommodate the verified schema workload. The exact strict command used existing source-pinned operator-provisioned inputs from LOCALAPPDATA, Arelle 2.48.1 and xmlschema 4.3.2; no download or repository schema copy occurred. The full root suite passed 480 tests, supplementary suite 25 tests, Node conformance 58 tests, and Python regulatory conformance passed 57 with 2 existing skips. EMIR Article 9 licensed XSD remains unavailable and fail-closed. This establishes local validation only, not authority acceptance, production interoperability, legal applicability or external reproduction."
+      ],
+      "limitations": [
+        "Official schema validity is limited to the exact pinned local formats and test fixtures; it does not establish legal applicability, authority acceptance, production interoperability or external reproduction",
+        "EMIR Article 9 licensed XSD remains unavailable and fail-closed; DORA validation is the pinned EBA 4.0 technical profile only",
+        "The strict schema qualification is local-only; GitHub CI does not provision these operator-controlled schema materials or the isolated Arelle environment. The ordinary verifier suite reports 15 skips when these optional path variables are unset; the strict local gate overrides them and rejects skips. EMIR Article 9 remains untested against the licensed XSD and fails closed when absent. No authority sandbox, production interoperability, legal applicability, or external reproduction is established."
       ]
     },
     {
@@ -157,7 +331,18 @@
         "scripts/external-evaluation.mjs",
         "scripts/external-evaluation.test.mjs",
         "PR #70, merged as 821d170e926715d3fb4d0d64c9fae740575d8ee7",
-        "npm run adoption:evaluate on clean main at 821d170e926715d3fb4d0d64c9fae740575d8ee7"
+        "npm run adoption:evaluate on clean main at 821d170e926715d3fb4d0d64c9fae740575d8ee7",
+        "Clean clone of PR #101 head 1392a60ab5857ea53fab33b29999fc90022a95bc: npm ci and npm run adoption:evaluate passed in 53.265 seconds on Node v24.22.2 win32-x64; workingTreeClean=true; commercial verifier 103 tests, 90 passed, 0 failed, 13 operator-schema-dependent skipped; externalOperatorVerified=false; customerOrRevenueVerified=false",
+        "2026-12-13 local commit a0b84353e13f93d19977b9dbea8c25fde22ab61e: npm run adoption:evaluate passed in 55.252 seconds on Node v24.22.2 win32-x64; workingTreeClean=true; commercial verifier 116 tests, 102 passed, 0 failed, 14 skipped for unprovisioned official schemas; receiver audit verified two-hop delegation via independent Python/OpenSSL and rejected six mutations; credential-isolation proof showed broad credentials permit one direct write, restricted credentials deny direct write (403, zero writes), and BESA conditional admission permits the exact action once while denying direct, mutated, and replayed requests; docs proof passed; external services=false, externalOperatorVerified=false, customerOrRevenueVerified=false.",
+      "2026-12-13 exact PR #101 head 96d37d8a3cb7b0302dbf832448497eea199b55b2: npm run adoption:evaluate passed in 69.690 seconds on Node v24.22.2 win32-x64 with workingTreeClean=true; five steps passed (commercial fixture, commercial-verifier suite, receiver audit, credential-isolation demo, docs proof); commercial verifier 114/129 passed, 0 failed, 15 skipped for unprovisioned/restricted official schemas; receiver audit verified two-hop delegation and rejected six mutations; credential fixture showed broad-credential direct write, restricted-credential 403 with zero writes, and conditional BESA exact admission once with direct, mutation, and replay rejected; externalOperatorVerified=false and customerOrRevenueVerified=false.",
+        "2026-12-13 bounded npm registry metadata query reported @dorigjo/besa version and latest dist-tag both 1.6.0; npm exec --yes --package=@dorigjo/besa@1.6.0 -- besa demo ran from the published package and produced one DENY with zero executor calls, one ALLOW with one executor call, and valid signed evidence verification. This is published-artifact evaluation, not adoption.",
+        "2026-12-13 PR #101 code commit 408b26998905bc3dbd0ad28bbe3f138a28d8b199: npm run adoption:evaluate passed in 56.368 seconds on Node v24.22.2 Win32 x64 with workingTreeClean=true; commercial evaluation identified the local @dorigjo/besa@2.0.0 checkout and legacy V1-format evidence; commercial verifier 114/129 passed, 0 failed, 15 operator-schema-dependent skipped; independent receiver audit rejected six mutations; credential-isolation and docs proofs passed; externalOperatorVerified=false and customerOrRevenueVerified=false.",
+      "2026-12-13 exact PR #101 head 6393d11c71494f4eb66c58f30afbd7421e21ab9f: npm run adoption:evaluate passed in 56.203 seconds on Node v24.22.2 win32-x64 with a clean worktree. Commercial verifier 114/129 passed, 0 failed, 15 official-schema provisioning skips; receiver audit accepted the valid two-hop proof and rejected six mutations; local credential-isolation and docs proofs passed. externalOperatorVerified=false and customerOrRevenueVerified=false.",
+        "2026-12-13 exact PR #101 head acb99649690fad918af214447f00f51e36c2105d: npm run adoption:evaluate passed in 58.289 seconds on Node v24.22.2 win32-x64 with workingTreeClean=true. All five evaluator steps passed; Commercial Verifier had 120 passed, 0 failed, 15 operator-provisioned-schema skips; independent receiver audit accepted the valid two-hop proof and rejected six mutations; credential-isolation proof measured one broad-credential direct write, zero writes with restricted credentials, and one exact BESA-authorized protected write while direct, mutated, and replayed requests were rejected. externalOperatorVerified=false and customerOrRevenueVerified=false.",
+        "2026-12-14 on exact PR #101 code head c326576f42540616c025cf8f854e4bbf7c70f33f: npm run adoption:evaluate passed in 88.623 seconds on Node v24.22.2 win32-x64; all five steps passed (commercial evaluation, commercial-verifier tests, receiver audit, credential-isolation demo, docs proof). Commercial verifier: 161 total, 146 passed, 0 failed, 15 skipped because operator-provisioned official schemas were absent from the default environment. Receiver audit accepted the valid two-hop proof and rejected six mutations. Report correctly states externalOperatorVerified=false and customerOrRevenueVerified=false. workingTreeClean=false due the pre-existing untracked docs/SOVEREIGN_REDDIT_EVIDENCE.md, preserved as unrelated user work.",
+    "2026-12-14 exact PR #101 head 390b63a49ca86aa5bcae0658cb87dc3318d74918: created a new detached Git worktree, ran npm ci and npm run adoption:evaluate, then removed only that temporary worktree. All five steps passed in 87.821 seconds on Node v24.22.2 win32-x64; evaluator workingTreeClean=true. Commercial verifier 161 total, 146 passed, 0 failed, 15 official-schema provisioning skips; receiver audit accepted the valid two-hop proof and rejected six mutations; credential-isolation demo and docs proof passed. externalServicesUsed=false, externalOperatorVerified=false, customerOrRevenueVerified=false.",
+        "2026-12-15: downloaded the immutable published @dorigjo/besa@1.6.0 tarball from registry.npmjs.org into an isolated temporary consumer, installed with scripts disabled and TLS verification enabled using Windows system CA trust, then executed the included cross-operator proof. It reported valid admission/delegation/evidence, one allowed handler call and zero denied handler calls; untrusted issuer, invalid authority, wrong audience/executor, expiry, mutation and replay were rejected. networkUsed=false refers to the proof execution only (package retrieval used npm); no external operator or customer adoption is established.",
+        "2026-12-15 exact PR #101 head 6d272ae3e4fc750306e9cbeefcb14c57a8458405: a fresh local clone was checked out detached at the exact head; npm ci and npm run adoption:evaluate completed in 81.108 seconds on Node v24.22.2 win32-x64. The evaluator reported workingTreeClean=true and all five steps passed: commercial fixture evaluation, Commercial Verifier 171 tests (156 pass, 15 schema skips, 0 failures), Python/OpenSSL receiver audit, credential-isolation demonstration, and docs proof. The result explicitly reports externalOperatorVerified=false and customerOrRevenueVerified=false; the 15 schema-dependent tests are not counted as passes. The temporary clone was removed and its absence verified."
       ],
       "limitations": [
         "Evaluation is a local clean-checkout run, not independent external reproduction",
@@ -175,16 +360,63 @@
         "examples/commercial-verifier/test/tenant-control.test.mjs",
         "examples/commercial-verifier/test/oidc-account-auth.test.mjs",
         "examples/commercial-verifier/test/account-routes.test.mjs",
-        "examples/commercial-verifier/test/postgres-e2e.mjs"
+        "examples/commercial-verifier/test/postgres-e2e.mjs",
+        "src/regulatory.ts",
+        "examples/commercial-verifier/test/engine.test.mjs",
+        "examples/commercial-verifier/schema.sql",
+        "examples/commercial-verifier/openapi.json",
+        "2026-12-12 local verification on the PR #101 implementation base: root suite 455/455 plus 11/11 supplementary tests; conformance 58 Node, 23 Python (1 optional skip), and 5 DORA tests; commercial verifier 95 passed, 13 skipped only for unprovisioned restricted official schemas; PostgreSQL E2E passed the owner-scoped issuer rotation, proof-of-possession enrollment, atomic active-key switch, retirement timestamp, and append-only audit assertions.",
+        "2026-12-12 issuer rollover regression: the Commercial Verifier accepts pre-retirement regulatory evidence using receiver-owned retired-key history, keeps authorizedNow=false, and rejects evidence signed by the retired key after its retirement timestamp. Core verification separately rejects retired keys for new admission. Targeted engine suite 17/17 passed.",
+        "2026-12-12 exact PR #101 head 32166fa4425d4f6406fe3ae139e4c5444f932953: independent Python/OpenSSL regulatory verifier 23 tests passed, 1 optional skip; PostgreSQL commercial verifier E2E passed, including atomic owner-scoped issuer rotation, retired-key timestamp and audit assertions. Exact-head CI run 48966571291, CodeQL 48966571441, Manifest Gate 48966571268 and n8n Integration CI 48966571295 passed; container smoke passed on cold and warm image paths; Pages deploy was skipped.",
+        "2026-12-12 local API-key rotation acceptance: route and owner-control tests passed 19/19; the route returns a replacement secret only on successful creation and performs owner-authenticated revocation of the previous key, while rejecting caller-selected key metadata and reporting store failure. `npm run test:commercial-verifier` passed 97/110 with 13 restricted or operator-provisioned-schema skips, 0 failures; `npm run test:commercial-verifier:postgres` passed with `apiKeyRotation=hash-only-and-revocable`, tenant ownership, cross-tenant revoke denial, and hash-only persistence. The runbook documents the safe overlap sequence and explicitly states issue/revoke are separate transactions, not atomic."
       ],
       "blocker": "Real OIDC-provider deployment and independent issuer-key legitimacy checks have not been performed",
       "securityConstraint": "Trust remains empty by default; enrollment requires an authenticated owner and proof of key possession, while external issuer identity and key purpose must be verified out of band"
     },
     {
       "id": "stripe-sandbox-e2e",
-      "status": "UNVERIFIED",
-      "evidence": ["Unit tests use synthetic webhook signatures and mocks"],
-      "blocker": "No real Stripe test-mode account flow was executed"
+      "status": "VERIFIED_BASELINE_MANAGED_PAYMENTS_PENDING",
+      "evidence": [
+        "Unit tests use synthetic webhook signatures and mocks",
+        "2026-12-12: commercial verifier PostgreSQL E2E passed a synthetic checkout-completed recovery case. The provider checkout terminal state is persisted; a forced transient local entitlement-store failure returns 503 without partial activation; retrying the same event reapplies entitlement exactly once and binds the expected Stripe customer. This validates local recovery semantics only; no Stripe API, account, sandbox credentials, or external test-mode flow was used.",
+      "2026-12-13 exact PR #101 head 6393d11c71494f4eb66c58f30afbd7421e21ab9f: environment has no STRIPE/DATABASE/OIDC/BESA credential variables; no real Stripe sandbox flow was available. Synthetic Stripe tests remain distinct from provider interoperability.",
+      "2026-12-13 exact PR #101 head acb99649690fad918af214447f00f51e36c2105d: Commercial Verifier 120 passed, 0 failed, 15 operator-provisioned-schema skips; PostgreSQL E2E passed. New coverage proves independent subscription aggregation, stale-event isolation, active-subscription checkout denial, bounded Stripe subscription reconciliation, fail-closed handling of unavailable or cross-tenant provider results, and rejection of invoice failures lacking subscription binding. This is local/mocked provider qualification only; real Stripe sandbox verification remains unperformed.",
+      "2026-12-13 exact PR #101 head 8cbfdaff962cc3874cfa98c0f0ff31f81668c5ad: redacted local harness record confirms Stripe test mode, pinned sandbox account, Checkout creation and expiration, trial subscription webhook, entitlement provision/revocation, meter-event acceptance, three persisted provider events, zero paid charges, and confirmed cleanup. This is a real Stripe test-mode baseline; it did not complete a hosted Checkout payment and explicitly reports Managed Payments NOT_TESTED_DISABLED_BY_DEFAULT."
+      ],
+      "blocker": "Managed Payments test Checkout/payment, paid invoice and refund/renewal lifecycle have not been qualified; customer-hosted BESA integration is currently fixed-price Checkout plus separately accepted meter events, not a proven metered line item on a Managed Payments subscription"
+    },
+    {
+      "id": "stripe-managed-payments-qualification",
+      "status": "DEFERRED_FOUNDER_INTERACTION_REQUIRED",
+      "evidence": [
+        "2026-12-13: Stripe primary documentation reviewed. Germany is an eligible business location; Managed Payments supports eligible direct-sale digital products and requires an eligible Product Tax Code. txcd_10103001 is documented for standardized cloud SaaS delivered over the internet for business use; candidate fit is limited to BESA's hosted, automated B2B verifier/API offering and is not a tax determination or Stripe approval.",
+        "2026-12-13: Stripe CLI OAuth reports the expected sandbox account context; a redacted account API read identifies country DE. The Account API did not expose a Managed Payments capability field, so this is not evidence that the account/product is approved or that the feature is enabled.",
+        "2026-12-13: Secret-free preflight passed Node syntax, DNS and TLS certificate verification with TLS enabled; Commercial Verifier suite passed 141, failed 0, skipped 15 due to unavailable operator-provisioned official schemas. Existing source tests verify explicit Managed Payments opt-in and Checkout idempotency parameter pinning; they are not provider interoperability evidence.",
+        "2026-12-13: The managed-payment retry initially stopped at STALE_HARNESS_RESOURCES_FOUND. Local Docker inspection found one 49-minute-old Postgres container carrying BESA's qualification-purpose label and exact harness naming pattern; its encoded owner PID no longer existed. That single orphaned container was removed. Windows PowerShell 5.1 recovery now requires exact purpose label, harness resource naming, age >=15 minutes, dead exact harness owner, bounded temp-root path and no active qualification process; it never terminates processes. New containers carry owner PID and run ID. Six PS 5.1 recovery-policy cases passed, including live-owner, unrelated-ID, wrong-label and fresh-resource preservation.",
+        "2026-12-13: Full secret-free Windows PowerShell 5.1 -ManagedPayments -PreflightOnly passed: tool checks, pinned Postgres image, Node syntax, harness and recovery tests, Commercial Verifier (145 passed, 0 failed, 15 external-schema skips), PostgreSQL E2E, Stripe CLI listener preflight, DNS/TLS with certificate verification enabled, and stale-resource recovery (0 containers, 0 directories removed). No Stripe API request or hosted payment was made. Windows Credential Manager lookup returned no valid sandbox test credential.",
+        "2026-12-13: Windows Credential Manager native interop was tested with an isolated synthetic test credential through actual OS Credential Manager write/read/delete. The first round-trip exposed a non-exported memory-zeroing entry point; this was replaced with explicit overwriting of the temporary native UTF-16 buffer, and the synthetic round-trip then passed. A post-test Credential Manager listing contained no BESA test entries. No actual Stripe key was read or written.",
+        "2026-12-13: Founder directive froze all further Stripe activity for this session. No Stripe CLI/API request, Checkout, payment, account setting change or managed-payments test was performed. The reported STALE_HARNESS_RESOURCES_FOUND mismatch was reproduced locally: Docker `ps --quiet` returned 12-character IDs while recovery required 64 characters, so marked containers were skipped. Recovery now inspects the full canonical ID and validates the listed prefix against it. Three aged, exact-purpose/name BESA test containers with absent owner PIDs were removed; one matching stale temp directory had already been removed by the existing bounded recovery. Windows PowerShell 5.1 and PowerShell 7 regression tests pass. Managed Payments remains unqualified.",
+        "2026-12-14 on PR candidate 6bb86cb44d804c930a0df7ae1c48f411cf4262e5: recovery was further hardened to require matching purpose, owner-PID label, owner PID embedded in the harness name, valid UUID run-id label, minimum age, and absent exact owner process before deleting a container. A mismatched/missing/malformed ownership label is retained. The process inventory and temp-root/reparse-point checks remain fail-closed. Windows PowerShell 5.1 and PowerShell 7 each passed all 9 recovery-policy cases and the synthetic Credential Manager round trip. A post-test read-only inventory found no Stripe harness process, labeled container, or matching temp directory. No Stripe CLI/API call, Checkout, payment, credential read/write, or account change occurred.",
+        "2026-12-14 on PR candidate 16ae1e05ec07e52afca0279161216027ed0aa3ea: inspected actual local state; no running qualification process, labeled container, or harness temp directory was present before testing. The stored Credential Manager target exists; its value was never displayed. PowerShell 5.1 recovery tests passed (19 policy cases plus fail-closed inventory and synthetic credential round-trip). Recovery now allows immediate deletion only after complete process inventory, exact BESA purpose/name/owner/run binding, and absence of any process at the owner PID; unknown command lines and reused PIDs are retained. A Managed Payments harness run then reached hosted Checkout but was interrupted before payment because completion requires browser interaction. Local orphan container/temp resources were subsequently absent. Initial scoped Stripe cleanup calls failed with StripeConnectionError because the one-off cleanup process lacked the system CA option; retry with `--use-system-ca` and certificate validation enabled found exactly one run-bound test customer, expired one open Checkout Session, found zero subscriptions, deleted the test customer and its bound test clock. No test payment was made or represented as successful.",
+        "2026-12-14 on PR candidate 2b757829c518c30786d94661d3d615fbe138cae2: rechecked harness recovery without invoking Stripe CLI/API. Windows PowerShell 5.1 recovery suite passed all 19 policy cases and the synthetic Credential Manager write/read/delete round-trip; Node harness suites passed 23/23. Read-only inventory found zero containers with the qualification label, zero matching temporary directories, and no active qualification entry point. The Windows Credential Manager target is present; its secret value was not read. No cleanup action was needed. Current PR #101 exact-head CI, CodeQL, Manifest Gate, n8n integration and Pages build all report success; Pages deployment remains skipped. The pre-existing uncommitted package.json metadata change was preserved.",
+        "Local follow-up based on 2b757829c518c30786d94661d3d615fbe138cae2 (not yet committed or pushed): found the Node E2E finalizer still accepted only 64-character Docker IDs although `docker ps -q` commonly returns 12-character IDs. Updated cleanup to inspect the canonical ID, validate its listed prefix, exact container name, qualification-purpose label, current owner PID and exact run UUID, then remove only that full canonical ID. Added mocked positive short-ID, wrong-prefix, wrong-name, wrong-purpose, wrong-run, malformed-ID, and empty-inventory regression cases. Node harness and PowerShell 5.1 recovery tests passed (25/25 Node; 19 recovery policy cases plus synthetic Credential Manager round-trip); full root test command passed (480 main + 16 ancillary); Commercial Verifier suite passed 148, failed 0, with 15 official-schema tests skipped because operator-provisioned material was unavailable. No real Stripe CLI/API call, Checkout, payment, credential read or account mutation occurred. `git diff --check` and ledger JSON parse passed.",
+        "2026-12-14 exact PR #101 head dd06cc7e366a296906a1dd146a21719aef133424: after the database-clock assertion correction, 10 consecutive PostgreSQL E2E cycles passed with exit code 0, explicit client/container cleanup records, and no residual containers. This is local PostgreSQL repeatability, not Stripe qualification.",
+        "2026-12-14 exact PR #101 head 4a0fe0009731936c53dca4875c635a7160c78a37: added bounded recovery for stale harness-owned Stripe test clocks and exact attached test customers, with live-mode, age, UUID/name/metadata, readiness, customer/subscription completeness, and confirmed deletion checks; 25 focused Node harness tests and 171 Commercial Verifier tests (156 pass, 15 explicit schema skips, zero failures) passed. Two positive or negative recovery tests prove lookalike/recent/live/advancing/unbound resources are retained or fail closed. Exact-head CI, CodeQL, Manifest Gate, build, container, n8n, and Node 20/22/24 checks passed.",
+        "2026-12-14: first PowerShell 5.1 secret-free preflight emitted STALE_HARNESS_RESOURCE_RECOVERY_FAILED without a cause. Read-only inventory found one exact BESA qualification container and one matching temporary directory and no active E2E process. The recovery helper removed only those two resources. Added eight allowlisted recovery reason-code classifications; unknown exception strings map to RESOURCE_RECOVERY_FAILED. Windows PowerShell 5.1 recovery tests and 28 Node qualification/harness tests passed; the subsequent complete -PreflightOnly run passed all local checks and recovery (0 resources removed). The initial transient failure cannot be attributed more specifically because its exception was not retained.",
+        "2026-12-14: a full Managed Payments sandbox E2E reached and opened Stripe-hosted test Checkout after account, sandbox fixture, product/price/meter, test clock, customer, PostgreSQL, verifier service, and webhook listener checks passed. No test payment was completed during the 10-minute wait; the run failed with MANAGED_PAYMENTS_TEST_PAYMENT_NOT_COMPLETED. cleanupOk=true and each subscription, open Checkout, bound Checkout, customer, clock, CLI listener, webhook forwarder, verifier process, PostgreSQL client/container, and temp-file cleanup step reported PASS. This is a real sandbox setup and incomplete payment attempt, not a successful Managed Payments qualification.",
+        "2026-12-14 exact PR #101 head a25cf547fa19ccbe73698857b347da2c939210ec: recovery diagnostics changes passed PowerShell 5.1 policy tests (19 cases plus 8 diagnostic classifications and synthetic Credential Manager round trip), 28 Node qualification/harness tests, full preflight, and exact-head CI/CodeQL/Manifest Gate/Node matrix. PR #101 remains OPEN and Draft.",
+        "Qualification-field review: checkoutCreatedAndExpired=false and trialSubscriptionWebhook=false are explicit mode differences in Managed Payments mode; that path requires a completed paid Checkout and paid initial/renewal invoices, while standard mode separately tests expiry and trial subscription webhooks. They do not substitute for the paid Managed Payments evidence.",
+        "The unprovisioned Commercial Verifier suite still reports 15 schema skips: DORA RoI full taxonomy (1), NCTS-P6 DDNTA (1), ICS2 IE3F20/IE3N12/response and maritime IE3F10 cases (6), Slovak DAC7 (2), UPU M33 ITMATT (2), ESMA EMIR AAR templates (1), and Destatis INSTAT/XML (2). The applicable XSD-backed cases require operator-provisioned official artifacts/runtimes; skips are not counted as passes.",
+        "Founder reported two earlier complete Managed Payments successes before the PostgreSQL Run 3 failure; those earlier runs were not independently repeated against the current exact head. The required three consecutive post-fix complete Managed Payments runs have therefore not passed."
+    ],
+    "blocker": "Managed Payments qualification remains incomplete: a full authenticated test-mode run opens a hosted Stripe Checkout and waits up to 10 minutes for the founder to complete the test payment. The current attempt timed out without payment, but its run-scoped cleanup was fully confirmed. Required next action: complete the test-mode Checkout in the visible browser during a new run, then complete three consecutive full passes. No live activity, merge, publish, or deployment is authorized.",
+      "officialSources": [
+        "https://docs.stripe.com/payments/managed-payments/eligibility",
+        "https://docs.stripe.com/payments/managed-payments/set-up",
+        "https://docs.stripe.com/payments/managed-payments/how-it-works",
+        "https://docs.stripe.com/payments/managed-payments/tax-compliance",
+        "https://support.stripe.com/questions/stripe-managed-payments-pricing-and-payment-methods"
+      ]
     },
     {
       "id": "external-adoption-and-revenue",
@@ -194,36 +426,150 @@
         "externalIntegrations": null,
         "payingCustomers": null,
         "revenueUsd": null
-      }
+      },
+      "evidence": [
+        "2026-12-12 public traction-report.mjs query (report period ended 2026-12-11 UTC): npm reports 713 downloads in the latest closed 7-day window, 22 in the previous 7-day window, and 787 in 30 days; GitHub reports 0 stars, 0 forks, 0 open issues, 0 external issues, and latest release v1.6.0 dated 2026-12-07. Download counts are artifact fetches, not identifiable users or customers; the sharp increase is un-attributed and is not adoption, integration, or revenue evidence. Independently verified operators, external integrations, paying customers, and revenue remain unverified."
+      ]
     },
     {
       "id": "operational-http-economics",
       "status": "IMPLEMENTED_PARTIAL",
-      "evidence": ["npm run benchmark", "scripts/commercial-economics.mjs"],
+      "evidence": [
+        "npm run benchmark; scripts/commercial-economics.mjs",
+        "HTTP/PostgreSQL benchmark on PR candidate c531cd188e0b7ce7b97d79abd5229ddce236b7b6: 56 full-profile trials, 5,600 measured requests, 1,120 warm-ups, zero errors",
+        "2026-12-14 PR candidate 2b9280e6d43cd4b5d683989748a764821b5a04a9: 56 full-profile HTTP/PostgreSQL trials (100 measured requests plus 20 warm-ups each), 5,600 measured requests and 1,120 warm-ups, zero errors. Local Node 24.22.2/Windows 10.0.26300, Intel Core i3-1005G1, four logical CPUs, loopback HTTP and digest-pinned ephemeral PostgreSQL; representative results and limitations are in docs/BENCHMARKS.md. Synthetic local measurement, not production capacity or SLA evidence.",
+        "The first requalification attempt exceeded its own source-IP rate budget because boundary probe and warm-ups consumed the same bucket as measurement. The harness now truncates the source limiter table only in its fresh disposable benchmark database before each trial; production rate-limit policy is unchanged. The corrected full matrix passed, and the commercial verifier suite passed 146 tests, failed 0, skipped 15 operator-provisioned-schema cases.",
+        "Pool-size comparison at 10 and 32 connections: 12 trials per setting; results in docs/COMMERCIAL_VERIFICATION.md"
+      ],
       "limitations": [
-        "Current benchmark measures local synchronous core operations only",
-        "No full HTTP/PostgreSQL hosted throughput or total cost of service measured"
+        "Measurements use one Windows host, loopback HTTP, synthetic evidence, and ephemeral local PostgreSQL; they are not production capacity or SLA evidence",
+        "No hosted cloud cost, managed database, TLS proxy, billing fee, monitoring, backup, abuse, or support cost measured"
       ]
     },
     {
       "id": "n8n-development-dependency-audit",
       "status": "IMPLEMENTED_PARTIAL",
       "evidence": [
-        "Clean npm ci and npm audit on Main 94cd844: 7 aggregate n8n development findings across 3 underlying advisories; root production audit has 0 findings",
-        "Locked path: @n8n/eslint-plugin-community-nodes@1.5.0 -> @typescript-eslint/typescript-estree@8.70.0 -> minimatch@10.2.6",
-        "Locked workflow path: n8n-workflow@2.50.5 -> @n8n/expression-runtime@0.41.4 -> zod@3.25.76",
-        "Tested @n8n/eslint-plugin-community-nodes@0.32.0 with non-forced npm audit fix: clean install, lint, 33 tests and pack check passed, but the plugin exports 10 fewer rules than 1.5.0; candidate was rejected and not committed",
-        "Current clean Main n8n checks: npm ci passed; lint had 0 errors and 2 warnings; test passed 33/33; pack:check passed"
+        "On PR #101 HEAD 348fc84e3629837b6957baa19518a49e64f12883, npm audit --omit=dev reported 0 root production findings; Node system trust was used without disabling TLS",
+        "Current n8n lock audit reports 9 affected package entries (4 high, 5 moderate) across 6 unique GHSA advisories; GitHub Dependabot has two open moderate alerts GHSA-c859-jr93-m5j4 and GHSA-g3hv-75wg-m249 (#72 and #69)",
+        "Locked paths: @n8n/eslint-plugin-community-nodes@1.6.1 -> @typescript-eslint/typescript-estree@8.70.0 -> minimatch@10.2.6; n8n-workflow@2.50.9 -> @n8n/expression-runtime@0.41.8 -> zod@3.25.76; css-select@6.0.0 -> css-what@7.0.0",
+        "A trial override aligning the plugin's typescript-eslint packages to the existing 8.74.0 tree reduced npm audit from 9 entries to 6, but n8n's no-overrides lint rule rejected it; the experiment and lockfile changes were fully reverted",
+        "Registry recheck on 2026-12-12: latest @n8n/eslint-plugin-community-nodes remains 1.6.1 with the exact TypeScript-ESLint 8.70.0 pins; n8n-workflow 2.50.9 and 3.5.3 both resolve to expression-runtime versions pinning zod 3.25.76",
+        "After clean npm ci on the original lock: lint had 0 errors and 7 warnings; test passed 33/33; pack:check passed",
+        "2026-12-12: the default branch has two open GitHub Dependabot minimatch alerts (#69 and #72); bounded registry recheck confirms @n8n/eslint-plugin-community-nodes latest is 1.6.1 and still pins typescript-estree/typescript-eslint 8.70.0",
+    "2026-12-12: npm audit on n8n-nodes-besa reports 9 development-tree package entries (4 high, 5 moderate, 6 unique GHSA); root, commercial verifier, and n8n package production-only audits each report 0 findings; no compatible upstream fix was identified without violating the n8n lint rule contract",
+    "2026-12-14 recheck on PR #101 candidate 888f757efe495b7a4a65ef43b0111bfee506b599: fresh npm audit reports 9 aggregate development entries (4 high, 5 moderate, 0 critical; 6 unique advisories). npm ls confirms plugin 1.6.1 -> typescript-estree 8.70.0 -> minimatch 10.2.6; plugin -> css-select 6.0.0 -> css-what 7.0.0; n8n-workflow 2.50.9 -> expression-runtime 0.41.8 -> zod 3.25.76. Root and n8n production-only npm audits both report zero findings using NODE_OPTIONS=--use-system-ca; TLS verification stayed enabled. Fresh npm registry metadata still has no compatible plugin/workflow release that resolves these pins. Official patched ranges remain incompatible with those parents; see docs/N8N_DEVELOPMENT_DEPENDENCY_AUDIT.md. No override or lint reduction was applied.",
+    "2026-12-14 upstream release recheck: n8n published 2.50.11 on Dec 14 (https://github.com/n8n-io/n8n/releases); its tagged source still catalogs @typescript-eslint/typescript-estree and @typescript-eslint/utils at 8.70.0 and zod at 3.25.76 (https://raw.githubusercontent.com/n8n-io/n8n/n8n%402.50.11/pnpm-workspace.yaml, lines 184-188 and 427). The upstream release therefore does not remove either affected dependency chain. GitHub advisories list minimatch fixed at 11.0.8 (GHSA-c859-jr93-m5j4) and Zod fixed at 4.6.6 only (GHSA-mrhx-c7xc-m3w5); no safe compatible dependency-only change was identified."
       ],
-      "underlyingAdvisories": 3,
+      "affectedPackageEntries": 9,
+      "uniqueAdvisories": 6,
       "limitations": [
-        "Two open moderate Dependabot alerts remain for minimatch; the safe compatible fix is blocked by exact transitive pins in the current n8n lint plugin",
-        "The Zod advisory affects the locked Zod 3 version; the current n8n workflow/expression-runtime releases still pin Zod 3, while the advisory patch is in Zod 4. No safe compatible remediation was established",
-        "The n8n audit findings are development/toolchain dependencies; development scope does not by itself prove lack of CI or build-time exposure"
+        "The two Dependabot minimatch alerts remain actionable only if a compatible upstream tool release removes the exact pinned vulnerable chain; the attempted override is explicitly prohibited by the n8n rule set",
+        "The Zod advisory affects zod@3.25.76, which is pinned by current n8n workflow releases; patched Zod 4 is not a compatible replacement for that peer contract",
+        "The current community-node plugin also pins css-select@6/css-what@7; the fixed css-what 8.1 line is outside css-select 6's declared range, and no tested compatible plugin release is available",
+        "These findings are in the n8n development/toolchain tree; that scope does not establish zero CI/build exposure and does not imply the BESA root production dependency tree is affected"
       ]
+    },
+    {
+      "id": "operation-finality-site-catalog-and-generator-security",
+      "status": "IMPLEMENTED_PARTIAL",
+      "evidence": [
+        "PR #101 site/recovery commits e91544e99d6b41b6c8a54090b0976cac5253616b, 4f0249f4ae986e63ca44a187cd2b45687d3072dd, 6c130ecd681f4372f59c293e9214e3c0ab04424b, 5ea0fcaabd4849d5ca80e4b9429e221bce98b29c, c5f5821caa8f24228d96c4393bf5d3e1410cc585, 1476de394712d04dc1bf93a7508eb0347493b4b5, 17abf0e75d2a8be0d98b691c08380d64021ed324, and ceeef70520e84f5c54f6966d22d348ab31b469b1; remote branch verified at ceeef70520e84f5c54f6966d22d348ab31b469b1",
+        "Static website now includes 10 individual Top-10 regulatory implementation briefs and a machine-readable site/profiles.json registry; all claims are labeled PARTIAL, proposed prices founder-locked/unvalidated, and external acceptance/legal compliance are not claimed",
+        "Three requested Apple/Swift-oriented skill repositories were inspected read-only at pinned commits; no third-party install scripts or global skill installation were run. Relevant typography/accessibility principles were applied using the existing static web stack; no native iOS dependencies were added.",
+        "npm test on c5f5821: 480 core tests and 16 supplementary tests passed; npm run conformance: 58 Node pass, 23 Python regulatory tests (22 pass, 1 optional skip), 36 profile tests (35 pass, 1 optional skip); examples, package smoke/upgrade and 193-file package-surface checks passed",
+        "PostgreSQL replay E2E on c5f5821: 16 concurrent executors, one claim and one protected handler; restart replay, lost commit response, unavailable store and commit failure cases fail closed",
+        "Commercial PostgreSQL E2E on c5f5821 passed tenant-scoped quota/idempotency, cross-instance atomic source rate limits, API-key ownership/rotation, single-use OIDC state, proof-of-possession trust enrollment and billing outbox/reconciliation checks",
+        "Agentgateway 1.7.0 E2E on c5f5821 passed: direct backend bypass denied, missing admission, tampered arguments and replay rejected; exactly one protected handler call; evidence verified in an independent process",
+        "Site generator validation rejects path-like slugs, unsafe URL schemes, credential-bearing URLs and traversal documentation paths; isolated junction tests reject site-root and profiles-directory redirection, reject an unexpected output path before mkdir, and verify no redirected folder was created",
+        "Read-only review of exact c5f5821 found a static symlink write risk; fixes added canonical root/output checks and atomic page replacement. Review of 17abf0e found and triggered a fix for output-path validation ordering. Review of exact ceeef705 passed the requested delta and confirmed the tested static path-redirection cases; a concurrent same-user directory swap remains a local build-tool TOCTOU limitation",
+        "Exact-head CI run 49182757197, CodeQL 49182757117, Manifest Gate 49182757176, n8n CI 49182757126 and Pages build 49182757100 all passed on ceeef705; Pages deploy job was skipped",
+        "2026-12-14 PR #101 head c326576f42540616c025cf8f854e4bbf7c70f33f: CDP browser QA covered 28 routes at 320, 390, 768 and 1440 CSS pixels (112 route/viewport combinations), with zero document overflow and expected styles loaded. Mobile and desktop screenshots were captured and visually inspected at %TEMP%/besa-site-final-mobile.png and %TEMP%/besa-site-final-desktop.png. This is local browser evidence only; no public deployment was performed.",
+        "Production-only npm audits for root, commercial verifier and n8n package: 0 findings with strict TLS using NODE_OPTIONS=--use-system-ca; full n8n development audit: 9 findings (4 high, 5 moderate, 6 unique advisories); no compatible upstream remediation was verified",
+        "Stripe process freeze check on PR #101 head 7269da504db326029cbd5fad8e45a4e6bfa119e4: no Stripe CLI or qualification process, no process-scoped STRIPE_SECRET_KEY, and no Stripe- or BESA-named Docker containers. No Stripe API/CLI call, checkout, payment or account-setting change was made. Existing Standard Billing evidence retained; Managed Payments remains deferred.",
+        "2026-12-14 exact PR #101 head 7269da504db326029cbd5fad8e45a4e6bfa119e4: npm run demo:credential-isolation:container passed on the local Docker engine. Output confirmed the agent had no privileged credential, direct network access was blocked by the no-network isolation profile, the exact authorized protected handler ran once, and modified-request and replay attempts were rejected. Synthetic local boundary evidence only; no OS sandbox or external-service claim.",
+        "2026-12-14 exact PR #101 head 7269da504db326029cbd5fad8e45a4e6bfa119e4: npm run test:receiver-audit passed. The Python/OpenSSL independent verifier accepted a valid two-hop delegation and rejected revoked intermediate authority, signed scope widening, wrong parent, missing intermediate, reordered chain, and mutated child grant; no external side effect was claimed.",
+        "2026-12-14 exact PR #101 head 7269da504db326029cbd5fad8e45a4e6bfa119e4: full local root suite passed (480 main and 16 supplementary); conformance passed (58 Node, Python regulatory/profile suites with one existing optional skip each); package, docs, examples, Commercial Verifier (146 passed, 15 schema-dependent skipped), Commercial Verifier PostgreSQL, PostgreSQL replay E2E, Agentgateway 1.7.0 E2E, site checks and deterministic generated-page check passed. The 15 schema-dependent skips remain unqualified, not passed.",
+        "2026-12-14 exact PR #101 head 7269da504db326029cbd5fad8e45a4e6bfa119e4: GitHub CI, CodeQL, Manifest Gate, n8n CI and Pages build passed; Pages deployment was skipped. PR #101 remains OPEN and Draft, unmerged; V2_LAUNCH_STATUS remains FOUNDER_LOCKED."
+      ],
+      "limitations": [
+        "15 commercial-verifier official-schema tests remain skipped when operator-provisioned schemas are absent; no skipped test is treated as passed",
+        "The site generator's local workspace threat model assumes no concurrently hostile process with write access to the same checkout; Node's portable filesystem APIs do not pin a directory handle across a whole batch of Windows/POSIX writes",
+        "Local route/viewport and screenshot QA does not establish a WCAG certification, measured performance score, hosted security headers, production readiness, customer demand, revenue, legal compliance or authority interoperability",
+        "The n8n build/lint dependency tree still has upstream development-only advisories; production dependency trees audited clean",
+        "STRIPE_MANAGED_PAYMENTS_QUALIFICATION remains DEFERRED_FOUNDER_INTERACTION_REQUIRED"
+      ]
+    },
+    {
+      "id": "github-security-posture",
+      "status": "IMPLEMENTED_PARTIAL",
+      "evidence": [
+        "Read-only GitHub repository API audit on 2026-12-14 at PR #101 head 7fa24b20e00f0982693b45ae60c3d01cad673c8b: repository is public; Dependabot security updates, Secret Scanning and Push Protection are enabled; non-provider-pattern scanning and secret validity checks are disabled; secret-scanning API returned 0 open alerts.",
+        "Read-only Dependabot alert query found two open moderate alerts, #69 GHSA-g3hv-75wg-m249 and #72 GHSA-c859-jr93-m5j4, both minimatch in n8n-nodes-besa/package-lock.json development scope.",
+        "The main branch requires strict status checks: Node 20/22/24, n8n community node Node 20/22/24, Container smoke test, Verify manifest and policy, and Analyze JavaScript and TypeScript. Force pushes and deletions are disabled.",
+        "Main branch protection reports enforce_admins=false, required_pull_request_reviews=null and unrestricted push restrictions. These settings were inspected only and not changed. PR #101 remains open and Draft; no merge or protection bypass occurred."
+      ],
+      "limitations": [
+        "Administrators are not covered by required checks, and GitHub does not require independent PR review; repository-owner approval is needed to change these governance settings.",
+        "Two moderate n8n development dependency alerts remain open; the broader locked n8n development tree has nine affected package entries across six advisories. Production-only audits remain zero for root, Commercial Verifier and n8n package.",
+        "Non-provider secret-pattern scanning and secret validity checks are disabled; no open secret-scanning alerts were observed. Settings were not altered during this audit."
+      ]
+    },
+    {
+      "id": "operation-mint-pricing-architecture",
+      "status": "IMPLEMENTED_PARTIAL",
+      "evidence": [
+        "Added commercial/pricing-catalog.v1.json with one row per each of the 23 site/profiles.json entries; preserved existing numeric proposals only as unapproved test anchors, with no sale price recommendation.",
+        "Added commercial/operation-mint-assumptions.v1.json, 180-row 60-month three-case model, 12 price/conversion/usage/churn sensitivity cases, scale cases at 10/100/1,000/10,000, and generated CSVs.",
+        "Added docs/commercial/OPERATION_MINT.md with individual profile boundaries, buyer hypotheses, capability limits, evidence-maturity scoring, monetization layers, model methodology, competitor scope caveats and validation criteria.",
+        "Pricing page now generates all 23 profile rows from the catalog source and distinguishes six founder-locked monetization layers. No checkout or billing behavior was changed.",
+        "Public competitor pages checked 2026-12-14: EUDRplot, Clearlane, Vendorica, ReportAct, LSEG EMIR TR 2026, EMIRate; official Stripe Germany fee pages checked the same date.",
+        "Focused pricing tests passed: 2 tests, 0 failures; exact profile coverage, generated artifact parity, 60-month row count, zero-customer downside, cost categories and CSV output.",
+        "npm run build:site and npm run test:site passed: 23 profile rows, six pricing layers, 29 static routes, and existing site assertions."
+      ],
+      "limitations": [
+        "No BESA customer value, willingness-to-pay, conversion, CAC, churn, volume, cost-to-serve, cash-flow, or founder workload measurement exists. All scenario values are illustrative model inputs, not forecasts or guidance.",
+        "No broad direct competitor pricing set was verified for each of the 23 narrowly scoped authorization profiles. Published adjacent product prices have materially broader scope and are not like-for-like comparisons.",
+        "The canonical 60-month model includes assumed refunds, card/Billing/FX/dispute fees, variable infrastructure, support, acquisition, legal/accounting, security and regulatory maintenance, insurance, founder cash compensation, capex, and a separate imputed founder-time owner-adjusted FCF view. None of these costs are measured BESA operating data. VAT/income/corporate tax and after-tax profit are excluded because entity and tax facts are unconfirmed; exceptional security-incident losses and insurance claims, working-capital/settlement timing, customer-specific integration services, and nonlinear support or regulatory-maintenance growth remain unmodeled. The model therefore does not establish actual FCF or unit economics.",
+        "All current prices remain unapproved hypotheses. recommendedLaunchPriceEur is null for all profiles; no price change or live commercial configuration was made.",
+        "Managed Payments is not included in base modeled fees or qualified; its additional public 3.5% rate is a separate sensitivity only."
+      ],
+      "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; no Stripe requests, price activation, customer commitments, merge, publication, release tag, or deployment."
     }
   ],
   "validation": {
+    "latestSovereignQualification": {
+      "candidateCommit": "ceeef70520e84f5c54f6966d22d348ab31b469b1",
+      "local": {
+        "rootTests": "npm test passed: 480 root tests and 16 supplementary tests; 0 failures or skips. Re-run after site path-safety changes on ceeef705; site generator/site checks also passed",
+        "conformance": "58 Node tests passed; Python regulatory suite ran 23 tests (22 passed, 1 optional skip); independent profile suite ran 36 tests (35 passed, 1 optional skip)",
+        "commercialVerifier": "Not rerun on this finality refresh; prior local run on 4f0249f reported 146 passed, 0 failed, and 15 operator-schema-dependent skips",
+        "commercialPostgres": "PASS on exact candidate; 12 concurrent requests, 2 reservations, fail-closed monthly limit, cross-instance Postgres atomic HMAC rate limit, tenant ownership, key rotation, trust enrollment, billing outbox and subscription recovery",
+        "postgresReplay": "PASS; 16 concurrent executors, one claim and one handler call; restart replay and store/commit failure cases rejected",
+        "agentgateway": "PASS against pinned Agentgateway 1.7.0 on exact candidate; direct backend bypass, missing admission, argument mutation and replay blocked; offline evidence verified in a separate process",
+        "packageAndSmoke": "npm run test:examples, npm run test:package (2.0.0 tarball, V1.0.1 and public V1.6.0 upgrades), and verify:package-surface (193 files/78 required paths) passed",
+        "productionAudits": "Root, commercial verifier, and n8n package --omit=dev each report zero findings using OS trust store; TLS remains verified",
+        "n8nDevelopmentAudit": "9 findings (4 high, 5 moderate; 6 unique advisories) remain in development/build tree; compatible fix not verified",
+        "siteGeneratorSecurity": "URL/path validation; site-root and output-directory junction rejection; unexpected outDir rejected before mkdir; generator tests prove rejected redirection creates no external directory; residual same-user concurrent directory swap remains",
+        "officialSchemaSkips": "15 commercial tests skipped because operator-provisioned/restricted schemas were unavailable; no skipped test is reported as passed"
+      },
+      "remote": {
+        "pr": "https://github.com/dorigjo/besa/pull/101",
+        "state": "OPEN_DRAFT",
+        "exactHead": "ceeef70520e84f5c54f6966d22d348ab31b469b1",
+        "ci": "https://github.com/dorigjo/besa/actions/runs/49182757197",
+        "codeql": "https://github.com/dorigjo/besa/actions/runs/49182757117",
+        "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49182757176",
+        "n8n": "https://github.com/dorigjo/besa/actions/runs/49182757126",
+        "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49182757100",
+        "pagesDeploy": "SKIPPED_BY_WORKFLOW_GUARD"
+      },
+      "externalLimits": [
+        "No Stripe test-mode credentials or OIDC provider configuration were present; no external sandbox flow was run.",
+        "Official-schema-dependent local tests remained skipped as listed above.",
+        "No independent external operator, customer, revenue, authority acceptance, or production interoperability is established."
+      ]
+    },
     "rootUnitTests": "377/377 plus 5/5 subprocess/credential-isolation/evaluation tests passed locally on PR #72 head 3d48203894fad092e08d7a2cdde554e7a4ec0a3e; post-merge CI passed on 491fca50033a31a4e0a9a7fefc63e0352aa0d1a8",
     "conformance": "58 passed",
     "latestMainUnitTests": "PR #82 local candidate commit 2d24c43140dbdfc6c4bb634de335f1979de2e632: 377 root tests plus 5 script tests passed; post-merge CI run 47764848804 succeeded on Main 884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
@@ -232,18 +578,18 @@
       "npm run adoption:evaluate"
     ],
     "latestAdoptionEvaluation": {
-      "commit": "884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
+      "commit": "038bd3610009fc056bd9579752f32967d60b78c0",
       "status": "passed",
-      "workingTreeClean": false,
+      "workingTreeClean": true,
       "runtime": "Node.js v24.22.2 on win32-x64",
       "steps": [
-        "commercial:evaluate (local fixture-backed; admission and execution evidence valid; no external effect verified)",
-        "test:commercial-verifier (44/44)",
-        "test:receiver-audit",
-        "demo:credential-isolation",
-        "test:docs"
+        "commercial:evaluate (local fixture-backed; two-hop delegation verified; modified action rejected; cross-tenant trust rejected; no current authorization or external effect asserted)",
+        "test:commercial-verifier (107 total; 94 pass, 0 fail, 13 operator-schema-dependent skips)",
+        "test:receiver-audit (PASS; independent Python/OpenSSL multi-hop verifier rejected revocation, scope widening, parent substitution, missing/reordered chain and grant mutation)",
+        "demo:credential-isolation (PASS on local synthetic loopback; no OS sandbox claim)",
+        "test:docs (PASS)"
       ],
-      "durationMs": 86627,
+      "durationMs": 57488,
       "externalOperatorVerified": false,
       "customerOrRevenueVerified": false
     },
@@ -270,25 +616,96 @@
     "latestMainManifestGate": "Post-merge Manifest Gate run 47764848873 succeeded on exact Main commit 884a3feb17f17a92e54ef90910c6fc5ec5e1646a",
     "latestMainCodeQL": "Post-merge CodeQL run 47764848850 succeeded on exact Main commit 884a3feb17f17a92e54ef90910c6fc5ec5e1646a; no open CodeQL alerts observed",
     "latestPullRequestChecks": "PR #82 head 2d24c43140dbdfc6c4bb634de335f1979de2e632 merged as 884a3feb17f17a92e54ef90910c6fc5ec5e1646a; exact-head Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, container, CodeQL and Manifest Gate passed",
+    "historicalPr101CandidateAt5e562949": {
+      "head": "5e56294979c8cba647ad0ecddaacf00eb5a5f48d",
+      "url": "https://github.com/dorigjo/besa/pull/101",
+      "state": "open_draft_unmerged",
+      "ciRun": "PR CI run 48972875402: success on exact head 5e56294979c8cba647ad0ecddaacf00eb5a5f48d; Node 20/22/24, n8n 20/22/24, commercial verifier 20/22/24, and container smoke passed",
+      "codeqlRun": "48972875336: success on exact head 5e56294979c8cba647ad0ecddaacf00eb5a5f48d",
+      "manifestRun": "48972875420: success on exact head 5e56294979c8cba647ad0ecddaacf00eb5a5f48d",
+      "n8nRun": "48972875350: success on exact head 5e56294979c8cba647ad0ecddaacf00eb5a5f48d",
+      "pagesRun": "48972875322: build success; deployment job skipped on exact head 5e56294979c8cba647ad0ecddaacf00eb5a5f48d",
+      "localApiKeyLifecycle": "At code commit 4df56cd2f76f488e56ba2565d54a5aeb89af3479, commercial verifier tests passed 99 with 13 operator-schema-dependent skips and zero failures; PostgreSQL E2E passed atomic owner-scoped rotation, rollback on replacement-hash conflict, and hash-only persistence. At test commit 5e56294979c8cba647ad0ecddaacf00eb5a5f48d, PostgreSQL E2E additionally verified that concurrent rotations of one source key produce exactly one active replacement and one audit event. Root npm test passed 455 main and 11 supplementary tests; docs, package-surface and diff checks passed. npm audit --omit=dev found zero production vulnerabilities using NODE_OPTIONS=--use-system-ca; TLS verification remained enabled.",
+      "atomicApiKeyRotation": "Owner-authenticated POST rotation revokes the old key and inserts the one-time replacement in a single transaction; only the replacement hash is stored; commit-response ambiguity is documented. Route, OpenAPI, unit and PostgreSQL regression tests are included.",
+      "strictOfficialSchemaGate": "Historical PASS on exact head eb725e54a68de3edcdc4f766d03fb3bac6a3263f: 107/107 commercial-verifier tests, 0 failures/skips; independent Python XSD verifier 10/10, 0 skips; operator-provisioned source-pinned schemas and Arelle 2.48.1 used. Not requalified on current head 5e56294979c8cba647ad0ecddaacf00eb5a5f48d.",
+      "localNativeComparisonDocumentation": "Updated MCP and AgentCore substitution analysis; no external receiver acceptance or commercial validation claimed",
+      "containerSurveillance": "Daily UTC schedule including weekends, manual dispatch restricted to the default branch, immutable latest tagged GHCR digest plus exact default-branch commit build, SHA-pinned Trivy, all severities including unfixed, retained 90-day SBOM/reports, deduplicated owner issue alert; no container image is currently published, so the digest scan is skipped while the default-branch image remains scanned",
+      "containerSurveillancePagination": "GHCR version lookup now collects every page up to a finite 100-page bound, selects the newest tagged immutable digest across pages, and fails closed on malformed pages or a bound overflow; local workflow contract and resolver regression tests pass",
+      "commercialVerifierIdempotency": "Local fix adds an atomic Postgres verification lease, tenant-scoped bounded cached response, duplicate-work rejection, stale-lease recovery, and a migration test for existing usage tables; no usage or Stripe meter event is duplicated",
+      "localQualificationAfterIdempotencyChange": {
+        "build": "PASS on 038bd3610009fc056bd9579752f32967d60b78c0",
+        "rootTests": "455 main plus 11 supplementary passed, 0 failures, 0 skips",
+        "conformance": "58 Node; 23 Python with 1 existing skip; 5 DORA validator tests",
+        "commercialVerifierTests": "94 passed, 0 failed, 13 official-schema-dependent tests skipped in the local environment",
+        "containerCredentialIsolation": "Cold pull, cold proof, warm proof and cleanup passed on the exact CI head",
+        "officialSchemaStrictGate": "Not qualified for skipped operator-provisioned schemas"
+      }
+    },
+    "lastQualifiedImplementationCandidate": {
+      "codeCommit": "50f8702a81c6a7c8de67fab0812906d81e90a691",
+      "url": "https://github.com/dorigjo/besa/pull/101",
+      "exactHeadChecks": {
+        "prCi": "https://github.com/dorigjo/besa/actions/runs/49046436331",
+        "pushCi": "https://github.com/dorigjo/besa/actions/runs/49046432453",
+        "codeql": "https://github.com/dorigjo/besa/actions/runs/49046436329",
+        "n8n": "https://github.com/dorigjo/besa/actions/runs/49046436302",
+        "manifest": "https://github.com/dorigjo/besa/actions/runs/49046436250",
+        "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49046436251",
+        "pagesDeployment": "SKIPPED"
+      },
+      "localVerification": {
+        "dsaTypescript": "6 passed, 0 failed, 0 skipped",
+        "dsaIndependentPython": "5 passed, 0 failed, 0 skipped",
+        "rootSuite": "475 main and 12 supplementary passed; 0 failed or skipped",
+        "conformance": "58 Node passed; 23 Python passed with 1 existing skip; 29 independent regulatory profile tests passed",
+        "securityRegression": "The Commission-documented optional non-selected-ground fields are accepted when valid; malformed optional fields reject in both implementations"
+      },
+      "qualificationNote": "CI and local tests above qualify code commit 50f8702; a later evidence-ledger-only commit must receive its own exact-head workflow checks.",
+      "externalOperatorVerified": false,
+      "customerOrRevenueVerified": false
+    },
     "pagesDeployment": "SKIPPED; no production deployment performed",
-    "credentialIsolationContainer": "CI PASS on PR #68 and post-merge main; local rerun unavailable because Docker Desktop Linux engine was not running",
+    "credentialIsolationContainer": "PASS in exact-head PR CI 48970030608 on 08df9835e634d4d06e918708c289b9c22dbbf1d0; separately bounded digest-pinned cold pull, cold proof, warm proof, preserved isolation assertions, cleanup and Trivy passed; evidence recorded in credential-isolation profile",
     "realStripeSandbox": "NOT RUN",
     "externalOperatorReproduction": "PENDING",
     "latestObservedBenchmark": {
       "runtime": "Node.js 24.22.2",
-      "platform": "Windows x64; Intel Core i3-1005G1",
+      "commit": "30ecd349a45fd31b599a24335231aea2d66ea2d9",
+      "observedAt": "2026-12-14",
+      "platform": "Windows 10.0.26300 x64; Intel Core i3-1005G1 CPU at 1.20 GHz",
       "samples": 250,
       "warmupSamples": 100,
       "operationsPerSample": 10,
       "fullActionVerificationMicroseconds": {
-        "p50": 2211.52,
-        "p95": 3974.31,
-        "p99": 7085.83
+        "p50": 2147.34,
+        "p95": 3275.12,
+        "p99": 3559.87
       },
-      "sequentialSingleProcessOpsPerSecond": 383.89,
+      "sequentialSingleProcessOpsPerSecond": 364.4,
       "limitations": [
         "Core-operation benchmark only; not HTTP, PostgreSQL, concurrent hosted throughput, or service capacity",
         "Infrastructure cost and gross margin remain unmeasured"
+      ]
+    },
+    "latestObservedV2Benchmark": {
+      "commit": "30ecd349a45fd31b599a24335231aea2d66ea2d9",
+      "observedAt": "2026-12-14",
+      "runtime": "Node.js 24.22.2",
+      "platform": "Windows 10.0.26300 x64; Intel Core i3-1005G1 CPU at 1.20 GHz",
+      "samplesPerPath": 1000,
+      "fixtureSetupMs": 6251.8996,
+      "results": {
+        "deterministicPolicyEvaluation": { "throughputPerSecond": 896, "p50Microseconds": 939.3, "p95Microseconds": 2085.2, "p99Microseconds": 2679.1 },
+        "approvalSignatureAndBindingVerification": { "throughputPerSecond": 2053, "p50Microseconds": 406, "p95Microseconds": 777, "p99Microseconds": 1169.9 },
+        "offlineRegulatoryEvidenceVerification": { "throughputPerSecond": 283, "p50Microseconds": 3161.7, "p95Microseconds": 6676.9, "p99Microseconds": 10257.4 },
+        "offlineAdmissionReceiptVerification": { "throughputPerSecond": 203, "p50Microseconds": 4487.1, "p95Microseconds": 8191.5, "p99Microseconds": 18250.6 },
+        "fullAdmissionAndMockExecution": { "throughputPerSecond": 34, "p50Microseconds": 27335.4, "p95Microseconds": 47216.2, "p99Microseconds": 70120.9, "handlerCalls": 1000 }
+      },
+      "memoryDeltaBytes": { "heapUsed": 13270912, "rss": 37961728 },
+      "limitations": [
+        "Single local synthetic run; not an SLA, hosted capacity, or production performance claim",
+        "Excludes HTTP, database and durable replay costs, concurrent workers, external authority, and real side effects",
+        "Infrastructure costs, gross margin, and free cash flow remain unmeasured"
       ]
     },
     "latestHttpPostgresBenchmark": {
@@ -309,14 +726,65 @@
       "rootProduction": 0,
       "commercialVerifierProduction": 0,
       "n8nProduction": 0,
-      "n8nDevelopmentAggregateEntries": 7,
-      "n8nDevelopmentUnderlyingAdvisories": 3,
-      "n8nDevelopmentRemediation": "unresolved; minimatch fix requires compatible upstream lint-plugin dependency updates; zod has no patched v3 and n8n workflow still pins zod 3; tested plugin downgrade to 0.32.0 removes 10 lint rules and was rejected",
+      "n8nDevelopmentAggregateEntries": 9,
+      "n8nDevelopmentUnderlyingAdvisories": 6,
+      "n8nDevelopmentRemediation": "unresolved; the current locked n8n development tree has nine affected package entries across six advisories (four high, five moderate); compatible upstream releases are required for minimatch, Zod v3 and css-what without violating n8n lint-policy constraints",
       "openDependabotAlerts": [
         "GHSA-g3hv-75wg-m249 (minimatch; n8n development dependency)",
         "GHSA-c859-jr93-m5j4 (minimatch; n8n development dependency)"
       ],
       "npmAuditTls": "npm audit required NODE_OPTIONS=--use-system-ca in this Windows environment; TLS verification was not disabled"
+    },
+    "currentPr101Qualification": {
+      "observedAt": "2026-12-14T00:10:54Z",
+      "head": "30ecd349a45fd31b599a24335231aea2d66ea2d9",
+      "branch": "codex/regulatory-v2",
+      "state": "open_draft_unmerged",
+      "exactHeadChecks": {
+        "observedThroughGitHubWorkflowRunsAt": "2026-12-14; all five exact-head workflows completed successfully",
+        "prUrl": "https://github.com/dorigjo/besa/pull/101",
+        "headState": "30ecd349a45fd31b599a24335231aea2d66ea2d9; PR open and Draft; Pages deployment job skipped",
+        "runs": {
+          "ci": "https://github.com/dorigjo/besa/actions/runs/49183284697",
+          "codeql": "https://github.com/dorigjo/besa/actions/runs/49183284644",
+          "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49183284662",
+          "n8nIntegration": "https://github.com/dorigjo/besa/actions/runs/49183284655",
+          "pagesBuildDeployWorkflow": "https://github.com/dorigjo/besa/actions/runs/49183284720"
+        },
+        "checks": "CI, CodeQL, Manifest Gate, n8n integration and Pages workflow completed successfully on this exact head; Pages deploy job skipped"
+      },
+      "launchLock": "Founder-only launch authorization persisted in root AGENTS.md and docs/RELEASE_CHECKLIST.md. npm publish and Pages deploy jobs require dorigjo as both github.actor and github.triggering_actor; the account gate does not prove or replace the direct founder instruction. PR remains Draft; no merge, publication, tag, deployment, live billing, or launch announcement performed.",
+      "localVerification": {
+        "headEvidenceBoundary": "Remote PR head and exact workflow runs verified on 2026-12-14 at 30ecd349a45fd31b599a24335231aea2d66ea2d9. The root suite had most recently passed at 480 main plus 16 supplementary tests on the preceding code head ceeef70; this ledger-only head is covered by exact-head remote workflows and the independent adoption evaluator. Do not attribute predecessor-only local test runs to this exact commit. Detailed component qualification below is historical unless explicitly tied to a head.",
+        "cleanClone": "Not rerun as a separate clone on 408b269; the local npm run adoption:evaluate reported workingTreeClean=true. Earlier clean-clone evidence remains historical and is not claimed for this head.",
+        "adoptionEvaluation": "On exact PR head 30ecd349a45fd31b599a24335231aea2d66ea2d9, all 5 steps passed; Commercial Verifier 146 passed, 0 failed, 15 operator-provisioned-schema tests skipped; receiver audit, credential-isolation demo and docs check passed; externalOperatorVerified=false; customerOrRevenueVerified=false; evaluator workingTreeClean=false only because founder-owned untracked docs/SOVEREIGN_REDDIT_EVIDENCE.md was preserved",
+        "strictOfficialSchemas": "On 408b26998905bc3dbd0ad28bbe3f138a28d8b199, 129/129 Commercial Verifier tests passed with 0 failures/skips/todos using operator-provisioned, source-pinned material; independent Python XSD suite passed 29/29 with 0 skips; no restricted schemas added to the repository",
+        "credentialIsolation": "PASS; no-network, read-only, no-capability Docker agent lacked privileged credential and could not reach resource; exact protected executor action ran once",
+        "rootProductionAudit": "0 findings using NODE_OPTIONS=--use-system-ca; TLS verification remained enabled",
+        "n8nProductionAudit": "0 findings",
+        "n8nDevelopmentAudit": "9 affected package entries (4 high, 5 moderate) across 6 advisories; minimatch, css-what and Zod dependency paths; npm audit fix --dry-run offered only breaking/incompatible changes; no safe compatible remediation identified",
+        "n8nRegistryRecheck": "2026-12-13: @n8n/eslint-plugin-community-nodes latest 1.6.1 still pins TypeScript-ESLint 8.70.0; n8n-workflow latest 3.5.3 resolves expression-runtime 1.5.3 and Zod 3.25.76; css-select 6 remains on css-what 7 while latest css-what is 8.1.0",
+        "internalReview": "Read-only internal review on exact head 30ecd349a45fd31b599a24335231aea2d66ea2d9 found no reproduced critical/high issue in tenant trust enrollment, executor boundaries, replay, billing entitlement integrity or API-key lifecycle. Scoped core tests passed 38/38; commercial offline tests 59 passed with 1 schema-dependent skip in the reviewer's scoped run. Residual boundaries: OIDC and key possession do not establish corporate authority; unguarded alternate handlers remain outside the installed BESA boundary; replay is not exactly-once external execution; in-flight requests are not canceled by later key revocation. No GitHub approval or external independent audit is implied.",
+        "stripeSandbox": "NOT RUN; local synthetic billing tests are not a real Stripe sandbox checkout or customer validation",
+        "stripeReview": "Read-only independent review of checkout idempotency/recovery, tenant binding, webhook ordering, entitlements and meter outbox at 408b269 found no substantiated code-level issue; focused suite 114 pass/15 schema skips and PostgreSQL E2E passed. Real provider behavior remains untested.",
+        "rootSuite": "480 main plus 16 supplementary tests passed on predecessor code head ceeef70; this exact ledger-only commit was not re-run locally as a full root suite. Exact-head GitHub CI passed.",
+        "docsProof": "Exact PR head 30ecd349a45fd31b599a24335231aea2d66ea2d9: npm run test:docs passed within the 5-step adoption evaluation; docs receipt consistency verified.",
+        "conformance": "npm run conformance on 408b26998905bc3dbd0ad28bbe3f138a28d8b199: 58 Node tests passed; 23 Python tests passed with 1 optional skip; 36 independent profile tests passed with 1 optional skip",
+        "packageSmoke": "Reproduced default Node TLS failure to registry.npmjs.org as UNABLE_TO_VERIFY_LEAF_SIGNATURE; NODE_OPTIONS=--use-system-ca made npm ping succeed with TLS verification enabled. scripts/package-smoke.mjs now adds --use-system-ca to child NODE_OPTIONS only when the running Node supports it, preserving inherited options. Final package smoke passed the 2.0.0 tarball install, V1.0.1 upgrade, and published V1.6.0 upgrade with an existing quoted NODE_OPTIONS value.",
+        "packageSurface": "npm run verify:package-surface passed on 408b269; 193 files, 78 required paths, no forbidden paths",
+        "localSmoke": "npm run smoke and npm run smoke:server passed on 408b269",
+        "commercialPostgres": "npm run test:commercial-verifier:postgres passed on 408b269 with cross-instance shared quotas/source limiting, tenant idempotency, billing outbox, cancellation ordering, OIDC ownership, API key lifecycle and trust enrollment assertions",
+        "postgresReplay": "npm run test:replay:postgres passed on 408b269; 16 concurrent executors yielded one claim and handler call; restart replay, commit failure, lost response, namespace isolation and fail-closed behavior verified",
+        "agentgateway": "npm run test:e2e:agentgateway passed on 408b269 against pinned Agentgateway 1.7.0; direct bypass, absent admission, argument mutation and replay blocked; separate-process offline verifier passed; native CEL comparison rejected changed amount/payee",
+        "dependencyAudits": "On 2026-12-13 with system CA trust and TLS verification enabled, root, n8n package, and Commercial Verifier production npm audits each reported 0 findings. Full n8n development audit reported 9 vulnerable package entries (4 high, 5 moderate) across minimatch, css-what, and Zod dependency paths; npm recommends an incompatible forced plugin/workflow downgrade, so no forced remediation was applied.",
+        "externalOperatorVerified": false,
+        "customerOrRevenueVerified": false
+      },
+      "remainingLimitations": [
+        "The n8n development toolchain advisories require compatible upstream updates; production dependency trees audited here were clear.",
+        "Authority credentials, external regulatory sandboxes, formal independent reviewer approval, real Stripe sandbox credentials, external customer reproduction, adoption, and revenue remain unverified.",
+        "The CHED implementation enforces Article 1(1) using receiver-owned explicit calendar semantics; it does not infer Article 47 applicability or implement competent-authority exceptions in Article 1(2)-(3)."
+      ]
     },
     "securitySettingsObserved": {
       "dependabotSecurityUpdates": "enabled",
@@ -335,8 +803,404 @@
         "Verify manifest and policy",
         "Analyze JavaScript and TypeScript"
       ],
-      "observedAt": "2026-12-07"
+      "observedAt": "2026-12-12"
     }
+  },
+  "currentContinuationQualification": {
+    "commit": "78edd7a213d73db9517690eab797ff4b124fd1bb",
+    "branch": "codex/regulatory-v2",
+    "localEvidenceBranch": "codex/sovereign-benchmark-refresh-20261214",
+    "localBenchmarkCommit": "f354f48ddd11841b679413fd1720c6e619a1f0fb",
+    "remoteTargetBranch": "codex/regulatory-v2",
+    "pr": "https://github.com/dorigjo/besa/pull/101",
+    "prState": "OPEN_DRAFT",
+    "localVerification": {
+      "siteDesignReview": {
+        "observedAt": "2026-12-14",
+        "basisCommit": "4121f7061a6f04605aae0d3a916b0c067b14b356",
+        "reviewedSources": [
+          {"repository":"dickwu/apple-design-skill","commit":"244c4464ceac61de5aedbf5e406fe4734bade999","license":"MIT","used":"Web-build, accessibility, layout, typography, and color guidance inspected from the pinned local clone."},
+          {"repository":"Prisma-Labs-Dev/apple-skills","commit":"498626005e65783ebe8570a103b2335cf397768c","license":"MIT","used":"HIG reference skill and repository installation/dependency instructions inspected; no iOS dependency or code introduced."},
+          {"repository":"dpearson2699/swift-ios-skills","commit":"8d90fd121a263355a4fb44fd082af1416a5c1c2a","license":"PolyForm Perimeter 1.0.0","used":"Accessibility, motion, and layout skill instructions inspected for transferable accessibility principles only."}
+        ],
+        "installedSkills": [],
+        "installationDisposition": "No global skill installation or third-party installer execution. The inspected collections contain broad agent instructions and active scripts; the Swift collection includes unrelated repository-tool directives and is PolyForm-licensed. Pinned local clones were read-only and remained outside the repository.",
+        "change": "Keyboard focus rings use the existing sage brand token on dark forest/charcoal surfaces; light-surface focus styling and palette are preserved.",
+        "browserAudit": "Isolated headless desktop/tablet/mobile captures plus Chromium layout inspection at 320, 390, 768, and 1440 CSS pixels. documentElement.scrollWidth matched clientWidth at each tested width; primary navigation wraps on narrow layouts. Screenshots were stored outside the repository. Visual review is limited to the captured home-page viewports, not a WCAG certification."
+      },
+      "officialSchemaQualificationCurrentHead": "2026-12-14 on exact PR #101 head 75c57347fbfeaaf787adcfbce27c18a4d3349c3c: scripts/test-commercial-official-schemas.mjs passed 161/161 Commercial Verifier tests and 29/29 independent Python XSD tests, with 0 failures/skips/cancellations/TODOs. Used existing source-pinned operator-provisioned materials from LOCALAPPDATA Besa cache, Arelle 2.48.1 and xmlschema 4.3.2; the gate downloaded/copied no schemas. DORA RoI full-taxonomy synthetic acceptance passed. EMIR Article 9 licensed XSD remains unavailable and fail-closed; no authority acceptance or production interoperability is implied.",
+      "actionCoreBenchmark": "2026-12-14 on 87e2a8b: npm run benchmark passed on Windows 10.0.26300 x64 / Node v24.22.2; 2,000 local full verifications in 4,151.977 ms (481.7/s). Single-host microbenchmark excludes HTTP, database, durable replay, multi-approver, schema and external side effects; not production capacity evidence.",
+      "rootSuite": "2026-12-14 on 6bb86cb: npm test passed 480 main tests and 16 ancillary tests, 0 failures/skips; site-check passed 28 routes, 23 generated solution pages and 23 catalog/pricing entries.",
+      "conformance": "2026-12-14 on 6bb86cb: npm run conformance passed 58 Node tests; Python suites passed 23 and 36 tests with one existing optional skip each; generated vectors reproducible.",
+      "adoptionEvaluation": "2026-12-14 fresh local clone at 0335b7f: npm run adoption:evaluate completed all 5 steps in 84.274 seconds; Commercial Verifier 146 passed, 0 failed, 15 official-schema tests skipped; externalOperatorVerified=false; customerOrRevenueVerified=false; workingTreeClean=true.",
+      "strictOfficialSchemas": "Using only existing operator-provisioned source-pinned local material: Commercial Verifier 161/161 passed with 0 failures/skips; independent Python XSD tests 29/29 passed with 0 skips. No downloads or schema copies. EMIR Article 9 remained an explicit fail-closed absence check because licensed material was unavailable.",
+      "strictSchemaRunnerStability": {
+        "baseline": "On the 8ffdf1bb788330a14e6d8b230198c3b4cb6ac518 worktree, the strict official-schema runner's default parallel execution produced 160 passes and one DORA RoI timeout at the unchanged 90-second fail-closed validator bound. A direct run of the same synthetic package passed Arelle 2.48.1 in 58 seconds; the full serial test suite passed the DORA case in 82.4 seconds.",
+        "change": "scripts/test-commercial-official-schemas.mjs now runs Node's full official-schema suite with --test-concurrency=1. The validator timeout, input bounds, schema pins, and fail-closed behavior are unchanged.",
+        "verification": "The strict runner passed 161/161 Commercial Verifier tests and the independent Python/XSD gate passed 29/29, with zero failures, skips, cancellations, or TODOs. Provisioned schema material was read in place; nothing was downloaded or copied. EMIR Article 9 remains fail-closed without the licensed XSD."
+      },
+      "sovereignFinalityQualificationOn78edd7a": {
+        "observedAt": "2026-12-14",
+        "sourceHead": "78edd7a213d73db9517690eab797ff4b124fd1bb",
+        "localEvidenceCommit": "f354f48ddd11841b679413fd1720c6e619a1f0fb",
+        "rootSuite": "On a clean checkout of sourceHead, npm test passed 480 main tests and 16 supplementary tests, 0 failures/skips; site check passed 28 routes, 23 generated solution pages, 23 catalog/pricing entries, and declared accessibility/privacy assertions.",
+        "conformance": "On sourceHead, npm run conformance passed 58 Node tests with 0 skips; independent Python suites passed 23 and 36 tests with one existing optional skip each; generated vectors reproduced.",
+        "adoptionEvaluation": "On a clean checkout of sourceHead, npm run adoption:evaluate completed in 75.650 seconds with all five steps passed. It reported Commercial Verifier 146 passed, 0 failed, 15 explicit operator-schema skips; two-hop Python/OpenSSL verification accepted valid evidence and rejected six mutations; local credential-isolation and docs checks passed. externalOperatorVerified=false; customerOrRevenueVerified=false; externalServicesUsed=false.",
+        "credentialIsolationContainer": "npm run demo:credential-isolation:container passed on the local Docker engine with a synthetic resource: the agent had no privileged credential, direct network access was blocked by the no-network/read-only/no-capability profile, the exact authorized handler ran once, and mutation/replay were rejected. No OS sandbox, external resource, or real payment is claimed.",
+        "agentgateway": "npm run test:e2e:agentgateway passed against digest-pinned Agentgateway 1.7.0. Direct backend bypass, missing admission, parameter mutation and replay were blocked; protected handler count was one; admission and execution evidence passed independent-process verification. Native gateway comparison allowed the exact fixture and rejected amount/payee changes but did not produce portable BESA evidence.",
+        "postgresReplay": "npm run test:replay:postgres passed with 16 concurrent executors, exactly one claim and handler, restart replay rejection, namespace isolation, unavailable-store and commit-failure rejection, and lost-response retry rejection.",
+        "commercialPostgres": "npm run test:commercial-verifier:postgres passed with 12 concurrent requests, two reservations, fail-closed quota, cross-instance atomic source limits, tenant-scoped idempotency, billing outbox, owner-bound identity, single-use OIDC state, API-key rotation, trust enrollment and audit constraints. Stripe provider calls were mocked.",
+        "officialSchemas": "The strict gate used only existing source-pinned operator-provisioned material and passed 161/161 Commercial Verifier tests plus 29/29 independent Python XSD tests with zero failures/skips/cancellations/TODOs. No schemas were downloaded or copied. DORA Arelle 2.48.1 full-taxonomy test passed; NCTS, ICS2, FIXM, Intrastat, UPU, DAC7 and ICH inputs were validated. Licensed EMIR Article 9 XSD remains unavailable and fail-closed.",
+        "package": "npm run test:package passed for the local V2.0.0 tarball, SDK/CLI/types/executor install, V1.0.1 upgrade and published V1.6.0 upgrade. npm run verify:package-surface passed (193 files, 78 required paths, no forbidden paths); npm run test:docs passed.",
+        "dependencyAudit": "Root and Commercial Verifier production npm audits each reported 0 findings with strict TLS and system CA enabled. Current n8n full audit reports 9 development package findings (4 high, 5 moderate, 6 unique advisories); n8n production audit reports 0. Available automatic fixes are major downgrades; no override, suppression, lint reduction or TLS weakening was applied.",
+        "benchmarks": "On Node v24.22.2, Windows 10.0.26300 x64, Intel Core i3-1005G1: action benchmark full verification p50/p95/p99 2,948.52/4,299.56/7,703.04 us and 370.62 sequential ops/s. Regulatory benchmark used 1,000 samples per path; full synthetic admission/mock execution p50/p95/p99 25,999.7/38,062.1/52,310.5 us at 37 ops/s. Local CPU-only results, not capacity, hosted cost, SLA or margin evidence.",
+        "reddit": "The actual public thread rendering exposed five substantive technical comments and one unrelated benchmarking comment. Existing objection matrix covers those five concerns. No Reddit reply was posted and no adoption/customer signal is inferred.",
+        "remote": "At verification time origin/codex/regulatory-v2 and PR #101 both pointed to sourceHead; PR remained OPEN and Draft. Exact-head CI, CodeQL, Manifest Gate, n8n CI and Pages build succeeded; Pages deployment was skipped. No merge, publication, tag, deployment or billing activation occurred.",
+        "stripeBoundary": "No Stripe CLI/API request, credential access, Checkout, payment, account-setting change or interactive qualification occurred. Existing Standard Billing evidence remains; Managed Payments stays DEFERRED_FOUNDER_INTERACTION_REQUIRED.",
+        "limitations": ["External operator reproduction, adoption, revenue, authority acceptance, production interoperability, legal review and production OIDC remain unverified.", "The 15 ordinary Commercial Verifier schema cases remain skipped when no operator schema pins are supplied; the separate strict local schema gate passed.", "Independent external security review was not obtained; available subagent slots were exhausted.", "PR #101 remains founder-locked OPEN_DRAFT; no merge or public release action is authorized."]
+      },
+      "latestLocalFollowupFrom8ffdf1b": {
+        "baseCommit": "8ffdf1bb788330a14e6d8b230198c3b4cb6ac518",
+        "changes": ["docs/adoption/sovereign-execution-ledger.json", "scripts/test-commercial-official-schemas.mjs", "scripts/stripe-harness-recovery.test.ps1", "scripts/stripe-sandbox-qualification.ps1"],
+        "rootSuite": "npm test passed: 480 core and 16 supplementary tests, 0 failures and 0 skips; site-check passed all 28 static routes, 23 generated solution pages and 23 catalog/pricing entries.",
+        "conformance": "npm run conformance passed: 58 Node tests; Python suites 23 and 36 passed with one existing optional skip in each; all frozen vectors reproduced.",
+        "strictSchemas": "The corrected strict gate passed 161/161 Commercial Verifier tests and independent Python/XSD passed 29/29 with zero skips. Existing operator-provisioned schemas only; DORA validated with Arelle 2.48.1; EMIR Article 9 remains fail-closed without licensed XSD.",
+        "infrastructure": "PostgreSQL replay E2E: 16 concurrent executors, exactly one claim and handler. Commercial PostgreSQL E2E: 12 concurrent requests, cross-instance atomic source limiting and tenant-scoped idempotency. Agentgateway 1.7.0 E2E and independent two-hop Python/OpenSSL receiver audit passed.",
+        "containerCredentialBoundary": "Docker credential-isolation demo passed with a synthetic local resource, network namespace isolation and read-only/no-capability restrictions; no external service or real payment was used.",
+        "powershellRecovery": "Windows PowerShell 5.1 and PowerShell 7 each passed 15 recovery-policy cases, process-inventory fail-closed checks, Docker ID/owner/run-label binding, temp-directory owner/age/freshness cases, and synthetic Credential Manager write/read/delete. No real credential was read or written.",
+        "harnessInventory": "Read-only inventory before and after the local suite found zero matching Stripe qualification processes, zero purpose-labeled containers and zero harness temp directories. No cleanup deletion was performed.",
+        "dependencyAudit": "With NODE_OPTIONS=--use-system-ca and TLS verification enabled, root and n8n production audits each reported zero vulnerabilities. The n8n full development audit still reports 9 findings (4 high, 5 moderate); no compatible upstream patch was available, and no override, suppression or lint reduction was applied.",
+        "remoteBeforePush": "PR #101 at base commit 8ffdf1bb788330a14e6d8b230198c3b4cb6ac518 was OPEN and Draft. Exact-head GitHub checks were successful; Pages deployment was skipped. This entry does not imply CI qualification of subsequent commits.",
+        "stripeBoundary": "No Stripe CLI/API request, Checkout, payment, account change, Credential Manager read/write, or interactive qualification occurred. Existing Standard Billing evidence is preserved; Managed Payments remains DEFERRED_FOUNDER_INTERACTION_REQUIRED.",
+        "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; no merge, publication, tag, deployment, live billing or announcement occurred."
+      },
+      "harnessRecoveryHardening20261214": {
+        "baseHead": "78edd7a213d73db9517690eab797ff4b124fd1bb",
+        "status": "LOCALLY_VERIFIED_NOT_PUSHED",
+        "rootCauseHistory": "Earlier stale-container reports were caused by Docker ps --quiet returning short IDs while recovery required full IDs; recovery now inspects and validates canonical IDs. The previously recorded local inventory also identified only explicitly labeled, aged BESA harness containers with dead owners; no unrelated process was terminated.",
+        "change": "Temp-directory recovery now accepts only the exact six-character alphanumeric suffix produced by Node mkdtemp, in addition to the BESA prefix, dead owner PID, minimum age, complete process inventory, non-reparse root and bounded temp-root path. Overlong and punctuated near-match directories are rejected.",
+        "windowsPowerShell": "Windows PowerShell 5.1.26100.10248 passed scripts/stripe-harness-recovery.test.ps1: 17 recovery-policy cases, process-inventory fail-closed checks, canonical Docker ID and owner/run-label binding, and synthetic Credential Manager write/read/delete. No actual Stripe credential was read or written.",
+        "nodeRegression": "node --test scripts/stripe-sandbox-qualification.test.mjs examples/commercial-verifier/test/stripe-sandbox-e2e.test.mjs passed 23/23, zero failures or skips.",
+        "rootRegression": "npm test passed 480 main and 16 supplementary tests, zero failures or skips; site-check passed 28 routes, 23 generated profile pages, 23 catalog and pricing entries and stated accessibility/privacy checks. npm run test:docs and git diff --check passed.",
+        "currentResourceInventory": "2026-12-14 read-only checks found zero processes matching Stripe, zero containers with the exact BESA qualification-purpose label and zero matching qualification temp directories. No cleanup deletion was necessary.",
+        "stripeBoundary": "No Stripe CLI/API request, Checkout, payment, account setting change or interactive qualification occurred. Managed Payments remains DEFERRED_FOUNDER_INTERACTION_REQUIRED; V2_LAUNCH_STATUS remains FOUNDER_LOCKED.",
+        "remote": "No commit or push was made because the PR branch remains checked out in concurrent worktrees. This local worktree is isolated on codex/sovereign-benchmark-refresh-20261214."
+      },
+      "localFinalityQualification20261214": {
+        "head": "dd2378d60420bf330a2521b65e7dac6d14a96552",
+        "root": "npm test passed 480 main tests and 16 supplementary tests, zero failed/skipped; site-check covered 28 routes, 23 profile pages and pricing/catalog checks.",
+        "conformance": "58 Node tests passed; Python suites passed 23 and 36 with one existing optional skip each; vectors reproduced; docs and package smoke passed, including local tarball, CLI/SDK/types and V1.0.1/V1.6.0 upgrade paths.",
+        "officialSchemasExactCurrentCandidate": "On 2026-12-14 at candidate dd2378d60420bf330a2521b65e7dac6d14a96552, scripts/test-commercial-official-schemas.mjs passed 161/161 Commercial Verifier tests and the independent Python/XSD gate passed 29/29; zero failures, skips, cancellations or TODOs. Used existing locally operator-provisioned, source-pinned artifacts and Arelle 2.48.1/xmlschema 4.3.2; no schema download/copy. EMIR Article 9 licensed XSD remains unavailable and fail-closed. No authority sandbox, legal or production acceptance is implied.",
+        "postgres": "Commercial Verifier PostgreSQL E2E passed with 12 concurrent requests, tenant-scoped idempotency, transactional quota, cross-instance atomic HMAC source rate limiting, API-key lifecycle and billing outbox exercised with Stripe provider calls mocked.",
+        "agentgateway": "Pinned Agentgateway 1.7.0 E2E passed: direct backend bypass, missing admission, parameter tamper and replay rejected; protected handler invoked exactly once; independent offline admission/evidence verification passed. Native gateway comparison is request-phase only and produced no BESA evidence.",
+        "dependencies": "Root full audit 0 findings; n8n production audit 0; n8n development audit 9 entries (4 high, 5 moderate) across 6 unique advisories. Audits used NODE_OPTIONS=--use-system-ca with TLS verification enabled. No compatible remediation was applied because candidates require major downgrade or lint/runtime compatibility loss.",
+        "browser": "Local homepage loaded in the in-app browser and its accessibility tree exposed the expected navigation, execution-boundary claim, profile categories, local demo and founder-locked release state. Viewport emulation/mobile screenshot tooling was unavailable; mobile visual QA is not claimed.",
+        "stripe": "No Stripe process, exact-purpose harness container or matching harness temp directory was present. No Stripe CLI/API, credential, Checkout or payment action occurred. Managed Payments remains DEFERRED_FOUNDER_INTERACTION_REQUIRED.",
+        "remote": "PR #101 remains OPEN and Draft at remote head 78edd7a213d73db9517690eab797ff4b124fd1bb. This local candidate is not pushed or remotely CI-qualified; target branch codex/regulatory-v2 is checked out in another active worktree and was left untouched."
+      },
+      "tenantTrustFocused": "26/26 OIDC account-route, tenant ownership and trust-enrollment tests passed.",
+      "postgresReplay": "2026-12-14 on 032bef3: PASS, 16 concurrent executors, exactly 1 successful claim and protected handler call; restart replay, unavailable store, commit failure and lost-response retry rejected.",
+      "commercialPostgres": "2026-12-14 on 032bef3: PASS, 12 concurrent requests; tenant-scoped idempotency, transactional quota, cross-instance PostgreSQL HMAC source limit, OIDC ownership, API-key lifecycle, proof-of-possession trust enrollment and billing outbox exercised with Stripe calls mocked.",
+      "agentgateway": "2026-12-14 on 032bef3: PASS against pinned Agentgateway 1.7.0; direct backend bypass, missing admission, argument mutation and replay blocked; exactly 1 protected handler call; offline evidence verified in a separate process. Native request-phase CEL comparison allowed the exact fixture and rejected changed amount/payee; no BESA evidence was produced by the native path.",
+      "dependencyAudits": "2026-12-14 with NODE_OPTIONS=--use-system-ca and TLS verification enabled: root production and n8n production audits each had 0 findings; n8n full development audit had 9 package findings (4 high, 5 moderate) across minimatch, css-what and Zod paths. A direct audit without the system CA failed TLS certificate validation and was rerun successfully with system CA; TLS was not disabled.",
+      "documentation": "2026-12-14: npm run test:docs, npm run test:site, npm run build:site -- --check, git diff --check and JSON parsing passed on 032bef3; npm test on 6bb86cb also passed the site-check. Site assertions: 28 routes, 23 generated detail pages, 23 catalog profiles, 23 founder-locked pricing entries and WCAG contrast/focus/privacy checks.",
+      "packageSmoke": "2026-12-14 on 6bb86cb: npm run test:package passed for the V2.0.0 tarball, SDK/CLI/types/executor install, V1.0.1 upgrade and published V1.6.0 upgrade; no package was published.",
+      "powershellRecovery": "2026-12-14 on 6bb86cb: Windows PowerShell 5.1.26100.10248 and PowerShell 7 each ran scripts/stripe-harness-recovery.test.ps1 successfully: 9 recovery-policy cases, process-inventory fail-closed checks, canonical Docker ID plus owner/run-label binding, and synthetic Windows Credential Manager write/read/delete. No actual Stripe credential was read or written.",
+      "staleResourceInventory": "2026-12-14 after local E2E tests: no Stripe harness process, no container with the Stripe qualification-purpose label, and no matching harness temp directory; no cleanup deletion was necessary.",
+      "schemaQualification": "The ordinary unprovisioned verifier reports 15 schema-dependent skips; they are not counted as passes. The separate strict operator-provisioned gate passed 161/161 plus 29/29 Python/XSD tests on exact PR head 75c57347fbfeaaf787adcfbce27c18a4d3349c3c, with no skips.",
+      "stripeBoundary": "No Stripe CLI/API call, Checkout, payment, account setting change or Managed Payments qualification was run. Existing Standard Billing evidence is preserved; Managed Payments remains deferred."
+    },
+    "cleanCheckoutEvaluation": {
+      "commit": "0335b7f18c64683fc2bb02a01db2db1e162ff3c6",
+      "method": "fresh local git clone from the repository object store; clean detached checkout; npm ci with TLS verification and Windows system CA enabled",
+      "command": "npm run adoption:evaluate",
+      "status": "passed",
+      "durationMs": 84274,
+      "steps": [
+        "commercial:evaluate: passed; local fixture-backed legacy V1-format evidence; no external services",
+        "test:commercial-verifier: 146 passed, 0 failed, 15 operator-provisioned official schema tests skipped",
+        "test:receiver-audit: passed; two-hop evidence accepted and six mutations rejected by independent Python/OpenSSL verifier",
+        "demo:credential-isolation: passed with synthetic local resource; no external service or real payment",
+        "test:docs: passed"
+      ],
+      "workingTreeClean": true,
+      "externalOperatorVerified": false,
+      "customerOrRevenueVerified": false
+    },
+    "remoteVerification": {
+      "exactHead": "78edd7a213d73db9517690eab797ff4b124fd1bb",
+      "ciRuns": [
+        "https://github.com/dorigjo/besa/actions/runs/49225322898",
+        "https://github.com/dorigjo/besa/actions/runs/49225316699"
+      ],
+      "codeql": "https://github.com/dorigjo/besa/actions/runs/49225322908",
+      "manifestGate": "https://github.com/dorigjo/besa/actions/runs/49225322846",
+      "n8n": "https://github.com/dorigjo/besa/actions/runs/49225322843",
+      "pagesBuild": "https://github.com/dorigjo/besa/actions/runs/49225322852",
+      "result": "On 2026-12-14, exact-head PR and push CI, Node 20/22/24 matrices, Commercial Verifier matrices, container smoke, CodeQL, Manifest Gate, n8n CI, and Pages build passed. Pages deployment was skipped. No merge, publication, tag, deployment or billing activation occurred.",
+      "historicalCleanClone": {
+        "commit": "0335b7f18c64683fc2bb02a01db2db1e162ff3c6",
+        "ciRuns": [
+          "https://github.com/dorigjo/besa/actions/runs/49212085152",
+          "https://github.com/dorigjo/besa/actions/runs/49212089984"
+        ],
+        "note": "Historical clean-clone adoption evaluation, not exact-head qualification for 87e2a8b."
+      }
+    },
+    "exactHeadRefresh2026-12-14": {
+      "head": "24bc3c1d83cd6d37a37373eb5f5edcfaa967bad1",
+      "rootSuite": "npm test: build passed; 480 core tests and 16 ancillary tests passed, zero failures or skips; site-check passed 28 routes, 23 generated solution pages, 23 catalogue/pricing profiles and accessibility/privacy assertions.",
+      "conformance": "npm run conformance: 58 Node tests passed with zero skips; independent Python suites passed 23 and 36 tests with one existing optional skip in each suite; all generated vectors reproduced.",
+      "commercialVerifierDefault": "npm run test:commercial-verifier: 146 passed, zero failures, 15 operator-provisioned-schema cases skipped; skips were not treated as passes.",
+      "commercialVerifierStrict": "On this exact code head, the strict operator-provisioned gate passed 161/161 Commercial Verifier tests and independent Python/XSD validation passed 29/29; zero failures, skips, cancellations or TODOs. Existing source-pinned operator cache only; no schema download/copy. Arelle 2.48.1 and xmlschema 4.3.2. DORA RoI synthetic taxonomy validation passed. Licensed EMIR Article 9 XSD remains unavailable and fail-closed.",
+      "commercialPostgres": "npm run test:commercial-verifier:postgres passed: 12 concurrent requests, tenant-scoped idempotency, transactional quota, cross-instance PostgreSQL HMAC-keyed rate limiting, cancellation/stale-event handling, owner-bound identity, API-key rotation, trust enrollment and billing outbox exercised with provider calls mocked.",
+      "agentgateway": "npm run test:e2e:agentgateway passed against pinned 1.7.0: direct backend bypass, missing admission, parameter mutation and replay blocked; one protected handler invocation; independent offline admission/evidence verification passed. Native gateway comparison is limited to request-phase policy and did not produce BESA evidence.",
+      "documentationSite": "npm run test:docs, npm run test:site, and npm run build:site -- --check passed; 28 routes, 23 deterministic generated profile pages, 23 catalogue/pricing entries, text/focus contrast and privacy checks.",
+      "package": "npm run test:package passed for the local V2.0.0 tarball, SDK/CLI/types/executor install, V1.0.1 upgrade and published V1.6.0 upgrade; npm run verify:package-surface passed (193 files, 78 required paths, no forbidden paths). Nothing was published.",
+      "dependencyAudit": "Fresh audit on 2026-12-14 against local candidate ecaa0029bf3a3f94830606fd2948c4f04891f3ce, with TLS verification enabled and Windows system CA configured: root full audit zero findings (19 dependency records); n8n production-only audit zero findings (349 dependency records); n8n full development audit 9 entries (4 high, 5 moderate) across 6 unique advisories. npm audit without NODE_OPTIONS initially failed certificate verification before receiving registry data; NODE_OPTIONS=--use-system-ca fixed local CA trust without disabling TLS. Automatic audit fixes propose major package lines; no unsafe override, suppression, lint reduction, or compatibility downgrade was applied.",
+      "n8nAdvisoryRootCause": {
+        "observedAt": "2026-12-14",
+        "currentLock": "npm ls shows @n8n/eslint-plugin-community-nodes 1.6.1 (also the current npm version), its nested @typescript-eslint/typescript-estree 8.70.0 -> minimatch 10.2.6, css-select 6.0.0 -> css-what 7.0.0, and n8n-workflow 2.50.9 -> @n8n/expression-runtime 0.41.8 -> zod 3.25.76. The current n8n-workflow npm version is 3.5.3 and its published dependency metadata still pins zod 3.25.76.",
+        "remediationAssessment": "No compatible upstream fix is currently available for the locked paths: minimatch 11.0.1 is outside the plugin's nested minimatch ^10.2.2 range; css-what 8.1.0 is outside css-select 6's css-what 7 line and the current n8n lint plugin still pins css-select ^6; Zod's patched 4.6.6 line is incompatible with n8n-workflow's published Zod 3.25.76 pin. npm audit fix proposes major substitutions (plugin 0.32.0 / workflow 1.75.1) that would downgrade established package lines and risk required lint and runtime compatibility; no overrides, suppressions or lint reductions were applied.",
+        "advisories": ["https://github.com/advisories/GHSA-g3hv-75wg-m249", "https://github.com/advisories/GHSA-c859-jr93-m5j4", "https://github.com/advisories/GHSA-4x64-245j-54h4", "https://github.com/advisories/GHSA-2xp8-p559-r942", "https://github.com/advisories/GHSA-9j36-46c5-8qff", "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5"],
+        "classification": "EXTERNALLY_BLOCKED for the affected development-only lint/runtime dependency paths; root production audit remains separately zero. Recheck upstream package metadata before future dependency changes."
+      },
+      "adoptionEvaluationExactHead": {
+        "head": "af1b198d36c923c9ac0a605ac410e64cf92fbb64",
+        "status": "passed",
+        "durationMs": 77629,
+        "steps": ["commercial:evaluate", "test:commercial-verifier (146 pass, 0 fail, 15 explicit schema skips)", "test:receiver-audit (two-hop chain accepted, six mutations rejected by Python/OpenSSL)", "demo:credential-isolation (synthetic local loopback; restricted credentials and BESA path demonstrated)", "test:docs"],
+        "workingTreeClean": true,
+        "externalServicesUsed": false,
+        "externalOperatorVerified": false,
+        "customerOrRevenueVerified": false
+      },
+      "powershellRecovery": "Windows PowerShell 5.1 ran scripts/stripe-harness-recovery.test.ps1: 9 recovery-policy cases, process-inventory fail-closed checks, Docker ID/owner/run-label binding and synthetic Credential Manager write/read/delete passed. Only the dedicated synthetic test target was touched; no real credential was read or written.",
+      "harnessInventory": "Read-only local inventory found zero matching qualification processes, zero containers with the exact BESA qualification-purpose label and zero harness temp directories. No cleanup deletion was performed.",
+      "stripeBoundary": "No Stripe CLI/API request, Checkout, payment, account-setting change or interactive qualification occurred. Managed Payments remains DEFERRED_FOUNDER_INTERACTION_REQUIRED; existing Standard Billing evidence is preserved.",
+      "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; PR #101 remains OPEN and Draft, with no merge, publication, tag, deployment, live billing or announcement."
+    },
+    "sovereignFinalityRequalification2026-12-14": {
+      "head": "f5bd0e9ecdd2b0302971030997f905c4ca44aaa4",
+      "rootSuite": "npm test passed: 480 core tests and 16 supplementary tests; 0 failures, skips, cancellations or TODOs. Site check passed 28 routes, 23 generated solution pages, 23 catalog/pricing entries, and declared accessibility/privacy checks.",
+      "conformance": "npm run conformance passed: 58 Node conformance tests; independent Python suites passed 23 and 36 tests with one existing optional skip in each suite; all generated vectors reproduced.",
+      "officialSchemas": "scripts/test-commercial-official-schemas.mjs passed 161/161 Commercial Verifier tests and independent Python/XSD validation passed 29/29; 0 failures, skips, cancellations or TODOs. Existing source-pinned operator-provisioned schemas only; no downloads/copies. Arelle 2.48.1 and xmlschema 4.3.2. Licensed EMIR Article 9 XSD remains unavailable and fail-closed.",
+      "postgresReplay": "npm run test:replay:postgres passed with 16 concurrent executors, exactly one claim and protected handler, restart replay rejection, namespace isolation, and fail-closed unavailable-store, commit-failure and lost-response retry behavior.",
+      "commercialPostgres": "npm run test:commercial-verifier:postgres passed with 12 concurrent requests, tenant-scoped idempotency, transactional quota, cross-instance atomic HMAC-keyed rate limits, billing outbox, owner-bound identity, single-use OIDC state, API-key rotation, trust enrollment and audit constraints. Stripe provider calls are mocked; this is not authenticated Stripe qualification.",
+      "agentgateway": "npm run test:e2e:agentgateway passed with pinned Agentgateway 1.7.0. Direct backend bypass, missing admission, parameter mutation and replay were blocked; protected handler ran once; independent offline admission/evidence verification passed. Native gateway comparison is request-phase only and produces no portable BESA evidence.",
+      "packageAndDocs": "npm run test:package passed for the V2.0.0 tarball, SDK/CLI/types/executor installation, V1.0.1 upgrade and published V1.6.0 upgrade. npm run verify:package-surface passed (193 files, 78 required paths, no forbidden paths); npm run test:docs passed.",
+      "strictSchemaInvocation": "npm run test:commercial-verifier:official-schemas without required operator paths correctly stopped at usage validation; reran the documented node script with existing LOCALAPPDATA source-pinned schema roots and validators. No schema artifacts were changed or copied.",
+      "remoteAndLaunch": "This evidence was collected on the exact local branch head; PR #101 remains OPEN and Draft, V2_LAUNCH_STATUS remains FOUNDER_LOCKED. No Stripe activity, merge, publication, tag, deployment or billing activation occurred."
+    },
+    "operationMintBrandAndHarness2026-12-14": {
+      "startingCommit": "2b757829c518c30786d94661d3d615fbe138cae2",
+      "branch": "codex/sovereign-benchmark-refresh-20261214",
+      "brand": {
+        "assets": "Added four coordinated SVG logo variations, light/dark and monochrome options, favicon and 1200x630 Open Graph SVG, shared color/type tokens, a brand guide and local showcase. Existing site/docs logo and favicon originals were not edited.",
+        "integration": "The main site, regulatory category/detail pages, docs index, favicons, footer marks and social metadata now use the candidate system. Website build synchronizes a fixed allowlist to site/brand and docs/brand and rejects unsafe brand output paths.",
+        "visualCheck": "Local browser screenshots reviewed the four logo forms and rendered submark specimens at 16, 24, 32, 48, 64, 128, 256 and 512 CSS pixels. Visual review found and fixed an initial CSS intrinsic-size error; the corrected showcase uses explicit HTML dimensions. Screenshots were inspected in-browser but not persisted as files.",
+        "rasterExports": "No PNG exports were produced: the local Edge headless screenshot attempt failed before emitting an image. SVG masters remain the verified assets; PNG social exports remain incomplete."
+      },
+      "staleHarnessCleanup": "Fixed Docker cleanup to accept short container IDs only after resolving and validating canonical full ID, exact BESA purpose, owner PID and current run UUID. Added fail-closed regression cases for short IDs and mismatched inventory. No containers or Stripe resources were created or deleted during tests.",
+      "localTests": {
+        "root": "npm test passed: 480 core and 16 supplementary tests, 0 failures/skips.",
+        "conformance": "npm run conformance passed: 58 Node conformance tests; independent Python suites passed 23 and 36 tests with one existing optional skip in each suite; generated vectors reproduced.",
+        "commercialVerifier": "npm test --prefix examples/commercial-verifier passed: 148 passed, 0 failed, 15 explicitly skipped because operator-provisioned official schemas or validators were unavailable.",
+        "packageAndDocs": "npm run test:docs, npm run test:package and npm run verify:package-surface passed; package smoke covered local V2.0.0 tarball install, V1.0.1 and published V1.6.0 upgrades; package surface clean (193 files, 78 required paths).",
+        "site": "npm run build:site and scripts/site-check.mjs passed: 29 static routes, 23 generated profile pages, all 11 SVG assets synchronized and checked for script/event/external-reference content, and existing privacy/accessibility assertions passed.",
+        "diff": "git diff --check passed."
+      },
+      "pricingReview": "Current 23 proposed profile prices remain unapproved and unvalidated; no increase recommended. EUDRplot publishes €39/€99/€199 plans that include filing and due-diligence workflows; LSEG publishes 2026 EMIR TR €4,300/year including 2,000 UTIs; EMIRate publishes €3,000 setup plus upload add-ons. These are scope-different comparators and adverse evidence against treating BESA's narrower current anchors as automatically premium-priced. Source links are on the local pricing page.",
+      "stripeBoundary": "No Stripe CLI/API request, Checkout, payment, account change or interactive qualification. Existing Standard Billing evidence is unchanged; Managed Payments remains DEFERRED_FOUNDER_INTERACTION_REQUIRED.",
+      "temporaryRenderProfile": "A temporary Edge crashpad directory at %TEMP%\\besa-brand-render was created during the failed headless raster attempt. Its path was verified to be under the user temp directory; deletion was blocked by the runtime safety policy, so it remains as a harmless temporary artifact. No custom Edge process remained running.",
+      "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; no merge, publication, release tag, deployment, live billing or announcement performed. Changes remain local and uncommitted."
+    },
+    "operationZeroLooseEndsContinuation2026-12-14": {
+      "startingCommit": "2b757829c518c30786d94661d3d615fbe138cae2",
+      "branch": "codex/sovereign-benchmark-refresh-20261214",
+      "knowledgeMatrix": {
+        "sourceArchiveSha256": "30C94AE727FD47CD742AFB78B528882FBC82C15F5E5E880220FFF207C430D2E1",
+        "entries": 172,
+        "sha256": "B87B47605FE13D58661D0E7CD2D74C636E1D7DC27AE58B9A1955A49BA4C713E5",
+        "counts": {
+          "ALREADY_IMPLEMENTED": 7,
+          "APPLICABLE_WITH_ADAPTATION": 43,
+          "CONSUMER_ONLY": 66,
+          "IRRELEVANT": 22,
+          "REJECTED_COMMERCIAL_CONFLICT": 4,
+          "REJECTED_SECURITY_CONFLICT": 3,
+          "REJECTED_UNVERIFIED_CLAIM": 20,
+          "RESEARCH_REQUIRED": 7
+        },
+        "artifact": "Private local artifact outside the public repository: %USERPROFILE%/.codex/artifacts/besa-zero-loose-ends/tim-kater-applicability-matrix.json",
+        "researchUpdate2026-12-14": "Revalidated archive and matrix SHA-256. Entry 29 was checked against official Apple App Review Guidelines, App Store Connect privacy guidance, Apple EU DSA trader requirements, DDG and GDPR. Apple App Store requirements are conditional on App Store distribution and trader status; they do not apply to current BESA npm/static-web distribution. Its general privacy/terms lesson is adapted to BESA's separately applicable web/API duties. Seven entries (164, 165, 168-172) are explicitly source-unavailable in the archive and contain no proposition; no content was inferred.",
+        "limitation": "All 172 IDs are represented exactly once and every proposition available in the archive is captured, but applicability for the full set remains rule-assisted rather than a full manual fact-check of every secondary claim. Seven entries have no source content and remain RESEARCH_REQUIRED. The artifact is private and is not copied into public repository surfaces."
+      },
+      "brand": {
+        "pngExports": "31 RGBA PNG files rendered with temporary @resvg/resvg-js 2.6.2 in an isolated temp install; no project dependency or install script. All PNG signatures, dimensions and alpha channels validated; 16, 24, 32, 48, 64, 128, 256 and 512 px submark variants plus wordmark and Open Graph exports exist.",
+        "visualEvidence": "Representative primary, 16 px and 512 px submark, and 1200x630 Open Graph exports were visually inspected. Responsive desktop/tablet/mobile screenshots were not captured; the available browser runtime denied the authorized local visual route and disallowed localhost/alternate-browser/CDP workarounds. Static checks do not replace responsive visual qualification."
+      },
+      "packageSmoke": "npm run test:package passed in 64.885 seconds with bounded per-child timeouts and safe progress reporting. The previously reported stall did not reproduce; the longest measured child operation completed normally. No test was weakened.",
+      "tests": {
+        "root": "npm test passed: 480 core tests and 18 script/regression tests, 0 failures and 0 skips.",
+        "conformance": "npm run conformance passed: 58 Node conformance tests; independent Python suites passed 23 and 36 tests with one existing optional skip in each suite.",
+        "commercialVerifierDefault": "148 passed, 0 failed, 15 explicitly skipped when optional official schema paths are not configured.",
+        "commercialVerifierStrict": "163/163 Node tests passed with 0 skips using existing source-pinned operator-provisioned schemas; independent Python XSD gate 29/29 with 0 skips. No schema artifacts copied into the repository.",
+        "officialSchemaGap": "EMIR Article 9 licensed reporting XSD remains unprovisioned. Its absence check remains fail-closed; no authentic Article 9 XSD validation is claimed. ESMA Article 7b AAR CSV templates are a separate pinned test, not a substitute for Article 9 XML/XSD validation.",
+        "docsExamplesSite": "npm run test:docs, npm run test:examples, npm run test:site and npm run smoke passed; 29 static routes and 23 profile rows verified.",
+        "packageSurface": "npm run verify:package-surface passed (193 files, 78 required paths).",
+        "securityAudit": "Root production and full dependency audit, and Commercial Verifier production audit, passed with 0 advisories using Windows system CA trust. The n8n development-toolchain audit reports 9 findings (5 moderate, 4 high); no compatible upstream patch was available at audit time, and npm's suggested fixes were major-version downgrades. n8n package production dependency audit remains clean."
+      },
+      "commercialAssessment": {
+        "scope": "The catalog and dossier cover all 23 profiles individually and the 60-month model includes acquisition, churn, usage, payment fees, refunds, disputes, FX, infrastructure, support, legal/accounting, security/schema maintenance, capex and founder time assumptions.",
+        "limitations": "No customer value, willingness-to-pay, conversion, CAC, operational cost, or demand is measured. Competitor coverage is partial and not like-for-like across all 23 profiles. No defensible all-profile commercial ranking or validated price is established. Tax treatment and after-tax profit remain unsupported. All prices are founder-locked and not for sale."
+      },
+      "trademarkResearch": {
+        "status": "LEGAL_REVIEW_REQUIRED",
+        "finding": "Verified directly in DPMAregister on 2026-12-14: German mark 2051705 is an entered BESA word mark, status shown as Marke eingetragen, owner BESA GmbH, Nice Class 9, goods: data processing programs for electroencephalography and magnetoencephalography. This is a material same-name Class 9 software conflict; the listed goods are specifically EEG/MEG software, and likelihood of confusion for BESA's distinct authorization infrastructure is a legal question, not determined here. BESA GmbH's official product materials confirm actual commercial use of the mark in the medical/neurosoftware field. Secondary database information identifies U.S. Serial 77248795 / Registration 3417551, but current U.S. status was not confirmed from TSDR.",
+        "registerLimitations": "DPMAregister's direct record confirms the cited German mark and goods on the stated date, but DPMA says DPMAregister cannot perform similarity searches and directs users to EUIPO/WIPO for complete current protection status. EUIPO says its similarity report is not exhaustive. USPTO's TSDR page displayed technical-difficulties notice during this review; the TSDR status API requires an API key, which was not provisioned. Exact active/expired status and scope in the US therefore remain unverified. No complete EUIPO/TMview, WIPO, national-register, company-name, unregistered-rights, or logo similarity search has been completed. No definitive clearance is claimed.",
+        "officialSources": [
+          "https://register.dpma.de/DPMAregister/marke/register/2051705/DE",
+          "https://www.dpma.de/en/ip-search/search-for-ip-rights/search-for-trade-marks",
+          "https://www.dpma.de/en/protect/trade-marks/questions-about-trade-marks",
+          "https://www.euipo.europa.eu/search-ip",
+          "https://www.euipo.europa.eu/the-office/help-centre/tm/faq-search-availability",
+          "https://www.uspto.gov/trademarks/search/federal-trademark-searching",
+          "https://www.uspto.gov/trademarks/apply/check-status-view-documents/trademark-bulk-data",
+          "https://tsdr.uspto.gov/#caseNumber=77248795&caseSearchType=US_APPLICATION&caseType=DEFAULT&searchType=statusSearch",
+          "https://www.besa.de/about/imprint/"
+        ],
+        "action": "Founder should obtain qualified trademark counsel before external brand adoption, filing or enforcement decisions. No rename, contact or application made."
+      },
+      "adoption": "Internal clean package smoke completed in 64.885 seconds; this is reproducibility evidence only, not unfamiliar-developer evaluation or external adoption. No customer contact or external integration was performed.",
+      "credentialIsolation": {
+        "localCommand": "npm run demo:credential-isolation",
+        "containerCommand": "npm run demo:credential-isolation:container",
+        "result": "Both passed using synthetic loopback resources. Broad agent credential wrote directly (200); restricted credential read (200) but direct write was denied (403, zero writes); isolated agent with no resource credential and Docker network=none had no route to the resource; exact BESA-mediated action was admitted once, while changed parameters and replay were rejected. No external service or real payment was used.",
+        "cleanup": "Read-only Docker inventory after execution found no containers carrying the credential-proof run label.",
+        "limitation": "This demonstrates the configured local Docker boundary only; it is not a general OS sandbox, production isolation proof, or protection against alternate paths outside the operator-configured boundary."
+      },
+      "stripe": "No Stripe API/CLI, Checkout, payment, account change or interactive qualification. STRIPE_MANAGED_PAYMENTS_QUALIFICATION remains DEFERRED_FOUNDER_INTERACTION_REQUIRED.",
+      "unresolved": [
+        "n8n toolchain advisories require upstream compatible releases or a separately qualified dependency migration; the current suggested npm remediation is an incompatible major downgrade.",
+        "Desktop/tablet/mobile screenshot qualification is not available in the authorized browser runtime; no security policy workaround attempted.",
+        "EMIR Article 9 official licensed XSD and provenance remain unavailable; Article 9 XSD validation remains skipped and fail-closed.",
+        "The private 172-row knowledge matrix is entry-complete; entry 29 now has primary-source research. Seven source-unavailable entries (164, 165, 168-172) remain RESEARCH_REQUIRED because the archive contains no evaluable proposition, and other secondary claims are not fully manually fact-checked.",
+        "Complete official trademark clearance and a defensible 23-product commercial ranking require specialist/current record evidence; commercial willingness to pay and external adoption remain unvalidated."
+      ],
+      "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; PR #101 must remain OPEN and Draft. No merge, publication, tag, deployment, live billing or public announcement authorized."
+    },
+    "codeqlSanitizationHotfix20261214": {
+      "commit": "acd2d1b1d3428302ce452be260a2512b9365c14d",
+      "branch": "codex/regulatory-v2",
+      "pr": "https://github.com/dorigjo/besa/pull/101",
+      "finding": "CodeQL alerts #7 and #8, js/incomplete-multi-character-sanitization, both in scripts/extract-carf-eu-schema.mjs.",
+      "rootCause": "Regex-based Formex markup stripping was used as XML parsing. The source archive was digest-pinned, but nested/malformed markup handling remained incorrect and the sanitizer pattern was flagged by CodeQL.",
+      "remediation": "Replaced markup stripping with bounded strict Saxes XML parsing; reject DTD/entity declarations, malformed XML, unrecognized processing instructions, invalid UTF-8, oversized input, excessive depth and node counts. Permit only bounded Formex PAGE instructions. Preserve CELLAR archive and each extracted XSD SHA-256 pin, namespaces, versions and import checks.",
+      "regressionTests": "scripts/extract-carf-eu-schema.test.mjs: 7 tests cover nested markup, escaped XSD text, single-pass entity decoding, malformed XML, DTD/external entities, unexpected processing instructions, and parser resource limits.",
+      "officialSourceQualification": "Using Node system CA trust without disabling TLS, fetched the pinned official CELLAR archive; archive SHA-256 matched aabb30cb564de81897b5d48e3b4c86da1c6e05fd9ecc19b14132d9388003b329 and all three extracted XSD hashes matched the existing pins. No files were written.",
+      "localGates": "npm test passed (480 core tests, 25 script tests, static site check); npm run conformance passed (58 Node tests; Python suites 23 and 36 with one existing optional skip each); strict operator-provisioned schemas passed 163/163 Node and 29/29 Python with zero skips; focused official-schema suite passed 25 with 13 documented external-artifact skips; offline npm audit reported zero advisories.",
+      "remoteGates": "On the exact PR head, CodeQL workflow 49290047866 passed; required PR checks passed. GitHub now classifies alerts #7 and #8 as fixed, not dismissed. Main-branch code-scanning alerts inspected were already fixed; no open CodeQL alerts were listed.",
+      "relatedPatternReview": "Repository search found no other equivalent regex-based markup stripping sanitizer; remaining entity-escaping replacements serve encoding rather than markup removal.",
+      "limitations": "The commercial official-schema suite retains 13 skips when licensed/operator-provisioned artifacts are absent. This hotfix does not change those qualifications.",
+      "launchLock": "PR #101 remains OPEN and Draft; no merge, publication, deployment or Stripe activity. V2_LAUNCH_STATUS: FOUNDER_LOCKED."
+    },
+    "legalFortressAndCleanEvaluation20261214": {
+      "commit": "0bfe663a64f610ed1926d48674482e262b2c6fc8",
+      "changes": [
+        "docs/LEGAL_FORTRESS_READINESS_DRAFT.md: added conditional applicability analysis for the German ProdHaftG, CRA, DSA and AI Act; updated California CCPA/CPRA thresholds, 2026 regulations and automatic-renewal guidance; recorded founder/counsel actions. The document remains an unapproved internal draft and makes no legal-clearance claim.",
+        "scripts/site-check.mjs: added static assertions for selected unsupported regulatory marketing claims, secret-shaped public assets, and required legal-source/date evidence."
+      ],
+      "localVerification": {
+        "npmTest": "Passed on this source after the legal draft and static checks were updated; root suite reported 480 tests passed, zero failures, and site-check passed.",
+        "site": "npm run test:site passed; 29 static routes and generated pages checked.",
+        "adoptionEvaluation": {
+          "command": "npm run adoption:evaluate",
+          "status": "passed",
+          "testedCommit": "0bfe663a64f610ed1926d48674482e262b2c6fc8",
+          "durationMs": 70442,
+          "stages": [
+            "commercial:evaluate: passed; local fixture-backed two-hop evidence verified, modified request and cross-tenant trust rejected, duplicate verification idempotent; no external service used",
+            "test:commercial-verifier: 148 passed, 0 failed, 15 explicitly skipped because optional authority/operator schemas were not configured",
+            "test:receiver-audit: passed; Python/OpenSSL independently verified the synthetic multi-hop artifact and rejected six mutations",
+            "demo:credential-isolation: passed with synthetic loopback fixture; restricted credential direct write denied, conditional BESA operation admitted once, mutation and replay rejected",
+            "test:docs: passed"
+          ],
+          "externalOperatorVerified": false,
+          "customerOrRevenueVerified": false,
+          "workingTreeCleanAtEvaluation": true
+        }
+      },
+      "exactHeadRemote": {
+        "branch": "codex/regulatory-v2",
+        "head": "0bfe663a64f610ed1926d48674482e262b2c6fc8",
+        "pr": 101,
+        "state": "OPEN_DRAFT",
+        "ci": "PASS; 10/10 jobs succeeded",
+        "codeql": "PASS",
+        "manifestGate": "PASS",
+        "n8nIntegrationCi": "PASS",
+        "pagesBuild": "PASS; deploy job SKIPPED"
+      },
+      "zeroSlopQualification20261214": {
+        "commit": "289de7981e02f4086e758dbca8c72477ab6f5473",
+        "change": "scripts/validate-dora-roi.py rejects unknown report-table columns using the source-pinned EBA table definitions before invoking the expensive validator; valid payloads still run full Arelle validation. DORA timeout is now 180 seconds, and the strict suite bound is 420 seconds.",
+        "rootSuite": "npm test passed 480 core tests and 25 regression tests; zero failures, skips, cancellations or TODOs. Static site validation passed 30 routes and the existing profile/pricing/accessibility checks.",
+        "officialSchemas": "Provisioned strict gate passed 163/163 Commercial Verifier tests and independent Python XSD gate passed 29/29; zero skips. Licensed EMIR Article 9 material remains absent and fail-closed.",
+        "cleanCheckoutEvaluation": "npm run adoption:evaluate passed all five steps in 79.551 seconds on Node v24.22.2 Win32 x64 from a fresh isolated clone at this exact commit; workingTreeClean=true. Local fixture evaluation, receiver audit, credential-isolation proof and docs check passed. The ordinary Commercial Verifier step reported 148 passed and 15 explicitly skipped operator-schema tests; externalOperatorVerified=false and customerOrRevenueVerified=false.",
+        "remote": "origin/codex/regulatory-v2 and PR #101 head both equal this commit. Exact-head CodeQL, Manifest Gate, CI Node 20/22/24, Commercial Verifier Node 20/22/24, n8n Node 20/22/24 and package validation, Pages build, and container checks passed; Pages deployment was skipped. PR remains OPEN and Draft.",
+        "preservedUncommittedWork": "The founder's examples/commercial-verifier/scripts/stripe-sandbox-e2e.mjs modification was not staged or committed and remains in the original worktree.",
+        "limitations": [
+          "This is internal reproducibility only, not external operator reproduction, adoption, willingness to pay or revenue.",
+          "No Stripe API/CLI, Checkout, payment, account change, merge, npm publication, release tag or deployment occurred.",
+          "Two moderate default-branch dependency alerts and other documented n8n development dependency findings remain; compatible upstream remediation is required without reducing lint coverage.",
+          "The latest recorded container-surveillance run (48892257696, source a99c3bf0dbff4bdb52f78fa524ff2460adda63ee) concluded failure, but GitHub currently exposes zero jobs and no logs, so its root cause cannot be established. The candidate surveillance workflow passes its local contract test but is absent from main; a real run of the candidate requires founder-authorized integration, which remains locked."
+        ],
+        "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; STRIPE_MANAGED_PAYMENTS_QUALIFICATION: DEFERRED_FOUNDER_INTERACTION_REQUIRED."
+      },
+      "limitations": [
+        "The evaluation is internal clean-checkout reproducibility, not independent external reproduction, customer adoption, willingness to pay or revenue.",
+        "The default Commercial Verifier test invocation skips 15 external-schema-dependent tests; those skips are not counted as passes. EMIR Article 9 licensed XSD remains unavailable and fail-closed.",
+        "Legal operator facts, publication-ready provider identity/privacy terms, ProdHaftG/CRA scope, trademark clearance and counsel review remain unresolved; the legal draft is not approved for publication.",
+        "No Stripe API/CLI, checkout, payment, account change, merge, npm publication, release tag or public deployment occurred."
+      ],
+      "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; STRIPE_MANAGED_PAYMENTS_QUALIFICATION: DEFERRED_FOUNDER_INTERACTION_REQUIRED; PR #101 remains OPEN and Draft."
+    },
+    "approvalQuorumAndOfficialSchemas20261214": {
+      "codeCommit": "32746f6ff74631680e4049c67c7c1f142bc792f1",
+      "change": "The local Commercial Verifier evaluation now exercises a receiver-pinned regulatory policy requiring two distinct trusted approvers, rejects a one-approval quorum, and retains cross-tenant and forged-signature negative cases. No production verifier code changed.",
+      "localVerification": {
+        "focusedEvaluation": "node --test examples/commercial-verifier/test/evaluate.test.mjs passed 1/1.",
+        "defaultCommercialVerifier": "163 tests: 148 passed, 0 failed, 15 skipped because optional operator-provisioned schemas were not configured in the default invocation.",
+        "strictOfficialSchemas": "scripts/test-commercial-official-schemas.mjs passed 163/163 Commercial Verifier tests and independent Python XSD validation passed 29/29; zero failures, skips, cancellations or TODOs. Used existing source-pinned operator artifacts and isolated Arelle 2.48.1/xmlschema 4.3.2; no schemas were downloaded, copied or modified.",
+        "adoptionEvaluation": "All five local steps passed. The fixture proves synthetic historical evidence only; externalOperatorVerified=false and customerOrRevenueVerified=false. Working tree was not clean because the founder-owned Stripe harness change was preserved.",
+        "docs": "npm run test:docs and git diff --check passed."
+      },
+      "exactHeadRemote": {
+        "branch": "codex/regulatory-v2",
+        "head": "32746f6ff74631680e4049c67c7c1f142bc792f1",
+        "pr": 101,
+        "state": "OPEN_DRAFT",
+        "ci": "Node 20/22/24, Commercial Verifier Node 20/22/24, n8n Node 20/22/24, container smoke, build, and n8n package validation passed.",
+        "codeql": "PASS",
+        "manifestGate": "PASS",
+        "pagesBuild": "PASS; deployment skipped"
+      },
+      "limitations": [
+        "The ordinary local Commercial Verifier command still reports 15 schema skips unless the strict local operator-provisioned gate is invoked.",
+        "Licensed EMIR Article 9 XSD is not provisioned; its absence remains fail-closed and no Article 9 schema validation is claimed.",
+        "No authority acceptance, external operator, customer, revenue, legal compliance or production interoperability is established.",
+        "No Stripe API/CLI, checkout, payment, account change, merge, npm publication, release tag or deployment occurred."
+      ],
+      "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; STRIPE_MANAGED_PAYMENTS_QUALIFICATION: DEFERRED_FOUNDER_INTERACTION_REQUIRED."
+    },
+    "remaining": [
+      "Nine n8n development dependency findings remain; compatible remediation would require upstream fixes without dropping lint coverage.",
+      "GitHub CI does not provision operator-controlled official schema material or Arelle; its ordinary verifier run retains 15 explicit skips. The exact-head local strict gate passed using the existing source-pinned operator cache. EMIR Article 9 licensed material remains unavailable and fail-closed.",
+      "Managed Payments qualification remains DEFERRED_FOUNDER_INTERACTION_REQUIRED; no Stripe interaction was performed in this continuation.",
+      "External operator reproduction, customer adoption, revenue, authority acceptance, production interoperability, real OIDC deployment and legal review remain unverified."
+    ],
+    "launchLock": "V2_LAUNCH_STATUS: FOUNDER_LOCKED; no merge, publication, release tag, deployment, live billing or announcement performed."
   },
   "latestReconciliation": {
     "mainCommit": "d449d4ad0a1b67ec201b61123cb22454b3296926",
@@ -444,14 +1308,14 @@
           {"id": "GHSA-g3hv-75wg-m249", "source": "https://github.com/advisories/GHSA-g3hv-75wg-m249", "affected": ">=7.0.0 <11.0.1", "patched": "11.0.1", "impact": "CPU/memory denial of service when an attacker controls a glob pattern and the vulnerable preprocessing path is used."},
           {"id": "GHSA-c859-jr93-m5j4", "source": "https://github.com/advisories/GHSA-c859-jr93-m5j4", "affected": ">=7.4.0 <=11.0.7", "patched": "11.0.8", "impact": "minimatch.escape() may fail to preserve literal matching for special input."}
         ],
-        "registryCheck": "@n8n/eslint-plugin-community-nodes latest remains 1.5.0 and pins typescript-estree/utils 8.70.0; npm registry latest typescript-estree was 8.75.0 and minimatch was 11.0.11 on 2026-12-08.",
+        "registryCheck": "Checked 2026-12-12: @n8n/eslint-plugin-community-nodes latest is 1.6.1 and still pins @typescript-eslint/typescript-estree/utils 8.70.0; npm registry latest @typescript-eslint/typescript-estree was 8.75.0 and minimatch was 11.0.12.",
         "exposure": "Development/build/CI only in the n8n package dependency graph; the n8n production audit returned zero findings. No BESA published runtime path to attacker-controlled minimatch patterns was established in this review. CI/tooling availability and pattern-matching correctness remain conditional risks."
       },
       "zod": {
         "advisory": "GHSA-mrhx-c7xc-m3w5",
         "source": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
         "patchedVersion": "4.6.6",
-        "lockedPath": "n8n-workflow@2.50.5 -> @n8n/expression-runtime@0.41.4 -> zod@3.25.76",
+        "lockedPath": "n8n-workflow@2.50.9 -> @n8n/expression-runtime@0.41.8 -> zod@3.25.76",
         "exposure": "Development/build/CI only in this n8n package lockfile; no production dependency finding was reported.",
         "remediation": "No compatible upstream release was present in the locked dependency path during this check."
       },
@@ -460,8 +1324,14 @@
         "result": "Clean npm ci honored the override and resolved minimatch 11.0.10, but npm run lint failed because the n8n community-node lint rule explicitly forbids overrides/resolutions in this package.",
         "disposition": "Rejected; no lint rule was weakened and no override was committed."
       },
+      "2026-12-12Reassessment": {
+        "currentAudit": "Clean registry-backed npm audit reports 9 development findings (4 high, 5 moderate) across minimatch, css-what, and Zod dependency paths; npm audit --omit=dev reports zero findings. No TLS setting was weakened.",
+        "candidate": "In an isolated git-archive copy, changed @n8n/eslint-plugin-community-nodes from 1.6.1 to 0.32.0 and applied non-forced npm audit fix. The lock resolved TypeScript-ESLint 8.74.0 and minimatch 11.0.10; minimatch and css-what findings disappeared while four high Zod-derived findings remained.",
+        "compatibility": "Candidate lint, build, 33 package tests, and npm pack --dry-run passed. Effective ESLint configs had identical rule counts and settings on representative node, credential, package.json, and node metadata files; however, full lint diagnostics differed: the current plugin reported seven @n8n/community-nodes warnings on Besa.node.ts and the older plugin reported zero. This is reduced lint coverage, so the downgrade is rejected despite those checks passing.",
+        "disposition": "Do not change the repository lockfile or lint plugin. Keep the current checks and findings visible; remediation requires an upstream plugin release that updates its exact TypeScript-ESLint pins and a compatible n8n-workflow/expression-runtime release that upgrades Zod without a major compatibility downgrade."
+      },
       "omegaStatus": "INCOMPLETE; upstream-compatible n8n lint-plugin and Zod dependency releases are required for clean remediation without violating package lint policy or compatibility."
     },
-    "remediationAssessment": "Fresh 2026-12-08 evidence: the n8n package has two open moderate Dependabot minimatch alerts and seven aggregate npm audit entries representing three advisories; its production audit has zero findings. An isolated TypeScript-ESLint 8.74.0 override did update the parser and patched minimatch to 11.0.10, but the package's mandatory n8n linter rejected the forbidden overrides/resolutions field. Zod remains pinned at 3.25.76 in the locked n8n workflow/expression-runtime dependency path, while the advisory is patched only at 4.6.6+. No safe, compatible in-repository remediation was found; do not mark OMEGA complete."
+    "remediationAssessment": "Fresh 2026-12-12 registry-backed evidence: current n8n package audit reports nine development findings (four high, five moderate) across six underlying advisories; production-only audit reports zero. The latest @n8n/eslint-plugin-community-nodes 1.6.1 still pins TypeScript-ESLint 8.70.0, and n8n-workflow 2.50.9 still resolves expression-runtime 0.41.8 to Zod 3.25.76. A candidate downgrade to community-nodes plugin 0.32.0 plus non-forced npm audit fix removed the minimatch/css-what findings but also removed seven current lint warnings, so it was rejected. Previous overrides/resolutions remediation was also rejected by mandatory package lint policy. Do not mark OMEGA complete; upstream compatible fixes remain necessary."
   }
 }

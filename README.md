@@ -9,6 +9,14 @@ the decision and supplied result.
 [![CI](https://github.com/dorigjo/besa/actions/workflows/ci.yml/badge.svg)](https://github.com/dorigjo/besa/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@dorigjo/besa)](https://www.npmjs.com/package/@dorigjo/besa)
 
+**Release status:** `2.0.0` on this branch is an unpublished release
+candidate. The current public npm release is `1.6.0`; `npm install` does not
+install this candidate. V2 regulatory profiles remain partial where the
+readiness matrix says so, and local schema validation is not authority
+acceptance or legal certification.
+See the [V2 migration guide](docs/MIGRATION_V2.md) for the candidate upgrade
+path and compatibility boundaries.
+
 ```text
 Agent
   |
@@ -120,6 +128,26 @@ That value depends on correct integration and real adoption. Besa is an
 unaudited open-source implementation and conformance surface, not an industry
 standard, certification, or claim that vendor-native controls are insufficient
 for every deployment. Besa uses ESM modules and requires Node.js 20 or later.
+
+## Operation coverage
+
+The [250-operation coverage inventory](docs/OPERATION_INDEX_COVERAGE_V2.json)
+contains a distinct, synthetic custom-profile definition for each supplied
+operation identifier. Thirteen operation IDs also map to existing strict profiles
+for EU EMIR/AAR, DORA RoI, CRA reporting envelope, EUDR, the EU ICS2 Air slice,
+CARF/DAC8, Slovak DAC7, German Intrastat, FDA Prior Notice timing and UPU ITMATT.
+The per-operation records
+state each mapping's limitations; these do not extend EMIR to UK/CFTC, make
+ICS2 Air equivalent to maritime ICS2, generalize national schemas, or establish
+authority acceptance. The regression suite runs all 250 through the
+receiver-pinned profile and exact-action admission path, then rejects payload,
+profile-digest, profile-identity and evidence-issuer substitutions without a
+second protected-handler call. This tests the extensibility mechanism; the
+synthetic profiles are not domain implementations, official schema
+validations, legal applicability findings, authority acceptances or production
+integrations. See [Custom Operation Profiles](docs/OPERATION_PROFILES_V2.md)
+for the trust model and [regulatory profile readiness](docs/REGULATORY_PROFILE_READINESS_V2.json)
+for domain-specific evidence.
 
 ## v1.2 pre-execution admission and protected executor
 

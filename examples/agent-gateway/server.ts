@@ -27,7 +27,7 @@
  */
 
 import http from 'node:http'
-import { admit, emptyTrustStore, verifyTrustedSignedManifest } from '@dorigjo/besa'
+import { admit, emptyTrustStore, parseArtifactJson, verifyTrustedSignedManifest } from '@dorigjo/besa'
 import type { AdmissionDecision, SignedManifest, TrustStore } from '@dorigjo/besa'
 
 // Load the trust store at startup. In production this would be persisted and
@@ -58,10 +58,23 @@ interface GatewayResponse {
 
 function parseBody(req: http.IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    let body = ''
-    req.on('data', (chunk: Buffer) => { body += chunk.toString() })
+    const chunks: Buffer[] = []
+    let bytes = 0
+    let rejected = false
+    req.on('data', (chunk: Buffer) => {
+      if (rejected) return
+      bytes += chunk.length
+      if (bytes > 1_048_576) {
+        rejected = true
+        reject(new Error('Request body exceeds the byte limit'))
+        req.resume()
+        return
+      }
+      chunks.push(chunk)
+    })
     req.on('end', () => {
-      try { resolve(JSON.parse(body)) } catch { reject(new Error('Invalid JSON')) }
+      if (rejected) return
+      try { resolve(parseArtifactJson(Buffer.concat(chunks))) } catch { reject(new Error('Invalid JSON')) }
     })
     req.on('error', reject)
   })
@@ -97,9 +110,14 @@ const server = http.createServer(async (req, res) => {
     return
   }
 
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    sendJson(res, 400, { error: 'Request body must be an object' })
+    return
+  }
   const { signedManifest, toolName } = body as GatewayRequest
 
-  if (!signedManifest || !toolName) {
+  if (!signedManifest || typeof signedManifest !== 'object' || Array.isArray(signedManifest) ||
+      typeof toolName !== 'string' || toolName.length === 0 || toolName.length > 256) {
     sendJson(res, 400, { error: 'Missing signedManifest or toolName' })
     return
   }

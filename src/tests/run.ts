@@ -1,4 +1,7 @@
 import "./besa.test.js";
+import "./regulatory-approval-nonce.test.js";
+import "./approval-nonce-hardening.test.js";
+import "./regulatory-submission.test.js";
 import "./grant.test.js";
 import "./security.test.js";
 import "./receipt-hardening.test.js";
@@ -35,6 +38,8 @@ import "./postgres-replay-store.test.js";
 import "./runtime.test.js";
 import "./mcp.test.js";
 import "./pre-execution.test.js";
+import "./dsa-transparency-api.test.js";
+import "./top10-domain-profiles.test.js";
 import "./executor.test.js";
 import "./dashboard.test.js";
 import "./cross-operator.test.js";

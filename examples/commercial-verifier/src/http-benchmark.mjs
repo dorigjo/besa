@@ -281,6 +281,9 @@ try {
         const groupIds = group.map((tenant) => tenant.id);
         await pool.query("DELETE FROM public.besa_tenant_api_rate_limits WHERE tenant_id = ANY($1::text[])",
           [groupIds]);
+        // The benchmark owns this fresh database. Reset its shared source-IP
+        // bucket so each trial gets the same 120-request budget as production.
+        await pool.query("TRUNCATE TABLE public.besa_source_api_rate_limits");
         const endpoint = await startVerifierServer();
         const warmupTenants = scenario.tenantMode === "same-tenant" ? group.slice(0, 1) : group;
         const warmup = await measureWorkload(endpoint, verifierBody, warmupTenants, workers, warmupRequests,

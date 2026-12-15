@@ -1,0 +1,5 @@
+exclude:
+  - app.js
+  - brand/BRAND_GUIDE.md
+  - brand/tokens.json
+  - evidence/site-visual-qualification-2026-12-14

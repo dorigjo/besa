@@ -49,7 +49,12 @@ jobs:
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm_deployment == 'YES'
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirm_deployment == 'YES' &&
+      github.actor == 'dorigjo' &&
+      github.triggering_actor == 'dorigjo'
     needs: build
     runs-on: ubuntu-latest
     permissions:

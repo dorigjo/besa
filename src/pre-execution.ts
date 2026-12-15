@@ -64,6 +64,8 @@ export interface PreExecutionVerificationConfig {
   trustStore: TrustStore;
   authorityTrustStore: TrustStore;
   delegationTrustStore?: TrustStore;
+  /** Optional receiver-side upper bound for action lifetime, measured from admission issuance. */
+  maxActionLifetimeMs?: number;
 }
 
 export interface PreExecutionAdmissionConfig extends PreExecutionVerificationConfig {
@@ -143,6 +145,15 @@ function evaluate(
   const action = request.action;
   const actionCheck = checkActionEnvelope(action, at);
   if (!actionCheck.valid) return deny(actionCheck.reasonCode);
+  const maxActionLifetimeMs = config.maxActionLifetimeMs;
+  if (maxActionLifetimeMs !== undefined &&
+      (!Number.isSafeInteger(maxActionLifetimeMs) || maxActionLifetimeMs <= 0)) {
+    return deny("ADMISSION_MAX_ACTION_LIFETIME_INVALID");
+  }
+  if (maxActionLifetimeMs !== undefined &&
+      Date.parse(action.expiresAt) - at.getTime() > maxActionLifetimeMs) {
+    return deny("ADMISSION_ACTION_LIFETIME_EXCEEDS_POLICY");
+  }
   if (request.audience !== config.audience) return deny("AUTHORITY_AUDIENCE_MISMATCH");
   if (Date.parse(request.requestedAt) > at.getTime()) return deny("ADMISSION_REQUEST_TIME_INVALID");
   if (hashRequest(request.parameters) !== action.requestHash ||

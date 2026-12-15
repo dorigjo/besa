@@ -138,7 +138,12 @@ jobs:
           retention-days: 7
 
   publish:
-    if: (inputs.publish || inputs.probe_oidc) && github.repository == 'dorigjo/besa' && github.ref == 'refs/heads/main'
+    if: >-
+      (inputs.publish || inputs.probe_oidc) &&
+      github.repository == 'dorigjo/besa' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'dorigjo' &&
+      github.triggering_actor == 'dorigjo'
     needs: qualify
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="452" height="88" viewBox="0 0 452 88" role="img" aria-labelledby="title desc">
+  <title id="title">BESA primary logo</title>
+  <desc id="desc">The BESA gate mark beside the BESA wordmark.</desc>
+  <g transform="translate(4 4)">
+    <path d="M19 4h26l15 15v26L45 60H19L4 45V19L19 4Z" fill="#1B3A2D"/>
+    <path d="m17 22 10 10-10 10M43 18v28" fill="none" stroke="#A8D5B5" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"/>
+  </g>
+  <text x="108" y="62" fill="#1B3A2D" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="54" font-weight="700">BESA</text>
+</svg>

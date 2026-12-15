@@ -105,8 +105,18 @@ test("ambiguous conflicts stop automatic retries and live keys are refused", asy
   });
   assert.equal(result.ambiguous, 1);
   assert.equal(failure.disposition, "ambiguous");
+  const restricted = await flushStripeMeterOutbox({
+    store: { async claimStripeMeterEvents() { return { events: [], ambiguous: 0, rejected: 0 }; },
+      async completeStripeMeterEvent() {}, async failStripeMeterEvent() {} },
+    stripe: { billing: { meterEvents: { async create() {} } } },
+    secretKey: "rk_test_reference_only_12345678",
+  });
+  assert.equal(restricted.claimed, 0);
   await assert.rejects(() => flushStripeMeterOutbox({
     store: {}, stripe: {}, secretKey: "sk_live_reference_only_12345678",
+  }), /test-mode/);
+  await assert.rejects(() => flushStripeMeterOutbox({
+    store: {}, stripe: {}, secretKey: "rk_live_reference_only_12345678",
   }), /test-mode/);
   await assert.rejects(() => flushStripeMeterOutbox({
     store: { async claimStripeMeterEvents() { return { events: [], ambiguous: 0, rejected: 0 }; },

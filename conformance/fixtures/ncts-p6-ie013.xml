@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ncts:CC013C PhaseID="NCTS6" xmlns:ncts="http://ncts.dgtaxud.ec">
+    <messageSender>BESA-SYNTHETIC</messageSender>
+    <messageRecipient>NTA.IE</messageRecipient>
+    <preparationDateAndTime>2026-03-24T10:11:12</preparationDateAndTime>
+    <messageIdentification>BESA-P6-SYNTH-0013</messageIdentification>
+    <messageType>CC013C</messageType>
+    <TransitOperation>
+        <LRN>SYNTHETIC-LRN-0001</LRN>
+        <declarationType>gJ</declarationType>
+        <additionalDeclarationType>h</additionalDeclarationType>
+        <security>7</security>
+        <reducedDatasetIndicator>1</reducedDatasetIndicator>
+        <bindingItinerary>1</bindingItinerary>
+        <amendmentTypeFlag>1</amendmentTypeFlag>
+    </TransitOperation>
+    <CustomsOfficeOfDeparture><referenceNumber>IE3KMA8M</referenceNumber></CustomsOfficeOfDeparture>
+    <CustomsOfficeOfDestinationDeclared><referenceNumber>IE3KMB8M</referenceNumber></CustomsOfficeOfDestinationDeclared>
+    <HolderOfTheTransitProcedure><identificationNumber>SYNHOLDER001</identificationNumber></HolderOfTheTransitProcedure>
+    <Guarantee><sequenceNumber>1</sequenceNumber><guaranteeType>P</guaranteeType>
+        <otherGuaranteeReference>SYNTHETIC-GUARANTEE-001</otherGuaranteeReference></Guarantee>
+    <Consignment><grossMass>100.000000</grossMass><HouseConsignment><sequenceNumber>1</sequenceNumber>
+        <grossMass>100.000000</grossMass><ConsignmentItem><goodsItemNumber>1</goodsItemNumber>
+        <declarationGoodsItemNumber>1</declarationGoodsItemNumber><Commodity>
+        <descriptionOfGoods>Synthetic test goods</descriptionOfGoods><GoodsMeasure>
+        <grossMass>100.000000</grossMass></GoodsMeasure></Commodity><Packaging>
+        <sequenceNumber>1</sequenceNumber><typeOfPackages>PK</typeOfPackages></Packaging>
+        </ConsignmentItem></HouseConsignment></Consignment>
+</ncts:CC013C>

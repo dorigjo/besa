@@ -7,15 +7,38 @@ were not visible in the rendered tree, so these drafts do not claim to cover
 them. Recheck the live thread and subreddit rules in the account owner's
 signed-in UI before posting.
 
+## Objection Evidence Matrix — 2026-12-13
+
+Source reviewed: [original r/mcp thread](https://www.reddit.com/r/mcp/comments/1wr2okk/i_built_an_exactaction_gate_for_consequential_mcp/).
+The signed-out public rendering reports ten comments but exposes six entries:
+five technically relevant comments and one unrelated generic benchmarking
+comment. Four entries were not visible, so this is not a complete review of all
+ten. The rendering did not expose verifiable permalinks for the owner's
+previously reported five replies; that report is neither contradicted nor
+independently verified here. No post or reply was submitted during this review.
+
+| Comment concern | Existing implementation and acceptance evidence | Remaining gap and limitation | Commercial implication |
+| --- | --- | --- | --- |
+| QuanTradin: remove write authority from agent credentials when possible. | `examples/credential-isolation-proof.mjs`; `npm run demo:credential-isolation` compares broad credentials, restricted credentials, and conditional BESA admission. Current synthetic run: broad write succeeds; restricted direct write is 403; conditional path has no privileged agent credential, direct write is 401, authorized handler is called once, mutation and replay reject. | Synthetic local resource only. It does not replace least privilege, OS isolation or downstream authorization. Container proof is a bounded configuration example. | Credential removal is the simpler solution when the agent does not need conditional write authority. BESA is only additive where a principal needs constrained, receiver-enforced writes. No buyer demand is inferred. |
+| Plastic-Risk-6309: requests outside the protocol path bypass it. | `scripts/credential-isolation.test.mjs`, `npm run demo:credential-isolation:container`, and the container CI smoke test check that the agent has no resource credential, network, writable root, added capabilities or alternate handler call in the demonstrated boundary. | The operator must make the protected resource reachable only through the executor. BESA cannot prevent arbitrary routes outside that configured boundary and is not a general OS sandbox. | A viable integration must combine BESA with network/process/credential controls; an unclosed alternate path removes the enforcement value. |
+| rahul_watertech: how are consequential actions classified? | Receiver-owned deterministic `classifyAction` policy; `src/tests/pre-execution.test.ts` covers ALLOW, DENY, REQUIRE_APPROVAL, unmatched and restrictive-overlap behavior. `npm test` passed 480 main tests plus 12 supplemental tests on this candidate. | Policy quality and action inventory remain operator responsibilities. REQUIRE_APPROVAL is not itself authorization and no BESA-operated human workflow is provided. | Reduces ambiguity only when the receiver can define and maintain reliable rules; no universal autonomous classification claim. |
+| verstands: short TTL, action/argument binding, one-shot nonce, value across runtimes. | Exact request/action/parameter binding and expiry are covered by V1/V2 conformance; replay is enforced by receiver-owned atomic stores. `npm run test:e2e:agentgateway`, `npm run test:replay:postgres`, and independent Python/OpenSSL vectors exercise applicable paths. | Distributed one-use behavior requires correctly shared durable state. BESA cannot prove an external effect; runtime count alone is not adoption or network effect. | Cross-runtime portability may help where multiple independent verifiers accept the same artifact. With one runtime or sufficient native controls, a separate protocol may not justify integration cost. |
+| Ok_Explorer7384: who issues grants and why trust policy automation? | Issuer keys are checked against receiver-owned trust; `admitPreExecution` evaluates the receiver policy and binds issuer, audience, exact action, expiry and nonce. Trust/enrollment and delegation tests are included in the root suite. | A valid signature proves key possession/signing, not organizational authority or policy correctness. Organizational trust and claims require external verification/configuration. | The buyer must own trust enrollment and policy authority. There is no founder-operated grant approval or identity service. |
+| Fit-Corner2382: generic advice on deterministic benchmark environments. | No BESA-specific authorization or execution-boundary claim was made in that comment. | Not a substantive objection to the protocol; no BESA response is needed. | No commercial signal. |
+
+These comments are technical feedback, not evidence of customers, willingness
+to pay, adoption or independent deployment.
+
 ## Publication Access Status
 
-The current environment has a supported in-app browser and browser-control
-integration, but no Reddit-specific connector or MCP integration. The target
-thread is currently signed out (Reddit shows its sign-in and registration
-controls). No Reddit OAuth integration, approved API access, or publishing
-credentials are configured. The browser-control capability is not a
-Reddit-registered app or an approved Reddit publishing integration, so it is
-not used to submit comments automatically. No reply has been published.
+At the 2026-12-07 access check, the environment had a supported in-app browser
+and browser-control integration but no Reddit-specific connector or MCP
+integration; the target thread was signed out. That check did not submit any
+reply. The account owner later reported that five replies to the original
+thread were published. The 2026-12-13 signed-out review did not expose their
+permalinks, so publication remains owner-reported rather than independently
+verified here. Do not duplicate those replies. No Reddit OAuth integration or
+approved API publishing access was verified in this review.
 
 Correction for this review: the web tool opened Reddit's public `.json` URL
 once while checking thread visibility. This was unauthenticated and was not an

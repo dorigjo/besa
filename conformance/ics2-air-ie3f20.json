@@ -1,0 +1,12 @@
+{
+  "format": "besa-ics2-air-ie3f20-conformance-v1",
+  "scope": "Synthetic IE3F20 fixture. The frozen digest tests BESA canonical string binding across runtimes; only the private commercial verifier validates the official XSD.",
+  "fixture": "conformance/fixtures/ics2-air-ie3f20.xml",
+  "schemaId": "ICS2_AIR_IE3F20_XSD",
+  "schemaVersion": "V2",
+  "namespace": "urn:wco:datamodel:eu:ics2:2",
+  "schemaBundleSha256": "405e014cec0ba219f0be66b181c05387107be760012b707553ad2afb35957c7e",
+  "payloadDigest": "04c2ae1bf00d27f6c2215b3cbf56e62e16c5bf247bb2f4fcbe56c5a23577beab",
+  "externalAcceptanceVerified": false,
+  "customsClearanceVerified": false
+}

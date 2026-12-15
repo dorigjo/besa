@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+  <title id="title">BESA</title>
+  <desc id="desc">Receiver-controlled authorization for exact consequential operations.</desc>
+  <rect width="1200" height="630" fill="#F5F8F3"/>
+  <path d="M0 0h24v630H0z" fill="#2E6B4F"/>
+  <g transform="translate(152 206) scale(2.5)">
+    <path d="M19 4h26l15 15v26L45 60H19L4 45V19L19 4Z" fill="#1B3A2D"/>
+    <path d="m17 22 10 10-10 10M43 18v28" fill="none" stroke="#A8D5B5" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"/>
+  </g>
+  <text x="360" y="343" fill="#1B3A2D" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="112" font-weight="700">BESA</text>
+  <text x="365" y="420" fill="#2E6B4F" font-family="Arial, sans-serif" font-size="28">RECEIVER-CONTROLLED AUTHORIZATION</text>
+  <text x="365" y="470" fill="#4A6155" font-family="Arial, sans-serif" font-size="25">Evidence you can verify. Execution you control.</text>
+</svg>

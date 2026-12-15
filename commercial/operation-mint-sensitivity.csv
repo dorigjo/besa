@@ -1,0 +1,13 @@
+dimension,factor,month,customers,mrrEur,operatingProfitEur,freeCashFlowPreTaxEur,freeCashFlowMarginPercent
+paidConversionRate,0.5,60,19.87,7392.4,1091.26,791.26,10.7
+paidConversionRate,1,60,39.77,14799.46,7194.74,6894.74,46.59
+paidConversionRate,2,60,79.47,29573.26,19368.08,19068.08,64.48
+monthlySubscriptionPerModuleEur,0.75,60,39.77,11346.91,3866.5,3566.5,31.43
+monthlySubscriptionPerModuleEur,1,60,39.77,14799.46,7194.74,6894.74,46.59
+monthlySubscriptionPerModuleEur,1.25,60,39.77,18252.01,10522.98,10222.98,56.01
+monthlyBillableOperationsPerCustomer,0.5,60,39.77,14304.83,6739.29,6439.29,45.01
+monthlyBillableOperationsPerCustomer,1,60,39.77,14799.46,7194.74,6894.74,46.59
+monthlyBillableOperationsPerCustomer,2,60,39.77,15788.73,8105.64,7805.64,49.44
+monthlyCustomerChurnRate,0.5,60,48.47,18037.62,9895.8,9595.8,53.2
+monthlyCustomerChurnRate,1,60,39.77,14799.46,7194.74,6894.74,46.59
+monthlyCustomerChurnRate,2,60,27.98,10410.6,3533.84,3233.84,31.06

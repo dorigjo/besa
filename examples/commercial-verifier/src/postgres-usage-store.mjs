@@ -3,6 +3,18 @@ import { createHash, randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 
 export const COMMERCIAL_SCHEMA_SQL = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
+const VERIFICATION_LEASE_SECONDS = 300;
+const MAX_VERIFICATION_RESULT_BYTES = 262_144;
+const DEFAULT_API_KEY_TTL_SECONDS = 7_776_000;
+const MAX_API_KEY_TTL_SECONDS = 31_536_000;
+
+function validatedApiKeyTtlSeconds(value) {
+  const ttlSeconds = value ?? DEFAULT_API_KEY_TTL_SECONDS;
+  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 300 || ttlSeconds > MAX_API_KEY_TTL_SECONDS) {
+    throw new TypeError("API key TTL must be an integer from 300 through 31536000 seconds");
+  }
+  return ttlSeconds;
+}
 
 function monthStart(date) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-01`;
@@ -116,7 +128,8 @@ export class PostgresCommercialStore {
     return result.rows ?? [];
   }
 
-  async createTenantApiKey({ tenantId, issuer, subject, keyHash, at = new Date() }) {
+  async createTenantApiKey({ tenantId, issuer, subject, keyHash, ttlSeconds, at = new Date() }) {
+    const ttl = validatedApiKeyTtlSeconds(ttlSeconds);
     const keyId = randomUUID();
     const client = await this.#pool.connect();
     let open = false;
@@ -131,22 +144,29 @@ export class PostgresCommercialStore {
         await client.query("ROLLBACK"); open = false; return undefined;
       }
       const activeKeys = await client.query(
-        "SELECT count(*)::int AS count FROM public.besa_tenant_api_keys WHERE tenant_id=$1 AND revoked_at IS NULL",
+        "SELECT count(*)::int AS count FROM public.besa_tenant_api_keys WHERE tenant_id=$1 AND revoked_at IS NULL AND expires_at > clock_timestamp()",
         [tenantId],
       );
       if (activeKeys.rows?.[0]?.count >= 5) {
         await client.query("ROLLBACK"); open = false; return undefined;
       }
-      await client.query(
-        "INSERT INTO public.besa_tenant_api_keys (key_id,tenant_id,key_hash,created_by_issuer,created_by_subject,created_at) VALUES ($1,$2,$3,$4,$5,$6::timestamptz)",
-        [keyId, tenantId, keyHash, issuer, subject, at.toISOString()],
+      const issued = await client.query(
+        `WITH issuance AS (SELECT clock_timestamp() AS created_at)
+         INSERT INTO public.besa_tenant_api_keys
+           (key_id,tenant_id,key_hash,created_by_issuer,created_by_subject,created_at,expires_at)
+         SELECT $1,$2,$3,$4,$5,issuance.created_at,issuance.created_at + make_interval(secs => $6::double precision)
+         FROM issuance
+         RETURNING key_id,created_at,expires_at`,
+        [keyId, tenantId, keyHash, issuer, subject, ttl],
       );
+      const createdAt = new Date(issued.rows[0].created_at).toISOString();
+      const expiresAt = new Date(issued.rows[0].expires_at).toISOString();
       await client.query(
         "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,occurred_at) VALUES ($1,$2,$3,$4,'api_key.created',$5,$6::timestamptz)",
-        [randomUUID(), tenantId, issuer, subject, keyId, at.toISOString()],
+        [randomUUID(), tenantId, issuer, subject, keyId, createdAt],
       );
       await client.query("COMMIT"); open = false;
-      return { keyId };
+      return { keyId, expiresAt };
     } catch (error) {
       if (open) await client.query("ROLLBACK").catch(() => undefined);
       throw error;
@@ -176,9 +196,53 @@ export class PostgresCommercialStore {
     } finally { client.release(); }
   }
 
+  async rotateTenantApiKey({ tenantId, keyId, issuer, subject, keyHash, ttlSeconds, at = new Date() }) {
+    const ttl = validatedApiKeyTtlSeconds(ttlSeconds);
+    const replacementKeyId = randomUUID();
+    const client = await this.#pool.connect();
+    let open = false;
+    try {
+      await client.query("BEGIN"); open = true;
+      const owned = await client.query(
+        "SELECT tenant_id FROM public.besa_commercial_tenants WHERE tenant_id=$1 AND owner_issuer=$2 AND owner_subject=$3 FOR UPDATE",
+        [tenantId, issuer, subject],
+      );
+      if (owned.rows?.length !== 1) {
+        await client.query("ROLLBACK"); open = false; return undefined;
+      }
+      const revoked = await client.query(
+        "UPDATE public.besa_tenant_api_keys SET revoked_at=$3::timestamptz WHERE tenant_id=$1 AND key_id=$2 AND revoked_at IS NULL RETURNING key_id",
+        [tenantId, keyId, at.toISOString()],
+      );
+      if (revoked.rows?.length !== 1) {
+        await client.query("ROLLBACK"); open = false; return undefined;
+      }
+      const issued = await client.query(
+        `WITH issuance AS (SELECT clock_timestamp() AS created_at)
+         INSERT INTO public.besa_tenant_api_keys
+           (key_id,tenant_id,key_hash,created_by_issuer,created_by_subject,created_at,expires_at)
+         SELECT $1,$2,$3,$4,$5,issuance.created_at,issuance.created_at + make_interval(secs => $6::double precision)
+         FROM issuance
+         RETURNING key_id,created_at,expires_at`,
+        [replacementKeyId, tenantId, keyHash, issuer, subject, ttl],
+      );
+      const createdAt = new Date(issued.rows[0].created_at).toISOString();
+      const expiresAt = new Date(issued.rows[0].expires_at).toISOString();
+      await client.query(
+        "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at) VALUES ($1,$2,$3,$4,'api_key.rotated',$5,$6::jsonb,$7::timestamptz)",
+        [randomUUID(), tenantId, issuer, subject, replacementKeyId, JSON.stringify({ replacedKeyId: keyId }), createdAt],
+      );
+      await client.query("COMMIT"); open = false;
+      return { keyId: replacementKeyId, expiresAt };
+    } catch (error) {
+      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
+  }
+
   async tenantForApiKeyHash(keyHash) {
     const result = await this.#pool.query(
-      "SELECT t.tenant_id AS id, t.monthly_limit AS \"monthlyLimit\", t.entitlement_status AS entitlement, t.verification_config AS verification FROM public.besa_tenant_api_keys k JOIN public.besa_commercial_tenants t USING (tenant_id) WHERE k.key_hash=$1 AND k.revoked_at IS NULL",
+      "SELECT t.tenant_id AS id, t.monthly_limit AS \"monthlyLimit\", t.entitlement_status AS entitlement, t.verification_config AS verification FROM public.besa_tenant_api_keys k JOIN public.besa_commercial_tenants t USING (tenant_id) WHERE k.key_hash=$1 AND k.revoked_at IS NULL AND k.expires_at > clock_timestamp()",
       [keyHash],
     );
     return result.rows?.length === 1 ? result.rows[0] : undefined;
@@ -202,6 +266,38 @@ export class PostgresCommercialStore {
     );
     if (result.rows?.length !== 1 || !Number.isSafeInteger(result.rows[0].request_count)) {
       throw new Error("tenant rate-limit store returned an invalid result");
+    }
+    return result.rows[0].request_count <= limit;
+  }
+
+  async consumeSourceRequestLimit({ sourceHash, limit = 120 }) {
+    if (typeof sourceHash !== "string" || !/^[0-9a-f]{64}$/.test(sourceHash) ||
+        !Number.isSafeInteger(limit) || limit < 1 || limit > 600) {
+      throw new TypeError("valid source rate-limit claim required");
+    }
+    const result = await this.#pool.query(
+      `WITH stale AS MATERIALIZED (
+         SELECT source_hash FROM public.besa_source_api_rate_limits
+         WHERE window_start < date_trunc('minute', clock_timestamp()) - interval '1 day'
+         ORDER BY window_start LIMIT 100
+       ), deleted AS (
+         DELETE FROM public.besa_source_api_rate_limits stored USING stale
+         WHERE stored.source_hash = stale.source_hash
+           AND stored.window_start < date_trunc('minute', clock_timestamp()) - interval '1 day'
+         RETURNING 1
+       )
+       INSERT INTO public.besa_source_api_rate_limits AS stored
+         (source_hash, window_start, request_count)
+       VALUES ($1, date_trunc('minute', clock_timestamp()), 1)
+       ON CONFLICT (source_hash) DO UPDATE SET
+         window_start = GREATEST(stored.window_start, EXCLUDED.window_start),
+         request_count = CASE WHEN EXCLUDED.window_start > stored.window_start
+           THEN 1 ELSE LEAST(stored.request_count + 1, $2 + 1) END
+       RETURNING request_count`,
+      [sourceHash, limit],
+    );
+    if (result.rows?.length !== 1 || !Number.isSafeInteger(result.rows[0].request_count)) {
+      throw new Error("source rate-limit store returned an invalid result");
     }
     return result.rows[0].request_count <= limit;
   }
@@ -232,7 +328,7 @@ export class PostgresCommercialStore {
       );
       if (result.rows?.length !== 1) { await client.query("ROLLBACK"); open = false; return false; }
       await client.query(
-        "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at) VALUES ($1,$2,$3,$4,'trust_anchor.enrolled',$5,$6::jsonb,$7::timestamptz)",
+        "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at) VALUES ($1,$2,$3,$4,'trust_anchor.enrollment_challenge_created',$5,$6::jsonb,$7::timestamptz)",
         [randomUUID(), tenantId, issuer, subject, challengeId, JSON.stringify({ status: "challenge-created", purpose, publicKeyId }), at.toISOString()],
       );
       await client.query("COMMIT"); open = false; return true;
@@ -252,8 +348,9 @@ export class PostgresCommercialStore {
 
   async activateTrustEnrollment({ challengeId, tenantId, issuer, subject, payloadDigest,
     anchor, at = new Date() }) {
-    const purposeStores = { admission: "trustStore", authority: "authorityTrustStore",
-      delegation: "delegationTrustStore", execution: "executionTrustStore" };
+    const purposeStores = { admission: ["trustStore"], authority: ["authorityTrustStore"],
+      delegation: ["delegationTrustStore"], execution: ["executionTrustStore"],
+      regulatory: ["regulatory", "trustStore"] };
     const client = await this.#pool.connect();
     let open = false;
     try {
@@ -272,12 +369,15 @@ export class PostgresCommercialStore {
       );
       const config = tenant.rows?.[0]?.verification_config;
       if (!config) { await client.query("ROLLBACK"); open = false; return false; }
-      const field = purposeStores[challenge.rows[0].purpose];
-      const trustStore = config[field] ?? { version: 1, keys: [] };
+      const path = purposeStores[challenge.rows[0].purpose];
+      const [field, nested] = path;
+      if (nested && !config[field]) { await client.query("ROLLBACK"); open = false; return false; }
+      const trustStore = nested ? config[field][nested] ?? { version: 1, keys: [] } : config[field] ?? { version: 1, keys: [] };
       if (trustStore.keys.some((key) => key.publicKeyId === anchor.publicKeyId) || trustStore.keys.length >= 128) {
         await client.query("ROLLBACK"); open = false; return false;
       }
-      config[field] = { version: 1, keys: [...trustStore.keys, anchor] };
+      if (nested) config[field][nested] = { version: 1, keys: [...trustStore.keys, anchor] };
+      else config[field] = { version: 1, keys: [...trustStore.keys, anchor] };
       await client.query(
         "UPDATE public.besa_commercial_tenants SET verification_config=$2::jsonb WHERE tenant_id=$1",
         [tenantId, JSON.stringify(config)],
@@ -294,11 +394,8 @@ export class PostgresCommercialStore {
     } finally { client.release(); }
   }
 
-  async revokeTrustAnchor({ tenantId, issuer, subject, purpose, keyId, at = new Date() }) {
-    const purposeStores = { admission: "trustStore", authority: "authorityTrustStore",
-      delegation: "delegationTrustStore", execution: "executionTrustStore" };
-    const field = purposeStores[purpose];
-    if (!field) return false;
+  async activateTenantTrustAnchor({ tenantId, issuer, subject, purpose, keyId, at = new Date() }) {
+    if (purpose !== "regulatory" || typeof keyId !== "string" || !/^[a-f0-9]{64}$/.test(keyId)) return false;
     const client = await this.#pool.connect();
     let open = false;
     try {
@@ -308,9 +405,67 @@ export class PostgresCommercialStore {
         [tenantId, issuer, subject],
       );
       const config = result.rows?.[0]?.verification_config;
-      if (!config || !config[field]) { await client.query("ROLLBACK"); open = false; return false; }
+      const regulatory = config?.regulatory;
+      const trustStore = regulatory?.trustStore;
+      if (!regulatory || trustStore?.version !== 1 || !Array.isArray(trustStore.keys)) {
+        await client.query("ROLLBACK"); open = false; return false;
+      }
+      const selected = trustStore.keys.find((key) => key.publicKeyId === keyId &&
+        (key.status === "active" || key.status === "retired"));
+      if (!selected) { await client.query("ROLLBACK"); open = false; return false; }
+      const previousKeyId = regulatory.issuerPublicKeyId;
+      if (previousKeyId === keyId && selected.status === "active") {
+        await client.query("COMMIT"); open = false; return true;
+      }
+      const timestamp = at.toISOString();
+      trustStore.keys = trustStore.keys.map((key) => {
+        if (key.publicKeyId === keyId) {
+          const { retiredAt: _retiredAt, revokedAt: _revokedAt, ...rest } = key;
+          return { ...rest, status: "active" };
+        }
+        if (key.publicKeyId === previousKeyId && key.status === "active") {
+          const { revokedAt: _revokedAt, ...rest } = key;
+          return { ...rest, status: "retired", retiredAt: timestamp };
+        }
+        return key;
+      });
+      regulatory.issuerPublicKeyId = keyId;
+      await client.query("UPDATE public.besa_commercial_tenants SET verification_config=$2::jsonb WHERE tenant_id=$1",
+        [tenantId, JSON.stringify(config)]);
+      await client.query(
+        "INSERT INTO public.besa_tenant_control_audit (event_id,tenant_id,actor_issuer,actor_subject,event_type,object_id,details,occurred_at) VALUES ($1,$2,$3,$4,'trust_anchor.issuer_rotated',$5,$6::jsonb,$7::timestamptz)",
+        [randomUUID(), tenantId, issuer, subject, keyId,
+          JSON.stringify({ purpose, previousKeyId, activeKeyId: keyId }), timestamp],
+      );
+      await client.query("COMMIT"); open = false; return true;
+    } catch (error) {
+      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async revokeTrustAnchor({ tenantId, issuer, subject, purpose, keyId, at = new Date() }) {
+    const purposeStores = { admission: ["trustStore"], authority: ["authorityTrustStore"],
+      delegation: ["delegationTrustStore"], execution: ["executionTrustStore"],
+      regulatory: ["regulatory", "trustStore"] };
+    const path = purposeStores[purpose];
+    if (!path) return false;
+    const [field, nested] = path;
+    const client = await this.#pool.connect();
+    let open = false;
+    try {
+      await client.query("BEGIN"); open = true;
+      const result = await client.query(
+        "SELECT verification_config FROM public.besa_commercial_tenants WHERE tenant_id=$1 AND owner_issuer=$2 AND owner_subject=$3 FOR UPDATE",
+        [tenantId, issuer, subject],
+      );
+      const config = result.rows?.[0]?.verification_config;
+      if (!config || !config[field] || nested && !config[field][nested]) {
+        await client.query("ROLLBACK"); open = false; return false;
+      }
       let changed = false;
-      const keys = config[field].keys.map((key) => {
+      const trustStore = nested ? config[field][nested] : config[field];
+      const keys = trustStore.keys.map((key) => {
         if (key.publicKeyId !== keyId || key.status !== "active") return key;
         changed = true;
         return { ...key, status: "revoked", revokedAt: at.toISOString() };
@@ -318,7 +473,8 @@ export class PostgresCommercialStore {
       if (!changed) {
         await client.query("ROLLBACK"); open = false; return false;
       }
-      config[field] = { version: 1, keys };
+      if (nested) config[field][nested] = { version: 1, keys };
+      else config[field] = { version: 1, keys };
       await client.query("UPDATE public.besa_commercial_tenants SET verification_config=$2::jsonb WHERE tenant_id=$1",
         [tenantId, JSON.stringify(config)]);
       await client.query(
@@ -340,8 +496,12 @@ export class PostgresCommercialStore {
     return result.rows ?? [];
   }
 
-  async reserve({ tenantId, idempotencyKey, requestDigest, meterIdentifier, monthlyLimit, at }) {
-    if (!(at instanceof Date) || !Number.isFinite(at.getTime())) throw new TypeError("invalid timestamp");
+  async reserve({ tenantId, idempotencyKey, requestDigest, meterIdentifier, monthlyLimit, at, verificationLeaseToken }) {
+    if (!(at instanceof Date) || !Number.isFinite(at.getTime()) ||
+        typeof verificationLeaseToken !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(verificationLeaseToken)) {
+      throw new TypeError("invalid usage reservation parameters");
+    }
     const transactionStarted = this.#benchmarkMetrics ? performance.now() : 0;
     const connectStarted = this.#benchmarkMetrics ? performance.now() : 0;
     const client = await this.#pool.connect();
@@ -370,13 +530,33 @@ export class PostgresCommercialStore {
       }
 
       const existing = await this.#reserveQuery(client, "idempotency_lookup",
-        "SELECT request_digest FROM public.besa_verification_usage WHERE tenant_id = $1 AND idempotency_key = $2",
+        "SELECT request_digest, verification_result, verification_lease_until > clock_timestamp() AS lease_active FROM public.besa_verification_usage WHERE tenant_id = $1 AND idempotency_key = $2 FOR UPDATE",
         [tenantId, idempotencyKey],
       );
       if (existing.rows?.length) {
+        if (existing.rows[0].request_digest !== requestDigest) {
+          await this.#reserveQuery(client, "commit", "COMMIT");
+          open = false;
+          return "conflict";
+        }
+        if (existing.rows[0].verification_result !== null) {
+          await this.#reserveQuery(client, "commit", "COMMIT");
+          open = false;
+          return "duplicate";
+        }
+        if (existing.rows[0].lease_active) {
+          await this.#reserveQuery(client, "commit", "COMMIT");
+          open = false;
+          return "in-progress";
+        }
+        const reclaimed = await this.#reserveQuery(client, "lease_reclaim",
+          "UPDATE public.besa_verification_usage SET verification_lease_token=$3::uuid, verification_lease_until=clock_timestamp() + ($4 * interval '1 second') WHERE tenant_id=$1 AND idempotency_key=$2 AND request_digest=$5 AND verification_result IS NULL RETURNING idempotency_key",
+          [tenantId, idempotencyKey, verificationLeaseToken, VERIFICATION_LEASE_SECONDS, requestDigest],
+        );
+        if (reclaimed.rows?.length !== 1) throw new Error("verification lease could not be reclaimed");
         await this.#reserveQuery(client, "commit", "COMMIT");
         open = false;
-        return existing.rows[0].request_digest === requestDigest ? "duplicate" : "conflict";
+        return "retry";
       }
 
       if (tenant.stripe_meter_event_name &&
@@ -402,8 +582,8 @@ export class PostgresCommercialStore {
       }
 
       await this.#reserveQuery(client, "usage_insert",
-        "INSERT INTO public.besa_verification_usage (tenant_id, usage_month, idempotency_key, request_digest, created_at) VALUES ($1, $2::date, $3, $4, $5::timestamptz)",
-        [tenantId, month, idempotencyKey, requestDigest, at.toISOString()],
+        "INSERT INTO public.besa_verification_usage (tenant_id, usage_month, idempotency_key, request_digest, created_at, verification_lease_token, verification_lease_until) VALUES ($1, $2::date, $3, $4, $5::timestamptz, $6::uuid, clock_timestamp() + ($7 * interval '1 second'))",
+        [tenantId, month, idempotencyKey, requestDigest, at.toISOString(), verificationLeaseToken, VERIFICATION_LEASE_SECONDS],
       );
       if (tenant.stripe_meter_event_name) {
         await this.#reserveQuery(client, "outbox_insert",
@@ -431,6 +611,34 @@ export class PostgresCommercialStore {
         this.#benchmarkMetrics.observe("db.reserve.transaction", performance.now() - transactionStarted);
       }
     }
+  }
+
+  async getVerificationResult({ tenantId, idempotencyKey, requestDigest }) {
+    const result = await this.#pool.query(
+      "SELECT request_digest AS \"requestDigest\", verification_result AS result FROM public.besa_verification_usage WHERE tenant_id=$1 AND idempotency_key=$2",
+      [tenantId, idempotencyKey],
+    );
+    const row = result.rows?.[0];
+    if (!row || row.requestDigest !== requestDigest || row.result === null) return undefined;
+    return row.result;
+  }
+
+  async completeVerification({ tenantId, idempotencyKey, requestDigest, verificationLeaseToken, result }) {
+    if (typeof verificationLeaseToken !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(verificationLeaseToken) ||
+        !result || typeof result !== "object" || Array.isArray(result) || result.status !== 200 ||
+        !result.body || typeof result.body !== "object" || Array.isArray(result.body)) {
+      throw new TypeError("verification result is invalid");
+    }
+    const serialized = JSON.stringify(result);
+    if (Buffer.byteLength(serialized, "utf8") > MAX_VERIFICATION_RESULT_BYTES) {
+      throw new RangeError("verification result exceeds the persistence limit");
+    }
+    const updated = await this.#pool.query(
+      "UPDATE public.besa_verification_usage SET verification_result=$5::jsonb, verification_lease_token=NULL, verification_lease_until=NULL WHERE tenant_id=$1 AND idempotency_key=$2 AND request_digest=$3 AND verification_lease_token=$4::uuid AND verification_result IS NULL RETURNING idempotency_key",
+      [tenantId, idempotencyKey, requestDigest, verificationLeaseToken, serialized],
+    );
+    return updated.rows?.length === 1;
   }
 
   async claimStripeMeterEvents({ limit = 20, leaseMs = 300_000 }) {
@@ -670,7 +878,12 @@ export class PostgresCommercialStore {
     }
   }
 
-  async applyEntitlementEvent({ eventId, eventType, tenantId, customerId, created, status, at }) {
+  async applyEntitlementEvent({ eventId, eventType, tenantId, customerId, subscriptionId, created, status, at }) {
+    if (subscriptionId !== undefined &&
+        (!/^sub_[A-Za-z0-9]+$/.test(subscriptionId) ||
+         !["active", "past_due", "canceled", "indeterminate"].includes(status))) {
+      throw new TypeError("Stripe subscription event is invalid");
+    }
     const client = await this.#pool.connect();
     let open = false;
     let releaseError;
@@ -695,6 +908,52 @@ export class PostgresCommercialStore {
         await client.query("COMMIT");
         open = false;
         return "duplicate";
+      }
+      if (subscriptionId) {
+        const priorResult = await client.query(
+          "SELECT status, last_event_created FROM public.besa_stripe_subscriptions WHERE tenant_id=$1 AND stripe_subscription_id=$2 FOR UPDATE",
+          [tenantId, subscriptionId],
+        );
+        const prior = priorResult.rows?.[0];
+        let applied = "stale";
+        if (!prior || created > Number(prior.last_event_created)) {
+          await client.query(
+            "INSERT INTO public.besa_stripe_subscriptions (tenant_id,stripe_subscription_id,stripe_customer_id,status,last_event_created,updated_at) " +
+              "VALUES ($1,$2,$3,$4,$5,$6::timestamptz) ON CONFLICT (tenant_id,stripe_subscription_id) DO UPDATE SET " +
+              "stripe_customer_id=EXCLUDED.stripe_customer_id,status=EXCLUDED.status,last_event_created=EXCLUDED.last_event_created,updated_at=EXCLUDED.updated_at",
+            [tenantId, subscriptionId, customerId, status, created, at.toISOString()],
+          );
+          applied = "applied";
+        } else if (created === Number(prior.last_event_created) && status !== prior.status &&
+            prior.status !== "indeterminate") {
+          await client.query(
+            "UPDATE public.besa_stripe_subscriptions SET status='indeterminate', updated_at=$3::timestamptz " +
+              "WHERE tenant_id=$1 AND stripe_subscription_id=$2",
+            [tenantId, subscriptionId, at.toISOString()],
+          );
+          applied = "indeterminate";
+        }
+        const aggregate = await client.query(
+          "SELECT coalesce(bool_or(status='active'),false) AS active, " +
+            "coalesce(bool_or(status='indeterminate'),false) AS indeterminate, " +
+            "coalesce(bool_or(status='past_due'),false) AS past_due " +
+            "FROM public.besa_stripe_subscriptions WHERE tenant_id=$1",
+          [tenantId],
+        );
+        const states = aggregate.rows?.[0];
+        const entitlement = states?.active ? "active"
+          : states?.indeterminate ? "indeterminate"
+            : states?.past_due ? "past_due" : "canceled";
+        await client.query(
+          "UPDATE public.besa_commercial_tenants SET entitlement_status=$2, " +
+            "stripe_customer_id=coalesce(stripe_customer_id,$3), " +
+            "last_billing_event_created=greatest(last_billing_event_created,$4), last_billing_event_status=$2 " +
+            "WHERE tenant_id=$1",
+          [tenantId, entitlement, customerId, created],
+        );
+        await client.query("COMMIT");
+        open = false;
+        return applied;
       }
       const lastCreated = Number(tenant.last_billing_event_created ?? 0);
       let applied = "stale";
@@ -726,6 +985,172 @@ export class PostgresCommercialStore {
     }
   }
 
+  async reserveStripeCheckout({ tenantId, plan, priceId, successUrl, cancelUrl, idempotencyKey,
+    expiresAt, managedPaymentsEnabled = false }) {
+    if (typeof managedPaymentsEnabled !== "boolean") throw new TypeError("managed payments setting must be boolean");
+    const idempotencyKeyHash = createHash("sha256").update(idempotencyKey, "utf8").digest("hex");
+    const client = await this.#pool.connect();
+    let open = false;
+    let releaseError;
+    try {
+      await client.query("BEGIN");
+      open = true;
+      const tenantResult = await client.query(
+        "SELECT entitlement_status, stripe_customer_id FROM public.besa_commercial_tenants WHERE tenant_id=$1 FOR UPDATE",
+        [tenantId],
+      );
+      const tenant = tenantResult.rows?.[0];
+      if (!tenant) {
+        await client.query("COMMIT");
+        open = false;
+        return { status: "tenant-not-found" };
+      }
+      if (tenant.entitlement_status === "indeterminate") {
+        await client.query("COMMIT");
+        open = false;
+        return { status: "indeterminate" };
+      }
+      if (tenant.stripe_customer_id && tenant.entitlement_status !== "canceled") {
+        await client.query("COMMIT");
+        open = false;
+        return { status: "subscription-exists" };
+      }
+      if (tenant.stripe_customer_id) {
+        const knownSubscription = await client.query(
+          "SELECT 1 FROM public.besa_stripe_subscriptions WHERE tenant_id=$1 AND stripe_customer_id=$2 " +
+            "AND status <> 'canceled' LIMIT 1",
+          [tenantId, tenant.stripe_customer_id],
+        );
+        if (knownSubscription.rows?.length) {
+          await client.query("COMMIT");
+          open = false;
+          return { status: "subscription-exists" };
+        }
+      }
+
+      const existingResult = await client.query(
+        "SELECT idempotency_key_hash, plan, price_id, success_url, cancel_url, provider_idempotency_key, stripe_customer_id, " +
+          "managed_payments_enabled, " +
+          "stripe_session_id, attempt_state, expires_at, " +
+          "(expires_at > clock_timestamp()) AS unexpired FROM public.besa_stripe_checkout_attempts WHERE tenant_id=$1 FOR UPDATE",
+        [tenantId],
+      );
+      const existing = existingResult.rows?.[0];
+      if (existing?.attempt_state === "pending" && !existing.unexpired) {
+        await client.query("COMMIT");
+        open = false;
+        return { status: "checkout-expiry-unconfirmed" };
+      }
+      if (existing?.attempt_state === "pending") {
+        if (existing.idempotency_key_hash !== idempotencyKeyHash || existing.plan !== plan) {
+          await client.query("COMMIT");
+          open = false;
+          return { status: "checkout-pending" };
+        }
+        await client.query("COMMIT");
+        open = false;
+        return {
+          status: "reserved",
+          providerIdempotencyKey: existing.provider_idempotency_key,
+          expiresAt: existing.expires_at,
+          priceId: existing.price_id,
+          successUrl: existing.success_url,
+          cancelUrl: existing.cancel_url,
+          customerId: existing.stripe_customer_id ?? undefined,
+          managedPaymentsEnabled: existing.managed_payments_enabled,
+        };
+      }
+      if (existing && existing.idempotency_key_hash === idempotencyKeyHash) {
+        await client.query("COMMIT");
+        open = false;
+        return { status: "checkout-terminal", state: existing.attempt_state };
+      }
+
+      const providerIdempotencyKey = `besa_checkout_${randomUUID()}`;
+      const inserted = await client.query(
+        "INSERT INTO public.besa_stripe_checkout_attempts " +
+        "(tenant_id,idempotency_key_hash,plan,price_id,success_url,cancel_url,provider_idempotency_key,stripe_customer_id,managed_payments_enabled,expires_at) " +
+          "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::timestamptz) " +
+          "ON CONFLICT (tenant_id) DO UPDATE SET idempotency_key_hash=EXCLUDED.idempotency_key_hash, plan=EXCLUDED.plan, " +
+          "price_id=EXCLUDED.price_id, success_url=EXCLUDED.success_url, cancel_url=EXCLUDED.cancel_url, " +
+          "provider_idempotency_key=EXCLUDED.provider_idempotency_key, stripe_customer_id=EXCLUDED.stripe_customer_id, " +
+          "managed_payments_enabled=EXCLUDED.managed_payments_enabled, " +
+          "stripe_session_id=NULL, attempt_state='pending', expires_at=EXCLUDED.expires_at, " +
+          "created_at=clock_timestamp() WHERE public.besa_stripe_checkout_attempts.attempt_state = 'expired' " +
+          "OR (public.besa_stripe_checkout_attempts.attempt_state = 'completed' AND $11 = 'canceled') " +
+          "RETURNING provider_idempotency_key, expires_at, price_id, success_url, cancel_url, managed_payments_enabled",
+        [tenantId, idempotencyKeyHash, plan, priceId, successUrl, cancelUrl, providerIdempotencyKey,
+          tenant.stripe_customer_id, managedPaymentsEnabled, expiresAt.toISOString(), tenant.entitlement_status],
+      );
+      if (inserted.rows?.length !== 1) {
+        await client.query("ROLLBACK");
+        open = false;
+        return { status: "checkout-pending" };
+      }
+      await client.query("COMMIT");
+      open = false;
+      return {
+        status: "reserved",
+        providerIdempotencyKey: inserted.rows[0].provider_idempotency_key,
+        customerId: tenant.stripe_customer_id ?? undefined,
+        expiresAt: inserted.rows[0].expires_at,
+        priceId: inserted.rows[0].price_id,
+        successUrl: inserted.rows[0].success_url,
+        cancelUrl: inserted.rows[0].cancel_url,
+        managedPaymentsEnabled: inserted.rows[0].managed_payments_enabled,
+      };
+    } catch (error) {
+      releaseError = error instanceof Error ? error : new Error("checkout reservation transaction failed");
+      if (open) {
+        try { await client.query("ROLLBACK"); }
+        catch { releaseError = new Error("checkout reservation rollback failed"); }
+      }
+      throw error;
+    } finally {
+      client.release(releaseError);
+    }
+  }
+
+  async recordStripeCheckoutSession({ tenantId, idempotencyKey, providerIdempotencyKey, sessionId }) {
+    const idempotencyKeyHash = createHash("sha256").update(idempotencyKey, "utf8").digest("hex");
+    const result = await this.#pool.query(
+      "UPDATE public.besa_stripe_checkout_attempts SET stripe_session_id=$4 " +
+        "WHERE tenant_id=$1 AND idempotency_key_hash=$2 AND provider_idempotency_key=$3 " +
+        "AND attempt_state='pending' AND expires_at > clock_timestamp() " +
+        "AND (stripe_session_id IS NULL OR stripe_session_id=$4) " +
+        "RETURNING tenant_id",
+      [tenantId, idempotencyKeyHash, providerIdempotencyKey, sessionId],
+    );
+    return result.rows?.length === 1;
+  }
+
+  async matchesStripeCheckout({ tenantId, providerIdempotencyKey, sessionId }) {
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(tenantId ?? "") ||
+        !/^besa_checkout_[0-9a-f-]{36}$/.test(providerIdempotencyKey ?? "") ||
+        !/^cs_test_[A-Za-z0-9]+$/.test(sessionId ?? "")) return false;
+    const result = await this.#pool.query(
+      "SELECT 1 FROM public.besa_stripe_checkout_attempts WHERE tenant_id=$1 AND provider_idempotency_key=$2 " +
+        "AND attempt_state IN ('pending','expired','completed') " +
+        "AND (stripe_session_id IS NULL OR stripe_session_id=$3) LIMIT 1",
+      [tenantId, providerIdempotencyKey, sessionId],
+    );
+    return result.rows?.length === 1;
+  }
+
+  async finishStripeCheckout({ tenantId, providerIdempotencyKey, sessionId, state }) {
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(tenantId ?? "") ||
+        !/^besa_checkout_[0-9a-f-]{36}$/.test(providerIdempotencyKey ?? "") ||
+        !/^cs_test_[A-Za-z0-9]+$/.test(sessionId ?? "") ||
+        !new Set(["expired", "completed"]).has(state)) return false;
+    const result = await this.#pool.query(
+      "UPDATE public.besa_stripe_checkout_attempts SET attempt_state=$4, stripe_session_id=COALESCE(stripe_session_id,$3) " +
+        "WHERE tenant_id=$1 AND provider_idempotency_key=$2 AND (stripe_session_id IS NULL OR stripe_session_id=$3) " +
+        "AND (attempt_state='pending' OR attempt_state=$4) RETURNING tenant_id",
+      [tenantId, providerIdempotencyKey, sessionId, state],
+    );
+    return result.rows?.length === 1;
+  }
+
   async tenantForStripeCustomer(customerId) {
     const result = await this.#pool.query(
       "SELECT tenant_id FROM public.besa_commercial_tenants WHERE stripe_customer_id = $1",
@@ -742,5 +1167,14 @@ export class PostgresCommercialStore {
     return result.rows?.length === 1 && result.rows[0].entitlement_status === "active"
       ? result.rows[0].stripe_customer_id ?? undefined
       : undefined;
+  }
+
+  async stripeCheckoutState(tenantId) {
+    const result = await this.#pool.query(
+      "SELECT stripe_customer_id, entitlement_status FROM public.besa_commercial_tenants WHERE tenant_id=$1",
+      [tenantId],
+    );
+    const row = result.rows?.[0];
+    return row ? { customerId: row.stripe_customer_id ?? undefined, entitlementStatus: row.entitlement_status } : undefined;
   }
 }

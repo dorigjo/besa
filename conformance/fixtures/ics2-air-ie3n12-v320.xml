@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<IE3N12 xmlns="urn:wco:datamodel:eu:ics2:3">
+  <functionalReference>SYNTH-FUNC-N12</functionalReference>
+  <documentIssueDate><DateTime>2026-12-11T00:00:00Z</DateTime></documentIssueDate>
+  <preLoadingRiskAssessmentStatus>
+    <receptacle><receptacleIdentificationNumber>SYNTH-RECEPTACLE</receptacleIdentificationNumber></receptacle>
+    <houseConsignmentStatusInformation>
+      <transportDocumentHouseLevel>
+        <documentNumber>SYNTH-HOUSE-AWB</documentNumber><type>N740</type>
+      </transportDocumentHouseLevel>
+      <houseConsignmentStatus>
+        <code>RFI</code><referralRequestReference>SYNTH-REF</referralRequestReference>
+      </houseConsignmentStatus>
+    </houseConsignmentStatusInformation>
+  </preLoadingRiskAssessmentStatus>
+</IE3N12>

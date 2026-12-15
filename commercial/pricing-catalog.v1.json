@@ -1,0 +1,1204 @@
+{
+  "schemaVersion": 1,
+  "catalogId": "besa-founder-locked-pricing-hypotheses",
+  "currency": "EUR",
+  "status": "FOUNDER_LOCKED_NOT_FOR_SALE",
+  "reviewedAt": "2026-12-14",
+  "sourceOfProfileScope": "site/profiles.json",
+  "rule": "No profile-level price is a launch recommendation. Existing numeric proposals are preserved solely as unvalidated research anchors; neither the protocol nor customer-hosted local authorization is billable by default.",
+  "profiles": [
+    {
+      "profileId": "clear-emir",
+      "name": "CLEAR — EMIR Article 9",
+      "economicBuyerHypothesis": "Counterparty operations, regulatory reporting teams, and delegated reporting service operators.",
+      "billingUnit": "reporting entity",
+      "operationBoundary": "Authorize an exact report submission, correction, or cancellation immediately before the receiver sends it to its configured trade repository.",
+      "existingAlternatives": "Trade-repository validation, delegated-reporting platforms, and internal reporting controls already address report preparation and transport. BESA's narrower proposed role is to gate the exact outbound action across an operator's own systems.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 499,
+        "usageEurPerOperation": 0.02,
+        "usageUnit": "admitted lifecycle action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 486.52,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 1.53,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 543.46,
+          "100": 55.73,
+          "1000": 6.95,
+          "10000": 2.08
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No reportability decision, report calculation, reconciliation, licensed XSD validation in this checkout, repository sandbox, authority acceptance, or legal compliance determination.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "root-eudr",
+      "name": "ROOT — EUDR statement lifecycle",
+      "economicBuyerHypothesis": "Operators and authorized representatives that control software-mediated due-diligence statement submissions.",
+      "billingUnit": "operator",
+      "operationBoundary": "Authorize a receiver-controlled EUDR Operator API V4 submit, amend, update, or withdraw request before its configured transport sends the exact operation body.",
+      "existingAlternatives": "TRACES and supply-chain due-diligence software support filing and evidence workflows. BESA is a pre-send authorization boundary, not a due-diligence platform.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 349,
+        "usageEurPerOperation": 0.01,
+        "usageUnit": "admitted statement action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 315.2,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 26.71,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 568.63,
+          "100": 80.9,
+          "1000": 32.13,
+          "10000": 27.25
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "Does not prove deforestation-free status, geolocation truth, legal production, risk assessment, applicability, WS-Security transport, authority acceptance, or lawful compliance.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "manifest-ics2-maritime",
+      "name": "MANIFEST — ICS2 Maritime",
+      "economicBuyerHypothesis": "Carriers, house-level filers, and customs software operators coordinating an ENS filing.",
+      "billingUnit": "carrier or filer",
+      "operationBoundary": "Authorize a carrier- or house-filer submission before the receiver transmits the specific consignment filing to its configured ICS2 exchange.",
+      "existingAlternatives": "Customs filing platforms and carrier systems own message preparation, transport and response handling. BESA can gate authority delegation between those systems when the receiving operator enforces it.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 399,
+        "usageEurPerOperation": 0.01,
+        "usageUnit": "admitted filing action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 364.1,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 26.71,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 568.63,
+          "100": 80.9,
+          "1000": 32.13,
+          "10000": 27.25
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No full CFSS/HTI business rules, authenticated authority response, referral/hold authenticity, clearance, or real ICS2 filing. A hold or do-not-load instruction must never be overridden.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "toll-ncts",
+      "name": "TOLL — NCTS Phase 6",
+      "economicBuyerHypothesis": "Transit holders, declarants, and customer-hosted customs software operators.",
+      "billingUnit": "holder",
+      "operationBoundary": "Authorize a transit declaration, amendment, or trader invalidation request before the receiver sends it to a national customs system.",
+      "existingAlternatives": "National customs portals and commercial transit software prepare declarations, guarantee references, and responses. BESA only gates the submission action inside an enforcing receiver.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 399,
+        "usageEurPerOperation": 0.015,
+        "usageUnit": "admitted lifecycle action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 376.41,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 14.12,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 556.05,
+          "100": 68.32,
+          "1000": 19.54,
+          "10000": 14.67
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No guarantee validity decision, national Irish adaptation qualification, customs transport, MRN allocation, authority response authentication, or movement clearance.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "verdict-dsa",
+      "name": "VERDICT — DSA statements of reasons",
+      "economicBuyerHypothesis": "Hosting-service providers and platform operations teams submitting statements of reasons.",
+      "billingUnit": "platform",
+      "operationBoundary": "Authorize a statement submission after a platform moderation decision and immediately before the platform's documented Transparency Database API call.",
+      "existingAlternatives": "Platform moderation systems, legal operations and the Commission Transparency Database API provide decision and submission workflows. BESA gates who may submit a specific already-made decision.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 249,
+        "usageEurPerOperation": 0.005,
+        "usageUnit": "admitted submission",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 205.08,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 39.3,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 581.22,
+          "100": 93.49,
+          "1000": 44.72,
+          "10000": 39.84
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "Does not classify content, decide moderation, assess legal adequacy, prove absence of personal data or PUID uniqueness, establish applicability, or prove Commission acceptance.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "airlock-ffice",
+      "name": "AIRLOCK — FF-ICE flight-plan messages",
+      "economicBuyerHypothesis": "Aircraft operators, flight-plan service providers, and customer-hosted eASP integrations.",
+      "billingUnit": "operator",
+      "operationBoundary": "Authorize a flight-plan filing, update, or cancellation before a configured receiver transmits the message to an eASP or ANSP.",
+      "existingAlternatives": "Flight-plan systems and eASP/ANSP connections perform filing, lifecycle tracking and operational decisions. BESA is not a flight planning or clearance system.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 499,
+        "usageEurPerOperation": 0.02,
+        "usageUnit": "admitted lifecycle action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 486.52,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 1.53,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 543.46,
+          "100": 55.73,
+          "1000": 6.95,
+          "10000": 2.08
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No authority response authentication, ANSP/eASP interoperability, flight safety assurance, flight clearance, or aircraft/operator eligibility. Do not insert into safety-critical production without separate approval.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "dose-eudravigilance",
+      "name": "DOSE — EudraVigilance ICSR",
+      "economicBuyerHypothesis": "Marketing authorization holders and pharmacovigilance reporting organizations.",
+      "billingUnit": "reporting organization",
+      "operationBoundary": "Authorize an ICSR message submission before a receiver sends the exact report to its configured pharmacovigilance gateway.",
+      "existingAlternatives": "Pharmacovigilance case-management systems and gateway providers prepare and transmit ICSRs. BESA does not replace those systems.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 499,
+        "usageEurPerOperation": 0.02,
+        "usageUnit": "admitted message",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 486.52,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 1.53,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 543.46,
+          "100": 55.73,
+          "1000": 6.95,
+          "10000": 2.08
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No clinical accuracy, MedDRA/EDQM terminology completeness, all EMA rules, reporter eligibility, deadline assessment, authenticated acknowledgement, QAT qualification, or production acceptance.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "border-ched",
+      "name": "BORDER — CHED pre-notifications",
+      "economicBuyerHypothesis": "Food/feed import operators, responsible representatives, and systems preparing CHED Part I notifications.",
+      "billingUnit": "operator",
+      "operationBoundary": "Authorize a specific pre-notification before a receiver transmits it to its configured competent-authority system.",
+      "existingAlternatives": "TRACES NT and customs/border-management systems handle notification and official controls. BESA can gate an operator's outbound request where the receiver enforces the decision.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 249,
+        "usageEurPerOperation": 0.01,
+        "usageUnit": "admitted notification",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 217.4,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 26.71,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 568.63,
+          "100": 80.9,
+          "1000": 32.13,
+          "10000": 27.25
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No health/veterinary certification, inspection decision, complete commodity rules, TRACES connection, authority acknowledgement, import clearance or legal applicability decision.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "stamp-eprel",
+      "name": "STAMP — EPREL model lifecycle",
+      "economicBuyerHypothesis": "Product suppliers and authorized representatives controlling model registration and publication updates.",
+      "billingUnit": "supplier",
+      "operationBoundary": "Authorize a receiver-controlled product-model creation or update before its configured client sends the registration action.",
+      "existingAlternatives": "EPREL and product-information systems manage registration data and publication. BESA controls authorization around the outbound action, not the product database.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 199,
+        "usageEurPerOperation": 0.005,
+        "usageUnit": "admitted model action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 156.18,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 39.3,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 581.22,
+          "100": 93.49,
+          "1000": 44.72,
+          "10000": 39.84
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No energy-label generation, product conformity decision, EPREL API connector, authenticated publication response, or regulator acceptance.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "grave-diwass",
+      "name": "GRAVE — DIWASS receipt confirmation",
+      "economicBuyerHypothesis": "Receiving waste facilities and delegated operators confirming receipt of controlled shipments.",
+      "billingUnit": "facility",
+      "operationBoundary": "Authorize a receiver's exact receipt-confirmation action against a movement-document reference before transmitting it to DIWASS.",
+      "existingAlternatives": "DIWASS and waste-shipment management systems handle movement documents and official reporting. BESA does not track shipments or replace the system of record.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 249,
+        "usageEurPerOperation": 0.01,
+        "usageUnit": "admitted confirmation",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 217.4,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 26.71,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 568.63,
+          "100": 80.9,
+          "1000": 32.13,
+          "10000": 27.25
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No DIWASS connector, waste classification, movement tracking, actual receipt truth, authenticated authority response, or legal compliance determination.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "psd2-sca",
+      "name": "PSD2 / SCA payment intent",
+      "economicBuyerHypothesis": "Payment operations teams, regulated payment providers, and customer-hosted payment orchestration operators.",
+      "billingUnit": "tenant",
+      "operationBoundary": "Authorize an exact payment intent immediately before a receiver invokes its configured payment handler.",
+      "existingAlternatives": "PSP authorization, issuer authentication, payment orchestration platforms, and internal approval controls. BESA does not replace SCA or payment authorization by the provider.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 399,
+        "usageEurPerOperation": 0.005,
+        "usageUnit": "verified intent",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 351.78,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 39.3,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 581.22,
+          "100": 93.49,
+          "1000": 44.72,
+          "10000": 39.84
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No authorized PSP integration, real SCA evidence, settlement confirmation, payment initiation, or legal applicability determination.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "dora",
+      "name": "DORA operational resilience actions",
+      "economicBuyerHypothesis": "Financial-entity technology risk, change-management, incident-response, and register-of-information teams.",
+      "billingUnit": "entity",
+      "operationBoundary": "Authorize a receiver-controlled privileged change or exact reporting action before the configured executor performs or submits it.",
+      "existingAlternatives": "ITSM/change systems, GRC platforms, incident tools, and DORA register products. BESA gates a specific consequential action at the receiver rather than managing resilience workflows.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 399,
+        "usageEurPerOperation": 0.005,
+        "usageUnit": "admitted action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 351.78,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 39.3,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 581.22,
+          "100": 93.49,
+          "1000": 44.72,
+          "10000": 39.84
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No change-ticket or incident portal connector, segregation-of-duties operating proof, competent-authority channel, legal applicability assessment, or external reproduction.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "eu-ai-act",
+      "name": "EU AI Act action controls",
+      "economicBuyerHypothesis": "AI system providers, deployers, and platform engineering teams controlling high-impact deployment or privileged system changes.",
+      "billingUnit": "entity",
+      "operationBoundary": "Authorize an exact configured deployment, model/system change, or intervention action before the receiver executes it.",
+      "existingAlternatives": "MLOps release controls, model governance platforms, change-management systems, and cloud IAM. BESA supplies an independently verifiable exact-action admission boundary where installed.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 249,
+        "usageEurPerOperation": 0.002,
+        "usageUnit": "admitted action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 197.7,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 46.86,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 588.78,
+          "100": 101.05,
+          "1000": 52.28,
+          "10000": 47.4
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No system risk/classification decision, human-oversight product, conformity assessment, legal applicability determination, or AI Act compliance certification.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "gdpr-data-actions",
+      "name": "GDPR data-action authorization",
+      "economicBuyerHypothesis": "Privacy engineering, data-protection operations, and platform teams authorizing sensitive data lifecycle actions.",
+      "billingUnit": "tenant",
+      "operationBoundary": "Authorize a receiver-controlled data access, transfer, retention, or deletion action before its protected handler runs.",
+      "existingAlternatives": "Data governance systems, privacy orchestration, IAM, DLP, and data lifecycle tooling. BESA gates a specific operation but does not decide its legal basis.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 199,
+        "usageEurPerOperation": 0.002,
+        "usageUnit": "admitted action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 148.8,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 46.86,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 588.78,
+          "100": 101.05,
+          "1000": 52.28,
+          "10000": 47.4
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "An authorization receipt does not prove lawful processing, successful deletion, retention outcome, transfer legality, or GDPR compliance.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "nis2-bsig",
+      "name": "NIS2 / BSIG privileged actions",
+      "economicBuyerHypothesis": "Security and infrastructure teams at potentially in-scope essential or important entities.",
+      "billingUnit": "entity",
+      "operationBoundary": "Authorize a selected privileged network, infrastructure, emergency, or incident-response action before execution.",
+      "existingAlternatives": "Privileged-access management, SIEM/SOAR, IAM, change management, and incident-response platforms. BESA is a pre-execution control only when the protected executor enforces it.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 249,
+        "usageEurPerOperation": 0.003,
+        "usageUnit": "admitted action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 200.16,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 44.34,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 586.26,
+          "100": 98.53,
+          "1000": 49.76,
+          "10000": 44.88
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No entity or sector classification, national legal-scope determination, incident-reporting portal connector, supply-chain assurance, or NIS2 compliance claim.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "cra-reporting",
+      "name": "Cyber Resilience Act reporting actions",
+      "economicBuyerHypothesis": "Product security, PSIRT, vulnerability-management, and incident-response teams at product manufacturers.",
+      "billingUnit": "product portfolio",
+      "operationBoundary": "Authorize a specific vulnerability or actively exploited incident report, correction, or remediation action before submission or execution.",
+      "existingAlternatives": "PSIRT/ticketing systems, vulnerability coordination platforms, and regulator reporting channels. BESA adds a locally enforced exact-action approval/evidence boundary only where integrated.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 249,
+        "usageEurPerOperation": 0.005,
+        "usageUnit": "protected report action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 205.08,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 39.3,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 581.22,
+          "100": 93.49,
+          "1000": 44.72,
+          "10000": 39.84
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No vulnerability truth, manufacturer scope decision, reporting platform connection, official acknowledgement, or CRA conformity result.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "carf-dac8",
+      "name": "CARF / DAC8 reporting action",
+      "economicBuyerHypothesis": "Crypto-asset service provider tax-reporting and regulatory operations teams.",
+      "billingUnit": "reporting entity",
+      "operationBoundary": "Authorize an exact report submission or correction for a receiver-configured reporting entity, jurisdiction, and period.",
+      "existingAlternatives": "Tax-reporting vendors, in-house reporting pipelines, and national portals. BESA can gate the exact outbound report but does not prepare tax data.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 349,
+        "usageEurPerOperation": 0.01,
+        "usageUnit": "report action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 315.2,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 26.71,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 568.63,
+          "100": 80.9,
+          "1000": 32.13,
+          "10000": 27.25
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No reportability decision, tax-data truth, domestic jurisdiction mapping, authority submission/receipt, or legal compliance determination.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "ics2-air",
+      "name": "ICS2 Air ENS filing actions",
+      "economicBuyerHypothesis": "Air carriers, freight forwarders, house-level filers, and customs software operators.",
+      "billingUnit": "filing entity",
+      "operationBoundary": "Authorize an air Entry Summary Declaration filing or amendment before the configured receiver transmits the selected message.",
+      "existingAlternatives": "Carrier systems, customs filing platforms, freight forwarder software, and ICS2 exchange infrastructure already prepare and transmit filings.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 399,
+        "usageEurPerOperation": 0.01,
+        "usageUnit": "protected filing action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 364.1,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 26.71,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 568.63,
+          "100": 80.9,
+          "1000": 32.13,
+          "10000": 27.25
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No complete current message-rule set, AS4 exchange, authenticated authority response, referral/hold verification, customs clearance, or real ICS2 filing.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "german-intrastat",
+      "name": "German Intrastat reporting action",
+      "economicBuyerHypothesis": "German traders, finance operations, and ERP/statistical-reporting teams responsible for intra-EU arrivals or dispatches.",
+      "billingUnit": "reporting entity",
+      "operationBoundary": "Authorize an exact arrivals or dispatches report submission or correction before the receiver sends it to the configured German filing system.",
+      "existingAlternatives": "ERP, customs-statistics software, IDEV/.CORE, and manual filing. BESA controls the exact authorized report action, not the underlying statistical calculation.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 149,
+        "usageEurPerOperation": 0.005,
+        "usageUnit": "report action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 107.28,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 39.3,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 581.22,
+          "100": 93.49,
+          "1000": 44.72,
+          "10000": 39.84
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No complete national business rules or current code-list/threshold maintenance, reportability decision, IDEV/.CORE submission, or authority receipt integration.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "postal-itmatt",
+      "name": "Postal ITMATT item-data action",
+      "economicBuyerHypothesis": "Designated postal operators and customer-hosted postal/customs message operators.",
+      "billingUnit": "postal operator",
+      "operationBoundary": "Authorize an exact postal item-data message before the receiver transmits it to its configured postal exchange peer.",
+      "existingAlternatives": "UPU CDS, designated postal operator systems, and destination customs platforms. ITMATT is an item-data exchange format, not a universal customs filing.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 149,
+        "usageEurPerOperation": 0.003,
+        "usageUnit": "message action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 102.36,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 44.34,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 586.26,
+          "100": 98.53,
+          "1000": 49.76,
+          "10000": 44.88
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No destination EAD schema, customs filing/clearance, authenticated customs response, hold/release decision, restricted destination specification access, or authority acceptance.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "dac7",
+      "name": "DAC7 platform reporting action",
+      "economicBuyerHypothesis": "Digital platform operators and tax-reporting teams submitting seller/activity reports.",
+      "billingUnit": "reporting entity",
+      "operationBoundary": "Authorize an exact reporting-period submission or correction for a receiver-configured platform operator before transmission.",
+      "existingAlternatives": "Tax-reporting vendors, platform data pipelines, and national portals. BESA can enforce authorization and payload binding at the outbound submission boundary.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 249,
+        "usageEurPerOperation": 0.01,
+        "usageUnit": "report action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 217.4,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 26.71,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 568.63,
+          "100": 80.9,
+          "1000": 32.13,
+          "10000": 27.25
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No seller classification, tax-fact verification, other national filing schemas, authority portal receipt/status, or legal compliance determination.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "cpsc-efiling",
+      "name": "CPSC eFiling certificate action",
+      "economicBuyerHypothesis": "Consumer-product manufacturers, importers, brokers, and compliance software operators.",
+      "billingUnit": "importer",
+      "operationBoundary": "Authorize a certificate import or amendment action before a receiver submits the exact batch to its configured CPSC/ACE integration.",
+      "existingAlternatives": "CBP ACE/PGA filing, broker software, product registry tooling, laboratories, and certificate platforms. BESA does not issue certificates or perform testing.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 199,
+        "usageEurPerOperation": 0.005,
+        "usageUnit": "certificate action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 156.18,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 39.3,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 581.22,
+          "100": 93.49,
+          "1000": 44.72,
+          "10000": 39.84
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No CPSC developer account, sandbox call, authenticated response provenance, certificate authenticity decision, laboratory verification, or import clearance.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    },
+    {
+      "profileId": "fda-prior-notice",
+      "name": "FDA Prior Notice submission action",
+      "economicBuyerHypothesis": "Food importers, brokers, carriers, and filing agents submitting prior-notice information.",
+      "billingUnit": "importer",
+      "operationBoundary": "Authorize an ACE/ITDS or PNSI notice submission when the receiver's configured timing policy and exact shipment binding pass.",
+      "existingAlternatives": "FDA PNSI, CBP ACE/ITDS, broker platforms, and importer systems. BESA is an authorization gate, not a filing service or entry-clearance decision.",
+      "currentHypothesis": {
+        "monthlyBaseEur": 199,
+        "usageEurPerOperation": 0.005,
+        "usageUnit": "notice action",
+        "source": "site/profiles.json; existing proposal only; not approved or for sale"
+      },
+      "modeledUnitEconomics": {
+        "status": "ASSUMPTION_ONLY_NOT_A_PRICE_RECOMMENDATION",
+        "monthlyOperationsPerCustomer": 2500,
+        "contributionAtCurrentAnchorEurPerCustomerMonth": 156.18,
+        "minimumBasePriceForPositiveMarginalContributionEurPerMonth": 39.3,
+        "minimumBaseForPreTaxCashBreakEvenAtCustomerCountsEurPerMonth": {
+          "10": 581.22,
+          "100": 93.49,
+          "1000": 44.72,
+          "10000": 39.84
+        },
+        "exclusions": "Uses base-scenario assumed costs, card mix, payment fees and usage; excludes taxes, refunds, disputes, full founder labor, legal/security shocks and validated per-profile operating cost."
+      },
+      "capabilityLimitation": "No complete route-specific payload validator, PNSI/ACE integration, authenticated FDA acknowledgement/hold, admissibility decision, or entry clearance.",
+      "priceDecision": "HOLD_AS_UNVALIDATED_TEST_ANCHOR; DO_NOT_RAISE_OR_SELL",
+      "recommendedLaunchPriceEur": null,
+      "valueEvidence": "No verified BESA-specific savings, customer willingness-to-pay, CAC, support costs, or production usage data in this repository.",
+      "validationRequired": [
+        "Identify the budget owner and current internal or vendor alternative for this exact boundary.",
+        "Measure baseline implementation, maintenance, and manual review cost without attributing unrelated regulatory fines.",
+        "Verify production-ready enforcement, required official artifacts, entitlement scope, and support obligations for this profile.",
+        "Run a founder-approved non-binding price test before setting a sale price; compare contribution, conversion, and support burden."
+      ],
+      "pricingQualityEvidenceScore": {
+        "rubric": "1 means no independently verified buyer/value evidence for this dimension; 10 requires observed, repeatable, customer-backed evidence. These are evidence-maturity ratings, not estimates of market size or customer value.",
+        "valueCapture": 1,
+        "competitiveDifferentiation": 2,
+        "pricingSimplicity": 8,
+        "conversionEvidence": 1,
+        "revenueScalability": 3,
+        "marginalProfitability": 1,
+        "operationalBurdenEvidence": 2,
+        "technicalEnforceability": 2,
+        "customerTrustAndTransparency": 8,
+        "supportingEvidenceQuality": 1
+      }
+    }
+  ],
+  "commercialLayers": {
+    "openProtocol": {
+      "status": "PRESERVE_EXISTING_LICENSES",
+      "billable": false,
+      "boundary": "No charge for customer-run authorization or offline verification without a separately agreed commercial service."
+    },
+    "regulatoryModules": {
+      "status": "NOT_OFFERED",
+      "proposedEvaluationRangeEurPerMonth": [
+        299,
+        1499
+      ],
+      "condition": "Only after per-module demand, maintained artifacts, actual entitlement enforcement, and support costs are validated."
+    },
+    "enterpriseInfrastructure": {
+      "status": "NOT_OFFERED",
+      "proposedEvaluationRangeEurPerMonth": [
+        1499,
+        9999
+      ],
+      "condition": "Requires implemented multi-entity controls, capacity, compatibility commitments, and scoped support; do not sell absent these deliverables."
+    },
+    "multiRegulatory": {
+      "status": "NOT_OFFERED",
+      "proposedEvaluationRangeEurPerMonth": [
+        4999,
+        24999
+      ],
+      "condition": "No unlimited bundle; quote only against enabled modules, committed volumes, and tested incremental value."
+    },
+    "oem": {
+      "status": "NOT_OFFERED",
+      "proposedAnnualContractValueEur": [
+        25000,
+        250000
+      ],
+      "condition": "Charge only for genuine separately licensed assets, maintained commercial distributions, capacity, or service obligations; do not claim exclusivity over open-source rights."
+    },
+    "usage": {
+      "status": "NOT_ACTIVE",
+      "billableBoundary": "Only authenticated, idempotent hosted commercial-verifier operations under explicit contract; never local/open-protocol operations by default."
+    }
+  }
+}

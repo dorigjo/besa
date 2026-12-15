@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<INSTAT><Envelope><envelopeId>SYNTHETIC-202601-20260203-1015</envelopeId><DateTime><date>2026-02-03</date><time>10:15:00</time></DateTime>
+<Party partyType="CC" partyRole="receiver"><partyId>00</partyId><partyName>Statistisches Bundesamt</partyName></Party>
+<Party partyType="PSI" partyRole="sender"><partyId>0100000000000001</partyId><partyName>Synthetic Reporting Entity</partyName></Party>
+<Declaration><declarationId>SYNTHETIC-DECLARATION-1</declarationId><DateTime><date>2026-02-03</date><time>10:15:00</time></DateTime><referencePeriod>2026-01</referencePeriod>
+<PSIId>0100000000000001</PSIId><Function><functionCode>O</functionCode><previousDeclarationId/></Function>
+<declarationTypeCode/><flowCode>A</flowCode><currencyCode>EUR</currencyCode><Item><itemNumber>1</itemNumber>
+<CN8><CN8Code>01012100</CN8Code></CN8><goodsDescription>Synthetic goods</goodsDescription>
+<MSConsDestCode>FR</MSConsDestCode><countryOfOriginCode>FR</countryOfOriginCode><netMass>1</netMass>
+<NatureOfTransaction><natureOfTransactionACode>1</natureOfTransactionACode><natureOfTransactionBCode>1</natureOfTransactionBCode></NatureOfTransaction>
+<modeOfTransportCode>3</modeOfTransportCode><regionCode>01</regionCode></Item></Declaration></Envelope></INSTAT>

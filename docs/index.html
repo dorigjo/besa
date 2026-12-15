@@ -1,201 +1,126 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Besa — Cryptographic admission for consequential AI-agent actions</title>
-  <meta name="description" content="Open-source TypeScript authorization for exact consequential AI-agent and MCP actions, with signed capabilities, replay protection, and verifiable evidence." />
-  <meta name="theme-color" content="#1B3A2D" />
-  <meta name="color-scheme" content="light" />
-  <link rel="canonical" href="https://dorigjo.github.io/besa/" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <link rel="stylesheet" href="styles.css" />
-
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Besa" />
-  <meta property="og:title" content="Besa — Cryptographic admission for consequential AI-agent actions" />
-  <meta property="og:description" content="Identity says who the agent is. Besa decides whether this exact consequential action may execute." />
-  <meta property="og:url" content="https://dorigjo.github.io/besa/" />
-  <meta property="og:image" content="https://dorigjo.github.io/besa/logo.svg" />
-  <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="Besa — Cryptographic admission for consequential AI-agent actions" />
-  <meta name="twitter:description" content="Identity says who the agent is. Besa decides whether this exact consequential action may execute." />
-  <meta name="twitter:image" content="https://dorigjo.github.io/besa/logo.svg" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'self'; connect-src 'none'; font-src 'self'; form-action 'self'; img-src 'self'; object-src 'none'; script-src 'none'; style-src 'self'; upgrade-insecure-requests">
+  <meta name="theme-color" content="#1b3a2d">
+  <meta name="description" content="BESA is an open protocol and SDK for receiver-controlled, exact-action authorization immediately before consequential software operations.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="BESA">
+  <meta property="og:title" content="BESA — Authorization at the execution boundary">
+  <meta property="og:description" content="Receiver-controlled authorization for exact consequential operations.">
+  <meta property="og:image" content="https://dorigjo.github.io/besa/brand/besa-open-graph.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://dorigjo.github.io/besa/brand/besa-open-graph.svg">
+  <title>BESA — Authorization at the execution boundary</title>
+  <link rel="canonical" href="https://dorigjo.github.io/besa/">
+  <link rel="icon" href="brand/besa-favicon.svg" type="image/svg+xml" media="(prefers-color-scheme: light)"><link rel="icon" href="brand/besa-submark-on-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-
-  <header class="site-header">
-    <nav class="nav">
-      <div class="nav-brand">
-        <img src="logo.svg" alt="" class="nav-mark" width="40" height="40" loading="eager" decoding="async" />
-        <span class="nav-word">Besa</span>
-      </div>
-      <div class="lang-toggle" role="group" aria-label="Language / Sprache">
-        <button id="btn-en" type="button" class="lang-btn active" aria-pressed="true" aria-label="English">EN</button>
-        <button id="btn-de" type="button" class="lang-btn" aria-pressed="false" aria-label="Deutsch">DE</button>
-      </div>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <a class="brand brand-logo" href="index.html" aria-label="BESA home"><picture><source media="(prefers-color-scheme: dark) and (max-width: 600px)" srcset="brand/besa-simplified-on-dark.svg"><source media="(prefers-color-scheme: dark)" srcset="brand/besa-primary-on-dark.svg"><source media="(max-width: 600px)" srcset="brand/besa-simplified.svg"><img src="brand/besa-primary.svg" alt="BESA" width="452" height="88"></picture></a>
+    <nav aria-label="Main navigation">
+      <a href="solutions.html">Solutions</a>
+      <a href="protocol.html">Protocol</a>
+      <a href="pricing.html">Pricing</a>
+      <a href="security.html">Security</a>
+      <a class="nav-source" href="developers.html">Developers</a>
     </nav>
   </header>
 
-  <main>
-
+  <main id="main">
     <section class="hero">
-      <span class="category-eyebrow"
-            data-en="AI-Agent Authorization at the Execution Boundary"
-            data-de="KI-Agenten-Autorisierung an der Ausführungsgrenze">AI-Agent Authorization at the Execution Boundary</span>
-      <div class="hero-rule" aria-hidden="true"></div>
-      <h1 class="hero-brand">Besa</h1>
-      <p class="hero-claim"
-         data-en="Cryptographic admission and evidence for consequential AI-agent actions."
-         data-de="Kryptografische Zulassung und Nachweise für folgenreiche KI-Agenten-Aktionen.">
-        Cryptographic admission and evidence for consequential AI-agent actions.
-      </p>
-      <p class="hero-sub"
-         data-en="Identity tells you who the agent is. Besa verifies whether this exact operation, resource, and argument set may execute now, then signs evidence of the admitted action and supplied result."
-         data-de="Identität sagt, wer der Agent ist. Besa prüft, ob genau diese Operation, Ressource und Argumentmenge jetzt ausgeführt werden darf, und signiert anschließend den Nachweis der zugelassenen Aktion und des gelieferten Ergebnisses.">
-        Identity tells you who the agent is. Besa verifies whether this exact operation, resource, and argument set may execute now, then signs evidence of the admitted action and supplied result.
-      </p>
-      <div class="pipeline-card">
-        <pre class="pipeline-flow">Agent
-  ↓  IAM / OAuth / MCP Auth
-Besa exact-action admission
-  ↓  ALLOW only
-Consequential action
-  ↓  signed, linked evidence</pre>
+      <div class="hero-copy">
+        <p class="eyebrow">OPEN PROTOCOL · AUTHORIZATION AT THE RECEIVER</p>
+        <h1>Authority, bound to the action.</h1>
+        <p class="hero-lede">Authentication establishes who made a request. BESA lets the receiving system check the exact action, resource and parameters before its protected handler runs.</p>
+        <div class="hero-actions">
+          <a class="button button-light" href="developers.html#quickstart">Evaluate locally</a>
+          <a class="text-link light-link" href="protocol.html">Inspect the protocol <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="release-note"><span class="status-dot" aria-hidden="true"></span> V2.0.0 candidate · founder-locked</p>
       </div>
-      <div class="hero-cta">
-        <pre class="install-cmd"
-             id="install-cmd"
-             role="button"
-             tabindex="0"
-             aria-label="Copy quick start commands: npm install @dorigjo/besa and npx besa demo">npm install @dorigjo/besa
-npx besa demo</pre>
-        <span id="copy-status" class="visually-hidden" role="status" aria-live="polite"></span>
-        <a class="spec-link"
-           href="https://github.com/dorigjo/besa"
-           data-en="Source, spec, and threat model →"
-           data-de="Quellcode, Spezifikation und Bedrohungsmodell →">Source, spec, and threat model →</a>
-      </div>
+      <figure class="flow" aria-label="Illustrative exact-action authorization boundary">
+        <div class="flow-head"><span>THE RECEIVER'S LAST CHECK</span><span>LOCAL TRUST</span></div>
+        <div class="request-contract">
+          <div class="contract-heading"><span>INBOUND ACTION</span><span class="synthetic-label">SYNTHETIC EXAMPLE</span></div>
+          <dl class="contract-fields">
+            <div><dt>Actor</dt><dd>agent:release-bot</dd></div>
+            <div><dt>Action</dt><dd>deploy.promote</dd></div>
+            <div><dt>Resource</dt><dd>payments-api / production</dd></div>
+            <div><dt>Audience</dt><dd>release-executor</dd></div>
+            <div class="contract-parameters"><dt>Parameters</dt><dd>bound to the signed request</dd></div>
+          </dl>
+        </div>
+        <div class="gate-rule"><span class="gate-mark" aria-hidden="true"><img src="brand/besa-submark.svg" alt="" width="34" height="34"></span><div><strong>Receiver-owned admission</strong><span>trust · policy · evidence · atomic replay state</span></div><b>EXACT MATCH</b></div>
+        <div class="outcome-grid">
+          <div class="outcome outcome-allow"><span>ALLOW</span><strong>Handler may run</strong><small>Only after the receiver claims the one-time admission.</small></div>
+          <div class="outcome outcome-deny"><span>DENY</span><strong>Handler stays uncalled</strong><small>Wrong action, authority or evidence stops here.</small></div>
+        </div>
+        <figcaption class="flow-foot">Illustrative sequence only; no live request runs here. A signed receipt can link a decision to supplied execution evidence, but cannot prove a remote authority accepted a submission.</figcaption>
+      </figure>
     </section>
 
-    <section class="problem">
-      <span class="section-label"
-            data-en="The problem"
-            data-de="Das Problem">The problem</span>
-      <p class="problem-copy"
-         data-en="An agent has valid AWS credentials. Its signed contract permits DEPLOY to staging. It requests DELETE production-db. IAM accepted the identity; Besa returns DENY ACTION_NOT_GRANTED and the executor is not called."
-         data-de="Ein Agent hat gültige AWS-Zugangsdaten. Sein signierter Vertrag erlaubt DEPLOY nach Staging. Er fordert DELETE production-db an. IAM hat die Identität akzeptiert; Besa antwortet mit DENY ACTION_NOT_GRANTED und der Executor wird nicht aufgerufen.">
-        An agent has valid AWS credentials. Its signed contract permits DEPLOY to staging. It requests DELETE production-db. IAM accepted the identity; Besa returns DENY ACTION_NOT_GRANTED and the executor is not called.
-      </p>
+    <section class="section intro-grid">
+      <div><p class="eyebrow eyebrow-dark">THE EXECUTION BOUNDARY</p><h2>Identity answers who. The receiver still decides what may happen.</h2></div>
+      <div><p>OAuth, workload identity and IAM remain responsible for authentication and broader access policy. BESA adds a portable contract for the exact delegated action that reaches a protected handler.</p><p>The receiver must enforce that contract and keep privileged credentials behind the handler. BESA cannot prevent an operator from creating another path around that boundary.</p></div>
     </section>
 
-    <section class="category reveal">
-      <span class="section-label"
-            data-en="The category"
-            data-de="Die Kategorie">The category</span>
-      <h2 class="category-name"
-          data-en="Identity answers who. Besa decides this action."
-          data-de="Identität beantwortet wer. Besa entscheidet diese Aktion.">Identity answers who. Besa decides this action.</h2>
-      <p class="category-desc"
-         data-en="Besa sits after identity and immediately before the side effect. It evaluates an exact Action Envelope, verifies the signed capability and optional narrowed delegation, consumes replay state, and records signed result evidence."
-         data-de="Besa sitzt nach der Identitätsprüfung und unmittelbar vor dem Seiteneffekt. Es bewertet ein exaktes Action Envelope, prüft die signierte Capability und optional eingeschränkte Delegation, konsumiert Replay-State und zeichnet signierte Ergebnisnachweise auf.">
-        Besa sits after identity and immediately before the side effect. It evaluates an exact Action Envelope, verifies the signed capability and optional narrowed delegation, consumes replay state, and records signed result evidence.
-      </p>
-    </section>
-
-    <section class="proof reveal">
-      <span class="section-label"
-            data-en="What Besa proves"
-            data-de="Was Besa beweist">What Besa proves</span>
-      <ul class="proof-list">
-        <li data-en="Which declared principal, agent, and authority the signed capability binds"
-            data-de="Welche deklarierten Principal-, Agent- und Autoritätswerte die signierte Capability bindet">Which declared principal, agent, and authority the signed capability binds</li>
-        <li data-en="The exact tool, operation, resource, scopes, constraints, expiry, and nonce admitted"
-            data-de="Welches exakte Tool, welche Operation, Ressource, Scopes, Constraints, Ablaufzeit und Nonce zugelassen wurden">The exact tool, operation, resource, scopes, constraints, expiry, and nonce admitted</li>
-        <li data-en="Whether policy and every narrowed delegation link authorized that exact action"
-            data-de="Ob Policy und jedes eingeschränkte Delegationsglied genau diese Aktion autorisierten">Whether policy and every narrowed delegation link authorized that exact action</li>
-        <li data-en="Whether enforced replay protection accepted the action nonce only once"
-            data-de="Ob der erzwungene Replay-Schutz die Action-Nonce nur einmal akzeptierte">Whether enforced replay protection accepted the action nonce only once</li>
-        <li data-en="Which signed result evidence links the action, capability, and execution outcome"
-            data-de="Welcher signierte Nachweis Aktion, Capability und Ausführungsergebnis verknüpft">Which signed result evidence links the action, capability, and execution outcome</li>
-      </ul>
-    </section>
-
-    <section class="cli reveal">
-      <span class="section-label">Try the real deny / allow path</span>
-      <div class="terminal-card">
-        <pre>npm install @dorigjo/besa
-npx besa demo
-
-# DENY ACTION_NOT_GRANTED
-# executor called: no
-# ALLOW ACTION_ALLOWED
-# evidence verification: EVIDENCE_VALID
-
-# Optional self-hosted verifier
-besa serve --port 8787 --action-trust verifier-trust.json
-</pre>
+    <section class="section dark-band">
+      <div class="section-heading"><p class="eyebrow eyebrow-light">WHAT IS VERIFIED</p><h2>One decision. One exact action.</h2></div>
+      <div class="proof-grid">
+        <article><span class="proof-number">01</span><h3>Action binding</h3><p>Canonical parameters, operation, resource, tenant and audience are covered by the signed authorization.</p></article>
+        <article><span class="proof-number">02</span><h3>Authority chain</h3><p>Receiver-owned trust validates the principal, agent and any narrowed delegation. A valid signature alone is not trust.</p></article>
+        <article><span class="proof-number">03</span><h3>Single-use admission</h3><p>Configured atomic replay state prevents a successful admission from becoming reusable execution authority.</p></article>
+        <article><span class="proof-number">04</span><h3>Portable evidence</h3><p>Signed receipts can be checked offline. They record supplied execution evidence; they do not prove an external authority accepted it.</p></article>
       </div>
     </section>
 
-    <section class="artifact reveal">
-      <span class="section-label"
-            data-en="The exact-action contract"
-            data-de="Der Vertrag für die exakte Aktion">The exact-action contract</span>
-      <p class="artifact-desc"
-         data-en="A capability is valid only for the canonical action hash it signs. Change the operation, resource, arguments, constraints, expiry, nonce, or delegation and the authorization link no longer matches."
-         data-de="Eine Capability gilt nur für den kanonischen Action-Hash, den sie signiert. Werden Operation, Ressource, Argumente, Constraints, Ablaufzeit, Nonce oder Delegation geändert, stimmt die Autorisierungsverknüpfung nicht mehr.">
-        A capability is valid only for the canonical action hash it signs. Change the operation, resource, arguments, constraints, expiry, nonce, or delegation and the authorization link no longer matches.
-      </p>
-      <div class="receipt-card">
-        <pre>WHO          principal + agent
-WHAT         tool + operation
-RESOURCE     exact target
-CONSTRAINTS  arguments + limits
-EXPIRY       bounded time + nonce
-DELEGATION   narrowed authority chain
-
-RESULT       signed ALLOW or DENY
-EVIDENCE     action hash + supplied result hash</pre>
+    <section class="section solutions-preview">
+      <div class="section-heading"><p class="eyebrow eyebrow-dark">ONE CORE · 23 PROFILE BRIEFS</p><h2>One authorization boundary. Operation-specific evidence.</h2><p>Regulatory controls reuse the same protocol core. The 23 repository profiles describe bounded operations; they are not 23 filing products. Schema validity, legal applicability and authority acceptance remain separate.</p></div>
+      <div class="solution-preview-grid">
+        <a href="solutions.html#financial"><span>FINANCIAL OPERATIONS</span><strong>PSD2/SCA · EMIR · DORA</strong><b>View evidence <span aria-hidden="true">→</span></b></a>
+        <a href="solutions.html#digital"><span>AI & DIGITAL SYSTEMS</span><strong>AI Act · GDPR · NIS2 · CRA · DSA</strong><b>View evidence <span aria-hidden="true">→</span></b></a>
+        <a href="solutions.html#trade"><span>TRADE & CUSTOMS</span><strong>EUDR · ICS2 · NCTS · CHED · Intrastat</strong><b>View evidence <span aria-hidden="true">→</span></b></a>
+        <a href="solutions.html#specialized"><span>SPECIALIZED SUBMISSIONS</span><strong>FDA · Postal · CPSC · DAC7 · FF-ICE</strong><b>View evidence <span aria-hidden="true">→</span></b></a>
       </div>
+      <a class="text-link" href="solutions.html">Browse all profile evidence <span aria-hidden="true">→</span></a>
     </section>
 
-    <section class="status reveal">
-      <span class="section-label">Status</span>
-      <p class="status-copy"
-         data-en="v1.1 protocol. Local SDK and CLI, MCP middleware, and a production-oriented self-hosted HTTP verifier with health/readiness probes, request limits, rate limiting, token-protected admission, keyless verification mode, Docker deployment, tests, and conformance vectors. Besa does not operate an official public verifier instance. No independent third-party security audit has been performed."
-         data-de="v1.1-Protokoll. Lokales SDK und CLI, MCP-Middleware und ein produktionsnaher, selbst hostbarer HTTP-Verifier mit Health-/Readiness-Probes, Request-Limits, Rate-Limiting, token-geschützter Admission, keylosem Verifikationsmodus, Docker-Deployment, Tests und Conformance-Vektoren. Besa betreibt keine offizielle öffentliche Verifier-Instanz. Eine unabhängige Sicherheitsprüfung durch Dritte wurde nicht durchgeführt.">
-        v1.1 protocol. Local SDK and CLI, MCP middleware, and a production-oriented self-hosted HTTP verifier with health/readiness probes, request limits, rate limiting, token-protected admission, keyless verification mode, Docker deployment, tests, and conformance vectors. Besa does not operate an official public verifier instance. No independent third-party security audit has been performed.
-      </p>
-      <a class="source-link"
-         href="https://github.com/dorigjo/besa"
-         data-en="Source: github.com/dorigjo/besa"
-         data-de="Quellcode: github.com/dorigjo/besa">
-        Source: github.com/dorigjo/besa
-      </a>
+    <section class="section economic-boundary" aria-labelledby="economic-boundary-title">
+      <div class="economic-heading">
+        <p class="eyebrow eyebrow-dark">WHERE THE CONTROL COMPOUNDS</p>
+        <h2 id="economic-boundary-title">A reusable decision, placed at the side effect.</h2>
+        <p>BESA does not replace identity, IAM or a regulatory reporting system. It gives the receiver a shared contract for deciding whether one exact operation may cross into execution.</p>
+      </div>
+      <div class="economic-principles">
+        <article><span>01 / REUSE</span><h3>One receiver-owned boundary</h3><p>Keep trust and policy at the system that owns the resource, instead of asking the sender to declare itself trusted.</p></article>
+        <article><span>02 / CONTROL</span><h3>Exact action before handler</h3><p>Bind the operation, audience, resource and parameters before protected code can produce its side effect.</p></article>
+        <article><span>03 / REVIEW</span><h3>Evidence that travels</h3><p>Export a signed record for independent verification without requiring the recipient to call a BESA-hosted verifier.</p></article>
+      </div>
+      <p class="economic-caveat">Architectural leverage, not a measured customer-savings claim. Outcomes depend on receiver integration and policy design.</p>
     </section>
 
+    <section class="section developer-band">
+      <div><p class="eyebrow eyebrow-light">FIRST LOCAL RESULT</p><h2>Try a protected allow and deny path.</h2><p>Run the demo locally. No account, telemetry or hosted BESA service is required for protocol evaluation.</p></div>
+      <div class="code-panel"><p class="code-panel-label">FROM A V2 CANDIDATE CHECKOUT</p><pre><code>npm ci
+npm run demo</code></pre><a class="text-link light-link" href="developers.html#quickstart">Open the developer quickstart <span aria-hidden="true">→</span></a></div>
+    </section>
+
+    <section class="section status-grid">
+      <div><p class="eyebrow eyebrow-dark">RELEASE STATUS</p><h2>V2 is a candidate, not a launch.</h2></div>
+      <div><p>The public package metadata and repository describe a V2.0.0 candidate. Regulatory profiles vary from locally verified to externally blocked. There has been no independent third-party security audit, regulator certification, or verified external adoption claim.</p><a class="text-link" href="security.html">Read security boundaries <span aria-hidden="true">→</span></a></div>
+    </section>
+
+    <section class="section final-product-cta">
+      <div><p class="eyebrow eyebrow-dark">START WITH THE RECEIVER</p><h2>Evaluate the contract before you adopt it.</h2><p>Run a local allow/deny demonstration, inspect the evidence, and decide whether the boundary fits your executor.</p></div>
+      <a class="button button-primary" href="developers.html#quickstart">Open the local quickstart</a>
+    </section>
   </main>
 
-  <footer class="site-footer">
-    <div class="footer-inner">
-      <img src="logo.svg" alt="" class="footer-mark" width="22" height="20" aria-hidden="true" decoding="async" />
-      <span class="footer-copy"
-            data-en="© 2026 Besa. MIT License."
-            data-de="© 2026 Besa. MIT-Lizenz.">© 2026 Besa. MIT License.</span>
-    </div>
-    <p class="footer-legal"
-       data-en="Besa is open-source software for cryptographic admission and evidence. v1.1 includes a self-hostable service, but no Besa-operated public verifier, support contract, or compliance guarantee. It does not by itself ensure regulatory compliance or replace legal, security, or compliance counsel."
-       data-de="Besa ist Open-Source-Software für kryptografische Zulassung und Nachweise. v1.1 enthält einen selbst hostbaren Dienst, aber keinen von Besa betriebenen öffentlichen Verifier, Support-Vertrag oder Compliance-Garantie. Es stellt für sich genommen keine regulatorische Konformität sicher und ersetzt keine rechtliche, sicherheitsbezogene oder Compliance-Beratung.">
-      Besa is open-source software for cryptographic admission and evidence. v1.1 includes a self-hostable service, but no Besa-operated public verifier, support contract, or compliance guarantee. It does not by itself ensure regulatory compliance or replace legal, security, or compliance counsel.
-    </p>
-    <p class="footer-legal">
-      <span data-en="Legal &amp; privacy: This static site uses no contact forms, analytics scripts, advertising trackers, or custom cookies. Hosting providers may process technical access data under their own policies. Legal notice and privacy policy: not yet published, to be added before commercial operation. Security policy: see "
-            data-de="Rechtliches &amp; Datenschutz: Diese statische Website verwendet keine Kontaktformulare, Analyse-Skripte, Werbe-Tracker oder eigene Cookies. Hosting-Anbieter können technische Zugriffsdaten gemäß ihren eigenen Richtlinien verarbeiten. Impressum und Datenschutzerklärung: noch nicht veröffentlicht, werden vor kommerziellem Betrieb ergänzt. Sicherheitsrichtlinie: siehe ">Legal &amp; privacy: This static site uses no contact forms, analytics scripts, advertising trackers, or custom cookies. Hosting providers may process technical access data under their own policies. Legal notice and privacy policy: not yet published, to be added before commercial operation. Security policy: see </span><a class="source-link" href="https://github.com/dorigjo/besa/blob/main/SECURITY.md">SECURITY.md</a><span aria-hidden="true">.</span>
-    </p>
-  </footer>
-
-  <script src="app.js" defer></script>
-
+  <footer class="footer"><a class="brand brand-logo footer-brand" href="index.html" aria-label="BESA home"><picture><source media="(prefers-color-scheme: dark)" srcset="brand/besa-simplified-on-dark.svg"><img src="brand/besa-simplified.svg" alt="BESA" width="240" height="64"></picture></a><p>Open protocol · receiver-owned trust · no launch authorization implied. Legal notice and privacy policy: not yet published.</p><nav aria-label="Footer"><a href="protocol.html">Protocol</a><a href="solutions.html">Solutions</a><a href="pricing.html">Pricing proposal</a><a href="security.html">Security</a><a href="developers.html">Developer resources</a><a href="license.html">MIT license</a></nav></footer>
 </body>
 </html>

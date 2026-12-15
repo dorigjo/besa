@@ -18,6 +18,25 @@ ALTER TABLE public.besa_commercial_tenants
   ADD COLUMN IF NOT EXISTS meter_lease_token text,
   ADD COLUMN IF NOT EXISTS meter_lease_until timestamptz;
 
+CREATE TABLE IF NOT EXISTS public.besa_stripe_checkout_attempts (
+  tenant_id text PRIMARY KEY REFERENCES public.besa_commercial_tenants(tenant_id) ON DELETE CASCADE,
+  idempotency_key_hash text NOT NULL CHECK (length(idempotency_key_hash) = 64 AND idempotency_key_hash ~ '^[0-9a-f]{64}$'),
+  plan text NOT NULL CHECK (plan IN ('production', 'business', 'infrastructure')),
+  price_id text NOT NULL CHECK (price_id ~ '^price_[A-Za-z0-9]+$'),
+  success_url text NOT NULL CHECK (success_url LIKE 'https://%'),
+  cancel_url text NOT NULL CHECK (cancel_url LIKE 'https://%'),
+  provider_idempotency_key text NOT NULL UNIQUE,
+  stripe_customer_id text,
+  managed_payments_enabled boolean,
+  stripe_session_id text UNIQUE,
+  attempt_state text NOT NULL DEFAULT 'pending' CHECK (attempt_state IN ('pending', 'expired', 'completed')),
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+
+ALTER TABLE public.besa_stripe_checkout_attempts
+  ADD COLUMN IF NOT EXISTS managed_payments_enabled boolean;
+
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'besa_commercial_meter_event_name_check'
       AND conrelid = 'public.besa_commercial_tenants'::regclass) THEN
@@ -39,8 +58,26 @@ CREATE TABLE IF NOT EXISTS public.besa_verification_usage (
   idempotency_key text NOT NULL CHECK (length(idempotency_key) BETWEEN 16 AND 128),
   request_digest text NOT NULL CHECK (length(request_digest) = 64 AND request_digest ~ '^[0-9a-f]{64}$'),
   created_at timestamptz NOT NULL,
+  verification_lease_token uuid,
+  verification_lease_until timestamptz,
+  verification_result jsonb,
+  CHECK ((verification_lease_token IS NULL) = (verification_lease_until IS NULL)),
   PRIMARY KEY (tenant_id, idempotency_key)
 );
+
+ALTER TABLE public.besa_verification_usage
+  ADD COLUMN IF NOT EXISTS verification_lease_token uuid,
+  ADD COLUMN IF NOT EXISTS verification_lease_until timestamptz,
+  ADD COLUMN IF NOT EXISTS verification_result jsonb;
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'besa_verification_lease_check'
+      AND conrelid = 'public.besa_verification_usage'::regclass) THEN
+    ALTER TABLE public.besa_verification_usage
+      ADD CONSTRAINT besa_verification_lease_check
+      CHECK ((verification_lease_token IS NULL) = (verification_lease_until IS NULL));
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS public.besa_verification_usage_monthly (
   tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id),
@@ -56,6 +93,14 @@ CREATE TABLE IF NOT EXISTS public.besa_tenant_api_rate_limits (
   request_count integer NOT NULL CHECK (request_count > 0)
 );
 
+CREATE TABLE IF NOT EXISTS public.besa_source_api_rate_limits (
+  source_hash text PRIMARY KEY CHECK (source_hash ~ '^[0-9a-f]{64}$'),
+  window_start timestamptz NOT NULL,
+  request_count integer NOT NULL CHECK (request_count > 0)
+);
+CREATE INDEX IF NOT EXISTS besa_source_api_rate_limits_window_start_idx
+  ON public.besa_source_api_rate_limits (window_start);
+
 INSERT INTO public.besa_verification_usage_monthly (tenant_id, usage_month, used_count, updated_at)
 SELECT tenant_id, usage_month, count(*)::bigint, max(created_at)
 FROM public.besa_verification_usage
@@ -69,6 +114,16 @@ CREATE TABLE IF NOT EXISTS public.besa_stripe_events (
   event_created bigint NOT NULL,
   status_applied text NOT NULL,
   received_at timestamptz NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS public.besa_stripe_subscriptions (
+  tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id) ON DELETE CASCADE,
+  stripe_subscription_id text NOT NULL UNIQUE CHECK (stripe_subscription_id ~ '^sub_[A-Za-z0-9]+$'),
+  stripe_customer_id text NOT NULL CHECK (stripe_customer_id ~ '^cus_[A-Za-z0-9]+$'),
+  status text NOT NULL CHECK (status IN ('active', 'past_due', 'canceled', 'indeterminate')),
+  last_event_created bigint NOT NULL CHECK (last_event_created >= 0),
+  updated_at timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, stripe_subscription_id)
 );
 
 CREATE TABLE IF NOT EXISTS public.besa_stripe_meter_outbox (
@@ -149,8 +204,15 @@ CREATE TABLE IF NOT EXISTS public.besa_tenant_api_keys (
   created_by_issuer text NOT NULL,
   created_by_subject text NOT NULL,
   created_at timestamptz NOT NULL,
+  expires_at timestamptz NOT NULL,
   revoked_at timestamptz
 );
+
+ALTER TABLE public.besa_tenant_api_keys ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+UPDATE public.besa_tenant_api_keys
+SET expires_at = created_at + interval '90 days'
+WHERE expires_at IS NULL;
+ALTER TABLE public.besa_tenant_api_keys ALTER COLUMN expires_at SET NOT NULL;
 
 CREATE INDEX IF NOT EXISTS besa_tenant_api_keys_active_idx
   ON public.besa_tenant_api_keys (tenant_id, key_id)
@@ -159,7 +221,7 @@ CREATE INDEX IF NOT EXISTS besa_tenant_api_keys_active_idx
 CREATE TABLE IF NOT EXISTS public.besa_trust_enrollment_challenges (
   challenge_id text PRIMARY KEY,
   tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id),
-  purpose text NOT NULL CHECK (purpose IN ('admission', 'authority', 'delegation', 'execution')),
+  purpose text NOT NULL CHECK (purpose IN ('admission', 'authority', 'delegation', 'execution', 'regulatory')),
   public_key_id text NOT NULL CHECK (public_key_id ~ '^[a-f0-9]{64}$'),
   public_key text NOT NULL,
   challenge text NOT NULL,
@@ -170,6 +232,21 @@ CREATE TABLE IF NOT EXISTS public.besa_trust_enrollment_challenges (
   created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'besa_trust_enrollment_challenges_purpose_check'
+      AND conrelid = 'public.besa_trust_enrollment_challenges'::regclass
+      AND pg_get_constraintdef(oid) NOT LIKE '%regulatory%') THEN
+    ALTER TABLE public.besa_trust_enrollment_challenges
+      DROP CONSTRAINT besa_trust_enrollment_challenges_purpose_check;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'besa_trust_enrollment_challenges_purpose_check'
+      AND conrelid = 'public.besa_trust_enrollment_challenges'::regclass) THEN
+    ALTER TABLE public.besa_trust_enrollment_challenges
+      ADD CONSTRAINT besa_trust_enrollment_challenges_purpose_check
+      CHECK (purpose IN ('admission', 'authority', 'delegation', 'execution', 'regulatory'));
+  END IF;
+END $$;
+
 CREATE INDEX IF NOT EXISTS besa_trust_enrollment_challenges_expiry_idx
   ON public.besa_trust_enrollment_challenges (tenant_id, expires_at);
 
@@ -178,12 +255,31 @@ CREATE TABLE IF NOT EXISTS public.besa_tenant_control_audit (
   tenant_id text NOT NULL REFERENCES public.besa_commercial_tenants(tenant_id),
   actor_issuer text NOT NULL,
   actor_subject text NOT NULL,
-  event_type text NOT NULL CHECK (event_type IN
-    ('tenant.created', 'api_key.created', 'api_key.revoked', 'trust_anchor.enrolled', 'trust_anchor.revoked')),
+  event_type text NOT NULL CONSTRAINT besa_tenant_control_audit_event_type_check CHECK (event_type IN
+    ('tenant.created', 'api_key.created', 'api_key.revoked', 'api_key.rotated', 'trust_anchor.enrollment_challenge_created',
+      'trust_anchor.enrolled', 'trust_anchor.issuer_rotated', 'trust_anchor.revoked')),
   object_id text NOT NULL,
   details jsonb NOT NULL DEFAULT '{}'::jsonb,
   occurred_at timestamptz NOT NULL
 );
+
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.besa_tenant_control_audit'::regclass
+      AND conname = 'besa_tenant_control_audit_event_type_check'
+      AND pg_get_constraintdef(oid) LIKE '%api_key.rotated%'
+      AND pg_get_constraintdef(oid) LIKE '%trust_anchor.enrollment_challenge_created%'
+      AND pg_get_constraintdef(oid) LIKE '%trust_anchor.issuer_rotated%'
+  ) THEN
+    ALTER TABLE public.besa_tenant_control_audit
+      DROP CONSTRAINT IF EXISTS besa_tenant_control_audit_event_type_check;
+    ALTER TABLE public.besa_tenant_control_audit
+      ADD CONSTRAINT besa_tenant_control_audit_event_type_check CHECK (event_type IN
+        ('tenant.created', 'api_key.created', 'api_key.revoked', 'api_key.rotated', 'trust_anchor.enrollment_challenge_created',
+          'trust_anchor.enrolled', 'trust_anchor.issuer_rotated', 'trust_anchor.revoked'));
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS besa_tenant_control_audit_tenant_idx
   ON public.besa_tenant_control_audit (tenant_id, occurred_at DESC, event_id);

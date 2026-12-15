@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ncts:CC014C PhaseID="NCTS6" xmlns:ncts="http://ncts.dgtaxud.ec">
+    <messageSender>BESA-SYNTHETIC</messageSender>
+    <messageRecipient>NTA.IE</messageRecipient>
+    <preparationDateAndTime>2026-03-24T10:11:12</preparationDateAndTime>
+    <messageIdentification>BESA-P6-SYNTH-MRN-0014</messageIdentification>
+    <messageType>CC014C</messageType>
+    <TransitOperation><MRN>26IE000000000000J0</MRN></TransitOperation>
+    <Invalidation><initiatedByCustoms>0</initiatedByCustoms></Invalidation>
+    <CustomsOfficeOfDeparture><referenceNumber>IE3KMA8M</referenceNumber></CustomsOfficeOfDeparture>
+    <HolderOfTheTransitProcedure><identificationNumber>SYNHOLDER001</identificationNumber></HolderOfTheTransitProcedure>
+</ncts:CC014C>

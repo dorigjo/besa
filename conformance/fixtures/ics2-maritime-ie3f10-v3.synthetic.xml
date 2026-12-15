@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic minimal structure fixture only; not a customs declaration or authority sample. -->
+<IE3F10 xmlns="urn:wco:datamodel:eu:ics2:3">
+  <LRN>SYNTH-MARITIME-001</LRN>
+  <documentIssueDate><DateTime>2026-01-01T00:00:00Z</DateTime></documentIssueDate>
+  <SpecificCircumstanceIndicator>000</SpecificCircumstanceIndicator>
+  <reEntryIndicator>0</reEntryIndicator>
+  <splitConsignment><splitConsignmentIndicator>0</splitConsignmentIndicator></splitConsignment>
+  <activeBorderTransportMeans>
+    <identificationNumber>SYNTH-TRANSPORT-001</identificationNumber>
+    <typeOfIdentification>11</typeOfIdentification>
+    <typeOfMeansOfTransport>0</typeOfMeansOfTransport>
+    <nationality>AA</nationality>
+    <ModeOfTransport>1</ModeOfTransport>
+    <estimatedDateAndTimeOfArrival><DateTime>2026-01-02T00:00:00Z</DateTime></estimatedDateAndTimeOfArrival>
+    <countriesOfRoutingOfMeansOfTransport><sequenceNumber>1</sequenceNumber><country>AA</country></countriesOfRoutingOfMeansOfTransport>
+    <countriesOfRoutingOfMeansOfTransport><sequenceNumber>2</sequenceNumber><country>AA</country></countriesOfRoutingOfMeansOfTransport>
+  </activeBorderTransportMeans>
+  <consignmentMasterLevel>
+    <carrier><name>Synthetic Carrier</name><identificationNumber>SYNTH-CARRIER</identificationNumber><address><city>Test</city><country>AA</country></address></carrier>
+    <consignmentHouseLevel>
+      <containerIndicator>0</containerIndicator><totalGrossMass>1</totalGrossMass>
+      <placeOfAcceptance/>
+      <goodsItem><goodsItemNumber>1</goodsItemNumber><commodity><descriptionOfGoods>Synthetic goods</descriptionOfGoods></commodity><weight><grossMass>1</grossMass></weight><packaging><typeOfPackages>PK</typeOfPackages></packaging></goodsItem>
+      <consignor><name>Synthetic Consignor</name><typeOfPerson>1</typeOfPerson><address><city>Test</city><country>AA</country></address></consignor>
+      <transportCharges><methodOfPayment>A</methodOfPayment></transportCharges>
+      <placeOfDelivery/>
+      <transportDocumentHouseLevel><documentNumber>SYNTH-HOUSE-DOC</documentNumber><type>SYN</type></transportDocumentHouseLevel>
+    </consignmentHouseLevel>
+    <placeOfLoading/>
+    <transportDocumentMasterLevel><documentNumber>SYNTH-MASTER-DOC</documentNumber><type>SYN</type></transportDocumentMasterLevel>
+    <placeOfUnloading/>
+  </consignmentMasterLevel>
+  <declarant><name>Synthetic Declarant</name><identificationNumber>SYNTH-DECLARANT</identificationNumber><address><city>Test</city><country>AA</country></address><communication><identifier>synthetic@example.test</identifier><type>EM</type></communication></declarant>
+  <customsOfficeOfFirstEntry><referenceNumber>AAAAAAAA</referenceNumber></customsOfficeOfFirstEntry>
+</IE3F10>

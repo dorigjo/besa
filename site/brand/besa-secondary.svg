@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="208" viewBox="0 0 240 208" role="img" aria-labelledby="title desc">
+  <title id="title">BESA secondary stacked logo</title>
+  <desc id="desc">The BESA gate mark centered above the BESA wordmark.</desc>
+  <g transform="translate(76 8) scale(1.375)">
+    <path d="M19 4h26l15 15v26L45 60H19L4 45V19L19 4Z" fill="#1B3A2D"/>
+    <path d="m17 22 10 10-10 10M43 18v28" fill="none" stroke="#A8D5B5" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"/>
+  </g>
+  <text x="120" y="184" text-anchor="middle" fill="#1B3A2D" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="52" font-weight="700">BESA</text>
+</svg>

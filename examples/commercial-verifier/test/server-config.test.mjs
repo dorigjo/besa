@@ -16,6 +16,25 @@ test("OIDC account mode starts without billing credentials and leaves billing di
   assert.equal(config.accountMode, true);
   assert.equal(config.billingConfigured, false);
   assert.equal(config.billingOrigin, undefined);
+  assert.equal(config.apiKeyTtlSeconds, 7_776_000);
+});
+
+test("API-key expiry is bounded and explicitly configurable", () => {
+  assert.equal(loadCommercialVerifierConfig({ ...account, BESA_API_KEY_TTL_SECONDS: "3600" }).apiKeyTtlSeconds, 3600);
+  for (const BESA_API_KEY_TTL_SECONDS of ["299", "31536001", "1.5", "NaN", ""]) {
+    assert.throws(() => loadCommercialVerifierConfig({ ...account, BESA_API_KEY_TTL_SECONDS }), /API_KEY_TTL_SECONDS/u);
+  }
+});
+
+test("trusted proxy addresses are an explicit bounded list of literal IPs", () => {
+  assert.deepEqual(loadCommercialVerifierConfig(account).trustedProxyAddresses, []);
+  assert.deepEqual(loadCommercialVerifierConfig({ ...account,
+    BESA_TRUSTED_PROXY_ADDRESSES: "127.0.0.1,2001:db8::1" }).trustedProxyAddresses,
+  ["127.0.0.1", "2001:db8::1"]);
+  for (const BESA_TRUSTED_PROXY_ADDRESSES of ["proxy.example", "127.0.0.1,127.0.0.1", `${"127.0.0.1,".repeat(64)}127.0.0.1`]) {
+    assert.throws(() => loadCommercialVerifierConfig({ ...account, BESA_TRUSTED_PROXY_ADDRESSES }),
+      /BESA_TRUSTED_PROXY_ADDRESSES/u);
+  }
 });
 
 test("billing requires a complete sandbox credential and callback configuration", () => {
@@ -25,6 +44,15 @@ test("billing requires a complete sandbox credential and callback configuration"
     STRIPE_WEBHOOK_SECRET: "whsec_synthetic", BESA_BILLING_RETURN_ORIGIN: "https://billing.example.test" });
   assert.equal(config.billingConfigured, true);
   assert.equal(config.billingOrigin.origin, "https://billing.example.test");
+  assert.equal(config.managedPayments, false);
+  assert.equal(loadCommercialVerifierConfig({ ...account, STRIPE_SECRET_KEY: "sk_test_synthetic",
+    STRIPE_WEBHOOK_SECRET: "whsec_synthetic", BESA_BILLING_RETURN_ORIGIN: "https://billing.example.test",
+    STRIPE_MANAGED_PAYMENTS_ENABLED: "1" }).managedPayments, true);
+  assert.equal(loadCommercialVerifierConfig({ ...account, STRIPE_MANAGED_PAYMENTS_ENABLED: "0" }).managedPayments, false);
+  assert.throws(() => loadCommercialVerifierConfig({ ...account, STRIPE_MANAGED_PAYMENTS_ENABLED: "true" }),
+    /STRIPE_MANAGED_PAYMENTS_ENABLED/u);
+  assert.throws(() => loadCommercialVerifierConfig({ ...account, STRIPE_MANAGED_PAYMENTS_ENABLED: "1" }),
+    /either no Stripe settings or a complete sandbox configuration/u);
 });
 
 test("thin meter-event webhook secret requires complete sandbox billing settings", () => {
