@@ -86,9 +86,11 @@ def signed(openssl, value, domain, name, store, issued, verification_time, trust
 
 def grant(action, parameters, constraints):
     fields(constraints, "exact maximums")
-    require(constraints["maximums"] == {}, "UNSUPPORTED_NUMERIC_CONSTRAINT")
     matches(action["constraints"], constraints["exact"], "CONSTRAINT_MISMATCH")
     matches(parameters, action["constraints"], "ARGUMENT_MISMATCH")
+    require(all(key in action["constraints"] and type(action["constraints"][key]) in (int, float)
+                and action["constraints"][key] <= maximum for key, maximum in constraints["maximums"].items()),
+            "CONSTRAINT_MISMATCH")
 
 
 def check_classification(policy, context, action):
@@ -143,7 +145,7 @@ def delegation_constraints_narrow(parent, child):
                 canonical_ascii(child_constraints["exact"][key]) == canonical_ascii(value)
                 for key, value in parent_constraints["exact"].items()), "DELEGATION_WIDENING")
     require(all(key in child_constraints["maximums"] and
-                type(child_constraints["maximums"][key]) is int and
+                type(child_constraints["maximums"][key]) in (int, float) and
                 child_constraints["maximums"][key] <= value
                 for key, value in parent_constraints["maximums"].items()), "DELEGATION_WIDENING")
 

@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from verify_receiver_audit import bounded_text, check_classification, js_order
+from verify_receiver_audit import bounded_text, check_classification, delegation_constraints_narrow, grant, js_order
 from check_pre_execution_v1 import digest
 
 
@@ -47,6 +47,19 @@ class ClassificationTests(unittest.TestCase):
         action["constraints"]["amount"] = 1.75
         with self.assertRaisesRegex(ValueError, "CLASSIFICATION_DENIED"):
             check_classification(policy, self.context(policy), action)
+
+    def test_numeric_grant_and_attenuation(self):
+        parent = {"constraints": {"exact": {"env": "staging"}, "maximums": {"amount": 1.5}}}
+        child = {"constraints": {"exact": {"env": "staging"}, "maximums": {"amount": 1.25}}}
+        delegation_constraints_narrow(parent, child)
+        action = {"constraints": {"env": "staging", "amount": 1.25}}
+        grant(action, action["constraints"], child["constraints"])
+        action["constraints"]["amount"] = 1.3
+        with self.assertRaisesRegex(ValueError, "CONSTRAINT_MISMATCH"):
+            grant(action, action["constraints"], child["constraints"])
+        child["constraints"]["maximums"]["amount"] = 1.6
+        with self.assertRaisesRegex(ValueError, "DELEGATION_WIDENING"):
+            delegation_constraints_narrow(parent, child)
 
 
 if __name__ == "__main__":

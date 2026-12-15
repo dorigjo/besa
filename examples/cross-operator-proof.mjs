@@ -19,7 +19,7 @@ const principalId = "principal:platform";
 const agentId = "agent:release-bot";
 const audience = "https://tools.example/artifacts";
 const executorId = "executor:staging-artifact-store";
-const constraints = { exact: { environment: "staging", label: "Prüfung 😀" }, maximums: {} };
+const constraints = { exact: { environment: "staging", label: "Prüfung 😀" }, maximums: { ratio: 0.000002 } };
 const policy = {
   version: 1,
   policyId: "artifact-publish-staging-v1",
@@ -34,7 +34,7 @@ const classificationPolicy = {
   version: 1, policyId: "artifact-classification-v1", defaultOutcome: "DENY",
   rules: [{ ruleId: "staging-publish", tools: ["artifact.publish"], operations: ["publish"],
     resources: ["artifact:staging"], allowedScopes: ["artifact:write"], maxRisk: "medium",
-    exactConstraints: constraints.exact, maximumConstraints: {}, outcome: "ALLOW" }],
+    exactConstraints: constraints.exact, maximumConstraints: constraints.maximums, outcome: "ALLOW" }],
 };
 
 function readJson(path) {
@@ -64,7 +64,7 @@ function issuer(root, { trust, issuerKey, normalizerKey, principalKey, brokerKey
   const now = new Date();
   const issuedAt = now.toISOString();
   const expiresAt = new Date(now.getTime() + 300_000).toISOString();
-  const parameters = { content: "BESA protected artifact", environment: "staging", label: "Prüfung 😀",
+  const parameters = { content: "BESA protected artifact", environment: "staging", label: "Prüfung 😀", ratio: 0.000001,
     metadata: { "10": "ten", "2": "two", title: "Prüfung 日本語", ratio: 0.000001 } };
   const context = { executorId, route: "artifact-store/staging", besaClassificationPolicy: {
     version: 1, policyId: classificationPolicy.policyId,
@@ -77,7 +77,7 @@ function issuer(root, { trust, issuerKey, normalizerKey, principalKey, brokerKey
       artifactVersion: 1, principalId, agentId, authority: "authority:ci-platform",
       tool: "artifact.publish", operation: "publish", resource: "artifact:staging",
       requestHash: hashRequest(parameters), contextHash: hashRequest(context),
-      scopes: ["artifact:write"], constraints: constraints.exact,
+      scopes: ["artifact:write"], constraints: { ...constraints.exact, ratio: 0.000001 },
       expiresAt, nonce: "cross_operator_0123456789abcdef", riskClass: "medium",
     },
   };
