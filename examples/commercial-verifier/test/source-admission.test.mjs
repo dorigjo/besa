@@ -23,3 +23,12 @@ test("source admission fails closed on unavailable or invalid shared state", asy
     assert.equal(response, status);
   }
 });
+
+test("equivalent IPv6 and mapped IPv4 addresses share one rate-limit identity", () => {
+  const resolve = createClientAddressResolver(["2001:db8::1"]);
+  assert.equal(resolve(request("2001:0db8:0:0:0:0:0:1", "2001:0db8:0:0::2")), "2001:db8::2");
+  assert.equal(resolve(request("2001:db8::2")), "2001:db8::2");
+  assert.equal(resolve(request("::ffff:c000:201")), "192.0.2.1");
+  assert.throws(() => createClientAddressResolver(["2001:db8::1", "2001:0db8::1"]));
+  assert.throws(() => resolve(request("fe80::1%eth0")));
+});

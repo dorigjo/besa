@@ -2,16 +2,25 @@ import { isIP } from "node:net";
 
 function normalizedIp(value) {
   if (typeof value !== "string") return undefined;
-  const address = value.startsWith("::ffff:") && isIP(value.slice(7)) === 4 ? value.slice(7) : value;
-  return isIP(address) ? address : undefined;
+  if (value.includes("%")) return undefined;
+  const version = isIP(value);
+  if (version === 4) return value;
+  if (version !== 6) return undefined;
+  // URL serializes IPv6 consistently, including IPv4-mapped addresses.
+  const address = new URL(`http://[${value}]/`).hostname.slice(1, -1);
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(address);
+  if (!mapped) return address;
+  const high = parseInt(mapped[1], 16), low = parseInt(mapped[2], 16);
+  return `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`;
 }
 
 export function createClientAddressResolver(proxies = []) {
   if (!Array.isArray(proxies) || proxies.length > 64 || new Set(proxies).size !== proxies.length ||
-      proxies.some(address => typeof address !== "string" || normalizedIp(address) !== address)) {
+      proxies.some(address => typeof address !== "string" || !normalizedIp(address)) ||
+      new Set(proxies.map(normalizedIp)).size !== proxies.length) {
     throw new TypeError("trusted proxies must be unique literal IP addresses");
   }
-  const trusted = new Set(proxies);
+  const trusted = new Set(proxies.map(normalizedIp));
   return request => {
     const remote = normalizedIp(request?.socket?.remoteAddress);
     if (!remote) throw new TypeError("invalid socket address");
