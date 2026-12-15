@@ -51,7 +51,7 @@ test("sandbox webhooks verify signatures, enforce test mode, and provision/revok
     clock: () => new Date(nowSeconds * 1000) });
   const base = { object: "event", api_version: "2025-09-30.clover", created: nowSeconds,
     data: { object: { id: "sub_testA", metadata: { tenant_id: "tenant-a", besa_checkout_attempt: "besa_checkout_00000000-0000-4000-8000-000000000001" }, customer: "cus_testA", status: "active",
-      items: { has_more: false, data: [{ price: { id: "price_testA" } }] } } },
+      items: { has_more: false, data: [{ quantity: 1, price: { id: "price_testA" } }] } } },
     livemode: false, pending_webhooks: 1, request: null };
   const created = signedEvent(stripe, { ...base, id: "evt_subscription1", type: "customer.subscription.created" });
   const active = await billing.handleWebhook(created.payload, created.signature);
@@ -62,15 +62,19 @@ test("sandbox webhooks verify signatures, enforce test mode, and provision/revok
     data: { object: { ...base.data.object, items: { has_more: true, data: [] } } } });
   assert.equal((await billing.handleWebhook(missingPrice.payload, missingPrice.signature)).status, 200);
   assert.equal(events[1].priceId, null, "an incomplete update cannot preserve a trusted price");
+  const changedQuantity = signedEvent(stripe, { ...base, id: "evt_changedquantity", type: "customer.subscription.updated",
+    data: { object: { ...base.data.object, items: { has_more: false, data: [{ quantity: 2, price: { id: "price_testA" } }] } } } });
+  assert.equal((await billing.handleWebhook(changedQuantity.payload, changedQuantity.signature)).status, 200);
+  assert.equal(events[2].priceId, null, "a quantity change cannot preserve a trusted contract");
 
   const canceled = signedEvent(stripe, { ...base, id: "evt_subscription2", type: "customer.subscription.deleted" });
   await billing.handleWebhook(canceled.payload, canceled.signature);
-  assert.equal(events[2].status, "canceled");
-  assert.equal(events.length, 3);
+  assert.equal(events[3].status, "canceled");
+  assert.equal(events.length, 4);
   const canceledWithoutItems = signedEvent(stripe, { ...base, id: "evt_cancelednoitems", type: "customer.subscription.deleted",
     data: { object: { ...base.data.object, items: undefined } } });
   assert.equal((await billing.handleWebhook(canceledWithoutItems.payload, canceledWithoutItems.signature)).status, 200);
-  assert.equal(events[3].status, "canceled");
+  assert.equal(events[4].status, "canceled");
 
   const invalid = await billing.handleWebhook(created.payload, "t=1,v1=00");
   assert.equal(invalid.status, 400);
@@ -79,7 +83,7 @@ test("sandbox webhooks verify signatures, enforce test mode, and provision/revok
   const live = signedEvent(stripe, { ...base, id: "evt_live1", type: "customer.subscription.updated", livemode: true });
   const liveResult = await billing.handleWebhook(live.payload, live.signature);
   assert.equal(liveResult.reasonCode, "STRIPE_LIVE_EVENT_REJECTED");
-  assert.equal(events.length, 4);
+  assert.equal(events.length, 5);
 });
 
 test("sandbox constructor refuses a live Stripe API key", () => {

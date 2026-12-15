@@ -161,7 +161,7 @@ export function createStripeSandbox({ stripe, secretKey, webhookSecret, meterWeb
         const items = object?.items;
         const itemPrice = items?.data?.[0]?.price;
         priceId = typeof itemPrice === "string" ? itemPrice : itemPrice?.id;
-        if (items?.has_more !== false || !Array.isArray(items.data) || items.data.length !== 1 ||
+        if (items?.has_more !== false || !Array.isArray(items.data) || items.data.length !== 1 || items.data[0]?.quantity !== 1 ||
             !/^price_[A-Za-z0-9]+$/.test(priceId ?? "")) {
           if (event.type === "customer.subscription.created") {
             return { status: 400, reasonCode: "STRIPE_SUBSCRIPTION_PRICE_INVALID" };
