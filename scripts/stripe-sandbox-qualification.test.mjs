@@ -4,6 +4,13 @@ import test from "node:test";
 
 const script = readFileSync(new URL("./stripe-sandbox-qualification.ps1", import.meta.url), "utf8");
 
+test("SDK build must succeed before the PostgreSQL qualification", () => {
+  const build = script.indexOf("$sdkBuild = Invoke-CapturedNative $npm @('run', 'build')");
+  const postgres = script.indexOf("Write-Step 'commercial-postgres-e2e' 'START'");
+  assert.ok(build >= 0 && postgres > build);
+  assert.match(script.slice(build, postgres), /if \(\$sdkBuild\.ExitCode -ne 0\) \{ throw/u);
+});
+
 test("PowerShell sandbox runner hides input, rejects live credentials and removes temporary key state", () => {
   assert.match(script, /Read-Host[^\r\n]*-AsSecureString/u);
   assert.ok(script.includes("^(?:sk|rk)_test_"));

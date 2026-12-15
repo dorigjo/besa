@@ -632,15 +632,15 @@ try {
   assert.equal(await store.resolveAccountSession({ tokenHash: "b".repeat(64), at: at.toISOString() }), undefined);
 
   const apiSecret = randomBytes(32).toString("base64url");
+  const issuanceLowerBound = (await pool.query("SELECT clock_timestamp()::text AS bound")).rows[0].bound;
   const apiKey = await store.createTenantApiKey({ tenantId: owned.id, ...account,
     keyHash: tenantApiKeyHash(apiSecret), ttlSeconds: 86_400, at: new Date("2000-01-01T00:00:00.000Z") });
   assert.ok(apiKey?.keyId);
   const issuedApiKeyTiming = await pool.query(
-    "SELECT created_at,expires_at,extract(epoch FROM expires_at-created_at)::int AS ttl_seconds,extract(epoch FROM clock_timestamp()-created_at)::int AS database_age_seconds FROM public.besa_tenant_api_keys WHERE key_id=$1",
-    [apiKey.keyId]);
+    "SELECT extract(epoch FROM expires_at-created_at)::int AS ttl_seconds,created_at BETWEEN $2::timestamptz AND clock_timestamp() AS within_issuance FROM public.besa_tenant_api_keys WHERE key_id=$1",
+    [apiKey.keyId, issuanceLowerBound]);
   assert.equal(issuedApiKeyTiming.rows[0].ttl_seconds, 86_400);
-  assert.ok(issuedApiKeyTiming.rows[0].database_age_seconds >= 0 &&
-    issuedApiKeyTiming.rows[0].database_age_seconds < 60,
+  assert.equal(issuedApiKeyTiming.rows[0].within_issuance, true,
   "database time, not the application clock, establishes issuance time");
   assert.equal((await store.tenantForApiKeyHash(tenantApiKeyHash(apiSecret))).id, owned.id);
   assert.equal(await store.revokeTenantApiKey({ tenantId: owned.id, keyId: apiKey.keyId,

@@ -129,6 +129,12 @@ try {
 
   Push-Location $root
   try {
+    $failureReasonCode = 'SDK_BUILD_FAILED'
+    Write-Step 'sdk-build' 'START' $null
+    $sdkBuild = Invoke-CapturedNative $npm @('run', 'build') 'SDK build'
+    if ($sdkBuild.ExitCode -ne 0) { throw 'SDK build failed before qualification' }
+    Write-Step 'sdk-build' 'PASS' $null
+
     $failureReasonCode = 'HARNESS_SYNTAX_CHECK_FAILED'
     Write-Step 'harness-node-syntax' 'START' $null
     $syntax = Invoke-CapturedNative $node @('--check', 'examples/commercial-verifier/scripts/stripe-sandbox-e2e.mjs') 'Node syntax check'
