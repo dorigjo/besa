@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { runBoundedProcess } from "./bounded-process.mjs";
 
 test("bounded subprocess reports timeout even when a nonzero exit is expected", () => {
@@ -15,4 +16,19 @@ test("bounded subprocess preserves expected command exit handling", () => {
     { expectedCode: 1, timeoutMs: 5_000 },
   );
   assert.equal(result.stdout, "");
+});
+
+test("a missing executable cannot satisfy an expected rejection", () => {
+  assert.throws(() => runBoundedProcess(
+    "missing command", "besa-nonexistent-executable-7f38c9", [], process.cwd(),
+    { expectedCode: 1, timeoutMs: 5_000 },
+  ), /missing command could not complete: ENOENT/);
+});
+
+test("an invalid working directory cannot satisfy an expected rejection", () => {
+  assert.throws(() => runBoundedProcess(
+    "invalid cwd", process.execPath, ["-e", "process.exit(1)"],
+    fileURLToPath(new URL("./nonexistent-besa-directory-7f38c9/", import.meta.url)),
+    { expectedCode: 1, timeoutMs: 5_000 },
+  ), /invalid cwd could not complete: ENOENT/);
 });
