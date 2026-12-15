@@ -871,13 +871,14 @@ export class PostgresCommercialStore {
       }
       const lastCreated = Number(tenant.last_billing_event_created ?? 0);
       let applied = "stale";
-      if (created > lastCreated) {
+      const terminalCancellation = providerKey && status === "canceled" && eventType === "customer.subscription.deleted";
+      if (created > lastCreated || (created === lastCreated && terminalCancellation)) {
         await client.query(
           "UPDATE public.besa_commercial_tenants SET entitlement_status = $2, stripe_customer_id = COALESCE(stripe_customer_id, $3), last_billing_event_created = $4, last_billing_event_status = $2 WHERE tenant_id = $1",
           [tenantId, status, customerId, created],
         );
         applied = "applied";
-        if (providerKey && status === "canceled" && eventType === "customer.subscription.deleted") {
+        if (terminalCancellation) {
           await client.query(`UPDATE public.besa_stripe_checkout_attempts SET state='canceled'
             WHERE tenant_id=$1 AND provider_key=$2 AND subscription_id=$3`, [tenantId, providerKey, subscriptionId]);
         }

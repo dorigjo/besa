@@ -248,7 +248,8 @@ try {
   assert.equal(await store.stripeCustomerForTenant(boundEvent.tenantId), undefined,
     "a bound subscription changed to an unreserved price loses access");
   assert.equal(await store.applyEntitlementEvent({ ...boundEvent, subscriptionId: "sub_foreign", eventId: "evt_foreign", eventType: "customer.subscription.deleted", created: 101, status: "canceled" }), "tenant-mismatch");
-  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_lifecycle2", eventType: "customer.subscription.deleted", created: 102, status: "canceled" }), "applied");
+  assert.equal(await store.applyEntitlementEvent({ ...boundEvent, eventId: "evt_lifecycle2", eventType: "customer.subscription.deleted", created: 101, status: "canceled" }), "applied",
+    "a bound terminal cancellation wins a same-second update without granting access");
   const renewed = await store.reserveStripeCheckout({ tenantId: "tenant:checkout-lifecycle", idempotencyKey: "checkout-lifecycle-0002",
     priceId: "price_test", successUrl: "https://example.test/success", cancelUrl: "https://example.test/cancel", expiresAt: new Date(Date.now() + 22 * 3600000) });
   assert.equal(renewed.status, "reserved");
