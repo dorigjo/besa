@@ -61,6 +61,16 @@ class ClassificationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "DELEGATION_WIDENING"):
             delegation_constraints_narrow(parent, child)
 
+    def test_resource_order_matches_utf16_and_accepts_full_receiver_bounds(self):
+        policy = copy.deepcopy(self.policy)
+        resources = ["😀", "\ue000"] + [f"resource:{i:03}" for i in range(254)]
+        policy["rules"][0]["resources"] = sorted(resources, key=js_order)
+        action = dict(self.action, resource="😀")
+        check_classification(policy, self.context(policy), action)
+        policy["rules"][0]["resources"] = sorted(resources)
+        with self.assertRaisesRegex(ValueError, "CLASSIFICATION_POLICY_INVALID"):
+            check_classification(policy, self.context(policy), action)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -114,8 +114,12 @@ def check_classification(policy, context, action):
                 and rule["maxRisk"] in risks, "CLASSIFICATION_POLICY_INVALID")
         ids.append(rule["ruleId"])
         for field in ("tools", "operations", "resources"):
-            identifiers(rule[field])
-            require(rule[field] == sorted(rule[field]), "CLASSIFICATION_POLICY_INVALID")
+            values = rule[field]
+            require(isinstance(values, list) and 0 < len(values) <= 256 and
+                    all(bounded_text(v, 2048) for v in values) and
+                    (field == "resources" or all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}", v)
+                                                 for v in values)) and
+                    values == sorted(set(values), key=js_order), "CLASSIFICATION_POLICY_INVALID")
         scopes = rule["allowedScopes"]
         require(isinstance(scopes, list) and len(scopes) <= 256 and
                 all(bounded_text(s, 2048) for s in scopes) and
