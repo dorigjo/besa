@@ -2,6 +2,40 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-07",
   "repository": "dorigjo/besa",
+  "latestIndependentQualification": {
+    "date": "2026-12-15",
+    "commit": "ed7ef2690f330e14af4e34f9b95cbd84400d0823",
+    "cleanClone": {
+      "command": "npm ci --ignore-scripts --no-audit --no-fund && npm run adoption:evaluate",
+      "status": "passed",
+      "durationMs": 68289,
+      "workingTreeClean": true,
+      "steps": ["commercial:evaluate", "test:commercial-verifier", "test:receiver-audit", "demo:credential-isolation", "test:docs"],
+      "scope": "Local detached clone, Windows Node 24, synthetic fixtures; 81 commercial tests and 5002 canonical vectors",
+      "externalOperatorVerified": false,
+      "customerOrRevenueVerified": false
+    },
+    "package": {
+      "status": "passed",
+      "commands": ["npm run test:package", "npm run verify:package-surface"],
+      "scope": "Local 1.7.0 tarball, installed SDK/CLI/types and upgrade; 147 package paths, 69 required paths"
+    },
+    "httpBenchmark": {
+      "command": "BESA_HTTP_BENCH_PROFILE=pool-tuning BESA_HTTP_BENCH_REPEATS=2 BESA_HTTP_BENCH_SAMPLES=50 npm run benchmark:http --prefix examples/commercial-verifier",
+      "status": "passed",
+      "scope": "12 local synthetic runs with ephemeral PostgreSQL; zero errors. No hosted capacity or production cost claim."
+    },
+    "n8nAudit": {
+      "productionFindings": 0,
+      "developmentAggregate": { "moderate": 6, "high": 3 },
+      "status": "IMPLEMENTED_PARTIAL",
+      "limitation": "Upstream compatibility constraints remain; no forced upgrade or disabled lint."
+    },
+    "release": {
+      "status": "FOUNDER_LOCKED",
+      "scope": "Draft PR 105; no merge, publication, deployment or live billing"
+    }
+  },
   "httpPoolQualification": {
     "commit": "19f99a54b524d2a917403ddea8b22cefe44e1cb4",
     "date": "2026-12-15",
