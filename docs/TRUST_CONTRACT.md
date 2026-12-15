@@ -129,6 +129,15 @@ single accepted write, exposing no alternate mutation routes. A local prototype,
 clone, download or founder-owned example is not external adoption. At this audit
 there is no confirmed independent maintainer integration. Major new adapters or
 runtime surfaces remain on HOLD until external integration evidence earns them.
+### Admission lifetime
+
+Set `maxAdmissionTtlMs` in both the issuer and receiver verification config to
+bound the interval between the signed request's `requestedAt` and action
+`expiresAt`. An invalid limit or an overlong request is denied; the verifier
+also checks the limit on previously issued receipts. Omission preserves legacy
+behavior without a configured maximum. This does not extend authority or
+delegation validity, and historical audit is not permission to execute now.
+
 ### Classification at the issuer
 
 When using pre-execution admission, configure the same receiver-owned

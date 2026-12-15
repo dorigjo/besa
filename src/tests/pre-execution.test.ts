@@ -77,6 +77,21 @@ function fixture() {
     signAuthority, receipts, records };
 }
 
+test("receiver limits admission lifetime at issuance and independent verification", () => {
+  const f = fixture();
+  const receipt = admitPreExecution(f.input, f.admissionConfig, NOW);
+  const exact = { ...f.admissionConfig, maxAdmissionTtlMs: 300_000 };
+  assert.equal(admitPreExecution(f.input, exact, NOW).decision, "allow");
+  assert.equal(verifyPreExecutionAdmission(receipt, f.input, exact, NOW).authorized, true);
+  for (const limit of [299_999, 0, -1, NaN, Infinity, 1.5]) {
+    const config = { ...f.admissionConfig, maxAdmissionTtlMs: limit };
+    const denied = admitPreExecution(f.input, config, NOW);
+    assert.equal(denied.decision, "deny");
+    assert.equal(denied.capability, null);
+    assert.equal(verifyPreExecutionAdmission(receipt, f.input, config, NOW).authorized, false);
+  }
+});
+
 function classificationPolicy(outcome: "ALLOW" | "DENY" | "REQUIRE_APPROVAL"):
   ActionClassificationPolicyV1 {
   return {

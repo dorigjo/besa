@@ -62,6 +62,8 @@ export interface PreExecutionAdmissionReceiptV1 {
 
 export interface PreExecutionVerificationConfig {
   classificationPolicy?: ActionClassificationPolicyV1;
+  /** Maximum interval from request creation to action expiry, in milliseconds. */
+  maxAdmissionTtlMs?: number;
   policy: ActionPolicyV1;
   audience: string;
   trustStore: TrustStore;
@@ -156,6 +158,14 @@ function evaluate(
   if (!actionCheck.valid) return deny(actionCheck.reasonCode);
   if (request.audience !== config.audience) return deny("AUTHORITY_AUDIENCE_MISMATCH");
   if (Date.parse(request.requestedAt) > at.getTime()) return deny("ADMISSION_REQUEST_TIME_INVALID");
+  if (config.maxAdmissionTtlMs !== undefined) {
+    if (!Number.isSafeInteger(config.maxAdmissionTtlMs) || config.maxAdmissionTtlMs <= 0) {
+      return deny("SCHEMA_ADMISSION_TTL_INVALID");
+    }
+    if (Date.parse(action.expiresAt) - Date.parse(request.requestedAt) > config.maxAdmissionTtlMs) {
+      return deny("ADMISSION_TTL_EXCEEDED");
+    }
+  }
   if (hashRequest(request.parameters) !== action.requestHash ||
       hashRequest(request.context) !== action.contextHash ||
       Object.entries(action.constraints).some(([key, value]) =>
