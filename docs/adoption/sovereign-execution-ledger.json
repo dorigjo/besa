@@ -2,6 +2,15 @@
   "ledgerVersion": 1,
   "recordedAt": "2026-12-07",
   "repository": "dorigjo/besa",
+  "cleanCheckoutQualification": {
+    "commit": "aa58858f72335f6063f26405e08959e7a104afbb",
+    "date": "2026-12-15",
+    "method": "Fresh local git clone, detached exact commit, npm ci --ignore-scripts",
+    "evaluation": "npm run adoption:evaluate: passed, 5 steps, clean working tree, 63056 ms",
+    "publicPackage": "npm run evaluate:public-package -- 1.6.0: passed; CLI demo only",
+    "externalOperatorVerified": false,
+    "customerOrRevenueVerified": false
+  },
   "securityAuditRecheck": {
     "date": "2026-12-15",
     "productionAuditFindings": { "root": 0, "commercialVerifier": 0, "n8n": 0 },
