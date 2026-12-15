@@ -6,6 +6,34 @@ import { createStripeSandbox } from "../src/stripe-billing.mjs";
 const secretKey = "sk_test_reference_only_12345678";
 const webhookSecret = "whsec_reference_only_test_secret";
 
+test("checkout webhooks require the reserved session and retry safely after entitlement failure", async () => {
+  const stripe = new Stripe(secretKey);
+  const providerKey = "besa_checkout_00000000-0000-4000-8000-000000000001";
+  let state = "pending";
+  let fail = true;
+  let applied = 0;
+  const store = {
+    async matchesStripeCheckout({ tenantId, providerKey: key, sessionId }) {
+      return tenantId === "tenant-a" && key === providerKey && sessionId === "cs_test_expected";
+    },
+    async finishStripeCheckout({ state: next }) { state = next; return true; },
+    async applyEntitlementEvent() { if (fail) throw new Error("unavailable"); applied++; return "applied"; },
+  };
+  const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, store });
+  const event = { id: "evt_checkout1", type: "checkout.session.completed", created: Math.floor(Date.now() / 1000),
+    livemode: false, data: { object: { object: "checkout.session", mode: "subscription", status: "complete",
+      payment_status: "paid", id: "cs_test_expected", customer: "cus_testA",
+      metadata: { tenant_id: "tenant-a", besa_checkout_attempt: providerKey } } } };
+  const send = async value => { const signed = signedEvent(stripe, value); return billing.handleWebhook(signed.payload, signed.signature); };
+  assert.equal((await send({ ...event, data: { object: { ...event.data.object, id: "cs_test_foreign" } } })).status, 400);
+  assert.equal(state, "pending");
+  assert.equal((await send(event)).status, 503);
+  assert.equal(state, "completed");
+  fail = false;
+  assert.equal((await send(event)).status, 200);
+  assert.equal(applied, 1);
+});
+
 function signedEvent(stripe, event) {
   const payload = JSON.stringify(event);
   const timestamp = Math.floor(Date.now() / 1000);
@@ -18,11 +46,12 @@ test("sandbox webhooks verify signatures, enforce test mode, and provision/revok
   const stripe = new Stripe(secretKey);
   const events = [];
   const nowSeconds = Math.floor(Date.now() / 1000);
-  const store = { async applyEntitlementEvent(event) { events.push(event); return "applied"; } };
+  const store = { async matchesStripeSubscriptionAttempt() { return true; },
+    async applyEntitlementEvent(event) { events.push(event); return "applied"; } };
   const billing = createStripeSandbox({ stripe, secretKey, webhookSecret, store,
     clock: () => new Date(nowSeconds * 1000) });
   const base = { object: "event", api_version: "2025-09-30.clover", created: nowSeconds,
-    data: { object: { metadata: { tenant_id: "tenant-a" }, customer: "cus_testA", status: "active" } },
+    data: { object: { id: "sub_testA", metadata: { tenant_id: "tenant-a", besa_checkout_attempt: "besa_checkout_00000000-0000-4000-8000-000000000001" }, customer: "cus_testA", status: "active" } },
     livemode: false, pending_webhooks: 1, request: null };
   const created = signedEvent(stripe, { ...base, id: "evt_subscription1", type: "customer.subscription.created" });
   const active = await billing.handleWebhook(created.payload, created.signature);
@@ -176,11 +205,13 @@ test("checkout uses a server-selected sandbox price and stable provider idempote
     webhooks: { constructEvent() { throw new Error("not used"); } },
     checkout: { sessions: { async create(body, options) {
       calls.push({ body, options });
-      return { url: "https://checkout.stripe.test/session" };
+      return { id: "cs_test_session1", url: "https://checkout.stripe.test/session" };
     } } },
   };
   const billing = createStripeSandbox({ stripe, secretKey, webhookSecret,
-    store: { async applyEntitlementEvent() { return "applied"; } } });
+    store: { async applyEntitlementEvent() { return "applied"; },
+      async reserveStripeCheckout() { return { status: "reserved", providerKey: "besa_checkout_00000000-0000-4000-8000-000000000001", expiresAt: new Date(Date.now() + 3600000) }; },
+      async recordStripeCheckoutSession() { return true; } } });
   const result = await billing.createCheckout({
     tenantId: "tenant-a", plan: "production", idempotencyKey: "checkout-request-0001",
     priceIds: { production: "price_ServerConfigured" },
@@ -189,7 +220,7 @@ test("checkout uses a server-selected sandbox price and stable provider idempote
   assert.equal(result.status, 200);
   assert.equal(calls[0].body.line_items[0].price, "price_ServerConfigured");
   assert.equal(calls[0].body.subscription_data.metadata.tenant_id, "tenant-a");
-  assert.equal(calls[0].options.idempotencyKey, "besa_checkout_tenant-a_checkout-request-0001");
+  assert.equal(calls[0].options.idempotencyKey, "besa_checkout_00000000-0000-4000-8000-000000000001");
 
   const rejected = await billing.createCheckout({
     tenantId: "tenant-a", plan: "unlisted", idempotencyKey: "checkout-request-0002",

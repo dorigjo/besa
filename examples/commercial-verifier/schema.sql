@@ -13,6 +13,19 @@ CREATE TABLE IF NOT EXISTS public.besa_commercial_tenants (
     CHECK ((meter_lease_token IS NULL) = (meter_lease_until IS NULL))
 );
 
+CREATE TABLE IF NOT EXISTS public.besa_stripe_checkout_attempts (
+  tenant_id text PRIMARY KEY REFERENCES public.besa_commercial_tenants(tenant_id) ON DELETE CASCADE,
+  request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'),
+  provider_key text NOT NULL UNIQUE,
+  price_id text NOT NULL CHECK (price_id ~ '^price_[A-Za-z0-9]+$'),
+  success_url text NOT NULL,
+  cancel_url text NOT NULL,
+  customer_id text,
+  session_id text UNIQUE,
+  state text NOT NULL CHECK (state IN ('pending', 'completed', 'expired')),
+  expires_at timestamptz NOT NULL
+);
+
 ALTER TABLE public.besa_commercial_tenants
   ADD COLUMN IF NOT EXISTS stripe_meter_event_name text,
   ADD COLUMN IF NOT EXISTS meter_lease_token text,

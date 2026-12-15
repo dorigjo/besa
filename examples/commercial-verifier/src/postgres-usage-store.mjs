@@ -742,6 +742,74 @@ export class PostgresCommercialStore {
     }
   }
 
+  async reserveStripeCheckout({ tenantId, idempotencyKey, priceId, successUrl, cancelUrl, expiresAt }) {
+    const requestHash = createHash("sha256").update(JSON.stringify([idempotencyKey, priceId, successUrl, cancelUrl])).digest("hex");
+    const client = await this.#pool.connect();
+    let open = false;
+    try {
+      await client.query("BEGIN"); open = true;
+      const tenant = (await client.query("SELECT entitlement_status,stripe_customer_id FROM public.besa_commercial_tenants WHERE tenant_id=$1 FOR UPDATE", [tenantId])).rows[0];
+      const existing = (await client.query("SELECT *,expires_at > clock_timestamp() AS unexpired FROM public.besa_stripe_checkout_attempts WHERE tenant_id=$1", [tenantId])).rows[0];
+      let result;
+      if (!tenant) result = { status: "tenant-not-found" };
+      else if (existing?.state === "pending") {
+        result = existing.request_hash === requestHash && existing.unexpired
+          ? { status: "reserved", providerKey: existing.provider_key, customerId: existing.customer_id, expiresAt: existing.expires_at }
+          : { status: "pending" };
+      } else if (existing?.state === "completed") result = { status: "blocked" };
+      else if (tenant.entitlement_status !== "canceled" && tenant.stripe_customer_id ||
+          tenant.entitlement_status === "indeterminate") result = { status: "blocked" };
+      else if (existing?.request_hash === requestHash) result = { status: "terminal" };
+      else {
+        const providerKey = `besa_checkout_${randomUUID()}`;
+        await client.query(`INSERT INTO public.besa_stripe_checkout_attempts
+          (tenant_id,request_hash,provider_key,price_id,success_url,cancel_url,customer_id,state,expires_at)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,'pending',$8) ON CONFLICT (tenant_id) DO UPDATE SET
+          request_hash=EXCLUDED.request_hash,provider_key=EXCLUDED.provider_key,price_id=EXCLUDED.price_id,
+          success_url=EXCLUDED.success_url,cancel_url=EXCLUDED.cancel_url,customer_id=EXCLUDED.customer_id,
+          state='pending',session_id=NULL,expires_at=EXCLUDED.expires_at`,
+        [tenantId, requestHash, providerKey, priceId, successUrl, cancelUrl, tenant.stripe_customer_id, expiresAt]);
+        result = { status: "reserved", providerKey, customerId: tenant.stripe_customer_id, expiresAt };
+      }
+      await client.query("COMMIT"); open = false;
+      return result;
+    } catch (error) {
+      if (open) await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
+  }
+
+  async recordStripeCheckoutSession({ tenantId, providerKey, sessionId }) {
+    const result = await this.#pool.query(`UPDATE public.besa_stripe_checkout_attempts SET session_id=$3
+      WHERE tenant_id=$1 AND provider_key=$2 AND (session_id IS NULL OR session_id=$3) RETURNING tenant_id`,
+    [tenantId, providerKey, sessionId]);
+    return result.rowCount === 1;
+  }
+
+  async finishStripeCheckout({ tenantId, providerKey, sessionId, state }) {
+    if (!["completed", "expired"].includes(state)) return false;
+    const result = await this.#pool.query(`UPDATE public.besa_stripe_checkout_attempts SET state=$4,session_id=$3
+      WHERE tenant_id=$1 AND provider_key=$2 AND (session_id IS NULL OR session_id=$3)
+      AND (state='pending' OR state=$4) RETURNING tenant_id`, [tenantId, providerKey, sessionId, state]);
+    return result.rowCount === 1;
+  }
+
+  async matchesStripeCheckout({ tenantId, providerKey, sessionId }) {
+    const result = await this.#pool.query(`SELECT 1 FROM public.besa_stripe_checkout_attempts
+      WHERE tenant_id=$1 AND provider_key=$2 AND (session_id IS NULL OR session_id=$3)
+      AND state IN ('pending','completed')`, [tenantId, providerKey, sessionId]);
+    return result.rowCount === 1;
+  }
+
+  async matchesStripeSubscriptionAttempt({ tenantId, providerKey, customerId }) {
+    const result = await this.#pool.query(`SELECT 1 FROM public.besa_stripe_checkout_attempts a
+      JOIN public.besa_commercial_tenants t USING (tenant_id)
+      WHERE a.tenant_id=$1 AND a.provider_key=$2 AND a.state IN ('pending','completed')
+      AND (t.stripe_customer_id IS NULL OR t.stripe_customer_id=$3)
+      AND (a.customer_id IS NULL OR a.customer_id=$3)`, [tenantId, providerKey, customerId]);
+    return result.rowCount === 1;
+  }
+
   async applyEntitlementEvent({ eventId, eventType, tenantId, customerId, created, status, at }) {
     const client = await this.#pool.connect();
     let open = false;

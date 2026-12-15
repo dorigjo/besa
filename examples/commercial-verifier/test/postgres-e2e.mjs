@@ -112,6 +112,21 @@ try {
     ["tenant:other", currentMonth])).rows[0].count, 1);
 
   const secondStore = new PostgresCommercialStore(pool);
+  await pool.query("INSERT INTO public.besa_commercial_tenants (tenant_id,entitlement_status,monthly_limit) VALUES ('tenant:checkout-race','canceled',10)");
+  const checkoutRequest = { tenantId: "tenant:checkout-race", priceId: "price_Test", successUrl: "https://example.test/success",
+    cancelUrl: "https://example.test/cancel", expiresAt: new Date(Date.now() + 3600000) };
+  const claims = await Promise.all(Array.from({ length: 12 }, (_, i) => (i % 2 ? store : secondStore)
+    .reserveStripeCheckout({ ...checkoutRequest, idempotencyKey: `checkout-request-${i}` })));
+  assert.equal(claims.filter(x => x.status === "reserved").length, 1);
+  assert.equal(claims.filter(x => x.status === "pending").length, 11);
+  const checkoutIndex = claims.findIndex(x => x.status === "reserved");
+  const checkoutWinner = claims[checkoutIndex];
+  const checkoutRetry = await secondStore.reserveStripeCheckout({ ...checkoutRequest, idempotencyKey: `checkout-request-${checkoutIndex}` });
+  assert.equal(checkoutRetry.providerKey, checkoutWinner.providerKey);
+  assert.equal(await store.recordStripeCheckoutSession({ tenantId: checkoutRequest.tenantId, providerKey: checkoutWinner.providerKey, sessionId: "cs_test_race" }), true);
+  assert.equal(await secondStore.recordStripeCheckoutSession({ tenantId: checkoutRequest.tenantId, providerKey: checkoutWinner.providerKey, sessionId: "cs_test_other" }), false);
+  assert.equal(await store.finishStripeCheckout({ tenantId: checkoutRequest.tenantId, providerKey: checkoutWinner.providerKey, sessionId: "cs_test_race", state: "completed" }), true);
+  assert.equal((await secondStore.reserveStripeCheckout({ ...checkoutRequest, idempotencyKey: "checkout-new-request" })).status, "blocked");
   await assert.rejects(store.consumeTenantRequestLimit({ tenantId: "tenant:integration", limit: 121 }),
     /valid tenant rate-limit claim required/);
   await pool.query(

@@ -184,7 +184,7 @@
     {
       "id": "stripe-sandbox-e2e",
       "status": "UNVERIFIED",
-      "evidence": ["Unit tests use synthetic webhook signatures and mocks"],
+      "evidence": ["Unit tests use synthetic webhook signatures and mocks", "Checkout now reserves one durable tenant-scoped attempt under a PostgreSQL row lock, pins provider idempotency and expiry, and rejects mismatched checkout and subscription webhooks. Local PostgreSQL race test and 54 commercial tests passed; no Stripe network calls were made."],
       "blocker": "No real Stripe test-mode account flow was executed"
     },
     {
