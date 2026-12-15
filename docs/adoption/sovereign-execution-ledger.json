@@ -338,6 +338,27 @@
       "observedAt": "2026-12-07"
     }
   },
+  "sovereignQualification20261215": {
+    "baseline": "53b5f9b91f3a5d7ec03eb24fc8424de80708302e",
+    "candidate": "fe74a32ffb46ea9044f9c89ff17551a29a2f8b64",
+    "pullRequest": 104,
+    "status": "IMPLEMENTED_PARTIAL",
+    "verified": [
+      "405 core tests and 7 script tests passed before the additional system-CA regression; package smoke and package surface passed after it",
+      "Python/OpenSSL multi-hop receiver audit rejected six adversarial cases",
+      "Pinned PostgreSQL replay: 16 concurrent executors, one claim and one handler call; restart and lost-response checks passed",
+      "Commercial PostgreSQL E2E and pinned Agentgateway 1.7 E2E passed locally",
+      "Exact PR head CI, CodeQL and Manifest Gate passed; deployment skipped",
+      "Root, commercial verifier and n8n production audits returned zero findings"
+    ],
+    "limitations": [
+      "Full n8n development audit: nine aggregate entries, six underlying advisories; see N8N_DEVELOPMENT_DEPENDENCY_AUDIT.md",
+      "Real OIDC provider and independent organizational issuer verification remain operator-dependent",
+      "No new Stripe qualification or customer payment was attempted",
+      "No independent external adoption, revenue or hosted operating cost was established",
+      "Main and published package remain unchanged; no merge or publication authorized"
+    ]
+  },
   "latestReconciliation": {
     "mainCommit": "d449d4ad0a1b67ec201b61123cb22454b3296926",
     "pullRequest95": {
