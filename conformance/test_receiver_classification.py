@@ -2,7 +2,7 @@ import copy
 import unittest
 
 from verify_receiver_audit import (bounded_text, check_classification, delegation_constraints_narrow,
-                                   grant, js_order, validate_receiver_policy)
+                                   grant, identifiers, js_order, validate_receiver_policy)
 from check_pre_execution_v1 import digest
 
 
@@ -86,6 +86,14 @@ class ClassificationTests(unittest.TestCase):
             changed["rules"][0][field] = value
             with self.assertRaises(ValueError):
                 validate_receiver_policy(changed)
+
+    def test_action_and_policy_list_bounds_are_distinct(self):
+        self.assertEqual(identifiers([], 64, 256, allow_empty=True), set())
+        values = [f"scope:{i:03}" for i in range(256)]
+        self.assertEqual(len(identifiers(values, 256)), 256)
+        for invalid in (values[:65], ["z", "a"], ["x", "x"], ["x\ufeff"]):
+            with self.assertRaises(ValueError):
+                identifiers(invalid, 64, 256, allow_empty=True)
 
 
 if __name__ == "__main__":

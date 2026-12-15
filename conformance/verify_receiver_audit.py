@@ -42,10 +42,10 @@ def matches(value, expected, reason):
                 for key, want in expected.items()), reason)
 
 
-def identifiers(values):
-    require(isinstance(values, list) and 0 < len(values) <= 128 and
-            all(isinstance(v, str) and 0 < len(v) <= 256 and v == v.strip() for v in values) and
-            len(set(values)) == len(values), "INVALID_IDENTIFIER_LIST")
+def identifiers(values, limit=128, text_limit=2048, allow_empty=False):
+    require(isinstance(values, list) and (allow_empty or len(values) > 0) and len(values) <= limit and
+            all(bounded_text(v, text_limit) for v in values) and
+            values == sorted(set(values), key=js_order), "INVALID_IDENTIFIER_LIST")
     return set(values)
 
 
@@ -307,9 +307,9 @@ def verify_bundle(openssl, bundle, trust, at):
     require(risks.index(action["riskClass"]) <= risks.index(rule["maxRisk"]), "POLICY_RISK_DENIED")
     for field, permitted in (("principalId", "principals"), ("agentId", "agents"), ("tool", "tools"),
                              ("operation", "operations"), ("resource", "resources")):
-        require(action[field] in identifiers(rule[permitted]), "POLICY_DENIED")
-    scopes = identifiers(action["scopes"])
-    require(scopes <= identifiers(rule["allowedScopes"]), "POLICY_SCOPE_DENIED")
+        require(action[field] in identifiers(rule[permitted], 256), "POLICY_DENIED")
+    scopes = identifiers(action["scopes"], 64, 256, allow_empty=True)
+    require(scopes <= identifiers(rule["allowedScopes"], 256), "POLICY_SCOPE_DENIED")
     grant(action, parameters, rule["constraints"])
     policy_hash = digest("besa:action-policy:v1", policy)
     matches(request, {"requestVersion": 1, "policy": {"version": 1, "id": policy["policyId"], "hash": policy_hash}},
