@@ -179,6 +179,35 @@ test("explicit live adapter accepts only live signed events, using a local stub"
   assert.equal(applied, 0);
 });
 
+test("live checkout remains tenant-bound and rejects test-mode provider responses", async () => {
+  let sessionId = "cs_test_wrong";
+  let recorded = 0;
+  const stripe = { webhooks: { constructEvent() {} }, checkout: { sessions: {
+    async create(_body, options) {
+      assert.equal(options.idempotencyKey, "besa_checkout_00000000-0000-4000-8000-000000000001");
+      return { id: sessionId, url: "https://checkout.example.test/session" };
+    },
+  } } };
+  const billing = createStripeBilling({ stripe, secretKey: "sk_live_reference_only_12345678",
+    mode: "live", liveAuthorized: true, webhookSecret, store: {
+      async applyEntitlementEvent() { return "applied"; },
+      async reserveStripeCheckout({ tenantId }) {
+        assert.equal(tenantId, "tenant-a");
+        return { status: "reserved", providerKey: "besa_checkout_00000000-0000-4000-8000-000000000001",
+          expiresAt: new Date(Date.now() + 3600000) };
+      },
+      async recordStripeCheckoutSession() { recorded++; return true; },
+    } });
+  const request = { tenantId: "tenant-a", plan: "production", idempotencyKey: "checkout-request-0001",
+    priceIds: { production: "price_ServerConfigured" }, successUrl: "https://app.example/success",
+    cancelUrl: "https://app.example/cancel" };
+  assert.equal((await billing.createCheckout(request)).reasonCode, "CHECKOUT_PROVIDER_RESPONSE_INVALID");
+  assert.equal(recorded, 0);
+  sessionId = "cs_live_valid";
+  assert.equal((await billing.createCheckout(request)).reasonCode, "CHECKOUT_CREATED");
+  assert.equal(recorded, 1);
+});
+
 test("failed invoice requires a bound subscription and fails closed on store errors", async () => {
   const stripe = new Stripe(secretKey);
   const nowSeconds = Math.floor(Date.now() / 1000);
