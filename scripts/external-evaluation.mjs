@@ -11,6 +11,15 @@ export const EVALUATION_COMMANDS = Object.freeze([
   "test:docs",
 ]);
 
+// Evaluation is local and must not inherit application credentials.
+export function evaluationEnvironment(source) {
+  const allowed = new Set(["PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC",
+    "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+    "LANG", "LC_ALL", "TERM", "NODE_USE_SYSTEM_CA"]);
+  return Object.fromEntries(Object.entries(source).filter(([key, value]) =>
+    allowed.has(key.toUpperCase()) && typeof value === "string"));
+}
+
 function repositoryRoot() {
   return resolve(dirname(fileURLToPath(import.meta.url)), "..");
 }
@@ -71,7 +80,7 @@ function runNpmScript(npmCli, script, cwd) {
   return new Promise((resolveExit) => {
     const child = spawn(process.execPath, [npmCli, "run", script], {
       cwd,
-      env: process.env,
+      env: evaluationEnvironment(process.env),
       stdio: "inherit",
     });
     child.once("error", () => resolveExit(1));

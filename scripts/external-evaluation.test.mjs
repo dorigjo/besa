@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { EVALUATION_COMMANDS, runExternalEvaluation } from "./external-evaluation.mjs";
+import { EVALUATION_COMMANDS, evaluationEnvironment, runExternalEvaluation } from "./external-evaluation.mjs";
+
+test("offline evaluation strips credentials and unsafe runtime overrides", () => {
+  const env = evaluationEnvironment({ Path: "system-path", SystemRoot: "windows",
+    STRIPE_SECRET_KEY: "synthetic", DATABASE_URL: "synthetic", AWS_SECRET_ACCESS_KEY: "synthetic",
+    NODE_OPTIONS: "--require=untrusted", NODE_TLS_REJECT_UNAUTHORIZED: "0" });
+  assert.deepEqual(env, { Path: "system-path", SystemRoot: "windows" });
+});
 
 test("independent evaluation runs the documented checks in order and fails closed", async () => {
   const invoked = [];
