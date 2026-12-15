@@ -55,6 +55,22 @@ Auto-deploy and preview generation are disabled; this does not prevent initial d
 
 ## Release and incident gates
 
+## Commercial scope
+
+The candidate offers receiver-bound pre-execution verification, tenant trust
+enrollment, portable evidence verification and usage accounting. Offline SDK
+verification remains open. Experimental regulatory profiles are not certified
+authority integrations and are excluded from the hosted commercial offer.
+Prices, limits and usage consent must be reviewed by the founder before any
+Stripe product is created; configured price IDs are not approval of a price.
+No SLA, legal compliance guarantee or customer adoption is asserted.
+
+Support intake should collect a tenant-scoped correlation ID and redacted reason
+code only. For a suspected security incident, suspend affected credentials,
+preserve the audit trail and escalate to the founder; never request raw payloads
+or secret keys. Billing disputes require reconciliation against the durable
+outbox and provider records before any adjustment.
+
 Before a founder-approved staging run, record the exact Git SHA, image digest,
 database migration version and previous healthy deploy ID. Configure provider
 alerts for readiness failures, sustained 5xx, CPU/RSS and DB connection/disk
