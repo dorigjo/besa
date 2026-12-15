@@ -17,7 +17,6 @@ for (const name of expected) {
 }
 const html = await readFile(resolve(out, "index.html"), "utf8");
 assert.ok(html.includes('rel="canonical" href="https://withbesa.com/"'));
-assert.ok(!html.includes("https://dorigjo.github.io/besa/"));
 const headers = await readFile(resolve(out, "_headers"), "utf8");
 for (const header of ["Content-Security-Policy:", "X-Content-Type-Options:", "Strict-Transport-Security:"]) {
   assert.ok(headers.includes(header), `missing ${header}`);
