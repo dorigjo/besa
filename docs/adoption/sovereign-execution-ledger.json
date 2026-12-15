@@ -485,6 +485,8 @@
       },
       "omegaStatus": "INCOMPLETE; upstream-compatible n8n lint-plugin and Zod dependency releases are required for clean remediation without violating package lint policy or compatibility.",
       "recheck20261215": {
+        "latestRegistryCheck": "2026-12-15: registry now reports lint plugin 1.7.0 and workflow 3.6.1. Plugin 1.7.0 still pins typescript-estree 8.70.0; workflow 3.6.1 pins expression-runtime 1.6.1, which still pins zod 3.25.76. These versions do not remove the identified vulnerable paths. No manifest change was made.",
+        "productionAudit": "Root, n8n and commercial verifier npm audit --omit=dev each reported 0 findings with system CA. Full n8n audit reported 9 aggregate findings (6 moderate, 3 high); suggested fixes are incompatible major changes.",
         "baseline": "ef25aeefceb81bd6f7368182422f27a50e44013e; npm audit with system CA: 9 aggregate development findings (5 moderate, 4 high), production audit 0",
         "candidate": "@n8n/eslint-plugin-community-nodes@1.6.1 and n8n-workflow@3.5.3 installed without lifecycle scripts in the local evaluation; lint 0 errors / 7 warnings, tests 33/33 and pack dry-run passed",
         "result": "Rejected: audit still 9 findings (5 moderate, 4 high). Plugin 1.6.1 pins typescript-estree 8.70.0 with minimatch 10.2.6; workflow 3.5.3 pins expression-runtime 1.5.3 with zod 3.25.76. Restored original manifests and ran npm ci.",
